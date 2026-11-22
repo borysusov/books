@@ -30,7 +30,7 @@ renderer.autoClear = false;
 const camera = new PerspectiveCamera(params.fov, 1, 0.1, 100);
 const faces = new Faces(renderer);
 
-const view = { cssW: 0, cssH: 0, pageH: 2.16, dpr: 1 };
+const view = { cssW: 0, cssH: 0, pageH: 2.16, dpr: 1, pagePx: [0, 0] };
 
 const stage: Stage = {
   layout: params.layout,
@@ -108,38 +108,46 @@ function rebuildGeometry() {
 
 // ---------- layout ----------
 function layout() {
-  const phone = window.innerWidth < 900;
+  const phone = window.innerWidth < 900; // panel is a drawer (CSS)
+  const fill = phone && matchMedia('(pointer: coarse)').matches; // a real phone: the page fills the screen
   const avail = wrap.getBoundingClientRect();
   const spread = params.layout === 'spread';
-  let w: number;
-  let h: number;
-  if (phone && !spread) {
-    w = Math.floor(avail.width); // whole CSS px keep the page at exactly 1 texel : 1 pixel
-    h = Math.floor(avail.height);
-  } else {
-    const aspect = spread ? 2 * params.spreadAspect : 390 / 844;
-    const m = phone ? 0 : 24;
-    h = Math.min(avail.height - 2 * m, (avail.width - 2 * m) / aspect);
-    w = Math.round(h * aspect);
-    h = Math.round(h);
-  }
-  stageEl.style.width = `${w}px`;
-  stageEl.style.height = `${h}px`;
+  // whole CSS px keep the page at exactly 1 texel : 1 pixel
+  const fit = (aspect: number, aw: number, ah: number) => {
+    const hh = Math.min(ah, aw / aspect);
+    return [Math.floor(hh * aspect), Math.floor(hh)] as const;
+  };
+  const m = fill ? 0 : 24;
+  const aw = Math.floor(avail.width) - 2 * m;
+  const ah = Math.floor(avail.height) - 2 * m;
+  // single: the phone screen (the real one, or a 390×844 box on desktop); the page sits inside it
+  let [bw, bh] = spread ? fit(2 * faces.aspect, aw, ah) : fill ? [aw, ah] : fit(390 / 844, aw, ah);
+  // the page (sheet) is centred in that box; the canvas covers the whole box so the lifted flap is
+  // not clipped at the page edge. Whole-px offsets keep the page on the device-pixel grid.
+  const [w, h] = !spread && params.sheet === 'page' ? fit(faces.aspect, bw, bh) : [bw, bh];
+  const ox = Math.floor((bw - w) / 2);
+  const oy = Math.floor((bh - h) / 2);
+  bw = w + 2 * ox;
+  bh = h + 2 * oy;
+  stageEl.style.width = `${bw}px`;
+  stageEl.style.height = `${bh}px`;
+  Object.assign($('endcard').style, { left: `${ox}px`, top: `${oy}px`, width: `${w}px`, height: `${h}px` });
   view.cssW = w;
   view.cssH = h;
   view.dpr = Math.min(window.devicePixelRatio || 1, params.dprCap);
   renderer.setPixelRatio(view.dpr);
-  renderer.setSize(w, h, false);
+  renderer.setSize(bw, bh, false);
   const pageCssW = spread ? w / 2 : w;
   const H = h / pageCssW;
+  view.pagePx = [Math.round(pageCssW * view.dpr), Math.round(h * view.dpr)];
   const changed = Math.abs(H - view.pageH) > 1e-9 || sheetGeo.parameters.widthSegments !== Math.round(params.mesh);
   view.pageH = H;
   stage.pageH = H;
   stage.layout = params.layout;
   if (changed) rebuildGeometry();
   camera.fov = params.fov;
-  camera.aspect = w / h;
-  const dist = H / 2 / Math.tan((params.fov * Math.PI) / 360);
+  camera.aspect = bw / bh;
+  const dist = bh / pageCssW / 2 / Math.tan((params.fov * Math.PI) / 360);
   camera.position.set(spread ? 0 : 0.5, H / 2, dist);
   camera.near = dist * 0.05;
   camera.far = dist * 3;
@@ -156,10 +164,7 @@ const sheetCount = () => (params.layout === 'spread' ? Math.ceil(faces.count / 2
 
 function tex(face: number): Texture | null {
   if (face < 0 || face >= faces.count) return null;
-  const size = new Vector2();
-  renderer.getDrawingBufferSize(size);
-  const w = params.layout === 'spread' ? Math.round(size.x / 2) : size.x;
-  return faces.get(face, w, size.y);
+  return faces.get(face, view.pagePx[0]!, view.pagePx[1]!);
 }
 
 async function loadBook(keep = true) {
@@ -168,7 +173,7 @@ async function loadBook(keep = true) {
   const urls = source === 'images' && real.length ? real : ph;
   await faces.load(urls);
   book.reset(sheetCount(), keep ? book.index : 0);
-  draw();
+  layout(); // the page shape comes from the files
 }
 
 // ---------- uniforms ----------
@@ -350,7 +355,7 @@ const panel = buildPanel({
       stage.layout = params.layout;
       book.reset(sheetCount(), 0);
     }
-    if (['layout', 'mesh', 'fov', 'dprCap', 'spreadAspect'].includes(key)) {
+    if (['layout', 'sheet', 'mesh', 'fov', 'dprCap'].includes(key)) {
       faces.dispose();
       layout();
     }

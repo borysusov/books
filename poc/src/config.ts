@@ -3,7 +3,8 @@
 
 export const DEFAULTS = {
   layout: 'single' as 'single' | 'spread',
-  spreadAspect: 0.75, // page width / height in spread mode
+  /** single mode: the curling sheet is the page image ('page') or the whole screen ('screen') */
+  sheet: 'page' as 'page' | 'screen',
   // radius R = clamp(k·L, rMin, rMax) · min(1, L / rSoft)
   k: 0.15,
   rMin: 0.05,
@@ -11,7 +12,7 @@ export const DEFAULTS = {
   rSoft: 0.1,
   taper: 0,
   mesh: 128, // segments across the page width (rows follow the aspect, square cells)
-  grabZone: 0.2,
+  grabZone: 0.2, // tap zone at the outer edges; drags start anywhere on the page
   dragThreshold: 8, // CSS px
   completeAt: 0.5,
   flickVelocity: 0.4, // W/s
@@ -74,7 +75,7 @@ export const GROUPS: { title: string; ranges: Range[]; checks?: { key: BoolKey; 
   {
     title: 'Gesture & spring',
     ranges: [
-      { key: 'grabZone', label: 'grab zone (×W)', min: 0.05, max: 0.5, step: 0.01 },
+      { key: 'grabZone', label: 'tap zone (×W)', min: 0.05, max: 0.5, step: 0.01 },
       { key: 'dragThreshold', label: 'drag threshold px', min: 0, max: 20, step: 1 },
       { key: 'completeAt', label: 'complete at progress', min: 0.1, max: 0.9, step: 0.01 },
       { key: 'flickVelocity', label: 'flick velocity W/s', min: 0.05, max: 3, step: 0.05 },
@@ -89,7 +90,6 @@ export const GROUPS: { title: string; ranges: Range[]; checks?: { key: BoolKey; 
       { key: 'mesh', label: 'mesh segments', min: 8, max: 256, step: 8 },
       { key: 'fov', label: 'camera FOV °', min: 1, max: 60, step: 1 },
       { key: 'dprCap', label: 'DPR cap', min: 1, max: 3, step: 0.5 },
-      { key: 'spreadAspect', label: 'spread page aspect', min: 0.5, max: 1.5, step: 0.01 },
     ],
     checks: [{ key: 'wireframe', label: 'wireframe' }],
   },
@@ -126,6 +126,7 @@ export function sanitize(input: unknown): Params {
     if (typeof def === 'number' && typeof v === 'number' && Number.isFinite(v)) (out[key] as number) = v;
     else if (typeof def === 'boolean' && typeof v === 'boolean') (out[key] as boolean) = v;
     else if (key === 'layout' && (v === 'single' || v === 'spread')) out.layout = v;
+    else if (key === 'sheet' && (v === 'page' || v === 'screen')) out.sheet = v;
   }
   return out;
 }

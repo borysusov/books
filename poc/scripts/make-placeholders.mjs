@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'pages');
 mkdirSync(out, { recursive: true });
 
-const W = 1170; // iPhone portrait at 3× (390 × 844 CSS px)
-const H = 2532;
+const W = 1536; // a 3:4 portrait picture-book page
+const H = 2048;
 const PAGES = 5;
 
 const ru = 'Жили-были дед да баба. Была у них курочка Ряба.';

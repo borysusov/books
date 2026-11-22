@@ -41,6 +41,12 @@ export class Faces {
     this.imgs = await Promise.all(urls.map((u) => loadImage(u).catch(() => null)));
   }
 
+  /** width / height of the first page (the book's page shape); 3:4 until loaded */
+  get aspect(): number {
+    const i = this.imgs.find((x) => x?.naturalWidth);
+    return i ? i.naturalWidth / i.naturalHeight : 0.75;
+  }
+
   get count(): number {
     return this.urls.length;
   }

@@ -43,12 +43,19 @@ export function buildPanel(o: Opts) {
     o.onChange('layout');
   };
   inputs.set('layout', () => (layoutSel.value = p.layout));
+  const sheetSel = el('select', {}, el('option', { value: 'page', textContent: 'sheet = book page' }), el('option', { value: 'screen', textContent: 'sheet = whole screen' }));
+  sheetSel.value = p.sheet;
+  sheetSel.onchange = () => {
+    p.sheet = sheetSel.value as Params['sheet'];
+    o.onChange('sheet');
+  };
+  inputs.set('sheet', () => (sheetSel.value = p.sheet));
   const srcSel = el('select', {}, el('option', { value: 'placeholders', textContent: 'placeholder pages' }), el('option', { value: 'images', textContent: 'your images (public/pages)' }));
   srcSel.onchange = () => o.setSource(srcSel.value as 'placeholders' | 'images');
   srcSel.hidden = true;
   root.append(
     h3('Book'),
-    el('div', { className: 'btns' }, el('button', { textContent: '◀ prev', onclick: o.prev }), el('button', { textContent: 'next ▶', onclick: o.next }), layoutSel, srcSel),
+    el('div', { className: 'btns' }, el('button', { textContent: '◀ prev', onclick: o.prev }), el('button', { textContent: 'next ▶', onclick: o.next }), layoutSel, sheetSel, srcSel),
   );
 
   // --- slow motion, freeze & scrub

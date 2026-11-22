@@ -39,6 +39,8 @@ type Pointer = {
   turn: Turn | null;
   samples: { t: number; f: Vec2; cx: number; cy: number }[];
   fresh: boolean;
+  /** pressed inside a tap zone at the outer edges */
+  edge: boolean;
 };
 
 export type Stage = {
@@ -174,7 +176,8 @@ export class Book {
       turn = frozen;
       caught = true;
       this.grab(turn, f, spread || turn.dir === 1 ? 1 : 2);
-    } else if (inside && f.x > 1 - p.grabZone) {
+    } else if (inside && f.x >= (spread ? 0 : 0.5)) {
+      // a drag can start anywhere: right half (right page) turns forward, left half back
       const j = this.firstRight();
       if (j < this.stage.nSheets) {
         const existing = this.turns.find((t) => t.sheet === j);
@@ -187,7 +190,7 @@ export class Book {
           turn.corrected = true;
         }
       }
-    } else if (inside && f.x < left + p.grabZone) {
+    } else if (inside) {
       const j = this.lastLeft();
       if (j >= 0) {
         const existing = this.turns.find((t) => t.sheet === j);
@@ -210,7 +213,8 @@ export class Book {
       }
     }
     const fresh = !!turn && !caught;
-    this.pointer = { id, state: 'pressed', downX: cx, downY: cy, downT: time, x: cx, y: cy, turn, fresh, samples: [{ t: time, f, cx, cy }] };
+    const edge = f.x > 1 - p.grabZone || f.x < left + p.grabZone;
+    this.pointer = { id, state: 'pressed', downX: cx, downY: cy, downT: time, x: cx, y: cy, turn, fresh, edge, samples: [{ t: time, f, cx, cy }] };
   }
 
   move(id: number, cx: number, cy: number, time: number): void {
@@ -264,7 +268,10 @@ export class Book {
     const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
     const vf = this.velocity(ptr);
     if (tap && ptr.fresh) {
-      t.target = t.dir === 1 ? 'turned' : 'flat';
+      // taps turn only in the edge zones; elsewhere the page settles back
+      const turn: Target = t.dir === 1 ? 'turned' : 'flat';
+      t.target = ptr.edge ? turn : turn === 'turned' ? 'flat' : 'turned';
+      t.s.v = { x: 0, y: 0 };
     } else if (this.params.freeze) {
       t.target = null;
       t.s.v = { x: 0, y: 0 };
