@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  anchorAtEdge,
   axisFromPointer,
   deformPoint,
   foldDistance,
@@ -125,6 +126,36 @@ describe('deformation', () => {
         expect(got.x).toBeCloseTo(want.x, 5);
         expect(got.y).toBeCloseTo(want.y, 5);
         expect(got.z).toBeCloseTo(0, 5);
+      }
+    }
+  });
+});
+
+describe('re-anchoring at the far edge', () => {
+  it('keeps the pose identical and lets the page flatten without a crease', () => {
+    const rpSoft = { ...rp, rSoft: 0.1 };
+    for (const [g, p] of [
+      [{ x: 0.5, y: 1 }, { x: 0.3, y: 1.05 }],   // grab in the middle, flap over the top
+      [{ x: 0.9, y: 1 }, { x: 0.88, y: 1.0 }],   // near the edge, still on the cylinder
+      [{ x: 0.95, y: 1.6 }, { x: 0.6, y: 1.3 }], // diagonal: the top-right corner lies beyond G
+    ] as const) {
+      const a = axisOrThrow(g, p, rpSoft);
+      const re = anchorAtEdge(g, a, 1, H);
+      if (!re) throw new Error('expected paper beyond G');
+      const b = axisFromPointer(re.g, re.p, rpSoft, spine, 0, a.r);
+      if (!b) throw new Error('expected a curl');
+      expect(b.r).toBeCloseTo(a.r, 9);
+      expect(b.p0.x).toBeCloseTo(a.p0.x, 9);
+      expect(b.p0.y).toBeCloseTo(a.p0.y, 9);
+      expect(b.n.x).toBeCloseTo(a.n.x, 9);
+      // pulled almost all the way back, every corner is (nearly) flat
+      const t = 1e-4;
+      const near = { x: re.g.x + (re.p.x - re.g.x) * t, y: re.g.y + (re.p.y - re.g.y) * t };
+      const c = axisFromPointer(re.g, near, rpSoft, spine, 0, a.r);
+      if (!c) continue;
+      for (const v of [{ x: 1, y: 0 }, { x: 1, y: H }, { x: 0.5, y: 1 }]) {
+        const q = deformPoint(v, c);
+        expect(Math.hypot(q.x - v.x, q.y - v.y, q.z)).toBeLessThan(1e-3);
       }
     }
   });

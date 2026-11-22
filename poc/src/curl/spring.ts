@@ -20,6 +20,6 @@ export function stepSpring(s: Spring, target: Vec2, omega: number, zeta: number,
 }
 
 /** Settled when both the offset and the velocity are invisible (in page widths and widths/s). */
-export function isSettled(s: Spring, target: Vec2, posEps = 1e-4, velEps = 2e-3): boolean {
+export function isSettled(s: Spring, target: Vec2, posEps = 2e-6, velEps = 1e-4): boolean {
   return Math.hypot(s.x.x - target.x, s.x.y - target.y) < posEps && Math.hypot(s.v.x, s.v.y) < velEps;
 }

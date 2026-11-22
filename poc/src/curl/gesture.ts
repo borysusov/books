@@ -2,7 +2,7 @@
 // Several turns can be in flight at once (a flick while the previous page is still settling).
 
 import type { Params } from '../config';
-import { axisFromPointer, deformPoint, spineLimit, type Axis, type Spine, type Vec2 } from './math';
+import { anchorAtEdge, axisFromPointer, deformPoint, spineLimit, type Axis, type Spine, type Vec2 } from './math';
 import { isSettled, stepSpring, type Spring } from './spring';
 
 export type Target = 'turned' | 'flat';
@@ -26,6 +26,8 @@ export type Turn = {
   scale: number;
   /** curl mode: the edge-tracking correction at the anchor (keeps a caught page from jumping) */
   anchorC: Vec2;
+  /** radius cap set when the turn is re-anchored at the page edge (keeps that frame identical) */
+  rCap: number;
 };
 
 type Pointer = {
@@ -146,6 +148,7 @@ export class Book {
       anchorF: { x: 0, y: 0 },
       scale: 1,
       anchorC: { x: 0, y: 0 },
+      rCap: Infinity,
     };
     this.turns.push(t);
     return t;
@@ -164,19 +167,21 @@ export class Book {
   down(id: number, cx: number, cy: number, time: number): void {
     if (this.pointer) return;
     const p = this.params;
-    const f = this.stage.project(cx, cy, 0);
+    const raw = this.stage.project(cx, cy, 0);
     const H = this.stage.pageH;
     const spread = this.stage.layout === 'spread';
     const left = spread ? -1 : 0;
+    // a touch in the white margin around the page grabs the nearest point of the page
+    const f = { x: Math.min(Math.max(raw.x, left), 1), y: Math.min(Math.max(raw.y, 0), H) };
+    const outside = f.x !== raw.x || f.y !== raw.y;
     let turn: Turn | null = null;
     let caught = false;
-    const inside = f.y >= 0 && f.y <= H && f.x >= left && f.x <= 1;
     const frozen = this.turns.find((t) => t.target === null);
-    if (frozen && inside) {
+    if (frozen) {
       turn = frozen;
       caught = true;
       this.grab(turn, f, spread || turn.dir === 1 ? 1 : 2);
-    } else if (inside && f.x >= (spread ? 0 : 0.5)) {
+    } else if (f.x >= (spread ? 0 : 0.5)) {
       // a drag can start anywhere: right half (right page) turns forward, left half back
       const j = this.firstRight();
       if (j < this.stage.nSheets) {
@@ -190,7 +195,7 @@ export class Book {
           turn.corrected = true;
         }
       }
-    } else if (inside) {
+    } else {
       const j = this.lastLeft();
       if (j >= 0) {
         const existing = this.turns.find((t) => t.sheet === j);
@@ -212,6 +217,8 @@ export class Book {
         }
       }
     }
+    // from the margin the grabbed page point follows the finger's displacement (no jump to the finger)
+    if (turn && outside && !caught) this.grab(turn, raw, turn.corrected ? 1 : turn.scale);
     const fresh = !!turn && !caught;
     const edge = f.x > 1 - p.grabZone || f.x < left + p.grabZone;
     this.pointer = { id, state: 'pressed', downX: cx, downY: cy, downT: time, x: cx, y: cy, turn, fresh, edge, samples: [{ t: time, f, cx, cy }] };
@@ -269,15 +276,15 @@ export class Book {
     const vf = this.velocity(ptr);
     if (tap && ptr.fresh) {
       // taps turn only in the edge zones; elsewhere the page settles back
-      const turn: Target = t.dir === 1 ? 'turned' : 'flat';
-      t.target = ptr.edge ? turn : turn === 'turned' ? 'flat' : 'turned';
+      const go: Target = t.dir === 1 ? 'turned' : 'flat';
+      this.settleTo(t, ptr.edge ? go : go === 'turned' ? 'flat' : 'turned');
       t.s.v = { x: 0, y: 0 };
     } else if (this.params.freeze) {
       t.target = null;
       t.s.v = { x: 0, y: 0 };
     } else {
-      t.target = this.decide(t, vf);
       t.s.v = { x: vf.x * t.scale, y: vf.y * t.scale };
+      this.settleTo(t, this.decide(t, vf));
     }
     this.remember(t);
   }
@@ -288,8 +295,8 @@ export class Book {
     this.pointer = null;
     const t = ptr.turn;
     if (!t) return;
-    t.target = t.dir === 1 ? 'flat' : 'turned';
     t.s.v = { x: 0, y: 0 };
+    this.settleTo(t, t.dir === 1 ? 'flat' : 'turned');
   }
 
   private remember(t: Turn): void {
@@ -317,7 +324,7 @@ export class Book {
     const j = this.lastLeft();
     if (j < 0) return;
     const t = this.turns.find((x) => x.sheet === j);
-    if (t) t.target = 'flat';
+    if (t) this.settleTo(t, 'flat');
     else {
       const g = { x: 1, y: y * this.stage.pageH };
       const gEnd = { x: -1, y: g.y };
@@ -356,7 +363,25 @@ export class Book {
   }
 
   unfreeze(): void {
-    for (const t of this.turns) if (t.target === null && this.pointer?.turn !== t) t.target = this.decide(t, { x: 0, y: 0 });
+    for (const t of this.turns) if (t.target === null && this.pointer?.turn !== t) this.settleTo(t, this.decide(t, { x: 0, y: 0 }));
+  }
+
+  /**
+   * Start settling. A page heading back to flat is re-anchored at its far edge first (same pose this
+   * frame), so paper beyond the grab point unrolls instead of staying creased until the last frame.
+   */
+  settleTo(t: Turn, target: Target): void {
+    t.target = target;
+    if (target !== 'flat') return;
+    this.computeAxis(t);
+    if (!t.axis) return;
+    const re = anchorAtEdge(t.g, t.axis, 1, this.stage.pageH);
+    if (!re) return;
+    t.rCap = t.axis.r;
+    t.g = re.g;
+    t.gEnd = { x: -re.g.x, y: re.g.y };
+    t.s.x = re.p;
+    this.computeAxis(t);
   }
 
   private rp() {
@@ -365,7 +390,7 @@ export class Book {
   }
 
   computeAxis(t: Turn): void {
-    t.axis = axisFromPointer(t.g, t.s.x, this.rp(), this.spine, MIN_R);
+    t.axis = axisFromPointer(t.g, t.s.x, this.rp(), this.spine, MIN_R, t.rCap);
     if (t.axis) {
       const lMax = spineLimit(t.g, t.axis.n, this.spine);
       t.lift = Math.sin(Math.PI * Math.min(1, Math.max(0, t.axis.l / lMax)));
@@ -408,7 +433,7 @@ export class Book {
    * For L ≥ πR that edge sits (π/2 − 1)·R before the bisector of G and P, so P gets 2·(π/2 − 1)·R·n.
    */
   private edgeCorrection(t: Turn, P: Vec2): Vec2 {
-    const a = axisFromPointer(t.g, P, this.rp(), this.spine, MIN_R);
+    const a = axisFromPointer(t.g, P, this.rp(), this.spine, MIN_R, t.rCap);
     if (!a) return { x: 0, y: 0 };
     const k = 2 * (Math.PI / 2 - 1) * a.r;
     return { x: k * a.n.x, y: k * a.n.y };
@@ -436,7 +461,7 @@ export class Book {
     for (let i = 0; i < 6; i++) {
       const P = this.stage.project(cx, cy, h);
       t.s.x = P;
-      const a = axisFromPointer(t.g, P, this.rp(), this.spine, MIN_R);
+      const a = axisFromPointer(t.g, P, this.rp(), this.spine, MIN_R, t.rCap);
       if (!a) break;
       const nh = deformPoint(t.g, a).z;
       if (Math.abs(nh - h) < 1e-7) break;

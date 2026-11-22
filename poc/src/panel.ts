@@ -59,7 +59,7 @@ export function buildPanel(o: Opts) {
   );
 
   // --- slow motion, freeze & scrub
-  const speeds = [1, 0.5, 0.25, 0.1];
+  const speeds = [5, 4, 3, 2.5, 2, 1, 0.5, 0.25, 0.1];
   const speedBtns = speeds.map((s) =>
     el('button', {
       textContent: `${s}×`,
@@ -86,7 +86,7 @@ export function buildPanel(o: Opts) {
     o.scrub(Number(scrub.value));
   };
   root.append(
-    h3('Slow motion · freeze · scrub'),
+    h3('Speed · freeze · scrub'),
     el('div', { className: 'btns' }, ...speedBtns),
     el('label', { className: 'chk' }, freeze, 'freeze on release'),
     el('div', { className: 'row' }, el('span', { textContent: 'turn progress' }), scrub, scrubOut),

@@ -100,7 +100,7 @@ export function clampToSpine(g: Vec2, n: Vec2, l: number, spine: Spine): { l: nu
  * Axis from the grab point G and the pointer P (both in the page plane), so that the image of G
  * lands on P. Returns null for "no curl" (P == G or a direction the spine forbids).
  */
-export function axisFromPointer(g: Vec2, p: Vec2, rp: RadiusParams, spine: Spine, minR = 0): Axis | null {
+export function axisFromPointer(g: Vec2, p: Vec2, rp: RadiusParams, spine: Spine, minR = 0, maxR = Infinity): Axis | null {
   const dx = g.x - p.x;
   const dy = g.y - p.y;
   const len = Math.hypot(dx, dy);
@@ -109,8 +109,10 @@ export function axisFromPointer(g: Vec2, p: Vec2, rp: RadiusParams, spine: Spine
   const c = clampToSpine(g, n, len, spine);
   if (!c) return null;
   const l = c.l;
-  let r = clampRadiusToSpine(l, radiusFor(l, rp), c.lMax);
-  r = Math.max(r, minR);
+  let r = clampRadiusToSpine(l, Math.min(radiusFor(l, rp), maxR), c.lMax);
+  // The floor keeps the flap off the page plane, but it must vanish at both ends of a turn (L → 0 and
+  // the spine limit) so the last frame is exact: never above L, never above what the spine allows.
+  r = Math.max(r, clampRadiusToSpine(l, Math.min(minR, l), c.lMax));
   const d = foldDistance(l, r);
   return { p0: { x: g.x - d * n.x, y: g.y - d * n.y }, n, r, d, l };
 }
@@ -140,4 +142,23 @@ export function deformPoint(v: Vec2, axis: Axis, r = axis.r): Vec3 & { t: number
 /** Front-face normal at curl angle t (back face is the negation). */
 export function curlNormal(t: number, n: Vec2): Vec3 {
   return { x: -Math.sin(t) * n.x, y: -Math.sin(t) * n.y, z: Math.cos(t) };
+}
+
+/**
+ * Re-anchor a pose at the far edge of the page. Paper beyond the grab point G is folded around the
+ * cylinder; when R → 0 as the page flattens, that strip would stay creased until the very last
+ * frame. Moving the anchor to E = G + e·n (e: how far the page reaches beyond G along n) with P set
+ * to E's current image gives exactly the same pose, but nothing lies beyond the new anchor, so the
+ * page unrolls cleanly as P → E. Returns null when no paper lies beyond G.
+ */
+export function anchorAtEdge(g: Vec2, axis: Axis, pageW: number, pageH: number): { g: Vec2; p: Vec2 } | null {
+  const { n } = axis;
+  let e = 0;
+  for (const c of [{ x: 0, y: 0 }, { x: pageW, y: 0 }, { x: 0, y: pageH }, { x: pageW, y: pageH }]) {
+    e = Math.max(e, (c.x - g.x) * n.x + (c.y - g.y) * n.y);
+  }
+  if (e < 1e-9) return null;
+  const edge = { x: g.x + e * n.x, y: g.y + e * n.y };
+  const img = deformPoint(edge, axis);
+  return { g: edge, p: { x: img.x, y: img.y } };
 }

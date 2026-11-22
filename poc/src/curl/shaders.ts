@@ -123,9 +123,13 @@ export const sheetFragment = /* glsl */ `
         ? texture2D(uBack, vec2(1.0 - vUv.x, vUv.y)).rgb
         : mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite);
       float nz = -cos(max(t, 0.5 * PI));
-      m = (1.0 - uBackShade) * (1.0 - uSelfShadow * (1.0 - nz));
-      float h = (t / PI - uHlPos) / max(uHlWidth, 1e-3);
-      m += uHighlight * exp(-h * h);
+      // a real back page (spread) lying flat at t = π must match the resting page exactly
+      float shade = uHasBack > 0.5 ? 0.0 : uBackShade;
+      m = (1.0 - shade) * (1.0 - uSelfShadow * (1.0 - nz));
+      float w = max(uHlWidth, 1e-3);
+      float h = (t / PI - uHlPos) / w;
+      float hEnd = (1.0 - uHlPos) / w;
+      m += uHighlight * max(exp(-h * h) - exp(-hEnd * hEnd), 0.0);
     }
     gl_FragColor = vec4(c * m, 1.0);
     #include <colorspace_fragment>
