@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest';
+import {
+  axisFromPointer,
+  deformPoint,
+  foldDistance,
+  solveTheta,
+  type Axis,
+  type RadiusParams,
+  type Spine,
+  type Vec2,
+} from '../src/curl/math';
+import { isSettled, stepSpring, type Spring } from '../src/curl/spring';
+
+const H = 2.16; // portrait phone page, W = 1
+const spine: Spine = { a: { x: 0, y: 0 }, b: { x: 0, y: H } };
+const rp: RadiusParams = { k: 0.15, rMin: 0.05, rMax: 0.15, rSoft: 0 };
+
+const axisOrThrow = (g: Vec2, p: Vec2, params = rp): Axis => {
+  const a = axisFromPointer(g, p, params, spine);
+  if (!a) throw new Error('expected a curl');
+  return a;
+};
+
+describe('solveTheta', () => {
+  it('solves θ − sin θ = c on [0, π]', () => {
+    for (const c of [1e-9, 1e-6, 1e-3, 0.1, 0.5, 1, 2, 3, Math.PI - 1e-6]) {
+      const th = solveTheta(c);
+      expect(th - Math.sin(th)).toBeCloseTo(c, 10);
+    }
+  });
+});
+
+describe('image of G lands on P in xy', () => {
+  it('L ≥ πR (the edge has passed over the cylinder)', () => {
+    const g = { x: 1, y: 0.8 };
+    const p = { x: 0.3, y: 1.0 };
+    const a = axisOrThrow(g, p);
+    expect(a.l).toBeGreaterThanOrEqual(Math.PI * a.r);
+    const img = deformPoint(g, a);
+    expect(img.x).toBeCloseTo(p.x, 12);
+    expect(img.y).toBeCloseTo(p.y, 12);
+    expect(img.z).toBeCloseTo(2 * a.r, 12);
+  });
+
+  it('L < πR (the edge is still on the cylinder)', () => {
+    const g = { x: 1, y: 1 };
+    const p = { x: 0.92, y: 1.03 };
+    const a = axisOrThrow(g, p, { ...rp, rMin: 0.1 });
+    expect(a.l).toBeLessThan(Math.PI * a.r);
+    const img = deformPoint(g, a);
+    expect(img.x).toBeCloseTo(p.x, 10);
+    expect(img.y).toBeCloseTo(p.y, 10);
+    expect(img.z).toBeGreaterThan(0);
+    expect(img.z).toBeLessThan(2 * a.r);
+  });
+
+  it('holds for random poses that the spine allows', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 500; i++) {
+      const g = { x: 0.6 + 0.4 * rnd(), y: H * rnd() };
+      const p = { x: g.x - 1.2 * rnd(), y: g.y + (rnd() - 0.5) * 0.8 };
+      const a = axisFromPointer(g, p, { ...rp, rSoft: 0.1 }, spine);
+      if (!a) continue;
+      const len = Math.hypot(g.x - p.x, g.y - p.y);
+      if (a.l < len - 1e-12) continue; // the spine clamped the pull: the image is on the segment G–P instead
+      const img = deformPoint(g, a);
+      expect(img.x).toBeCloseTo(p.x, 9);
+      expect(img.y).toBeCloseTo(p.y, 9);
+    }
+  });
+});
+
+describe('deformation', () => {
+  const a: Axis = { p0: { x: 0.5, y: 1 }, n: { x: Math.cos(0.3), y: Math.sin(0.3) }, r: 0.1, d: 0, l: 0 };
+  const along = (d: number, s = 0.2): Vec2 => ({
+    x: a.p0.x + d * a.n.x - s * a.n.y,
+    y: a.p0.y + d * a.n.y + s * a.n.x,
+  });
+  const dist3 = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }) =>
+    Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+
+  it('is continuous at d = 0 and d = πR', () => {
+    for (const d0 of [0, Math.PI * a.r]) {
+      const lo = deformPoint(along(d0 - 1e-9), a);
+      const hi = deformPoint(along(d0 + 1e-9), a);
+      expect(dist3(lo, hi)).toBeLessThan(1e-8);
+    }
+  });
+
+  it('preserves distances along n (arc length)', () => {
+    const steps = 20000;
+    const len = 0.9;
+    let arc = 0;
+    let prev = deformPoint(along(-0.1), a);
+    for (let i = 1; i <= steps; i++) {
+      const cur = deformPoint(along(-0.1 + (len * i) / steps), a);
+      arc += dist3(prev, cur);
+      prev = cur;
+    }
+    expect(arc).toBeCloseTo(len, 6);
+  });
+
+  it('keeps distances along the axis (lines parallel to the axis stay rigid)', () => {
+    const p = deformPoint(along(0.2, -0.3), a);
+    const q = deformPoint(along(0.2, 0.4), a);
+    expect(dist3(p, q)).toBeCloseTo(0.7, 12);
+  });
+
+  it('tends to a reflection across the perpendicular bisector of G–P as R → 0', () => {
+    const g = { x: 1, y: 0.3 };
+    const p = { x: 0.2, y: 0.9 };
+    const flat = axisOrThrow(g, p, { k: 0, rMin: 0, rMax: 0, rSoft: 0 });
+    const tiny = axisOrThrow(g, p, { k: 0, rMin: 1e-7, rMax: 1e-7, rSoft: 0 });
+    const m = { x: (g.x + p.x) / 2, y: (g.y + p.y) / 2 };
+    const u = { x: g.x - p.x, y: g.y - p.y };
+    const ul = Math.hypot(u.x, u.y);
+    u.x /= ul;
+    u.y /= ul;
+    for (const v of [g, { x: 0.95, y: 0.1 }, { x: 0.7, y: 0.8 }, { x: 0.3, y: 0.2 }]) {
+      const s = (v.x - m.x) * u.x + (v.y - m.y) * u.y;
+      const want = s > 0 ? { x: v.x - 2 * s * u.x, y: v.y - 2 * s * u.y } : v;
+      for (const ax of [flat, tiny]) {
+        const got = deformPoint(v, ax);
+        expect(got.x).toBeCloseTo(want.x, 5);
+        expect(got.y).toBeCloseTo(want.y, 5);
+        expect(got.z).toBeCloseTo(0, 5);
+      }
+    }
+  });
+});
+
+describe('spine constraint', () => {
+  it('never lifts the spine and never forbids a pure horizontal pull', () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 2000; i++) {
+      const g = { x: 0.5 + 0.5 * rnd(), y: H * rnd() };
+      const p = { x: g.x - 3 * rnd(), y: g.y + (rnd() - 0.5) * 3 };
+      const a = axisFromPointer(g, p, { ...rp, rSoft: 0.1 }, spine);
+      if (!a) continue;
+      for (const s of [spine.a, spine.b]) {
+        expect((s.x - a.p0.x) * a.n.x + (s.y - a.p0.y) * a.n.y).toBeLessThanOrEqual(1e-9);
+      }
+    }
+    expect(axisFromPointer({ x: 1, y: 1 }, { x: 0, y: 1 }, rp, spine)).not.toBeNull();
+  });
+
+  it("shows why the plan's |P − S| ≤ |G − S| alone is not enough when R > 0", () => {
+    // P exactly on the plan's limit circle around S = (0, 0): the bisector passes through S,
+    // but the axis sits πR/2 beyond it, so S would be lifted by the cylinder.
+    const g = { x: 1, y: 0 };
+    const p = { x: Math.cos(2.5), y: Math.sin(2.5) };
+    const n = { x: (g.x - p.x) / Math.hypot(g.x - p.x, g.y - p.y), y: (g.y - p.y) / Math.hypot(g.x - p.x, g.y - p.y) };
+    const r = 0.1;
+    const l = Math.hypot(g.x - p.x, g.y - p.y);
+    const d = foldDistance(l, r);
+    const dS = (0 - (g.x - d * n.x)) * n.x + (0 - (g.y - d * n.y)) * n.y;
+    expect(dS).toBeCloseTo((Math.PI * r) / 2, 9);
+    // the generalised constraint shrinks R (and with it the lift) so S stays flat
+    const a = axisOrThrow(g, p, { k: 0, rMin: r, rMax: r, rSoft: 0 });
+    expect((0 - a.p0.x) * a.n.x + (0 - a.p0.y) * a.n.y).toBeLessThanOrEqual(1e-12);
+    expect(a.r).toBeLessThan(r);
+  });
+
+  it('reaches the fully turned pose (mirror across the spine) with R → 0', () => {
+    const g = { x: 1, y: 1 };
+    const a = axisOrThrow(g, { x: -1, y: 1 });
+    expect(a.r).toBeCloseTo(0, 12);
+    expect(a.p0.x).toBeCloseTo(0, 12);
+  });
+
+  it('refuses directions that would tear the page off the spine', () => {
+    expect(axisFromPointer({ x: 1, y: 1 }, { x: 1, y: 0.2 }, rp, spine)).toBeNull();
+    expect(axisFromPointer({ x: 0.8, y: 1 }, { x: 0.95, y: 1 }, rp, spine)).toBeNull();
+  });
+});
+
+describe('fold distance', () => {
+  it('is continuous at L = πR and increasing in R', () => {
+    const r = 0.1;
+    expect(foldDistance(Math.PI * r - 1e-9, r)).toBeCloseTo(foldDistance(Math.PI * r + 1e-9, r), 7);
+    let prev = 0;
+    for (let i = 0; i <= 100; i++) {
+      const d = foldDistance(0.2, i / 100);
+      expect(d).toBeGreaterThanOrEqual(prev - 1e-12);
+      prev = d;
+    }
+  });
+});
+
+describe('spring', () => {
+  it('settles critically damped without overshoot from rest', () => {
+    const s: Spring = { x: { x: 1, y: 0 }, v: { x: 0, y: 0 } };
+    const target = { x: -1, y: 0 };
+    let t = 0;
+    while (!isSettled(s, target) && t < 5) {
+      stepSpring(s, target, 16, 1, 1 / 60);
+      expect(s.x.x).toBeGreaterThanOrEqual(target.x - 1e-6);
+      t += 1 / 60;
+    }
+    expect(t).toBeLessThan(1.5);
+  });
+});

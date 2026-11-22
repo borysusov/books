@@ -1,0 +1,439 @@
+// Gesture state machine and active turns: idle → pressed → dragging → settling → idle.
+// Several turns can be in flight at once (a flick while the previous page is still settling).
+
+import type { Params } from '../config';
+import { axisFromPointer, deformPoint, spineLimit, type Axis, type Spine, type Vec2 } from './math';
+import { isSettled, stepSpring, type Spring } from './spring';
+
+export type Target = 'turned' | 'flat';
+
+export type Turn = {
+  sheet: number;
+  /** 1: started flat and turning to the left; -1: started turned and coming back */
+  dir: 1 | -1;
+  /** grab point (sheet coords) and the fully turned position of its image */
+  g: Vec2;
+  gEnd: Vec2;
+  /** P, the image of G, with velocity (the spring state) */
+  s: Spring;
+  target: Target | null;
+  axis: Axis | null;
+  lift: number;
+  /** pointer mapping while held: corrected = image of G under the finger (with perspective) */
+  corrected: boolean;
+  anchorP: Vec2;
+  anchorF: Vec2;
+  scale: number;
+  /** curl mode: the edge-tracking correction at the anchor (keeps a caught page from jumping) */
+  anchorC: Vec2;
+};
+
+type Pointer = {
+  id: number;
+  state: 'pressed' | 'dragging';
+  downX: number;
+  downY: number;
+  downT: number;
+  x: number;
+  y: number;
+  turn: Turn | null;
+  samples: { t: number; f: Vec2; cx: number; cy: number }[];
+  fresh: boolean;
+};
+
+export type Stage = {
+  layout: 'single' | 'spread';
+  pageH: number;
+  nSheets: number;
+  /** client px → point on the plane z = h (sheet coordinates) */
+  project(cx: number, cy: number, h: number): Vec2;
+};
+
+const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R → 0
+
+export class Book {
+  turned: boolean[] = [];
+  turns: Turn[] = [];
+  pointer: Pointer | null = null;
+  params: Params;
+  stage: Stage;
+  /** remembered for scrubbing: the grab point and pull direction of the last pose */
+  lastG: Vec2 | null = null;
+  lastDir: Vec2 | null = null;
+
+  constructor(params: Params, stage: Stage) {
+    this.params = params;
+    this.stage = stage;
+  }
+
+  reset(nSheets: number, keepIndex = 0): void {
+    this.stage.nSheets = nSheets;
+    this.turns = [];
+    this.pointer = null;
+    this.turned = Array.from({ length: nSheets }, (_, j) => j < Math.min(keepIndex, nSheets));
+  }
+
+  get index(): number {
+    return this.turned.filter(Boolean).length;
+  }
+
+  get spine(): Spine {
+    return { a: { x: 0, y: 0 }, b: { x: 0, y: this.stage.pageH } };
+  }
+
+  get animating(): boolean {
+    return this.pointer !== null || this.turns.some((t) => t.target !== null);
+  }
+
+  private side(j: number): 'L' | 'R' {
+    const t = this.turns.find((x) => x.sheet === j);
+    if (!t) return this.turned[j] ? 'L' : 'R';
+    if (t.target === 'turned') return 'L';
+    if (t.target === 'flat') return 'R';
+    return t.dir === 1 ? 'R' : 'L';
+  }
+
+  private firstRight(): number {
+    for (let j = 0; j < this.stage.nSheets; j++) if (this.side(j) === 'R') return j;
+    return this.stage.nSheets;
+  }
+
+  private lastLeft(): number {
+    for (let j = this.stage.nSheets - 1; j >= 0; j--) if (this.side(j) === 'L') return j;
+    return -1;
+  }
+
+  /** The top flat page on each side, excluding sheets that are in flight (for the under quads). */
+  underSheets(): { left: number; right: number } {
+    const busy = this.turns.map((t) => t.sheet);
+    const lo = busy.length ? Math.min(...busy) : Infinity;
+    const hi = busy.length ? Math.max(...busy) : -Infinity;
+    let right = this.stage.nSheets;
+    for (let j = 0; j < this.stage.nSheets; j++) {
+      if (j > hi && !this.turned[j]) {
+        right = j;
+        break;
+      }
+      if (!busy.length && !this.turned[j]) {
+        right = j;
+        break;
+      }
+    }
+    let left = -1;
+    for (let j = this.stage.nSheets - 1; j >= 0; j--) {
+      if ((busy.length ? j < lo : true) && this.turned[j]) {
+        left = j;
+        break;
+      }
+    }
+    return { left, right };
+  }
+
+  private newTurn(sheet: number, dir: 1 | -1, g: Vec2, gEnd: Vec2, start: Vec2): Turn {
+    const t: Turn = {
+      sheet,
+      dir,
+      g,
+      gEnd,
+      s: { x: { ...start }, v: { x: 0, y: 0 } },
+      target: null,
+      axis: null,
+      lift: 0,
+      corrected: false,
+      anchorP: { ...start },
+      anchorF: { x: 0, y: 0 },
+      scale: 1,
+      anchorC: { x: 0, y: 0 },
+    };
+    this.turns.push(t);
+    return t;
+  }
+
+  private grab(t: Turn, f: Vec2, scale: number): void {
+    t.target = null;
+    t.corrected = false;
+    t.anchorP = { ...t.s.x };
+    t.anchorF = f;
+    t.scale = scale;
+    t.anchorC = scale === 2 ? this.edgeCorrection(t, t.s.x) : { x: 0, y: 0 };
+    t.s.v = { x: 0, y: 0 };
+  }
+
+  down(id: number, cx: number, cy: number, time: number): void {
+    if (this.pointer) return;
+    const p = this.params;
+    const f = this.stage.project(cx, cy, 0);
+    const H = this.stage.pageH;
+    const spread = this.stage.layout === 'spread';
+    const left = spread ? -1 : 0;
+    let turn: Turn | null = null;
+    let caught = false;
+    const inside = f.y >= 0 && f.y <= H && f.x >= left && f.x <= 1;
+    const frozen = this.turns.find((t) => t.target === null);
+    if (frozen && inside) {
+      turn = frozen;
+      caught = true;
+      this.grab(turn, f, spread || turn.dir === 1 ? 1 : 2);
+    } else if (inside && f.x > 1 - p.grabZone) {
+      const j = this.firstRight();
+      if (j < this.stage.nSheets) {
+        const existing = this.turns.find((t) => t.sheet === j);
+        if (existing) {
+          turn = existing;
+          caught = true;
+          this.grab(turn, f, existing.dir === 1 || spread ? 1 : 2);
+        } else {
+          turn = this.newTurn(j, 1, f, { x: -f.x, y: f.y }, f);
+          turn.corrected = true;
+        }
+      }
+    } else if (inside && f.x < left + p.grabZone) {
+      const j = this.lastLeft();
+      if (j >= 0) {
+        const existing = this.turns.find((t) => t.sheet === j);
+        if (existing) {
+          turn = existing;
+          caught = true;
+          this.grab(turn, f, spread || existing.dir === 1 ? 1 : 2);
+        } else if (spread) {
+          // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine.
+          turn = this.newTurn(j, -1, { x: -f.x, y: f.y }, f, f);
+          turn.corrected = true;
+        } else {
+          // Single page: the turned page is off-screen. The finger drives the curl itself:
+          // P = gEnd + 2·(F − F0) puts the fold (the bisector of G and P) under the finger.
+          const g = { x: 1, y: f.y };
+          const gEnd = { x: -1, y: f.y };
+          turn = this.newTurn(j, -1, g, gEnd, gEnd);
+          this.grab(turn, f, 2);
+        }
+      }
+    }
+    const fresh = !!turn && !caught;
+    this.pointer = { id, state: 'pressed', downX: cx, downY: cy, downT: time, x: cx, y: cy, turn, fresh, samples: [{ t: time, f, cx, cy }] };
+  }
+
+  move(id: number, cx: number, cy: number, time: number): void {
+    const ptr = this.pointer;
+    if (!ptr || ptr.id !== id) return;
+    ptr.x = cx;
+    ptr.y = cy;
+    ptr.samples.push({ t: time, f: this.stage.project(cx, cy, 0), cx, cy });
+    while (ptr.samples.length > 2 && time - ptr.samples[0]!.t > 100) ptr.samples.shift();
+    if (ptr.state === 'pressed') {
+      const dx = cx - ptr.downX;
+      const dy = cy - ptr.downY;
+      if (Math.hypot(dx, dy) > this.params.dragThreshold) {
+        if (Math.abs(dx) >= Math.abs(dy)) ptr.state = 'dragging';
+        else this.cancel(id); // vertical: not ours
+      }
+    }
+  }
+
+  private velocity(ptr: Pointer): Vec2 {
+    const a = ptr.samples[0]!;
+    const b = ptr.samples[ptr.samples.length - 1]!;
+    const dt = (b.t - a.t) / 1000;
+    if (dt <= 0.004) return { x: 0, y: 0 };
+    return { x: (b.f.x - a.f.x) / dt, y: (b.f.y - a.f.y) / dt };
+  }
+
+  /** Release rule: a flick wins; otherwise the progress of the pose decides. */
+  decide(t: Turn, vf: Vec2): Target {
+    const p = this.params;
+    if (vf.x < -p.flickVelocity) return 'turned';
+    if (vf.x > p.flickVelocity) return 'flat';
+    const P = t.s.x;
+    if (t.dir === 1) {
+      const stageLeft = this.stage.layout === 'spread' ? -1 : 0;
+      const span = t.g.x - Math.max(t.gEnd.x, stageLeft);
+      return span > 0 && (t.g.x - P.x) / span > p.completeAt ? 'turned' : 'flat';
+    }
+    const span = t.g.x - t.gEnd.x;
+    return span > 0 && (P.x - t.gEnd.x) / span > p.completeAt ? 'flat' : 'turned';
+  }
+
+  up(id: number, cx: number, cy: number, time: number): void {
+    const ptr = this.pointer;
+    if (!ptr || ptr.id !== id) return;
+    this.move(id, cx, cy, time);
+    if (this.pointer !== ptr) return;
+    this.pointer = null;
+    const t = ptr.turn;
+    if (!t) return;
+    const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
+    const vf = this.velocity(ptr);
+    if (tap && ptr.fresh) {
+      t.target = t.dir === 1 ? 'turned' : 'flat';
+    } else if (this.params.freeze) {
+      t.target = null;
+      t.s.v = { x: 0, y: 0 };
+    } else {
+      t.target = this.decide(t, vf);
+      t.s.v = { x: vf.x * t.scale, y: vf.y * t.scale };
+    }
+    this.remember(t);
+  }
+
+  cancel(id: number): void {
+    const ptr = this.pointer;
+    if (!ptr || ptr.id !== id) return;
+    this.pointer = null;
+    const t = ptr.turn;
+    if (!t) return;
+    t.target = t.dir === 1 ? 'flat' : 'turned';
+    t.s.v = { x: 0, y: 0 };
+  }
+
+  private remember(t: Turn): void {
+    const dx = t.s.x.x - t.g.x;
+    const dy = t.s.x.y - t.g.y;
+    const l = Math.hypot(dx, dy);
+    if (t.dir === 1 && l > 1e-4) {
+      this.lastG = { ...t.g };
+      this.lastDir = { x: dx / l, y: dy / l };
+    }
+  }
+
+  next(y = 0.5): void {
+    const j = this.firstRight();
+    if (j >= this.stage.nSheets) return;
+    const t = this.turns.find((x) => x.sheet === j);
+    if (t) t.target = 'turned';
+    else {
+      const g = { x: 1, y: y * this.stage.pageH };
+      this.newTurn(j, 1, g, { x: -1, y: g.y }, g).target = 'turned';
+    }
+  }
+
+  prev(y = 0.5): void {
+    const j = this.lastLeft();
+    if (j < 0) return;
+    const t = this.turns.find((x) => x.sheet === j);
+    if (t) t.target = 'flat';
+    else {
+      const g = { x: 1, y: y * this.stage.pageH };
+      const gEnd = { x: -1, y: g.y };
+      this.newTurn(j, -1, g, gEnd, gEnd).target = 'flat';
+    }
+  }
+
+  /** Freeze-and-scrub: hold a pose at progress u along the remembered pull direction. */
+  scrub(u: number): void {
+    let t = this.turns.find((x) => x.target === null && (!this.pointer || this.pointer.turn !== x));
+    if (!t) t = this.turns.find((x) => x.target !== null && x.dir === 1);
+    if (!t) {
+      const j = this.firstRight();
+      if (j >= this.stage.nSheets) return;
+      const g = this.lastG ?? { x: 1, y: 0.5 * this.stage.pageH };
+      t = this.newTurn(j, 1, { ...g }, { x: -g.x, y: g.y }, g);
+    }
+    t.target = null;
+    t.s.v = { x: 0, y: 0 };
+    const dx = t.s.x.x - t.g.x;
+    const dy = t.s.x.y - t.g.y;
+    const l = Math.hypot(dx, dy);
+    const dirv = l > 1e-4 ? { x: dx / l, y: dy / l } : (this.lastDir ?? { x: -1, y: 0 });
+    const lMax = Math.max(0, spineLimit(t.g, { x: -dirv.x, y: -dirv.y }, this.spine));
+    t.s.x = { x: t.g.x + dirv.x * u * lMax, y: t.g.y + dirv.y * u * lMax };
+    if (u === 0) t.s.x = { x: t.g.x + dirv.x * 1e-6, y: t.g.y + dirv.y * 1e-6 };
+    this.computeAxis(t);
+  }
+
+  /** Progress of the held/frozen pose, 0..1, for the scrub slider. */
+  progress(): number | null {
+    const t = this.turns[this.turns.length - 1];
+    if (!t || !t.axis) return t ? 0 : null;
+    const lMax = spineLimit(t.g, t.axis.n, this.spine);
+    return lMax > 0 ? Math.min(1, t.axis.l / lMax) : 0;
+  }
+
+  unfreeze(): void {
+    for (const t of this.turns) if (t.target === null && this.pointer?.turn !== t) t.target = this.decide(t, { x: 0, y: 0 });
+  }
+
+  private rp() {
+    const p = this.params;
+    return { k: p.k, rMin: p.rMin, rMax: p.rMax, rSoft: p.rSoft };
+  }
+
+  computeAxis(t: Turn): void {
+    t.axis = axisFromPointer(t.g, t.s.x, this.rp(), this.spine, MIN_R);
+    if (t.axis) {
+      const lMax = spineLimit(t.g, t.axis.n, this.spine);
+      t.lift = Math.sin(Math.PI * Math.min(1, Math.max(0, t.axis.l / lMax)));
+    } else t.lift = 0;
+  }
+
+  /** Advance one frame. dt in real seconds. */
+  tick(dt: number): void {
+    const p = this.params;
+    const ptr = this.pointer;
+    if (ptr?.turn) {
+      let cx = ptr.x;
+      let cy = ptr.y;
+      const a = ptr.samples[0]!;
+      const b = ptr.samples[ptr.samples.length - 1]!;
+      if (p.predictMs > 0 && b.t > a.t) {
+        const k = p.predictMs / (b.t - a.t);
+        cx += (b.cx - a.cx) * k;
+        cy += (b.cy - a.cy) * k;
+      }
+      this.setHeld(ptr.turn, cx, cy);
+    }
+    const sdt = dt * p.timeScale;
+    for (const t of [...this.turns]) {
+      if (t.target) {
+        const goal = t.target === 'turned' ? t.gEnd : t.g;
+        stepSpring(t.s, goal, p.omega, p.zeta, sdt);
+        if (isSettled(t.s, goal)) {
+          this.turns.splice(this.turns.indexOf(t), 1);
+          this.turned[t.sheet] = t.target === 'turned';
+          continue;
+        }
+      }
+      this.computeAxis(t);
+    }
+  }
+
+  /**
+   * Curl mode (single-page back turn): the visible edge of the roll, P0 + R·n, follows the finger 1:1.
+   * For L ≥ πR that edge sits (π/2 − 1)·R before the bisector of G and P, so P gets 2·(π/2 − 1)·R·n.
+   */
+  private edgeCorrection(t: Turn, P: Vec2): Vec2 {
+    const a = axisFromPointer(t.g, P, this.rp(), this.spine, MIN_R);
+    if (!a) return { x: 0, y: 0 };
+    const k = 2 * (Math.PI / 2 - 1) * a.r;
+    return { x: k * a.n.x, y: k * a.n.y };
+  }
+
+  /** Held pose from the finger (client px). */
+  private setHeld(t: Turn, cx: number, cy: number): void {
+    if (!t.corrected) {
+      const f = this.stage.project(cx, cy, 0);
+      const base = {
+        x: t.anchorP.x - t.anchorC.x + t.scale * (f.x - t.anchorF.x),
+        y: t.anchorP.y - t.anchorC.y + t.scale * (f.y - t.anchorF.y),
+      };
+      t.s.x = base;
+      if (t.scale === 2) {
+        for (let i = 0; i < 5; i++) {
+          const c = this.edgeCorrection(t, t.s.x);
+          t.s.x = { x: base.x + c.x, y: base.y + c.y };
+        }
+      }
+      return;
+    }
+    // Perspective: the image of G is lifted, so put it on the finger's ray at its own height.
+    let h = 0;
+    for (let i = 0; i < 6; i++) {
+      const P = this.stage.project(cx, cy, h);
+      t.s.x = P;
+      const a = axisFromPointer(t.g, P, this.rp(), this.spine, MIN_R);
+      if (!a) break;
+      const nh = deformPoint(t.g, a).z;
+      if (Math.abs(nh - h) < 1e-7) break;
+      h = nh;
+    }
+  }
+}

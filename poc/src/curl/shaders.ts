@@ -1,0 +1,169 @@
+// GLSL for the turning sheet and the pages underneath. The vertex deformation mirrors
+// deformPoint()/localRadius() in math.ts; the fragment shader recomputes d per pixel from the
+// flat position (d is linear in it), so shading is exact and shows no mesh facets.
+
+const common = /* glsl */ `
+  #define PI 3.141592653589793
+  uniform vec2 uP0;      // axis point
+  uniform vec2 uN;       // axis normal (towards the lifted part)
+  uniform float uR;      // radius at the grab line
+  uniform float uTaper;  // cone: R varies linearly along the axis
+  uniform vec2 uG;       // grab point
+  uniform vec2 uSize;    // sheet size (W, H) in sheet coordinates
+  uniform float uLift;   // sin(π · turn progress): 0 flat, 1 half turned, 0 fully turned
+
+  float localR(vec2 v) {
+    if (uTaper == 0.0) return uR;
+    float s = dot(v - uG, vec2(-uN.y, uN.x)) / uSize.y;
+    return uR * max(0.0, 1.0 + uTaper * s);
+  }
+`;
+
+const shadows = /* glsl */ `
+  uniform float uShadow;       // strength of the shadow cast by the curl on the page below
+  uniform float uShadowSigma;  // softness, × R
+  uniform float uFlapShadow;   // strength of the shadow cast by the turned-over flap
+  uniform float uFlapSigma;    // softness, × R
+
+  float sdBox(vec2 p, vec2 b) {
+    vec2 q = abs(p) - b;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  }
+
+  // Shadow from the flap (the part with d > πR, lying at height 2R) on a surface point q with d ≤ 0.
+  // The page point above q is q reflected across the line d = πR/2.
+  float flapShadow(vec2 q, float d, float r) {
+    vec2 v = q + (PI * r - 2.0 * d) * uN;
+    float sd = sdBox(v - 0.5 * uSize, 0.5 * uSize);
+    float sigma = uFlapSigma * r + 0.004;
+    return uFlapShadow * uLift * exp(-max(sd, 0.0) / sigma);
+  }
+
+  // Shadow from the cylinder on the page below at q with d > 0: falls off beyond the silhouette
+  // of the strip of paper that passes over q's line.
+  float curlShadow(vec2 q, float d, float r) {
+    vec2 tv = vec2(-uN.y, uN.x);
+    vec2 a = uP0 + dot(q - uP0, tv) * tv;
+    float tmin = -1e9;
+    float tmax = 1e9;
+    for (int i = 0; i < 2; i++) {
+      float ni = uN[i];
+      float ai = a[i];
+      if (abs(ni) < 1e-6) {
+        if (ai < 0.0 || ai > uSize[i]) return 0.0;
+      } else {
+        float t1 = (0.0 - ai) / ni;
+        float t2 = (uSize[i] - ai) / ni;
+        tmin = max(tmin, min(t1, t2));
+        tmax = min(tmax, max(t1, t2));
+      }
+    }
+    if (tmax <= max(tmin, 0.0) || r <= 0.0) return 0.0;
+    float k = sin(min(tmax / r, 0.5 * PI));   // how far this strip rises (corner curls rise less)
+    float e = r * k;                           // projected silhouette of the strip
+    float sigma = uShadowSigma * r + 0.004;
+    return uShadow * uLift * k * exp(-max(d - e, 0.0) / sigma);
+  }
+`;
+
+export const sheetVertex = /* glsl */ `
+  ${common}
+  varying vec2 vUv;
+  varying vec2 vXY;
+  void main() {
+    vUv = uv;
+    vXY = position.xy;
+    vec2 v = position.xy;
+    float d = dot(v - uP0, uN);
+    float r = localR(v);
+    vec3 p = vec3(v, 0.0);
+    if (d > 0.0) {
+      if (r <= 0.0) {
+        p.xy -= 2.0 * d * uN;
+      } else if (d < PI * r) {
+        float t = d / r;
+        p.xy += (-d + r * sin(t)) * uN;
+        p.z = r * (1.0 - cos(t));
+      } else {
+        p.xy += (PI * r - 2.0 * d) * uN;
+        p.z = 2.0 * r;
+      }
+    }
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }
+`;
+
+export const sheetFragment = /* glsl */ `
+  ${common}
+  ${shadows}
+  uniform sampler2D uFront;
+  uniform sampler2D uBack;
+  uniform float uHasBack;
+  uniform float uBackWhite;    // share of white mixed into the see-through back
+  uniform float uBackShade;    // overall darkening of the back
+  uniform float uSelfShadow;   // darkening towards the vertical part of the roll
+  uniform float uHighlight;
+  uniform float uHlPos;        // highlight centre, curl angle in units of π
+  uniform float uHlWidth;      // highlight width, units of π
+  varying vec2 vUv;
+  varying vec2 vXY;
+
+  void main() {
+    float d = dot(vXY - uP0, uN);
+    float r = localR(vXY);
+    float t = d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
+    vec3 c;
+    float m;
+    if (gl_FrontFacing) {
+      c = texture2D(uFront, vUv).rgb;
+      m = 1.0 - uSelfShadow * (1.0 - cos(min(t, 0.5 * PI)));
+      if (d <= 0.0) m *= 1.0 - flapShadow(vXY, d, r);
+    } else {
+      c = uHasBack > 0.5
+        ? texture2D(uBack, vec2(1.0 - vUv.x, vUv.y)).rgb
+        : mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite);
+      float nz = -cos(max(t, 0.5 * PI));
+      m = (1.0 - uBackShade) * (1.0 - uSelfShadow * (1.0 - nz));
+      float h = (t / PI - uHlPos) / max(uHlWidth, 1e-3);
+      m += uHighlight * exp(-h * h);
+    }
+    gl_FragColor = vec4(c * m, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+// Flat page underneath (right stack top, or the left page in spread mode), with the shadows of the
+// active turn above it. Without a texture it draws only the shadow, over the DOM end card.
+export const underVertex = /* glsl */ `
+  varying vec2 vUv;
+  varying vec2 vXY;
+  void main() {
+    vUv = uv;
+    vXY = (modelMatrix * vec4(position, 1.0)).xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+export const underFragment = /* glsl */ `
+  ${common}
+  ${shadows}
+  uniform sampler2D uTex;
+  uniform float uHasTex;
+  uniform float uActive;
+  varying vec2 vUv;
+  varying vec2 vXY;
+  void main() {
+    float s = 0.0;
+    if (uActive > 0.5) {
+      float d = dot(vXY - uP0, uN);
+      float r = localR(vXY);
+      s = d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
+    }
+    if (uHasTex > 0.5) {
+      gl_FragColor = vec4(texture2D(uTex, vUv).rgb * (1.0 - s), 1.0);
+    } else {
+      gl_FragColor = vec4(0.0, 0.0, 0.0, s);
+    }
+    #include <colorspace_fragment>
+  }
+`;

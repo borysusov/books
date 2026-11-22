@@ -9,3 +9,4 @@ poc/public/pages/*
 !poc/public/pages/.gitkeep
 poc/public/reference/*
 !poc/public/reference/.gitkeep
+.claude/

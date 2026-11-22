@@ -1,0 +1,143 @@
+// Pure page-curl maths. The vertex shader in shaders.ts mirrors deformPoint() line by line.
+//
+// Sheet coordinates: the page lies in z = 0, the spine is the segment S1–S2 (x = 0 for both
+// layouts), the page extends towards +x. Units are page widths (W = 1).
+
+export type Vec2 = { x: number; y: number };
+export type Vec3 = { x: number; y: number; z: number };
+
+/** Curl axis: line through p0 with unit normal n (pointing to the lifted part), cylinder radius r. */
+export type Axis = {
+  p0: Vec2;
+  n: Vec2;
+  r: number;
+  /** distance from the axis to the grab point G along n */
+  d: number;
+  /** effective |G − P| after the spine constraint */
+  l: number;
+};
+
+export type RadiusParams = {
+  /** R = clamp(k·L, rMin, rMax) · min(1, L / rSoft) */
+  k: number;
+  rMin: number;
+  rMax: number;
+  /** below this L the radius shrinks linearly to 0, so a drag starts without a pop (0 = off) */
+  rSoft: number;
+};
+
+export type Spine = { a: Vec2; b: Vec2 };
+
+const PI = Math.PI;
+
+/** Solve θ − sin θ = c for θ ∈ [0, π] (Newton's method; f is convex and increasing on (0, π)). */
+export function solveTheta(c: number): number {
+  if (c <= 0) return 0;
+  if (c >= PI) return PI;
+  let th = Math.min(Math.cbrt(6 * c), PI);
+  for (let i = 0; i < 12; i++) {
+    const f = th - Math.sin(th) - c;
+    const df = 1 - Math.cos(th);
+    if (df < 1e-12) break;
+    const next = Math.min(Math.max(th - f / df, 0), PI);
+    if (Math.abs(next - th) < 1e-14) {
+      th = next;
+      break;
+    }
+    th = next;
+  }
+  return th;
+}
+
+/** Distance D from the grab point to the axis such that the image of G lands at distance L back. */
+export function foldDistance(l: number, r: number): number {
+  if (r <= 0) return l / 2;
+  if (l >= PI * r) return (l + PI * r) / 2;
+  return r * solveTheta(l / r);
+}
+
+export function radiusFor(l: number, p: RadiusParams): number {
+  const base = Math.min(Math.max(p.k * l, p.rMin), p.rMax);
+  return p.rSoft > 0 ? base * Math.min(1, l / p.rSoft) : base;
+}
+
+const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
+const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
+
+/**
+ * Spine constraint. The spine stays flat iff d(S) ≤ 0 for both spine ends, i.e.
+ * dot(G − S, n) ≥ D(L, R). With R = 0 this is |P − S| ≤ |G − S| (the plan's rule); with R > 0
+ * the axis sits πR/2 beyond the bisector, so the plan's rule alone lets the spine lift.
+ * Returns Lmax = 2·min dot(G − S, n): the largest L reachable at R = 0 (≤ 0: no curl possible).
+ */
+export function spineLimit(g: Vec2, n: Vec2, spine: Spine): number {
+  return 2 * Math.min(dot(sub(g, spine.a), n), dot(sub(g, spine.b), n));
+}
+
+/** Largest R ≤ rWanted with foldDistance(l, R) ≤ lMax / 2 (foldDistance is increasing in R). */
+export function clampRadiusToSpine(l: number, rWanted: number, lMax: number): number {
+  const half = lMax / 2;
+  if (foldDistance(l, rWanted) <= half) return rWanted;
+  if (l >= half) return Math.max(0, Math.min(rWanted, (lMax - l) / PI));
+  let lo = 0;
+  let hi = rWanted;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (foldDistance(l, mid) <= half) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Clamp the pull length to what the spine allows; null when the page cannot curl this way. */
+export function clampToSpine(g: Vec2, n: Vec2, l: number, spine: Spine): { l: number; lMax: number } | null {
+  const lMax = spineLimit(g, n, spine);
+  if (lMax <= 1e-9) return null;
+  return { l: Math.min(l, lMax), lMax };
+}
+
+/**
+ * Axis from the grab point G and the pointer P (both in the page plane), so that the image of G
+ * lands on P. Returns null for "no curl" (P == G or a direction the spine forbids).
+ */
+export function axisFromPointer(g: Vec2, p: Vec2, rp: RadiusParams, spine: Spine, minR = 0): Axis | null {
+  const dx = g.x - p.x;
+  const dy = g.y - p.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9) return null;
+  const n = { x: dx / len, y: dy / len };
+  const c = clampToSpine(g, n, len, spine);
+  if (!c) return null;
+  const l = c.l;
+  let r = clampRadiusToSpine(l, radiusFor(l, rp), c.lMax);
+  r = Math.max(r, minR);
+  const d = foldDistance(l, r);
+  return { p0: { x: g.x - d * n.x, y: g.y - d * n.y }, n, r, d, l };
+}
+
+/** Local radius with the optional cone: R varies linearly along the axis, R(G's line) = R. */
+export function localRadius(v: Vec2, axis: Axis, taper: number, g: Vec2, pageH: number): number {
+  if (taper === 0) return axis.r;
+  const s = (-(v.x - g.x) * axis.n.y + (v.y - g.y) * axis.n.x) / pageH;
+  return axis.r * Math.max(0, 1 + taper * s);
+}
+
+/** Cylinder curl with arc length preserved. Mirrors the vertex shader. */
+export function deformPoint(v: Vec2, axis: Axis, r = axis.r): Vec3 & { t: number } {
+  const { p0, n } = axis;
+  const d = (v.x - p0.x) * n.x + (v.y - p0.y) * n.y;
+  if (d <= 0) return { x: v.x, y: v.y, z: 0, t: 0 };
+  if (r <= 0) return { x: v.x - 2 * d * n.x, y: v.y - 2 * d * n.y, z: 0, t: PI };
+  if (d < PI * r) {
+    const t = d / r;
+    const s = -d + r * Math.sin(t);
+    return { x: v.x + s * n.x, y: v.y + s * n.y, z: r * (1 - Math.cos(t)), t };
+  }
+  const s = PI * r - 2 * d;
+  return { x: v.x + s * n.x, y: v.y + s * n.y, z: 2 * r, t: PI };
+}
+
+/** Front-face normal at curl angle t (back face is the negation). */
+export function curlNormal(t: number, n: Vec2): Vec3 {
+  return { x: -Math.sin(t) * n.x, y: -Math.sin(t) * n.y, z: Math.cos(t) };
+}
