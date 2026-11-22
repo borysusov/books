@@ -1,0 +1,11 @@
+{
+  "name": "@books/page-curl",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint . --no-error-on-unmatched-pattern",
+    "typecheck": "echo 'stub: nothing to typecheck until phase 2'",
+    "test": "echo 'stub: no tests until phase 2'"
+  }
+}
