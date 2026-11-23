@@ -311,7 +311,10 @@ As R → 0 this becomes a plain flat fold along the perpendicular bisector of G�
 
 Outcomes are in the Summary, `docs/adr/0001`–`0004` and `GLOSSARY.md`. The PoC decisions that need the iPhone comparison (shader A or CPU B, the cone, final parameters, closeness to Books) stay open; phase 2 moves the curl into a package with the current defaults and does not wait for them.
 
-### 2. Feature packages and Turborepo (provisional)
+### 2. Feature packages and Turborepo ✔ (2026-11-23)
+
+Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client component), `poc/` as a host of the package, `apps/site` Next.js shell with a dev-only `/lab/viewer`, Turborepo, lint boundaries. Deferred to phase 3, when there is something to put in them: `packages/ui`, the first `features/*` package, Storybook, Tailwind. Learned: Next 16.4 wants `partialPrefetching: true` next to `cacheComponents: true`; Next consumes the TypeScript-source workspace package through `transpilePackages`.
+
 
 - Restructure the workspace per ADR-0001: `apps/site` (thin Next.js shell), `features/*`, `packages/page-curl`, `packages/ui`; Turborepo tasks for build, lint, typecheck, test, storybook; a lint rule that forbids importing another package's internals.
 - Move `poc/src/curl/*`, textures and config into `packages/page-curl` (core without React plus a React wrapper); rename to the glossary's vocabulary (Page, Sheet, Spread, Turn); `poc/` imports from the package and stays the playground.
