@@ -4,20 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "pages": "node scripts/make-placeholders.mjs",
-    "dev": "node scripts/make-placeholders.mjs && vite --host",
+    "pages": "page-curl-placeholders public/pages",
+    "dev": "page-curl-placeholders public/pages && vite --host",
     "build": "vite build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
+    "@books/page-curl": "workspace:*",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
-    "@types/three": "0.187.0",
-    "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "vite": "8.3.8"
   }
 }

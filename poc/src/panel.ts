@@ -1,7 +1,6 @@
 // Tuning panel: plain DOM, <input type="range"> controls, presets, comparison tools.
-import { DEFAULTS, GROUPS, sanitize, type Params } from './config';
-import type { Book } from './curl/gesture';
-import { isImage, isVideo } from './textures';
+import { DEFAULTS, GROUPS, sanitize, type Params, type TurnController } from '@books/page-curl';
+import { isImage, isVideo } from './files';
 
 type Rec = { t: number; type: 'down' | 'move' | 'up' | 'cancel'; x: number; y: number };
 type Opts = {
@@ -43,19 +42,19 @@ export function buildPanel(o: Opts) {
     o.onChange('layout');
   };
   inputs.set('layout', () => (layoutSel.value = p.layout));
-  const sheetSel = el('select', {}, el('option', { value: 'page', textContent: 'sheet = book page' }), el('option', { value: 'screen', textContent: 'sheet = whole screen' }));
-  sheetSel.value = p.sheet;
-  sheetSel.onchange = () => {
-    p.sheet = sheetSel.value as Params['sheet'];
-    o.onChange('sheet');
+  const areaSel = el('select', {}, el('option', { value: 'page', textContent: 'curl the page' }), el('option', { value: 'screen', textContent: 'curl the whole screen' }));
+  areaSel.value = p.curlArea;
+  areaSel.onchange = () => {
+    p.curlArea = areaSel.value as Params['curlArea'];
+    o.onChange('curlArea');
   };
-  inputs.set('sheet', () => (sheetSel.value = p.sheet));
+  inputs.set('curlArea', () => (areaSel.value = p.curlArea));
   const srcSel = el('select', {}, el('option', { value: 'placeholders', textContent: 'placeholder pages' }), el('option', { value: 'images', textContent: 'your images (public/pages)' }));
   srcSel.onchange = () => o.setSource(srcSel.value as 'placeholders' | 'images');
   srcSel.hidden = true;
   root.append(
     h3('Book'),
-    el('div', { className: 'btns' }, el('button', { textContent: '◀ prev', onclick: o.prev }), el('button', { textContent: 'next ▶', onclick: o.next }), layoutSel, sheetSel, srcSel),
+    el('div', { className: 'btns' }, el('button', { textContent: '◀ prev', onclick: o.prev }), el('button', { textContent: 'next ▶', onclick: o.next }), layoutSel, areaSel, srcSel),
   );
 
   // --- slow motion, freeze & scrub
@@ -292,7 +291,7 @@ export function buildPanel(o: Opts) {
 
   let lastStat = 0;
   return {
-    onFrame(book: Book) {
+    onFrame(book: TurnController) {
       const now = performance.now();
       if (now - lastStat < 100) return;
       lastStat = now;

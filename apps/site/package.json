@@ -4,8 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "eslint . --no-error-on-unmatched-pattern",
-    "typecheck": "echo 'stub: nothing to typecheck until phase 2'",
-    "test": "echo 'stub: no tests until phase 2'"
+    "dev": "page-curl-placeholders public/lab/pages && next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@books/page-curl": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "eslint-config-next": "16.4.6"
   }
 }

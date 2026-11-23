@@ -10,3 +10,7 @@ poc/public/pages/*
 poc/public/reference/*
 !poc/public/reference/.gitkeep
 .claude/
+.turbo
+apps/site/public/lab/pages/
+next-env.d.ts
+*.tsbuildinfo

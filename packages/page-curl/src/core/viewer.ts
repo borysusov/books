@@ -1,0 +1,456 @@
+// The page-turn viewer: three.js renderer, meshes, layout, on-demand loop and pointer input.
+// Framework-free; the React wrapper and the PoC playground are thin hosts around it.
+import {
+  DoubleSide,
+  Mesh,
+  NoToneMapping,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  Vector2,
+  WebGLRenderer,
+  type Texture,
+} from 'three';
+import { DEFAULTS, type Params } from './config';
+import { TurnController, type Stage, type Turn } from './gesture';
+import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
+import { PageTextures } from './textures';
+
+export type Rect = { x: number; y: number; w: number; h: number };
+export type PointerKind = 'down' | 'move' | 'up' | 'cancel';
+
+export type ViewerOptions = {
+  /** The viewer fills this element; its size is the host's job. */
+  container: HTMLElement;
+  /** Live parameters: the host may mutate them and call update(key). */
+  params?: Params;
+  /** Rect of the (right-hand) Page inside the container, in CSS px, for an end card under it. */
+  onLayout?(page: Rect): void;
+  /** Number of Sheets turned changed (0 = Cover showing, count = end reached). */
+  onPageChange?(index: number): void;
+  /** After every drawn frame. */
+  onFrame?(): void;
+  /** Host hooks for the playground (replay): run before each tick, keep the loop alive. */
+  beforeTick?(now: number): void;
+  keepAlive?(): boolean;
+  /** Every pointer event the viewer handles (recording). */
+  onPointer?(kind: PointerKind, e: PointerEvent): void;
+};
+
+const uniforms = () => ({
+  uP0: { value: new Vector2(1e4, 0) },
+  uN: { value: new Vector2(1, 0) },
+  uR: { value: 0.1 },
+  uTaper: { value: 0 },
+  uG: { value: new Vector2() },
+  uSize: { value: new Vector2(1, 1) },
+  uLift: { value: 0 },
+  uShadow: { value: 0 },
+  uShadowSigma: { value: 0 },
+  uFlapShadow: { value: 0 },
+  uFlapSigma: { value: 0 },
+  uFront: { value: null as Texture | null },
+  uBack: { value: null as Texture | null },
+  uHasBack: { value: 0 },
+  uBackWhite: { value: 0 },
+  uBackShade: { value: 0 },
+  uSelfShadow: { value: 0 },
+  uHighlight: { value: 0 },
+  uHlPos: { value: 0 },
+  uHlWidth: { value: 0 },
+  uTex: { value: null as Texture | null },
+  uHasTex: { value: 0 },
+  uActive: { value: 0 },
+});
+type U = ReturnType<typeof uniforms>;
+
+/** Fit an aspect (w / h) inside a box, in whole CSS px. */
+const fit = (aspect: number, aw: number, ah: number) => {
+  const h = Math.min(ah, aw / aspect);
+  return [Math.floor(h * aspect), Math.floor(h)] as const;
+};
+
+/** Params that change the layout or the textures, not just the shading. */
+const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'curlArea', 'mesh', 'fov', 'dprCap'];
+
+export class Viewer {
+  readonly params: Params;
+  readonly ctrl: TurnController;
+  readonly renderer: WebGLRenderer;
+  readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
+  readonly textures: PageTextures;
+  readonly view = { cssW: 0, cssH: 0, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number] };
+  /** Rolling frame statistics while animating. */
+  readonly stats = { fps: 0, text: 'idle' };
+  /** Ignore user pointer input (e.g. while a recorded gesture replays). */
+  inputEnabled = true;
+
+  private readonly opts: ViewerOptions;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly stage: Stage;
+  private readonly underScene = new Scene();
+  private readonly underRight: Mesh<PlaneGeometry, ShaderMaterial>;
+  private readonly underLeft: Mesh<PlaneGeometry, ShaderMaterial>;
+  private sheetGeo = new PlaneGeometry(1, 1);
+  private readonly sheetPool: Mesh<PlaneGeometry, ShaderMaterial>[] = [];
+  private readonly ro: ResizeObserver;
+  private raf = 0;
+  private lastT = 0;
+  private frames: number[] = [];
+  private lastStats = 0;
+  private lastIndex = -1;
+  private readonly off: (() => void)[] = [];
+
+  constructor(opts: ViewerOptions) {
+    this.opts = opts;
+    this.params = opts.params ?? { ...DEFAULTS };
+    const c = opts.container;
+    if (getComputedStyle(c).position === 'static') c.style.position = 'relative';
+    c.style.touchAction = 'pan-y'; // vertical pans stay with the browser; horizontal drags turn Pages
+    c.style.userSelect = 'none';
+    c.style.setProperty('-webkit-user-select', 'none');
+    c.style.setProperty('-webkit-touch-callout', 'none');
+
+    this.canvas = document.createElement('canvas');
+    Object.assign(this.canvas.style, { position: 'absolute', left: '0', top: '0', display: 'block', pointerEvents: 'none', zIndex: '1' });
+    c.append(this.canvas);
+    this.renderer = new WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.autoClear = false;
+    this.textures = new PageTextures(this.renderer);
+
+    const camera = this.camera;
+    const canvas = this.canvas;
+    this.stage = {
+      layout: this.params.layout,
+      pageH: this.view.pageH,
+      nSheets: 0,
+      project(cx, cy, h) {
+        const r = canvas.getBoundingClientRect();
+        const nx = ((cx - r.left) / r.width) * 2 - 1;
+        const ny = 1 - ((cy - r.top) / r.height) * 2;
+        const tan = Math.tan((camera.fov * Math.PI) / 360);
+        const dist = camera.position.z - h;
+        return { x: camera.position.x + nx * tan * camera.aspect * dist, y: camera.position.y + ny * tan * dist };
+      },
+    };
+    this.ctrl = new TurnController(this.params, this.stage);
+
+    const under = () =>
+      new Mesh(
+        new PlaneGeometry(1, 1),
+        new ShaderMaterial({ vertexShader: underVertex, fragmentShader: underFragment, uniforms: uniforms(), transparent: true, depthWrite: false, depthTest: false }),
+      );
+    this.underRight = under();
+    this.underLeft = under();
+    this.underScene.add(this.underRight, this.underLeft);
+
+    this.listen();
+    this.ro = new ResizeObserver(() => this.layout());
+    this.ro.observe(c);
+  }
+
+  // ---------- public API ----------
+
+  /** Load Page images in order (Cover first). Keeps the current position when asked. */
+  async setPages(urls: string[], keepIndex = false): Promise<void> {
+    await this.textures.load(urls);
+    this.ctrl.reset(this.sheetCount, keepIndex ? this.ctrl.index : 0);
+    this.layout();
+    this.emitPage();
+  }
+
+  /** Apply a changed parameter. */
+  update(key?: keyof Params): void {
+    if (key === 'layout') {
+      this.stage.layout = this.params.layout;
+      this.ctrl.reset(this.sheetCount, 0);
+    }
+    if (key && LAYOUT_KEYS.includes(key)) {
+      this.textures.dispose();
+      this.layout();
+    }
+    if (key === 'freeze' && !this.params.freeze) this.ctrl.unfreeze();
+    this.wake();
+  }
+
+  next(): void {
+    this.ctrl.next();
+    this.wake();
+  }
+
+  prev(): void {
+    this.ctrl.prev();
+    this.wake();
+  }
+
+  /** Jump to a position without animation. */
+  goTo(index: number): void {
+    this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(index, this.sheetCount)));
+    this.draw();
+    this.emitPage();
+  }
+
+  scrub(u: number): void {
+    this.ctrl.scrub(u);
+    this.draw();
+  }
+
+  get sheetCount(): number {
+    return this.params.layout === 'spread' ? Math.ceil(this.textures.count / 2) : this.textures.count;
+  }
+
+  /** Start the on-demand loop (it stops by itself when nothing moves). */
+  wake(): void {
+    if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /** Texture of Page i at the current device-pixel size. */
+  tex(page: number): Texture | null {
+    if (page < 0 || page >= this.textures.count) return null;
+    return this.textures.get(page, this.view.pagePx[0], this.view.pagePx[1]);
+  }
+
+  debug(): string {
+    const v = this.view;
+    return `${this.canvas.width}×${this.canvas.height} px · css ${v.cssW}×${v.cssH} · dpr ${v.dpr} (device ${window.devicePixelRatio})`;
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.ro.disconnect();
+    for (const f of this.off) f();
+    this.textures.dispose();
+    this.sheetGeo.dispose();
+    for (const m of [...this.sheetPool, this.underLeft, this.underRight]) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    this.renderer.dispose();
+    this.renderer.forceContextLoss(); // free the context now: React Strict Mode mounts twice
+    this.canvas.remove();
+  }
+
+  // ---------- layout ----------
+
+  layout(): void {
+    const p = this.params;
+    const box = this.opts.container.getBoundingClientRect();
+    const bw0 = Math.floor(box.width);
+    const bh0 = Math.floor(box.height);
+    if (bw0 < 1 || bh0 < 1) return;
+    const spread = p.layout === 'spread';
+    const a = this.textures.aspect;
+    // The Page (or Spread) is centred in the container; the canvas covers the whole container so a
+    // lifted flap is not clipped at the Page edge. Whole-px offsets keep the Page on the pixel grid.
+    const [w, h] = spread ? fit(2 * a, bw0, bh0) : p.curlArea === 'page' ? fit(a, bw0, bh0) : [bw0, bh0];
+    const ox = Math.floor((bw0 - w) / 2);
+    const oy = Math.floor((bh0 - h) / 2);
+    const bw = w + 2 * ox;
+    const bh = h + 2 * oy;
+    this.canvas.style.width = `${bw}px`;
+    this.canvas.style.height = `${bh}px`;
+    const v = this.view;
+    v.cssW = w;
+    v.cssH = h;
+    v.dpr = Math.min(window.devicePixelRatio || 1, p.dprCap);
+    this.renderer.setPixelRatio(v.dpr);
+    this.renderer.setSize(bw, bh, false);
+    const pageCssW = spread ? w / 2 : w;
+    const H = h / pageCssW;
+    v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
+    const changed = Math.abs(H - v.pageH) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
+    v.pageH = H;
+    this.stage.pageH = H;
+    this.stage.layout = p.layout;
+    if (changed) this.rebuildGeometry();
+    const cam = this.camera;
+    cam.fov = p.fov;
+    cam.aspect = bw / bh;
+    const dist = bh / pageCssW / 2 / Math.tan((p.fov * Math.PI) / 360);
+    cam.position.set(spread ? 0 : 0.5, H / 2, dist);
+    cam.near = dist * 0.05;
+    cam.far = dist * 3;
+    cam.updateProjectionMatrix();
+    this.opts.onLayout?.({ x: spread ? ox + pageCssW : ox, y: oy, w: pageCssW, h });
+    this.draw();
+  }
+
+  private rebuildGeometry(): void {
+    const H = this.view.pageH;
+    const sx = Math.max(1, Math.round(this.params.mesh));
+    const sy = Math.max(1, Math.round(this.params.mesh * H));
+    this.sheetGeo.dispose();
+    this.sheetGeo = new PlaneGeometry(1, H, sx, sy).translate(0.5, H / 2, 0);
+    for (const m of this.sheetPool) m.geometry = this.sheetGeo;
+    for (const [m, x0] of [[this.underRight, 0], [this.underLeft, -1]] as const) {
+      m.geometry.dispose();
+      m.geometry = new PlaneGeometry(1, H).translate(0.5, H / 2, 0);
+      m.position.x = x0;
+      m.updateMatrixWorld();
+    }
+  }
+
+  // ---------- render ----------
+
+  private frontPage(j: number): number {
+    return this.params.layout === 'spread' ? 2 * j : j;
+  }
+
+  private backPage(j: number): number {
+    return this.params.layout === 'spread' && 2 * j + 1 < this.textures.count ? 2 * j + 1 : -1;
+  }
+
+  private sheetMesh(i: number) {
+    while (this.sheetPool.length <= i) {
+      const m = new ShaderMaterial({ vertexShader: sheetVertex, fragmentShader: sheetFragment, uniforms: uniforms(), side: DoubleSide });
+      this.sheetPool.push(new Mesh(this.sheetGeo, m));
+    }
+    return this.sheetPool[i]!;
+  }
+
+  private applyShared(u: U, t: Turn | null): void {
+    const p = this.params;
+    u.uSize.value.set(1, this.view.pageH);
+    u.uTaper.value = p.taper;
+    u.uShadow.value = p.shadow;
+    u.uShadowSigma.value = p.shadowSigma;
+    u.uFlapShadow.value = p.flapShadow;
+    u.uFlapSigma.value = p.flapSigma;
+    if (t?.axis) {
+      u.uP0.value.set(t.axis.p0.x, t.axis.p0.y);
+      u.uN.value.set(t.axis.n.x, t.axis.n.y);
+      u.uR.value = t.axis.r;
+      u.uG.value.set(t.g.x, t.g.y);
+      u.uLift.value = t.lift;
+    } else {
+      u.uP0.value.set(1e4, 0);
+      u.uN.value.set(1, 0);
+      u.uR.value = 0.1;
+      u.uLift.value = 0;
+    }
+  }
+
+  draw(): void {
+    if (!this.view.cssW) return;
+    const p = this.params;
+    const turns = [...this.ctrl.turns].sort((a, b) => b.sheet - a.sheet);
+    const { left, right } = this.ctrl.underSheets();
+    const n = this.sheetCount;
+    const topTurn = turns[0] ?? null; // highest Sheet: directly above the right-hand stack
+    const bottomTurn = turns[turns.length - 1] ?? null;
+
+    const ur = this.underRight.material.uniforms as unknown as U;
+    this.applyShared(ur, topTurn);
+    ur.uActive.value = topTurn?.axis ? 1 : 0;
+    const rt = right < n ? this.tex(this.frontPage(right)) : null;
+    ur.uTex.value = rt;
+    ur.uHasTex.value = rt ? 1 : 0;
+
+    const ul = this.underLeft.material.uniforms as unknown as U;
+    this.applyShared(ul, bottomTurn);
+    ul.uActive.value = bottomTurn?.axis ? 1 : 0;
+    const lt = p.layout === 'spread' && left >= 0 ? this.tex(this.backPage(left)) : null;
+    this.underLeft.visible = p.layout === 'spread';
+    ul.uTex.value = lt;
+    ul.uHasTex.value = lt ? 1 : 0;
+
+    const r = this.renderer;
+    r.clear();
+    r.render(this.underScene, this.camera);
+    turns.forEach((t, i) => {
+      const m = this.sheetMesh(i);
+      const u = m.material.uniforms as unknown as U;
+      this.applyShared(u, t);
+      u.uFront.value = this.tex(this.frontPage(t.sheet));
+      const bp = this.backPage(t.sheet);
+      u.uBack.value = bp >= 0 ? this.tex(bp) : null;
+      u.uHasBack.value = bp >= 0 ? 1 : 0;
+      u.uBackWhite.value = p.backWhite;
+      u.uBackShade.value = p.backShade;
+      u.uSelfShadow.value = p.selfShadow;
+      u.uHighlight.value = p.highlight;
+      u.uHlPos.value = p.hlPos;
+      u.uHlWidth.value = p.hlWidth;
+      m.material.wireframe = p.wireframe;
+      r.clearDepth();
+      r.render(m, this.camera);
+    });
+    this.opts.onFrame?.();
+  }
+
+  // ---------- loop (on demand) ----------
+
+  private frame(now: number): void {
+    this.raf = 0;
+    const dt = this.lastT ? Math.min((now - this.lastT) / 1000, 0.05) : 1 / 60;
+    if (this.lastT) {
+      this.frames.push(now - this.lastT);
+      if (this.frames.length > 120) this.frames.shift();
+    }
+    this.lastT = now;
+    this.opts.beforeTick?.(now);
+    this.ctrl.tick(dt);
+    this.draw();
+    this.emitPage();
+    if (this.ctrl.animating || this.opts.keepAlive?.()) this.wake();
+    else this.lastT = 0;
+    if (now - this.lastStats > 250 && this.frames.length > 5) {
+      this.lastStats = now;
+      const f = this.frames;
+      const avg = f.reduce((a, b) => a + b, 0) / f.length;
+      const slow = f.filter((x) => x > avg * 1.5).length;
+      this.stats.fps = 1000 / avg;
+      this.stats.text = `${this.stats.fps.toFixed(0)} fps · worst ${Math.max(...f).toFixed(1)} ms · slow ${slow}/${f.length}`;
+    }
+  }
+
+  private emitPage(): void {
+    const i = this.ctrl.index;
+    if (i === this.lastIndex) return;
+    this.lastIndex = i;
+    this.opts.onPageChange?.(i);
+  }
+
+  // ---------- input ----------
+
+  private listen(): void {
+    const c = this.opts.container;
+    const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void) => {
+      c.addEventListener(type, fn);
+      this.off.push(() => c.removeEventListener(type, fn));
+    };
+    on('pointerdown', (e) => {
+      if (e.button !== 0 || !this.inputEnabled) return;
+      try {
+        c.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic or already released pointer */
+      }
+      this.opts.onPointer?.('down', e);
+      this.ctrl.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      this.wake();
+    });
+    on('pointermove', (e) => {
+      if (this.ctrl.pointer?.id !== e.pointerId) return;
+      this.opts.onPointer?.('move', e);
+      this.ctrl.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      this.wake();
+    });
+    on('pointerup', (e) => {
+      if (this.ctrl.pointer?.id !== e.pointerId) return;
+      this.opts.onPointer?.('up', e);
+      this.ctrl.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      this.wake();
+    });
+    on('pointercancel', (e) => {
+      if (this.ctrl.pointer?.id !== e.pointerId) return;
+      this.opts.onPointer?.('cancel', e);
+      this.ctrl.cancel(e.pointerId);
+      this.wake();
+    });
+  }
+}

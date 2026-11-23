@@ -1,17 +1,5 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, type WebGLRenderer } from 'three';
 
-export async function listFiles(dir: 'pages' | 'reference'): Promise<string[]> {
-  try {
-    const r = await fetch(`/__files?dir=${dir}`);
-    return r.ok ? ((await r.json()) as string[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export const isImage = (u: string) => /\.(svg|png|jpe?g|webp|avif|gif)$/i.test(u);
-export const isVideo = (u: string) => /\.(mp4|mov|m4v|webm)$/i.test(u);
-
 async function loadImage(url: string): Promise<HTMLImageElement> {
   const img = new Image();
   img.decoding = 'async';
@@ -25,7 +13,7 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
  * texel to one pixel (sharp), with mipmaps and anisotropy for the curved part. The image is fitted
  * inside the sheet ("contain") on white, as Books shows a fixed-layout page.
  */
-export class Faces {
+export class PageTextures {
   private imgs: (HTMLImageElement | null)[] = [];
   private cache = new Map<number, { key: string; tex: CanvasTexture }>();
   private renderer: WebGLRenderer;

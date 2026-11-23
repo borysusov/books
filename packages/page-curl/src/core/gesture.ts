@@ -1,7 +1,7 @@
 // Gesture state machine and active turns: idle → pressed → dragging → settling → idle.
 // Several turns can be in flight at once (a flick while the previous page is still settling).
 
-import type { Params } from '../config';
+import type { Params } from './config';
 import { anchorAtEdge, axisFromPointer, deformPoint, spineLimit, type Axis, type Spine, type Vec2 } from './math';
 import { isSettled, stepSpring, type Spring } from './spring';
 
@@ -55,7 +55,7 @@ export type Stage = {
 
 const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R → 0
 
-export class Book {
+export class TurnController {
   turned: boolean[] = [];
   turns: Turn[] = [];
   pointer: Pointer | null = null;

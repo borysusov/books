@@ -34,7 +34,6 @@
         -webkit-touch-callout: none;
         -webkit-tap-highlight-color: transparent;
       }
-      #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
       #endcard {
         position: absolute; display: flex; flex-direction: column; gap: 8px;
         align-items: center; justify-content: center; color: var(--muted); font-size: 15px;
@@ -90,7 +89,6 @@
       <main id="stage-wrap">
         <div id="stage" class="frame">
           <div id="endcard"><div>End of preview</div><a href="mailto:hello@example.com">Contact</a></div>
-          <canvas id="gl"></canvas>
           <div id="overlay" hidden></div>
         </div>
       </main>

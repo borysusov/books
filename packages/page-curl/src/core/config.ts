@@ -1,10 +1,10 @@
-// Every tunable. Lengths are in page widths (W = 1) unless noted. Defaults are starting values
-// from docs/plan.md, untuned against Books (poc/public/reference/ was empty).
+// Every tunable of the viewer. Lengths are in page widths (W = 1) unless noted. Defaults are the
+// plan's starting values, not yet tuned against Apple Books on a device (see poc/NOTES.md).
 
 export const DEFAULTS = {
   layout: 'single' as 'single' | 'spread',
-  /** single mode: the curling sheet is the page image ('page') or the whole screen ('screen') */
-  sheet: 'page' as 'page' | 'screen',
+  /** single layout: what curls, the Page image ('page') or the whole viewer area ('screen') */
+  curlArea: 'page' as 'page' | 'screen',
   // radius R = clamp(k·L, rMin, rMax) · min(1, L / rSoft)
   k: 0.15,
   rMin: 0.05,
@@ -95,26 +95,6 @@ export const GROUPS: { title: string; ranges: Range[]; checks?: { key: BoolKey; 
   },
 ];
 
-const STORE = 'poc.params.v1';
-
-export function loadParams(): Params {
-  try {
-    const raw = localStorage.getItem(STORE);
-    if (raw) return sanitize(JSON.parse(raw));
-  } catch {
-    /* private mode or bad JSON: defaults */
-  }
-  return { ...DEFAULTS };
-}
-
-export function saveParams(p: Params): void {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(p));
-  } catch {
-    /* ignore */
-  }
-}
-
 /** Keep only known keys with the right types; unknown or missing keys fall back to defaults. */
 export function sanitize(input: unknown): Params {
   const out: Params = { ...DEFAULTS };
@@ -126,7 +106,7 @@ export function sanitize(input: unknown): Params {
     if (typeof def === 'number' && typeof v === 'number' && Number.isFinite(v)) (out[key] as number) = v;
     else if (typeof def === 'boolean' && typeof v === 'boolean') (out[key] as boolean) = v;
     else if (key === 'layout' && (v === 'single' || v === 'spread')) out.layout = v;
-    else if (key === 'sheet' && (v === 'page' || v === 'screen')) out.sheet = v;
+    else if (key === 'curlArea' && (v === 'page' || v === 'screen')) out.curlArea = v;
   }
   return out;
 }

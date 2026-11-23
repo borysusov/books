@@ -1,11 +1,12 @@
-// Writes placeholder pages (SVG) into public/pages/: a grid, a large page number, small text and
+#!/usr/bin/env node
+// Usage: page-curl-placeholders <out-dir>
+// Writes placeholder pages (SVG) into <out-dir>: a grid, a large page number, small text and
 // hairlines, so sharpness and distortion are easy to judge. SVG is rasterised in the browser at the
 // exact device-pixel size of the page. Real scans dropped into the same folder are used instead.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 
-const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'pages');
+const out = resolve(process.argv[2] ?? 'public/pages');
 mkdirSync(out, { recursive: true });
 
 const W = 1536; // a 3:4 portrait picture-book page

@@ -3,9 +3,33 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "description": "Apple Books-style page curl: a framework-free three.js viewer with a React wrapper.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react/index.ts"
+  },
+  "bin": {
+    "page-curl-placeholders": "./scripts/make-placeholders.mjs"
+  },
   "scripts": {
-    "lint": "eslint . --no-error-on-unmatched-pattern",
-    "typecheck": "echo 'stub: nothing to typecheck until phase 2'",
-    "test": "echo 'stub: no tests until phase 2'"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "three": "0.187.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/three": "0.187.0",
+    "react": "19.3.1",
+    "three": "0.187.0",
+    "vitest": "5.1.1"
   }
 }

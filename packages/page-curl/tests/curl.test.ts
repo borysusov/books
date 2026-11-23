@@ -9,8 +9,8 @@ import {
   type RadiusParams,
   type Spine,
   type Vec2,
-} from '../src/curl/math';
-import { isSettled, stepSpring, type Spring } from '../src/curl/spring';
+} from '../src/core/math';
+import { isSettled, stepSpring, type Spring } from '../src/core/spring';
 
 const H = 2.16; // portrait phone page, W = 1
 const spine: Spine = { a: { x: 0, y: 0 }, b: { x: 0, y: H } };
