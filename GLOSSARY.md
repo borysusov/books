@@ -1,0 +1,71 @@
+# Books
+
+A presentation site for three illustrated children's books, with a page-turn viewer that feels like Apple Books.
+
+## Language
+
+**Book**:
+One of the illustrated children's books presented on the site, each published in a single Book language.
+_Avoid_: title, album, publication
+
+**Book language**:
+The language a Book is printed in (Belarusian or Russian); it never changes with the Site language.
+_Avoid_: edition language, locale
+
+**Site language**:
+The language of the site's own text: Russian, Belarusian, Polish or English, chosen by the visitor.
+_Avoid_: locale, UI language
+
+### The book
+
+**Cover**:
+The front of a Book; it is the first Page and does not count toward the Preview length.
+_Avoid_: title page, front page
+
+**Page**:
+One side of a Sheet, carrying one illustration or text from a Book.
+_Avoid_: face, side, leaf
+
+**Sheet**:
+A leaf of paper that turns as a unit, with a Page on each side.
+_Avoid_: leaf, page
+
+**Spread**:
+Two facing Pages seen together, as in an open printed book.
+_Avoid_: double page, two-page view
+
+**Turn**:
+Moving one Sheet from one side of the book to the other.
+_Avoid_: flip, page flip, swipe
+
+### The site
+
+**Screen**:
+One route of the site as a visitor sees it, e.g. the home screen or a Book's screen.
+_Avoid_: page (reserved for Book pages), view
+
+**Shelf**:
+The row of Book thumbnails on the home screen, used to jump to a Book.
+_Avoid_: carousel, gallery, book list
+
+**Widget**:
+A self-contained unit on a Screen that an Owner can move, resize and configure in Edit mode, e.g. the Shelf or a Book viewer.
+_Avoid_: block, component, control
+
+**Edit mode**:
+The state of the site for a signed-in Owner, where Widgets can be arranged and Books updated.
+_Avoid_: admin, CMS, dashboard
+
+**Owner**:
+A person allowed to sign in and use Edit mode; visitors never sign in.
+_Avoid_: admin, user, editor
+
+### Access
+
+**Preview**:
+The opening pages of a Book that any visitor can turn through; the pages after it are never published.
+_Avoid_: sample, demo, free pages
+
+**End card**:
+What a visitor reaches after the last Preview page: an invitation to get in touch now, and to buy later.
+_Avoid_: paywall, outro, end screen

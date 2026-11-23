@@ -1,17 +1,21 @@
 # Plan: three-book site with an Apple Books–style page curl
 
-Status as of 2026-11-22. This is an implementation plan for a coding agent. Versions, prices and limits come only from research notes with links; anything derived by us (formula derivations, starting constants) is labelled as such.
+Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decisions in `docs/adr/`, vocabulary in `GLOSSARY.md`). This is an implementation plan for a coding agent. Versions, prices and limits come only from research notes with links; anything derived by us (formula derivations, starting constants) is labelled as such.
 
 ## Summary
 
-- **Order of work:** (0) repository scaffold → (1) page-curl prototype in `poc/` → **grill-me session** on the open questions → (2+) the full project. Phases 0 and 1 are specified for immediate execution; phases after grill-me are provisional.
-- **Repository:** a pnpm workspace with three parts: `poc/` (Vite, prototype), `packages/page-curl` (the page-turn component with no dependency on the site; published to npm later), `apps/site` (Next.js).
+- **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed → (4) sign-in + Edit mode → (5) Book-to-Book flip + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
+- **Architecture (ADR-0001):** a modular monolith. One Next.js app is a thin shell over feature packages (`features/books`, `features/editor`, `features/auth`, `packages/page-curl`, `packages/ui`) with public entry points only and lint-enforced boundaries; pnpm workspaces + Turborepo. A future personal hub app imports the same packages. No micro-frontends.
 - **Site stack:** Next.js 16.4.6 (App Router) + React 19.3.1 + TypeScript 6.0.3 + Tailwind 4.3.5, Node 24 LTS, pnpm 12.21.0.
 - **Page turn:** a custom viewer on three.js r187 (`WebGLRenderer` + `ShaderMaterial`, WebGL2). The page is a mesh; the cylinder bend is computed in the vertex shader; the curl axis is derived from the grab point and the pointer position. Ready-made flipbook libraries do not give this kind of pointer-following bend.
-- **Editor:** an in-place edit mode on the site itself ("like Notion, but simpler"): an Edit button, blocks get outlined, they can be added, moved and resized on a grid, images are dropped into a block. Test stage is local only (`NODE_ENV=development`); publishing is commit + redeploy.
-- **Content:** `content/books.json` and `content/site.json` plus derivatives cut with sharp (1024/2048/4096, AVIF + WebP). No database.
-- **Privacy:** public derivatives are created only for the cover and the preview pages. Originals never reach `public/` or git.
-- **Hosting:** Railway (EU West, Amsterdam). Editor in production (R2 + iron-session), purchase (`buyUrl` field, Stripe Payment Link) and publishing the component are optional phases 6–8.
+- **Screens:** a white home screen with the Shelf (Book thumbnails); a Book opens with an animation; a vertical scroll or swipe flips to the next Book like a heavy block rotating on a spring, a horizontal drag turns Pages. On iPhone a Book fills the screen and nothing else scrolls. One Page on phones, a Spread on wide screens, with a per-Book "always one page" override.
+- **Edit mode (ADR-0002):** on the live site. Owners (an allow-list of Google accounts) sign in and land in Edit mode: a warm graph-paper canvas where Widgets are moved and resized on the grid, every action autosaves to a draft, undo steps back, Publish makes the draft live. Visitors never sign in.
+- **Content (ADR-0003):** `draft.json` and `published.json` in Cloudflare R2 with conditional writes; no database unless the sign-in session needs one. The first Books are seeded by a local command before Edit mode exists.
+- **Privacy (ADR-0004):** originals only in a private R2 bucket; public web copies (1024/2048/4096, AVIF + WebP) only for the Cover and the Preview (default: Cover + 2 Pages, set per Book).
+- **Languages:** Site language ru, be, pl, en (fallback en; be/ru browsers get be/ru); each Book keeps its own Book language (Belarusian or Russian). Layouts and animations must take labels of any length; error messages follow the Site language.
+- **Selling:** planned from day one as stubs only: `buyUrl` on a Book and a feature flag; the End card shows an e-mail button now.
+- **Quality:** Vitest, Playwright on real gestures, Storybook for components; every feature package carries its own tests and stories.
+- **Hosting:** Railway (EU West, Amsterdam) for the app, R2 for content and images.
 
 ## Decisions
 
@@ -52,12 +56,11 @@ zod is needed for the manifest schema, but the notes have no version for it — 
 | Fragment-only curl (single quad) | No real silhouette or perspective, hand-made edge antialiasing, awkward touch inversion (inference in the notes) | [gl-transitions](https://raw.githubusercontent.com/gl-transitions/gl-transitions/master/transitions/InvertedPageCurl.glsl) |
 | Vercel Hobby | Terms allow personal/non-commercial use only | [Vercel terms](https://vercel.com/legal/terms) |
 | Cloudflare Workers for image processing | sharp does not run there: its Wasm build needs multi-threaded Wasm, an isolate has 128 MB | [sharp](https://sharp.pixelplumbing.com/install/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) |
-| Auth.js (next-auth) | `latest` = v4 (4.24.15), v5 is still beta; the project moved under Better Auth | [npm](https://registry.npmjs.org/next-auth), [authjs.dev](https://authjs.dev/getting-started/migrating-to-v5) |
+| Auth.js (next-auth) — revisit in the sign-in session (ADR-0002 needs Google sign-in) | `latest` = v4 (4.24.15), v5 is still beta; the project moved under Better Auth | [npm](https://registry.npmjs.org/next-auth), [authjs.dev](https://authjs.dev/getting-started/migrating-to-v5) |
 | Database, CMS | A JSON manifest is enough for 3 books; a CMS gets in the way of live preview in our own viewer (inference in the notes) | — |
 | KTX2/Basis (GPU texture compression) | Block artefacts on fine lines and text; with 4–8 textures in memory the saving is not needed (inference in the notes, not tested) | — |
 | TypeScript 7.0.2 | Native port without a compiler API; typescript-eslint does not accept it | [TS 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) |
 | Railway Bucket for public images | Public buckets are not supported | [Railway](https://docs.railway.com/storage-buckets) |
-| Turborepo | Not needed for three packages; plain pnpm workspaces are enough (version not researched) | — |
 
 ### Conflicts between research notes, and how they were resolved
 
@@ -110,6 +113,8 @@ Copy this section into `AGENTS.md`.
 - [ ] R2: presigned URLs work only on the S3 endpoint, not on a custom domain; no POST forms; `r2.dev` is for development only ([R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)).
 
 ## Architecture
+
+> Superseded in part after the grill-me session: the package layout follows ADR-0001, `content/*.json` moves to R2 (ADR-0003), blocks are now Widgets, and the editor is no longer dev-only (ADR-0002). The tree, data types and phases below are redrawn when phase 2 is specified.
 
 ### Routes and files
 
@@ -302,102 +307,50 @@ As R → 0 this becomes a plain flat fold along the perpendicular bisector of G�
 - **Decisions the PoC must produce:** shader (A) or CPU (B); `single` or `spread`; whether the cone is needed; working parameter values.
 - **Out of scope:** React wrapper, site, editor, image pipeline, deployment.
 
-### Checkpoint: grill-me
+### Checkpoint: grill-me ✔ (2026-11-23)
 
-After the PoC, a question session on the "Open questions" section, taking `poc/NOTES.md` into account. Phases 2–8 below are provisional; this document is updated after the session.
+Outcomes are in the Summary, `docs/adr/0001`–`0004` and `GLOSSARY.md`. The PoC decisions that need the iPhone comparison (shader A or CPU B, the cone, final parameters, closeness to Books) stay open; phase 2 moves the curl into a package with the current defaults and does not wait for them.
 
-### 2. `packages/page-curl` and the site scaffold (provisional)
+### 2. Feature packages and Turborepo (provisional)
 
-- **Goal:** the PoC core becomes a package and the Next.js site consumes it.
-- **Tasks:**
-  - Package: move `curl/*`, textures and config into `src/core` (no React). A React wrapper `PageCurl` as a separate entry point: `'use client'`, three.js lifecycle in `useEffect` with full cleanup. Props: `pages`, `layout`, `quality`, `onPageChange`, an end-of-preview slot. Imperative handle: `next()`, `prev()`, `goTo()`. `StaticBook` as the fallback. `poc/` switches to importing from the package and stays as the component's playground.
-  - Site: `pnpm create next-app` in `apps/site` (App Router, TypeScript, Tailwind, ESLint), bring versions in line with the table; `cacheComponents: true`; Vitest, Playwright (chromium); wire up the workspace package; a dev-only `/lab/viewer` page; context loss, reduced motion, `EndCard`; a test hook `window.__viewer.getState()` and `data-page`, `data-state` attributes.
-- **Acceptance:**
-  - `pnpm -r build` passes; `pnpm list next react typescript tailwindcss` shows the versions from the table; `apps/site` has no `middleware.ts` and no `tailwind.config.*`.
-  - Playwright: drag from the right edge past the middle (`page.mouse` with `steps`) → `data-page` +1; a short drag → no change; `ArrowRight` → +1; after the last sheet `data-state="end"` and `EndCard` is visible; `emulateMedia({ reducedMotion: 'reduce' })` → the page changes without animation; `WEBGL_lose_context.loseContext()` → the page stays visible; at rest `getState().rendering === false`.
-  - Build: three ends up only in the viewer's lazy chunk.
-- **Out of scope:** real scans, the editor, site design.
+- Restructure the workspace per ADR-0001: `apps/site` (thin Next.js shell), `features/*`, `packages/page-curl`, `packages/ui`; Turborepo tasks for build, lint, typecheck, test, storybook; a lint rule that forbids importing another package's internals.
+- Move `poc/src/curl/*`, textures and config into `packages/page-curl` (core without React plus a React wrapper); rename to the glossary's vocabulary (Page, Sheet, Spread, Turn); `poc/` imports from the package and stays the playground.
+- Acceptance: `pnpm turbo run lint typecheck test` passes from a clean clone; a deliberate cross-package internal import fails lint; the PoC still runs from the package.
 
-### 3. Image pipeline and the in-place editor (test stage, provisional)
+### 3. Public site, deployed (provisional)
 
-- **Goal:** in development mode, click Edit on the site, add a book block, drop scans into it, move and resize blocks on the grid — and see the result immediately in the real viewer.
-- **Tasks:**
-  - Pipeline: `sharp@0.35.5`, zod schema (`schema.ts`), `processImage.ts` (one module shared by the script and the editor), `storage.ts` (interface + fs implementation), `process-images.ts`, `check-public.ts`.
-  - Editor: `EditModeProvider` and an Edit/Done toolbar; `book`, `text`, `image` blocks; grid on `react-grid-layout@2.2.3` (fallback: CSS grid + dnd-kit); block chrome: outline, drag handle, resize handle, delete, settings popover; "add block". Book settings: dropzone (`react-dropzone`), page order (dnd-kit sortable), `layout`, `previewCount`, texts, status. For files still processing, preview uses a `blob:` URL (browsers cannot show TIFF — a placeholder until the derivative is ready).
-  - Saving: autosave to `content/site.json` and `content/books.json` through `/api/edit/*` Route Handlers (files via `request.formData()`), undo of the last change.
-  - Isolation: editor code is loaded through `next/dynamic` only when `NODE_ENV=development`; outside dev `/api/edit/*` respond with `notFound()`.
-- **Acceptance:**
-  - Vitest: JPEG/PNG/TIFF fixtures yield up to 3 sizes × 2 formats, long side ≤ 4096, no upscaling, a `blurDataURL` present; the hash is stable; the manifest passes the schema; a page beyond the preview limit is rejected.
-  - Playwright (dev): add a book block → file into the dropzone → the page is visible in the viewer; resize a block → `w`, `h` change in `content/site.json`; reordering pages changes the order in `content/books.json`; undo restores the previous state.
-  - `pnpm build && pnpm start`: `curl -i localhost:3000/api/edit/upload` → 404; client chunks of public pages contain no editor code (check the build report).
-  - `pnpm check:public` passes.
-- **Out of scope:** auth, cloud storage, deployment.
+- Home screen with the Shelf, Book screen with the viewer and the End card (e-mail button; buy button behind the flag), the four Site languages, content read from `published.json` in R2, the local seeding command for the first Books, deployment to Railway.
+- Keeps the old phase 2 and 4 checks that still apply: Playwright drag past the middle → next Page, short drag → no change, arrow keys, End card after the last Preview Page, reduced motion, context loss, three only in the viewer's lazy chunk, sitemap and robots.
 
-### 4. Site pages (provisional)
+### 4. Sign-in and Edit mode (provisional, after the sign-in and Edit mode sessions)
 
-- **Goal:** a white, minimal site: a home page built from layout blocks (`content/site.json`), a book page, contact.
-- **Tasks:** `next-intl@4.15.3`: `routing.ts` (`defineRouting`), `navigation.ts` (`createNavigation`), `request.ts`, `proxy.ts`, `app/[locale]/`, `generateStaticParams`; exclude `/lab` and `/api/edit` from the matcher; covers through `next/image` with `placeholder="blur"`; `generateMetadata` with `await params`, `alternates.languages`; `sitemap.ts`, `robots.ts` (disallow `/lab`); `ensureStatic = 'navigation'` on the book page; font through `next/font` with `latin`, `latin-ext`, `cyrillic` subsets; only `published` books are shown.
-- **Acceptance:** `pnpm build` passes with `ensureStatic`; Playwright: home → 3 covers → click → book page → page turn works; with JS disabled the book page shows the static cover (`StaticBook`); `curl localhost:3000/sitemap.xml` lists all books and locales; `robots.txt` disallows `/lab`.
-- **Out of scope:** prices, purchase, legal pages.
+- Google sign-in for allow-listed Owners; Edit mode on the graph-paper grid; Widgets move and resize; autosave to `draft.json`, undo, Publish; uploads of originals to the private bucket and web copies of Preview pages to the public one; every edit route checks the session and `Origin`.
 
-### 5. Deployment to Railway (provisional)
+### 5. Book-to-Book flip and polish (provisional, after the design session)
 
-- **Goal:** the site on its own domain.
-- **Tasks:** Railway Hobby ($5/month minimum, includes $5 of usage), region EU West Amsterdam ([pricing](https://railway.com/pricing), [regions](https://docs.railway.com/reference/regions)); `output: 'standalone'`; env `PORT`, `HOSTNAME=0.0.0.0`; domain, preferably with DNS on Cloudflare (needed for R2 and Access in phase 6); CI: lint, typecheck, test, build.
-- **Note:** the container disk is ephemeral and there is no dev editor in production. Content update: local editor → commit `content/books.json` + `public/books/` → redeploy.
-- **Acceptance:** the production URL opens over HTTPS; `/api/edit/*` → 404; the page turn works on iPhone and Android; `curl -I` on a derivative returns 200.
-- **Out of scope:** editor in production, payment.
+- The heavy-block flip between Books on vertical scroll or swipe, the opening animation from the Shelf, Apple-guideline polish, Storybook coverage of every Widget.
 
-### 6. (Optional) Editor in production
+### 6. Shop stubs on (when wanted)
 
-- **Goal:** uploading pages from the browser without a developer.
-- **Tasks:**
-  - R2: `books-originals` (private, no public domain, `r2.dev` off) and `books-public` (custom domain `img.<domain>`). 10 GB-months free, egress free ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)).
-  - Upload: `POST /api/edit/upload-url` issues a presigned PUT (`expiresIn: 300`, Content-Type signed, key `originals/{bookId}/{uuid}.{ext}`) → the browser sends the file with XHR and progress → `POST /api/edit/process`: `HeadObject` (size), first bytes through `file-type`, sharp, derivatives written only for preview pages.
-  - Manifest: `manifest/draft.json` and `manifest/published.json` in R2; publishing is `updateTag('books')` from a Server Action.
-  - Auth: a shared password (scrypt hash in `ADMIN_PASSWORD_HASH`), `iron-session` (`SESSION_SECRET` ≥ 32 characters; cookie `httpOnly`, `secure`, `sameSite: 'strict'`); session check in every Route Handler and Server Action; `Origin` check; in-memory login rate limit (5 failures per 15 minutes). A second layer when DNS is on Cloudflare: Access (Free plan, up to 50 users, [Cloudflare](https://www.cloudflare.com/plans/sase-zero-trust.md)).
-  - Remove the dev-only guard, replace the fs `storage` implementation with R2; `images.remotePatterns` for the image domain.
-- **Acceptance:** without the cookie every `/api/edit/*` → 401; a request without `Origin` → 403; `curl` on an object in `books-originals` without a signature → denied; `books-public` holds no objects missing from the published manifest; after publishing the book page updates without a deploy.
-- **Out of scope:** roles, CMS, database.
-
-### 7. (Optional) Extension point: purchase
-
-- **Now:** the site is informational, with no prices and no buttons. The schema has `buyUrl?: string` on a book; the link is shown in `EndCard` and on the book page only when the value is set and the flag `NEXT_PUBLIC_ENABLE_BUY=1` is on.
-- **Simplest option:** a Stripe Payment Link — a plain link `https://buy.stripe.com/...?locale=pl`, no backend of our own ([Stripe](https://docs.stripe.com/payment-links/customize)). It supports a shipping address with a country restriction, a fixed shipping rate per order, adjustable quantity and a terms-consent checkbox. It does not support shipping that depends on the number of books ([Stripe](https://docs.stripe.com/payments/during-payment/charge-shipping.md?ui=full-page)) or stock counted in copies.
-- **Precondition:** seller details and legal pages, per the project document "Чек-лист запуска - Польша" (launch checklist, Poland); not repeated here. The Przelewy24 payment method adds its own website requirements ([P24](https://docs.stripe.com/payments/p24)); it is not required.
-- **Acceptance:** in Stripe test mode the link opens the page in Polish, a test payment goes through, and the order with its address is visible in the Dashboard.
-
-### 8. (Optional) Publishing the component
-
-- **Goal:** `packages/page-curl` as an open npm package and a portfolio piece. Basis: the research found no open, maintained React library with a true pointer-following bend (see "Rejected").
-- **Tasks:** name and licence (see "Open questions"); ESM build + types; `three` and `react` as `peerDependencies`, with the core working without React; README with a GIF, the API and limitations; a demo based on `poc/`; a short write-up of the technique (cylinder, axis from the pointer, shadows) with an honest comparison to the libraries in "Rejected".
-- **Acceptance:** `pnpm pack` → install into a clean Vite project → the page turn works.
+- `buyUrl` and the feature flag go live with a Stripe Payment Link; legal pages per the Poland launch checklist first. Publishing `page-curl` to npm stays an optional later step.
 
 ## Open questions
 
-| # | Question | Options | The plan assumes |
-|---|---|---|---|
-| 1 | Single page or spread | `single` everywhere; `spread` on wide screens; set per book | `single` on phones, chosen per book in the editor; the cover is the first sheet |
-| 2 | What "the first 2 pages" means | 2 pages / 2 spreads; does the cover count | The cover does not count; `previewCount = 2` units (pages in `single`, spreads in `spread`) |
-| 3 | Scans | per page / per spread | Per page; if spreads, `processImage` cuts them in half |
-| 4 | Page aspect ratios of the three books | — | Taken from the file (`w`, `h`); needed for scene layout |
-| 5 | Languages and default locale | ru, be, pl, en (the lists in the notes differ: one also has `uk`) | Test stage — `ru`; `pl` is added before selling is enabled |
-| 6 | Informational site or shop | no prices and no "buy" / phase 7 | Informational: e-mail only |
-| 7 | Domain | — | Not `.pl`, name not chosen; DNS on Cloudflare |
-| 8 | Is an editor in production needed | local + redeploy / phase 6 | Local is enough |
-| 9 | `EndCard` text and action | "End of preview" + e-mail / + "buy" | Text + contact link |
-| 10 | Sound and haptics | yes / no | No |
-| 11 | How close to Apple | "similar" / tuned against a screen recording | Tuned by eye next to a real iPhone: there is no frame-by-frame reference |
-| 12 | Cone on corner grabs | off / `uTaper` | Off, can be turned on from the panel |
-| 13 | Turning back, and buttons | gesture only / + buttons and keys | Gesture + buttons + keyboard |
-| 14 | Shader or CPU | A (GLSL) / B (deformation in JavaScript) | A; decided after the PoC |
-| 15 | Editor grid | number of columns; free placement / auto-compaction | 12 columns, vertical auto-compaction (starting value) |
-| 16 | Mobile layout | derived from the desktop grid / defined separately | Blocks in one column ordered by `y`, then `x` |
-| 17 | Block types | `book`, `text`, `image`; anything else | These three |
-| 18 | Component package | name, licence, whether to open-source | Name not chosen; MIT; publishing is phase 8 |
-| 19 | Fate of `poc/` | component playground / delete after phase 2 | Stays as the playground |
+Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground); block types (now Widgets, settled in the Edit mode session).
 
-The defaults in rows 5–7 come from project context (the books' languages, the wish about the domain, the undecided "shop or showcase site" choice), not from the notes.
+Still open:
+
+| Topic | Decided in |
+|---|---|
+| Shader (A) or CPU (B); cone; final curl parameters; how close to Books | iPhone comparison in `poc/NOTES.md` |
+| Auth library, Google, allow-list, sessions; whether a database is needed | sign-in session |
+| Routing, layouts for labels of any length, localised errors | languages session |
+| Home screen, Book-to-Book flip, graph-paper Edit mode, Apple guidelines | design session |
+| Widget types, grid and snapping, undo depth | Edit mode session |
+| Page aspect ratios of the three Books | taken from the scans when they arrive |
+| Domain name | before deployment in phase 3 |
+| Sound and haptics | not discussed; default no |
+| Package name and licence for `page-curl` | before publishing it |
 
 ## Not verified
 

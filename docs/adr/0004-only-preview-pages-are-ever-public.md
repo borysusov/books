@@ -1,0 +1,3 @@
+# Only Preview pages are ever public
+
+The scans are the illustrator's print files and the Books are for sale later, so the full Books must never be downloadable. Originals live only in a private R2 bucket (uploaded from Edit mode, or by a local seeding command before Edit mode exists). Web copies (1024 / 2048 / 4096 px, AVIF + WebP) are generated only for the Cover and the Preview pages and go to a public bucket on our own domain; a check fails if the public bucket holds any file the published document does not reference. The viewer therefore has no textures beyond the Preview, and the End card is where a Book stops.
