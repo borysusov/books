@@ -10,7 +10,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 - **Page turn:** a custom viewer on three.js r187 (`WebGLRenderer` + `ShaderMaterial`, WebGL2). The page is a mesh; the cylinder bend is computed in the vertex shader; the curl axis is derived from the grab point and the pointer position. Ready-made flipbook libraries do not give this kind of pointer-following bend.
 - **Screens:** a white home screen with the Shelf (Book thumbnails); a Book opens with the Opening animation; a vertical swipe, wheel or ↑/↓ Switches to the next Book like a cube rotating on a spring, a horizontal drag turns Pages. The Book screen has a fixed layout and never scrolls. One Page on phones, a Spread on wide screens, with a per-Book "always one page" override. Details in "Design" under Decisions.
 - **Edit mode (ADR-0002):** on the live site. Owners (an allow-list of Google accounts) sign in and land in Edit mode: a warm graph-paper canvas where Widgets are moved and resized on the grid, every action autosaves to a draft, undo steps back, Publish makes the draft live. Visitors never sign in.
-- **Content (ADR-0003):** `draft.json` and `published.json` in Cloudflare R2 with conditional writes; no database unless the sign-in session needs one. The first Books are seeded by a local command before Edit mode exists.
+- **Content (ADR-0003):** `draft.json` and `published.json` in Cloudflare R2 with conditional writes; no database (sign-in needs none either, ADR-0007). The first Books are seeded by a local command before Edit mode exists.
 - **Privacy (ADR-0004):** originals only in a private R2 bucket; public web copies (1024/2048/4096, AVIF + WebP) only for the Cover and the Preview (default: Cover + 2 Pages, set per Book).
 - **Languages:** Site language ru, be, pl, en in every URL (`/be/books/<slug>`), negotiated from `Accept-Language` with fallback en; each Book keeps its own Book language (Belarusian or Russian), and its Title is always the printed one (ADR-0005). Layouts take labels of any length; errors follow the Site language. Details in "Languages" under Decisions.
 - **Selling:** planned from day one as stubs only: `buyUrl` on a Book and a feature flag; the End card shows an e-mail button now.
@@ -43,7 +43,8 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | @dnd-kit/core + @dnd-kit/sortable | 6.3.1 + 10.0.0 | Phase 3: page order inside a book; fallback for the grid. The old stable API, not `@dnd-kit/react` 0.5.3 | [npm](https://registry.npmjs.org/@dnd-kit/core) |
 | next-intl | 4.15.3 | Phase 4: peer `next ^16`, `proxy.ts` | [npm](https://registry.npmjs.org/next-intl) |
 | @aws-sdk/client-s3 + s3-request-presigner | 3.1175.0 | Phase 6: presigned PUT to R2 (alternative: aws4fetch 1.0.20) | [R2 docs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) |
-| iron-session | 9.1.0 | Phase 6: encrypted httpOnly cookie | [npm](https://registry.npmjs.org/iron-session) |
+| iron-session | 9.1.1 | Phase 4: the Owner session as an encrypted httpOnly cookie (ADR-0007). v9 types reads as `Partial<T>` and throws on a `Date`, so store `signedInAt` as a number. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/iron-session) |
+| openid-client | 6.9.1 | Phase 4: Google sign-in (discovery, PKCE, `state`, ID token validation), ADR-0007. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/openid-client) |
 | file-type | 22.3.0 | Phase 6: magic-byte check; ESM-only | [npm](https://registry.npmjs.org/file-type) |
 
 
@@ -57,8 +58,10 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | Fragment-only curl (single quad) | No real silhouette or perspective, hand-made edge antialiasing, awkward touch inversion (inference in the notes) | [gl-transitions](https://raw.githubusercontent.com/gl-transitions/gl-transitions/master/transitions/InvertedPageCurl.glsl) |
 | Vercel Hobby | Terms allow personal/non-commercial use only | [Vercel terms](https://vercel.com/legal/terms) |
 | Cloudflare Workers for image processing | sharp does not run there: its Wasm build needs multi-threaded Wasm, an isolate has 128 MB | [sharp](https://sharp.pixelplumbing.com/install/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) |
-| Auth.js (next-auth) — revisit in the sign-in session (ADR-0002 needs Google sign-in) | `latest` = v4 (4.24.15), v5 is still beta; the project moved under Better Auth | [npm](https://registry.npmjs.org/next-auth), [authjs.dev](https://authjs.dev/getting-started/migrating-to-v5) |
-| Database, CMS | A JSON manifest is enough for 3 books; a CMS gets in the way of live preview in our own viewer (inference in the notes) | — |
+| Auth.js (next-auth) | `latest` = v4 (4.24.15), v5 is still 5.0.0-beta.32; the project moved under Better Auth (ADR-0007) | [npm](https://registry.npmjs.org/next-auth), [authjs.dev](https://authjs.dev/getting-started/migrating-to-v5) |
+| Better Auth 1.7.29 | Works without a database (stateless cookies), but brings plugins, adapters and its own cookie layout we would not use (ADR-0007) | [npm](https://registry.npmjs.org/better-auth), [sessions](https://better-auth.com/docs/concepts/session-management) |
+| Arctic | Deprecated by its author in July 2026 | [GitHub](https://github.com/pilcrowonpaper/arctic) |
+| Database, CMS | A JSON manifest is enough for 3 books; a CMS gets in the way of live preview in our own viewer (inference in the notes). Sign-in needs none either (ADR-0007, 2026-12-01) | — |
 | KTX2/Basis (GPU texture compression) | Block artefacts on fine lines and text; with 4–8 textures in memory the saving is not needed (inference in the notes, not tested) | — |
 | TypeScript 7.0.2 | Native port without a compiler API; typescript-eslint does not accept it | [TS 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) |
 | Railway Bucket for public images | Public buckets are not supported | [Railway](https://docs.railway.com/storage-buckets) |
@@ -225,6 +228,21 @@ Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × preview
 | Components | Every UI building block (dropdown, dialog, sheet, button, tooltip, …) comes from shadcn/ui in `packages/ui`, restyled to the decisions above; features never hand-roll one (ADR-0006, 2026-12-01). |
 | Sound and haptics | None (iOS Safari has no Vibration API). |
 
+### Sign-in (sign-in session, 2026-12-01)
+
+| Topic | Decision |
+|---|---|
+| Allow-list | Env var `OWNER_EMAILS` on Railway, comma-separated, lower-cased; never in the repo. Adding or removing an Owner = change it and redeploy. |
+| Identity | The Google email, accepted only when the ID token's `email_verified` is true (it may arrive as the string `"true"`; normalise). `sub` is not used: it is unknown until a first sign-in. |
+| Library | `openid-client` + `iron-session` in `features/auth`, about 100 lines of our own (ADR-0007). |
+| Session | Stateless iron-session cookie holding `{ email, signedInAt }`; `Secure`, `HttpOnly`, `SameSite=Lax` (the OAuth callback is a cross-site redirect); 30 days from sign-in, not extended by activity. Every check re-reads the current Allow-list. Rotating the secret signs everyone out. No database. |
+| Routes | `/[locale]/sign-in` is unlinked, `noindex`, not in the sitemap; Owners bookmark it. Callback at `/api/auth/callback`. Edit mode is its own tree under `/[locale]/edit/…`; public Screens never read the session and stay static. `proxy.ts` guards `/*/edit/**` with a cheap cookie check, and every Route Handler and Server Action checks `getOwner()` again (plus `Origin` in Route Handlers). |
+| Not on the Allow-list | No cookie is set; a plain "This account can't edit this site" message in the Site language, with a link home. Nothing is logged or stored. |
+| Sign-out | A control in Edit mode; a Server Action clears the cookie and goes to the home screen in the current Site language. |
+| `features/auth` API | `getOwner()` (the Owner's email or `null`, after the Allow-list check) and the sign-in, callback and sign-out handlers. `features/editor` never reads the cookie itself. |
+| Google | Consent screen published "In production" with only `openid email profile`: no verification, no test-user list, so the env var is the only Allow-list. A second OAuth client with a `localhost` redirect for development; no dev bypass flag. Tests seal a session cookie with a test secret. |
+| Audit trail | None; no Owner email is written into `draft.json` or `published.json`. |
+
 ### Image pipeline
 
 | Step | Decision |
@@ -367,9 +385,9 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 - Home screen with the Shelf, Book screen with the viewer and the End card (e-mail button; buy button behind the flag), the four Site languages per "Languages" (prefixed routes, negotiation, dictionaries with the missing-key check, the pseudo-language screenshots), content read from `published.json` in R2, the local seeding command for the first Books, deployment to Railway.
 - Keeps the old phase 2 and 4 checks that still apply: Playwright drag past the middle → next Page, short drag → no change, arrow keys, End card after the last Preview Page, reduced motion, context loss, three only in the viewer's lazy chunk, sitemap and robots.
 
-### 4. Sign-in and Edit mode (provisional, after the sign-in and Edit mode sessions)
+### 4. Sign-in and Edit mode (provisional, after the Edit mode session; sign-in settled 2026-12-01)
 
-- Google sign-in for allow-listed Owners; Edit mode on the graph-paper grid; Widgets move and resize; autosave to `draft.json`, undo, Publish; uploads of originals to the private bucket and web copies of Preview pages to the public one; every edit route checks the session and `Origin`.
+- Google sign-in for Owners on the Allow-list, per "Sign-in" under Decisions and ADR-0007; Edit mode on the graph-paper grid; Widgets move and resize; autosave to `draft.json`, undo, Publish; uploads of originals to the private bucket and web copies of Preview pages to the public one; every edit route checks the session and `Origin`.
 
 ### 5. Switch, Opening and polish (provisional)
 
@@ -381,14 +399,14 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ## Open questions
 
-Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005. Design session (2026-12-01): home screen, Shelf, Book screen, Opening, Switch, fonts, Apple guidelines, dark mode, sound and haptics; see "Design" under Decisions.
+Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005. Design session (2026-12-01): home screen, Shelf, Book screen, Opening, Switch, fonts, Apple guidelines, dark mode, sound and haptics; see "Design" under Decisions. Sign-in session (2026-12-01): Google sign-in, Allow-list, sessions, no database; see "Sign-in" under Decisions and ADR-0007.
 
 Still open:
 
 | Topic | Decided in |
 |---|---|
 | Shader (A) or CPU (B); cone; final curl parameters; how close to Books | iPhone comparison in `poc/NOTES.md` |
-| Auth library, Google, allow-list, sessions; whether a database is needed | sign-in session |
+| ~~Auth library, Google, allow-list, sessions; whether a database is needed~~ | resolved 2026-12-01 in the sign-in session: openid-client + iron-session, no database (ADR-0007) |
 | ~~Routing, layouts for labels of any length, localised errors~~ | resolved 2026-12-01 in the languages session |
 | ~~Home screen, Book-to-Book flip, Apple guidelines~~ | resolved 2026-12-01 in the design session |
 | Graph-paper look of Edit mode | Edit mode session |

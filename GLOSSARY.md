@@ -73,8 +73,16 @@ The state of the site for a signed-in Owner, where Widgets can be arranged and B
 _Avoid_: admin, CMS, dashboard
 
 **Owner**:
-A person allowed to sign in and use Edit mode; visitors never sign in.
+A person allowed to sign in and use Edit mode; Visitors never sign in.
 _Avoid_: admin, user, editor
+
+**Allow-list**:
+The Google accounts of the Owners; only these can sign in.
+_Avoid_: whitelist, admin list
+
+**Visitor**:
+Anyone using the site who is not signed in as an Owner; a Visitor never signs in and has no account.
+_Avoid_: user, guest, customer
 
 ### Access
 
