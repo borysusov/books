@@ -165,7 +165,7 @@
   }
 
   /* the ‹ ⓘ › glyphs */
-  .book-screen :is(a, button) > [aria-hidden] {
+  .book-screen .glyph {
     font-size: 1.5rem;
     line-height: 1;
   }
