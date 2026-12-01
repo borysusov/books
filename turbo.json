@@ -2,7 +2,7 @@
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": ["eslint.boundaries.js", "eslint.config.js", "tsconfig.base.json"],
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": [".next/**", "!.next/cache/**", "dist/**"] },
+    "build": { "dependsOn": ["^build"], "env": ["CONTACT_EMAIL"], "outputs": [".next/**", "!.next/cache/**", "dist/**"] },
     "transit": { "dependsOn": ["^transit"] },
     "lint": { "dependsOn": ["transit"] },
     "typecheck": { "dependsOn": ["transit"] },

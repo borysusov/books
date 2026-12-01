@@ -427,6 +427,8 @@ export class Viewer {
     };
     on('pointerdown', (e) => {
       if (e.button !== 0 || !this.inputEnabled) return;
+      // a press on a link or button in the end slot is theirs: capturing it would retarget the click to the container
+      if ((e.target as Element).closest('a, button')) return;
       try {
         c.setPointerCapture(e.pointerId);
       } catch {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
+import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 
 // The placeholder Books from `features/books/scripts/seed.ts`:
@@ -96,6 +97,24 @@ test('the Turn buttons count Pages, announce them and stop at the End card', asy
   await expect(page.locator('.end-card')).toContainText(en.Book.endBody);
   await prev(page).click();
   await expect(counter(page)).toContainText('3 / 3');
+});
+
+test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by keyboard', async ({ page }) => {
+  await open(page, one);
+  const mail = page.getByRole('link', { name: en.Book.contact });
+  await expect(mail).toHaveCount(0); // hidden under the Pages until the end
+  for (let i = 0; i < 3; i++) await next(page).click();
+  const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', 'Книга-заглушка'));
+  await expect(mail).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
+  const box = (await mail.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press('Shift+Tab'); // from › to ‹
+  await page.keyboard.press('Shift+Tab');
+  await expect(mail).toBeFocused();
+  // a click reaches the link through the viewer's drag handling (mailto: itself would leave the browser)
+  await mail.evaluate((a) => a.addEventListener('click', (e) => { e.preventDefault(); a.dataset.clicked = ''; }));
+  await mail.click();
+  await expect(mail).toHaveAttribute('data-clicked');
 });
 
 test('arrow keys Turn', async ({ page }) => {
