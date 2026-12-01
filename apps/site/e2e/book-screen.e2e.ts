@@ -72,7 +72,7 @@ test('one Page on phones, a Spread on wide screens; a `single` Book is always on
   await open(page, two, sizes.phone);
   await expect(counter(page)).toHaveText(/^1 \/ 5/);
   await open(page, two);
-  await expect(counter(page)).toHaveText(/^1 \/ 3/);
+  await expect(counter(page)).toHaveText(/^1 \/ 3Spread 1 of 3$/);
   await open(page, one);
   await expect(counter(page)).toHaveText(/^1 \/ 3/);
 });
@@ -87,6 +87,7 @@ test('the Turn buttons count Pages, announce them and stop at the End card', asy
   await next(page).click();
   await expect(page.locator('.book-counter')).toHaveText(en.Book.endTitle); // screen readers only, so not `:visible`
   await expect(next(page)).toBeDisabled();
+  await expect(next(page)).toBeFocused(); // still focusable, so keyboard users are not dropped out of the controls
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
   await expect(page.locator('.end-card')).toContainText(en.Book.endBody);
   await prev(page).click();

@@ -210,7 +210,6 @@
     min-width: 4rem;
     text-align: center;
     font-variant-numeric: tabular-nums;
-    color: #6e6e73; /* 4.8:1 on white */
   }
 
   .end-card {

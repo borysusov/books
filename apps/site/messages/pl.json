@@ -40,6 +40,7 @@
     "next": "Następna strona",
     "language": "{language, select, be {Po białorusku} ru {Po rosyjsku} other {}}",
     "page": "Strona {n} z {m}",
+    "spread": "Rozkładówka {n} z {m}",
     "endTitle": "Koniec fragmentu",
     "endBody": "Dalszy ciąg w wydaniu drukowanym."
   }
