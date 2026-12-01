@@ -38,11 +38,11 @@ type Props = {
   /** Image URLs, Cover first. */
   pages: string[];
   /** The End card's `mailto:` link; without one the End card has no e-mail button. */
-  contact?: string;
+  contactHref?: string;
 };
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, layout, pages, contact }: Props) {
+export function BookViewer({ slug, layout, pages, contactHref }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -94,8 +94,8 @@ export function BookViewer({ slug, layout, pages, contact }: Props) {
           <div className="end-card" aria-hidden={!atEnd} inert={!atEnd}>
             <h2>{t('endTitle')}</h2>
             <p className="secondary">{t('endBody')}</p>
-            {contact && (
-              <a href={contact} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
+            {contactHref && (
+              <a href={contactHref} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
                 {t('contact')}
               </a>
             )}
