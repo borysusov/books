@@ -21,7 +21,7 @@ export type PageCurlProps = {
   index?: number;
   /** Overrides of the tuned defaults. Pass a stable object (memoise it) to avoid re-applying. */
   params?: Partial<Params>;
-  /** Number of Sheets turned; equals the Sheet count when the end is reached. */
+  /** Number of Sheets turned, counted when a Turn is committed (not when it lands); equals the Sheet count when the end is reached. */
   onPageChange?(index: number): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;

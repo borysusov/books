@@ -88,8 +88,11 @@ export class TurnController {
     this.turned = Array.from({ length: nSheets }, (_, j) => j < Math.min(keepIndex, nSheets));
   }
 
+  /** Sheets turned, counting each in-flight Sheet by its Turn's target (a held one by the side it started from). */
   get index(): number {
-    return this.turned.filter(Boolean).length;
+    let n = 0;
+    for (let j = 0; j < this.stage.nSheets; j++) if (this.side(j) === 'L') n++;
+    return n;
   }
 
   get spine(): Spine {

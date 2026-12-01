@@ -27,7 +27,7 @@ export type ViewerOptions = {
   params?: Params;
   /** Rect of the (right-hand) Page inside the container, in CSS px, for an end card under it. */
   onLayout?(page: Rect): void;
-  /** Number of Sheets turned changed (0 = Cover showing, count = end reached); first called once the pages load. */
+  /** Number of Sheets turned changed: a Turn counts once committed (click, key, or a release that completes it), not when it lands; 0 = Cover showing, count = end reached; first called once the pages load. */
   onPageChange?(index: number): void;
   /** After every drawn frame. */
   onFrame?(): void;
