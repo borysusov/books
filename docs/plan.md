@@ -4,11 +4,11 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 
 ## Summary
 
-- **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed → (4) sign-in + Edit mode → (5) Book-to-Book flip + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
+- **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed → (4) sign-in + Edit mode → (5) Switch, Opening + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
 - **Architecture (ADR-0001):** a modular monolith. One Next.js app is a thin shell over feature packages (`features/books`, `features/editor`, `features/auth`, `packages/page-curl`, `packages/ui`) with public entry points only and lint-enforced boundaries; pnpm workspaces + Turborepo. A future personal hub app imports the same packages. No micro-frontends.
 - **Site stack:** Next.js 16.4.6 (App Router) + React 19.3.1 + TypeScript 6.0.3 + Tailwind 4.3.5, Node 24 LTS, pnpm 12.21.0.
 - **Page turn:** a custom viewer on three.js r187 (`WebGLRenderer` + `ShaderMaterial`, WebGL2). The page is a mesh; the cylinder bend is computed in the vertex shader; the curl axis is derived from the grab point and the pointer position. Ready-made flipbook libraries do not give this kind of pointer-following bend.
-- **Screens:** a white home screen with the Shelf (Book thumbnails); a Book opens with an animation; a vertical scroll or swipe flips to the next Book like a heavy block rotating on a spring, a horizontal drag turns Pages. On iPhone a Book fills the screen and nothing else scrolls. One Page on phones, a Spread on wide screens, with a per-Book "always one page" override.
+- **Screens:** a white home screen with the Shelf (Book thumbnails); a Book opens with the Opening animation; a vertical swipe, wheel or ↑/↓ Switches to the next Book like a cube rotating on a spring, a horizontal drag turns Pages. The Book screen has a fixed layout and never scrolls. One Page on phones, a Spread on wide screens, with a per-Book "always one page" override. Details in "Design" under Decisions.
 - **Edit mode (ADR-0002):** on the live site. Owners (an allow-list of Google accounts) sign in and land in Edit mode: a warm graph-paper canvas where Widgets are moved and resized on the grid, every action autosaves to a draft, undo steps back, Publish makes the draft live. Visitors never sign in.
 - **Content (ADR-0003):** `draft.json` and `published.json` in Cloudflare R2 with conditional writes; no database unless the sign-in session needs one. The first Books are seeded by a local command before Edit mode exists.
 - **Privacy (ADR-0004):** originals only in a private R2 bucket; public web copies (1024/2048/4096, AVIF + WebP) only for the Cover and the Preview (default: Cover + 2 Pages, set per Book).
@@ -203,6 +203,26 @@ Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × preview
 | Edit mode | Each piece of Owner text shows which Site languages are missing (`pl · en missing`); never blocks Publish. Editing UI is for the Edit mode session. |
 | Naming | `locale` in code (next-intl, `[locale]`); "Site language" everywhere else. |
 
+### Design (design session, 2026-12-01)
+
+| Topic | Decision |
+|---|---|
+| Screens and routes | Home screen `/[locale]`, Book screen `/[locale]/books/[slug]`. A Switch updates the URL with `history.replaceState`, so Back returns to the home screen. No wrap-around: a spring bounce after the last Book; the home screen is reached only through the back control. |
+| Home screen | Fixed: only the language switcher, top right. Everything else (Shelf, site title, intro text) is an Owner-placed Widget; no fixed header, logo or footer (a legal-pages footer link arrives with phase 6). |
+| Book screen | Fixed layout, the same for every Book, not Widget-arranged. Never scrolls on any device. Top bar inside the safe area: back to the Shelf (left), ⓘ and the language switcher (right). Below it, small: printed Title, Translated title, "In Belarusian". Middle: the Book, as large as fits. Bottom: ‹ › Turn buttons with "3 / 5". Right edge: Book dots. The description opens in a sheet from ⓘ. |
+| Phone landscape | Viewport height < 500 px: Title rows hidden, a thin top bar, ‹ › buttons overlay the sides of the Book, the counter becomes a small overlay. |
+| Shelf | Flat Cover thumbnails with a soft drop shadow, the printed Title on one line beneath (ellipsis). Order set by an Owner. Horizontal scroll with snap when the Books do not fit; no arrows. Only published Books. |
+| Opening | A shared-element transition (View Transitions API) grows the Cover from the Shelf into the closed Book; no automatic first Turn. Reverse on going back, landing on the current Book's thumbnail. Crossfade under reduced motion. A direct visit to a Book URL has no Opening. |
+| Switch | A cube rotating about a horizontal axis: follows the finger, past a threshold or a flick springs to the next face with slight overshoot, a short drag springs back. During the Switch both faces are static images in CSS 3D; the curl canvas resumes after settling. Order = Shelf order. |
+| Switch input | Phone: vertical swipe (the viewer's `touch-action` becomes `none`). Desktop: wheel/trackpad with a threshold, one gesture = one Switch, momentum ignored; ↑/↓ keys. Book dots on every device, also buttons, ≥ 44×44 pt. |
+| Turn vs Switch | The axis locks after ~10 px: mostly horizontal = Turn, mostly vertical = Switch, no change mid-gesture. Horizontal trackpad swipe (`deltaX`) Turns, with the same threshold. |
+| Position memory | Switching away and back reopens a Book on the same Page, in memory for the tab only. A fresh visit to a Book URL starts at the Cover. |
+| Loading | While a Book screen is open, the Cover and first Page of the neighbouring Books prefetch; a face not yet loaded shows the blur placeholder. The rest of a Book's Pages load after the Switch settles. |
+| Fonts | System stack only (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, …`): SF Pro, Segoe UI and Roboto cover Cyrillic (ў U+045E and і U+0456 are in the basic block) and Polish. No web font. If one is ever added: a single variable font via `next/font` with `cyrillic` + `latin-ext` subsets. |
+| Apple guidelines | Touch targets ≥ 44×44 pt; `viewport-fit=cover` + `env(safe-area-inset-*)`; text in `rem`; contrast ≥ 4.5:1; no Turn gestures starting within 20 px of the left edge on iOS (system back swipe); springs settle in ~0.3–0.5 s; reduced motion everywhere. No PWA. |
+| Theme | Light only; no dark mode. |
+| Sound and haptics | None (iOS Safari has no Vibration API). |
+
 ### Image pipeline
 
 | Step | Decision |
@@ -349,9 +369,9 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 - Google sign-in for allow-listed Owners; Edit mode on the graph-paper grid; Widgets move and resize; autosave to `draft.json`, undo, Publish; uploads of originals to the private bucket and web copies of Preview pages to the public one; every edit route checks the session and `Origin`.
 
-### 5. Book-to-Book flip and polish (provisional, after the design session)
+### 5. Switch, Opening and polish (provisional)
 
-- The heavy-block flip between Books on vertical scroll or swipe, the opening animation from the Shelf, Apple-guideline polish, Storybook coverage of every Widget.
+- The Switch between Books, the Opening from the Shelf, the Apple-guideline checklist, Storybook coverage of every Widget; all per "Design" under Decisions.
 
 ### 6. Shop stubs on (when wanted)
 
@@ -359,7 +379,7 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ## Open questions
 
-Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005.
+Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005. Design session (2026-12-01): home screen, Shelf, Book screen, Opening, Switch, fonts, Apple guidelines, dark mode, sound and haptics; see "Design" under Decisions.
 
 Still open:
 
@@ -368,11 +388,12 @@ Still open:
 | Shader (A) or CPU (B); cone; final curl parameters; how close to Books | iPhone comparison in `poc/NOTES.md` |
 | Auth library, Google, allow-list, sessions; whether a database is needed | sign-in session |
 | ~~Routing, layouts for labels of any length, localised errors~~ | resolved 2026-12-01 in the languages session |
-| Home screen, Book-to-Book flip, graph-paper Edit mode, Apple guidelines | design session |
+| ~~Home screen, Book-to-Book flip, Apple guidelines~~ | resolved 2026-12-01 in the design session |
+| Graph-paper look of Edit mode | Edit mode session |
 | Widget types, grid and snapping, undo depth | Edit mode session |
 | Page aspect ratios of the three Books | taken from the scans when they arrive |
 | Domain name | before deployment in phase 3 |
-| Sound and haptics | not discussed; default no |
+| ~~Sound and haptics~~ | resolved 2026-12-01: none |
 | ~~Package name and licence for `page-curl`~~ | resolved 2026-12-01: MIT for the whole repo; `page-curl` stays a workspace package and is not published to npm |
 
 ## Not verified

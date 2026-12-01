@@ -56,8 +56,16 @@ _Avoid_: page (reserved for Book pages), view
 The row of Book thumbnails on the home screen, used to jump to a Book.
 _Avoid_: carousel, gallery, book list
 
+**Opening**:
+The animation that grows a Cover from the Shelf into the closed Book on its Book screen.
+_Avoid_: intro, zoom
+
+**Switch**:
+Moving from one Book to the next or previous one on the Book screen, in Shelf order.
+_Avoid_: flip, swipe, scroll
+
 **Widget**:
-A self-contained unit on a Screen that an Owner can move, resize and configure in Edit mode, e.g. the Shelf or a Book viewer.
+A self-contained unit on a Screen that an Owner can move, resize and configure in Edit mode, e.g. the Shelf; Widgets exist only on the home screen, the Book screen has a fixed layout.
 _Avoid_: block, component, control
 
 **Edit mode**:
