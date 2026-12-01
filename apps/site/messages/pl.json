@@ -34,6 +34,7 @@
   },
   "Book": {
     "back": "Wszystkie książki",
+    "books": "Książki",
     "info": "O książce",
     "close": "Zamknij",
     "prev": "Poprzednia strona",

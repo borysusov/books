@@ -4,16 +4,16 @@ import type { PageCurlHandle, PageSource } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 // three.js stays out of the server bundle and out of every other chunk
 const PageCurl = dynamic(() => import('@books/page-curl/react').then((m) => m.PageCurl), { ssr: false });
 
 /** A Spread needs a landscape screen that is not a phone on its side (those are under 500 px tall). */
-const WIDE = '(orientation: landscape) and (min-height: 500px)';
-const REDUCE = '(prefers-reduced-motion: reduce)';
+export const WIDE = '(orientation: landscape) and (min-height: 500px)';
+export const REDUCE = '(prefers-reduced-motion: reduce)';
 
-function useMedia(query: string) {
+export function useMedia(query: string) {
   return useSyncExternalStore(
     (onChange) => {
       const m = matchMedia(query);
@@ -29,7 +29,7 @@ function useMedia(query: string) {
  * Pages shown per Book (0 = the Cover, the page count = the End card), in memory for this tab: a language switch or
  * a Spread ↔ one-Page change reopens the same Page; a fresh visit starts at the Cover (docs/plan.md "Position memory").
  */
-const remembered = new Map<string, number>();
+export const remembered = new Map<string, number>();
 
 type Props = {
   slug: string;
@@ -39,10 +39,43 @@ type Props = {
   pages: PageSource[];
   /** The End card's `mailto:` link; without one the End card has no e-mail button. */
   contactHref?: string;
+  /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
+  hidden?: boolean;
+  /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
+  onReady?(): void;
+  /** Shown over the Book, in its place (the Switch's cube). */
+  children?: ReactNode;
 };
 
+/** Keys meant for the Book: not with a modifier, not in a text field, and not while a sheet or menu is open. */
+export const forBook = (e: KeyboardEvent) =>
+  !e.defaultPrevented &&
+  !e.altKey &&
+  !e.ctrlKey &&
+  !e.metaKey &&
+  !(e.target as Element).closest?.('[popover], input, textarea') &&
+  // an open sheet or menu owns the keys, also before focus has moved into it
+  !document.querySelector('[role=dialog], [role=menu]');
+
+/** The End card: shown after the last Preview Page; `hidden` while it is under the Pages. */
+export function EndCard({ hidden, contactHref }: { hidden?: boolean; contactHref?: string }) {
+  const t = useTranslations('Book');
+  return (
+    // inert: out of the Tab order while it is under the Pages
+    <div className="end-card" aria-hidden={hidden} inert={hidden}>
+      <h2>{t('endTitle')}</h2>
+      <p className="secondary">{t('endBody')}</p>
+      {contactHref && (
+        <a href={contactHref} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
+          {t('contact')}
+        </a>
+      )}
+    </div>
+  );
+}
+
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, layout, pages, contactHref }: Props) {
+export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, children }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -61,16 +94,14 @@ export function BookViewer({ slug, layout, pages, contactHref }: Props) {
       remembered.set(slug, n);
       setPagesShown(n);
       setReady(true);
+      onReady?.();
     },
-    [spread, pages.length, slug],
+    [spread, pages.length, slug, onReady],
   );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-      if ((e.target as Element).closest?.('[popover], input, textarea')) return;
-      // an open sheet or menu owns the keys, also before focus has moved into it
-      if (document.querySelector('[role=dialog], [role=menu]')) return;
+      if (!forBook(e)) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') curl.current?.next();
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') curl.current?.prev();
       else return;
@@ -91,19 +122,10 @@ export function BookViewer({ slug, layout, pages, contactHref }: Props) {
         index={turned}
         params={params}
         onPageChange={onPageChange}
-        end={
-          // inert: out of the Tab order while it is under the Pages
-          <div className="end-card" aria-hidden={!atEnd} inert={!atEnd}>
-            <h2>{t('endTitle')}</h2>
-            <p className="secondary">{t('endBody')}</p>
-            {contactHref && (
-              <a href={contactHref} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
-                {t('contact')}
-              </a>
-            )}
-          </div>
-        }
+        style={hidden ? { visibility: 'hidden' } : undefined}
+        end={<EndCard hidden={!atEnd} contactHref={contactHref} />}
       />
+      {children}
       <div className="book-turns">
         <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={!ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
           <span aria-hidden className="glyph">‹</span>

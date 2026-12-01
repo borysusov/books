@@ -194,8 +194,85 @@
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .book-view {
+  /* the Book and, on the right edge, the Book dots */
+  .book-main {
     min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .book-dots {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .book-dots .dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #8e8e93; /* 3.3:1 on white, as a control must */
+  }
+
+  .book-dots [aria-current='true'] .dot {
+    background: #1d1d1f;
+    scale: 1.25;
+  }
+
+  .book-view,
+  .cube {
+    grid-area: 1 / 1;
+    min-height: 0;
+  }
+
+  /*
+   * The Switch: a cube turning about a horizontal axis, its faces the size of the Book's box. JS sets --turn in
+   * quarter turns (+1: the next Book comes up from below); --dir places the incoming face below (1) or above (-1).
+   */
+  .cube {
+    position: relative;
+    container-type: size;
+  }
+
+  .cube-body,
+  .cube-face {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+  }
+
+  /* the perspective of the curl's camera (25° field of view): about 2.3 heights away */
+  .cube-body {
+    transform: perspective(226cqh) translateZ(-50cqh) rotateX(calc(var(--turn, 0) * 90deg));
+  }
+
+  .cube-face {
+    display: grid;
+    place-items: center;
+    backface-visibility: hidden;
+    transform: translateZ(50cqh);
+  }
+
+  .cube-face[data-face='to'] {
+    transform: rotateX(calc(var(--dir) * -90deg)) translateZ(50cqh);
+  }
+
+  /* the Page (or Spread) as large as fits, centred like the curl's */
+  .cube-page {
+    display: flex;
+    width: min(100cqw, 100cqh * var(--aspect));
+    height: min(100cqh, 100cqw / var(--aspect));
+  }
+
+  .cube-page > * {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .cube-page img {
+    display: block;
+    background-size: cover; /* the blur placeholder until the image is in */
   }
 
   .book-turns {
