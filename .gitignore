@@ -14,6 +14,7 @@ poc/public/reference/*
 apps/site/public/lab/pages/
 next-env.d.ts
 *.tsbuildinfo
+features/books/.placeholders/
 features/books/.originals/
 features/books/.store/
 test-results/
