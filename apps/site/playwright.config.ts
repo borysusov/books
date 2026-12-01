@@ -9,8 +9,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL: `http://localhost:${port}`, ...devices['Desktop Chrome'] },
   webServer: {
-    // a production build with the pseudo-language switched on
-    command: `next build && next start -p ${port}`,
+    // placeholder Books in the local store, then a production build with the pseudo-language switched on
+    command: `pnpm --filter @books/books seed && next build && next start -p ${port}`,
     env: { NEXT_PUBLIC_PSEUDO_LOCALE: '1' },
     url: `http://localhost:${port}/en`,
     reuseExistingServer: !process.env.CI,

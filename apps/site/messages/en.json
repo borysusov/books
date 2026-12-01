@@ -5,8 +5,8 @@
   },
   "Home": {
     "title": "Books",
-    "intro": "Illustrated picture books for children. The Shelf arrives soon.",
-    "books": "{count, plural, one {# book is on its way} other {# books are on their way}}"
+    "intro": "Illustrated picture books for children.",
+    "shelf": "Shelf"
   },
   "NotFound": {
     "title": "Page not found",

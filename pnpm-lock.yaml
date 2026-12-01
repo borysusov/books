@@ -193,6 +193,9 @@ importers:
 
   apps/site:
     dependencies:
+      '@books/books':
+        specifier: workspace:*
+        version: link:../../features/books
       '@books/page-curl':
         specifier: workspace:*
         version: link:../../packages/page-curl

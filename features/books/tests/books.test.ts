@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
-import { PUBLISHED_KEY, folderStorage, processImage, unreferencedPublicFiles, type Storage } from '../src/node.ts';
+import { PUBLISHED_KEY, folderStorage, processImage, shelfBooks, unreferencedPublicFiles, type Storage } from '../src/node.ts';
 
 const image = (slug: string, hash: string): PageImage => ({
   id: hash,
@@ -105,6 +105,18 @@ describe('public-files check and storage', () => {
   it('treats every file as stray when nothing is published', async () => {
     await pub.put('books/x/a-1024.webp', 'x');
     expect(await unreferencedPublicFiles(content, pub)).toEqual(['books/x/a-1024.webp']);
+  });
+
+  it('the Shelf: only published Books, in Shelf order; empty when nothing is published', async () => {
+    expect(await shelfBooks(content)).toEqual([]);
+    await publish(
+      manifest(
+        book({ id: 'b1', slug: 'one', shelfOrder: 2 }),
+        book({ id: 'b2', slug: 'two', shelfOrder: 0, status: 'draft' }),
+        book({ id: 'b3', slug: 'three', shelfOrder: 1 }),
+      ),
+    );
+    expect((await shelfBooks(content)).map((b) => b.slug)).toEqual(['three', 'one']);
   });
 
   it('folder storage gets, lists by prefix and refuses keys outside its root', async () => {

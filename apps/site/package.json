@@ -13,6 +13,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@books/books": "workspace:*",
     "@books/page-curl": "workspace:*",
     "next": "16.4.6",
     "next-intl": "4.15.3",
