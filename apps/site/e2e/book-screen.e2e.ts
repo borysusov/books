@@ -128,6 +128,7 @@ test('arrow keys Turn', async ({ page }) => {
 });
 
 test('a drag past the middle Turns, a short drag springs back', async ({ page }) => {
+  test.slow(); // two animated drags in CI's software WebGL: 20–28 s of the default 30 s
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await drag(page, 0.9, 0.7);
