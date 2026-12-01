@@ -230,3 +230,25 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   expect(meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.02);
   await page.mouse.up();
 });
+
+test('a Cover wider than its Pages (placeholder-three, #67) keeps its own shape: the Book takes the Pages’ shape', async ({ page }) => {
+  const three = '/en/books/placeholder-three';
+  const pageAspect = 1536 / 2048; // the placeholder Pages; the Cover is 4% wider
+  await open(page, three);
+  const box = await pageBox(page);
+  expect(box.width / box.height).toBeCloseTo(pageAspect, 2);
+
+  // the cube's static face of that Cover, half way into a Switch from placeholder-two: in the Pages' shape, not stretched
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, two);
+  const view = (await page.locator('.book-view:visible').boundingBox())!;
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.8);
+  await page.mouse.down();
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.65, { steps: 12 });
+  const face = page.locator('.cube [data-face=to] .cube-page');
+  await expect(face.locator('img')).toBeVisible();
+  const [w, h, fit] = await face.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight, getComputedStyle(el.querySelector('img')!).objectFit]);
+  expect(w / h).toBeCloseTo(pageAspect, 2);
+  expect(fit).toBe('contain');
+  await page.mouse.up();
+});

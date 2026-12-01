@@ -20,6 +20,9 @@ test('the Shelf shows the published Books in Shelf order, linking to their Book 
     await expect(cover).toHaveText(b.title);
     await expect(cover.locator('img')).toHaveJSProperty('complete', true);
     expect(await cover.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    // at its own shape, neither stretched nor cropped: placeholder-three's Cover is wider than its Pages (#67)
+    const [shown, own] = await cover.locator('img').evaluate((img: HTMLImageElement) => [img.width / img.height, img.naturalWidth / img.naturalHeight]);
+    expect(shown).toBeCloseTo(own, 2);
   }
 });
 

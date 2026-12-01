@@ -23,7 +23,7 @@ export type ScreenBook = {
   /** Page images, Cover first, each as its web copies (smallest first), and the blur placeholder of each. */
   pages: ImageVariant[][];
   blurs: string[];
-  /** The Cover's width / height. */
+  /** A Page's width / height (the Cover may differ a little, and is fitted inside). */
   aspect: number;
   /** The End card's `mailto:` link; without one the End card has no e-mail button. */
   contactHref: string | undefined;

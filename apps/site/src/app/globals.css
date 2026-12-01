@@ -277,6 +277,7 @@
 
   .cube-page img {
     display: block;
+    object-fit: contain; /* a Cover a little larger than the Pages, fitted as the viewer fits it */
     background-size: cover; /* the blur placeholder until the image is in */
   }
 
