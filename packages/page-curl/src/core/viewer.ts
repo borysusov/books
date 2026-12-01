@@ -13,7 +13,7 @@ import {
   type Texture,
 } from 'three';
 import { DEFAULTS, type Params } from './config';
-import { TurnController, type Stage, type Turn } from './gesture';
+import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures } from './textures';
 
@@ -36,6 +36,8 @@ export type ViewerOptions = {
   keepAlive?(): boolean;
   /** Every pointer event the viewer handles (recording). */
   onPointer?(kind: PointerKind, e: PointerEvent): void;
+  /** A vertical drag (the axis locks at the drag threshold). Without it a vertical drag does nothing. */
+  onVerticalDrag?(drag: VerticalDrag): void;
 };
 
 const uniforms = () => ({
@@ -107,7 +109,7 @@ export class Viewer {
     this.params = opts.params ?? { ...DEFAULTS };
     const c = opts.container;
     if (getComputedStyle(c).position === 'static') c.style.position = 'relative';
-    c.style.touchAction = 'pan-y'; // vertical pans stay with the browser; horizontal drags turn Pages
+    c.style.touchAction = 'none'; // horizontal drags Turn Pages, vertical drags go to the host
     c.style.userSelect = 'none';
     c.style.setProperty('-webkit-user-select', 'none');
     c.style.setProperty('-webkit-touch-callout', 'none');
@@ -136,7 +138,7 @@ export class Viewer {
         return { x: camera.position.x + nx * tan * camera.aspect * dist, y: camera.position.y + ny * tan * dist };
       },
     };
-    this.ctrl = new TurnController(this.params, this.stage);
+    this.ctrl = new TurnController(this.params, this.stage, opts.onVerticalDrag && ((d) => opts.onVerticalDrag?.(d)));
 
     const under = () =>
       new Mesh(
@@ -445,6 +447,14 @@ export class Viewer {
       this.opts.onPointer?.('up', e);
       this.ctrl.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.wake();
+    });
+    on('wheel', (e) => {
+      if (!this.inputEnabled) return;
+      const k = e.deltaMode === 1 ? 16 : 1; // lines → px
+      if (this.ctrl.wheel(e.deltaX * k, e.deltaY * k, e.timeStamp)) {
+        e.preventDefault(); // no browser back/forward swipe
+        this.wake();
+      }
     });
     on('pointercancel', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;

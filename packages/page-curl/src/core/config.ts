@@ -14,6 +14,7 @@ export const DEFAULTS = {
   mesh: 128, // segments across the page width (rows follow the aspect, square cells)
   grabZone: 0.2, // tap zone at the outer edges; drags start anywhere on the page
   dragThreshold: 8, // CSS px
+  wheelThreshold: 40, // CSS px of horizontal wheel / trackpad movement that Turns a Page
   completeAt: 0.5,
   flickVelocity: 0.4, // W/s
   omega: 16,
@@ -77,6 +78,7 @@ export const GROUPS: { title: string; ranges: Range[]; checks?: { key: BoolKey; 
     ranges: [
       { key: 'grabZone', label: 'tap zone (×W)', min: 0.05, max: 0.5, step: 0.01 },
       { key: 'dragThreshold', label: 'drag threshold px', min: 0, max: 20, step: 1 },
+      { key: 'wheelThreshold', label: 'wheel threshold px', min: 5, max: 200, step: 5 },
       { key: 'completeAt', label: 'complete at progress', min: 0.1, max: 0.9, step: 0.01 },
       { key: 'flickVelocity', label: 'flick velocity W/s', min: 0.05, max: 3, step: 0.05 },
       { key: 'omega', label: 'spring ω rad/s', min: 4, max: 40, step: 0.5 },
