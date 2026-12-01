@@ -1,0 +1,90 @@
+import { z } from 'zod';
+
+// The published manifest (docs/plan.md, "Data"). Everything in it is public, so the schema is strict:
+// an unknown key (say, a private original's location) is rejected rather than passed through.
+
+export const LOCALES = ['ru', 'be', 'pl', 'en'] as const;
+export const BOOK_LANGUAGES = ['be', 'ru'] as const;
+/** Long side of each web copy, in px. */
+export const SIZES = [1024, 2048, 4096] as const;
+
+const l10n = z.partialRecord(z.enum(LOCALES), z.string().min(1));
+
+/** A path in the public store, e.g. `/books/<slug>/<hash>-1024.webp`. */
+const publicPath = z.string().regex(/^\/books\/[a-z0-9-]+\/[0-9a-f]+-\d+\.(avif|webp)$/);
+
+const variant = z.strictObject({
+  w: z.int().positive(),
+  h: z.int().positive(),
+  avif: publicPath,
+  webp: publicPath,
+});
+
+export const pageImageSchema = z.strictObject({
+  id: z.string().min(1),
+  hash: z.string().regex(/^[0-9a-f]+$/),
+  w: z.int().positive(),
+  h: z.int().positive(),
+  variants: z.array(variant).min(1),
+  blurDataURL: z.string().startsWith('data:image/webp;base64,'),
+  alt: l10n.optional(),
+});
+
+export const bookSchema = z
+  .strictObject({
+    id: z.string().min(1),
+    slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    status: z.enum(['draft', 'published']),
+    layout: z.enum(['single', 'spread']),
+    /** Book language. */
+    language: z.enum(BOOK_LANGUAGES),
+    /** Printed Title, in the Book language (ADR-0005). */
+    title: z.string().min(1),
+    /** Translated title per Site language. */
+    titleTranslation: l10n,
+    description: l10n,
+    cover: pageImageSchema,
+    /** Preview Pages only, in order; the Cover is not one of them. */
+    pages: z.array(pageImageSchema),
+    /** Preview length: Pages for `single`, Spreads for `spread`. */
+    previewCount: z.int().nonnegative(),
+    /** Position on the Shelf, ascending. */
+    shelfOrder: z.int().nonnegative(),
+    updatedAt: z.iso.datetime(),
+    buyUrl: z.url().optional(),
+  })
+  // Privacy invariant (ADR-0004): nothing past the Preview is ever public.
+  .refine((b) => b.pages.length <= previewPageLimit(b), {
+    message: 'pages go beyond the Preview',
+    path: ['pages'],
+  });
+
+export const manifestSchema = z
+  .strictObject({ version: z.literal(1), books: z.array(bookSchema) })
+  .superRefine(({ books }, ctx) => {
+    for (const key of ['id', 'slug', 'shelfOrder'] as const) {
+      const seen = new Set();
+      books.forEach((b, i) => {
+        if (seen.has(b[key])) ctx.addIssue({ code: 'custom', message: `duplicate ${key}`, path: ['books', i, key] });
+        seen.add(b[key]);
+      });
+    }
+  });
+
+export type PageImage = z.infer<typeof pageImageSchema>;
+export type Book = z.infer<typeof bookSchema>;
+export type Manifest = z.infer<typeof manifestSchema>;
+
+/** How many Pages the Preview allows. */
+export function previewPageLimit(b: { layout: 'single' | 'spread'; previewCount: number }): number {
+  return b.layout === 'spread' ? 2 * b.previewCount : b.previewCount;
+}
+
+/** Every public-store key the manifest references. */
+export function referencedKeys(m: Manifest): Set<string> {
+  const keys = new Set<string>();
+  for (const b of m.books)
+    for (const img of [b.cover, ...b.pages])
+      for (const v of img.variants) for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
+  return keys;
+}

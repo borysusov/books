@@ -1,0 +1,129 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
+import { PUBLISHED_KEY, folderStorage, processImage, unreferencedPublicFiles, type Storage } from '../src/node.ts';
+
+const image = (slug: string, hash: string): PageImage => ({
+  id: hash,
+  hash,
+  w: 1536,
+  h: 2048,
+  variants: [{ w: 768, h: 1024, avif: `/books/${slug}/${hash}-1024.avif`, webp: `/books/${slug}/${hash}-1024.webp` }],
+  blurDataURL: 'data:image/webp;base64,AAAA',
+});
+
+const book = (over: Partial<Book> = {}): Book => ({
+  id: 'b1',
+  slug: 'book-1',
+  status: 'published',
+  layout: 'single',
+  language: 'ru',
+  title: 'Заглушка',
+  titleTranslation: { en: 'Placeholder' },
+  description: { en: 'Placeholder' },
+  cover: image('book-1', 'c0'),
+  pages: [image('book-1', 'a1'), image('book-1', 'a2')],
+  previewCount: 2,
+  shelfOrder: 0,
+  updatedAt: '2026-12-01T00:00:00Z',
+  ...over,
+});
+
+const manifest = (...books: Book[]): Manifest => ({ version: 1, books });
+
+describe('manifest schema', () => {
+  it('accepts a valid manifest', () => {
+    expect(manifestSchema.safeParse(manifest(book())).success).toBe(true);
+  });
+
+  it('rejects unknown keys, such as a private original', () => {
+    const b = { ...book(), cover: { ...image('book-1', 'c0'), originalKey: 'originals/book-1/cover.tif' } };
+    expect(manifestSchema.safeParse(manifest(b as Book)).success).toBe(false);
+  });
+
+  it('rejects an unknown Book language and an empty Title', () => {
+    expect(manifestSchema.safeParse(manifest(book({ language: 'pl' as 'ru' }))).success).toBe(false);
+    expect(manifestSchema.safeParse(manifest(book({ title: '' }))).success).toBe(false);
+  });
+
+  it('rejects duplicate slugs and Shelf orders', () => {
+    expect(manifestSchema.safeParse(manifest(book(), book({ id: 'b2' }))).success).toBe(false);
+    expect(manifestSchema.safeParse(manifest(book(), book({ id: 'b2', slug: 'book-2' }))).success).toBe(false);
+    expect(manifestSchema.safeParse(manifest(book(), book({ id: 'b2', slug: 'book-2', shelfOrder: 1 }))).success).toBe(true);
+  });
+
+  it('rejects a web copy outside the public books path', () => {
+    const cover = { ...image('book-1', 'c0'), variants: [{ w: 1, h: 1, avif: '/originals/x.avif', webp: '/books/book-1/c0-1024.webp' }] };
+    expect(manifestSchema.safeParse(manifest(book({ cover }))).success).toBe(false);
+  });
+});
+
+describe('Preview invariant (ADR-0004)', () => {
+  const pages = (n: number) => Array.from({ length: n }, (_, i) => image('book-1', `a${i}`));
+
+  it('single: at most previewCount Pages', () => {
+    expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(2) }))).success).toBe(true);
+    expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(3) }))).success).toBe(false);
+    expect(manifestSchema.safeParse(manifest(book({ previewCount: 0, pages: pages(1) }))).success).toBe(false);
+  });
+
+  it('spread: at most 2 × previewCount Pages', () => {
+    expect(manifestSchema.safeParse(manifest(book({ layout: 'spread', previewCount: 2, pages: pages(4) }))).success).toBe(true);
+    expect(manifestSchema.safeParse(manifest(book({ layout: 'spread', previewCount: 2, pages: pages(5) }))).success).toBe(false);
+  });
+});
+
+describe('public-files check and storage', () => {
+  let dir: string;
+  let content: Storage;
+  let pub: Storage;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'books-'));
+    content = folderStorage(join(dir, 'content'));
+    pub = folderStorage(join(dir, 'public'));
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  const publish = (m: Manifest) => content.put(PUBLISHED_KEY, JSON.stringify(m));
+
+  it('passes when every public file is referenced', async () => {
+    await publish(manifest(book()));
+    for (const h of ['c0', 'a1', 'a2']) for (const e of ['avif', 'webp']) await pub.put(`books/book-1/${h}-1024.${e}`, 'x');
+    expect(await unreferencedPublicFiles(content, pub)).toEqual([]);
+  });
+
+  it('fails on a file the published manifest does not reference', async () => {
+    await publish(manifest(book()));
+    await pub.put('books/book-1/c0-1024.webp', 'x');
+    await pub.put('books/book-1/a3-1024.webp', 'page past the Preview');
+    expect(await unreferencedPublicFiles(content, pub)).toEqual(['books/book-1/a3-1024.webp']);
+  });
+
+  it('treats every file as stray when nothing is published', async () => {
+    await pub.put('books/x/a-1024.webp', 'x');
+    expect(await unreferencedPublicFiles(content, pub)).toEqual(['books/x/a-1024.webp']);
+  });
+
+  it('folder storage gets, lists by prefix and refuses keys outside its root', async () => {
+    expect(await pub.get('nope')).toBeNull();
+    await pub.put('a/1', 'one');
+    await pub.put('b/2', 'two');
+    expect((await pub.get('a/1'))?.toString()).toBe('one');
+    expect(await pub.list('a/')).toEqual(['a/1']);
+    await expect(pub.put('../escape', 'x')).rejects.toThrow('bad storage key');
+  });
+
+  it('image pipeline: no upscaling, AVIF + WebP, hash names, 16 px blur', async () => {
+    const original = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#808080' } }).png().toBuffer();
+    const img = await processImage(original, { id: 'p1', slug: 'book-1', store: pub });
+    expect(img.variants).toEqual([
+      { w: 1024, h: 768, avif: `/books/book-1/${img.hash}-1024.avif`, webp: `/books/book-1/${img.hash}-1024.webp` },
+    ]);
+    expect(await pub.list()).toEqual([`books/book-1/${img.hash}-1024.avif`, `books/book-1/${img.hash}-1024.webp`]);
+    const blur = await sharp(Buffer.from(img.blurDataURL.split(',')[1]!, 'base64')).metadata();
+    expect([blur.format, blur.width, blur.height]).toEqual(['webp', 16, 12]);
+  });
+});

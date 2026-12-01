@@ -32,6 +32,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | tailwindcss + @tailwindcss/postcss | 4.3.5 | CSS-first, no config file | [Tailwind](https://tailwindcss.com/docs/installation/framework-guides/nextjs) |
 | three + @types/three | 0.187.0 (r187) | `WebGLRenderer` is the recommended path for pure WebGL2; three's minor releases are breaking | [npm](https://registry.npmjs.org/three), [manual](https://threejs.org/manual/en/webgpurenderer) |
 | vite | 8.3.8 | For `poc/` only: the shortest path to a page with three and no Next.js | [npm](https://registry.npmjs.org/vite) |
+| zod | 4.6.7 | Manifest schema (`features/books`), looked up 2026-12-01 | [npm](https://registry.npmjs.org/zod) |
 | sharp | 0.35.5 | Cutting derivatives; prebuilt binaries read TIFF | [sharp](https://sharp.pixelplumbing.com/install/) |
 | eslint / eslint-config-next / typescript-eslint | 10.15.0 / 16.4.6 / 8.73.0 | Flat config; what create-next-app installs | [npm](https://registry.npmjs.org/eslint) |
 | vitest | 5.1.1 | Unit tests for the maths and the pipeline | [npm](https://registry.npmjs.org/vitest) |
@@ -44,7 +45,6 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | iron-session | 9.1.0 | Phase 6: encrypted httpOnly cookie | [npm](https://registry.npmjs.org/iron-session) |
 | file-type | 22.3.0 | Phase 6: magic-byte check; ESM-only | [npm](https://registry.npmjs.org/file-type) |
 
-zod is needed for the manifest schema, but the notes have no version for it — see "Not verified".
 
 ### Rejected
 
@@ -414,7 +414,6 @@ Still open:
 | Exact Node patch; Node 24/26 in Railway's builder; whether Hobby services sleep | Not checked | nodejs.org, first deploy |
 | Railway cost ≈ $5/month | Estimated from unit prices; Next's memory use was not measured | First month's bill |
 | sharp API (`rotate`, `fit: 'inside'`, `toColourspace`, `limitInputPixels`), memory on a 30 MB TIFF | From memory | sharp documentation, phase 3 tests |
-| zod version | Not in the notes | `pnpm view zod version`, then pin |
 | Maintenance status of the old dnd-kit | No releases since December 2024 | GitHub |
 | R2: CORS format, conditional writes (`If-Match`), maximum single PUT; Cloudflare Access details | Unconfirmed | R2 documentation in phase 6 |
 | XHR for upload progress | From memory | Phase 6 |
