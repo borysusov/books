@@ -3,9 +3,11 @@
   "globalDependencies": ["eslint.boundaries.js", "eslint.config.js", "tsconfig.base.json"],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": [".next/**", "!.next/cache/**", "dist/**"] },
-    "lint": {},
-    "typecheck": {},
-    "test": {},
+    "transit": { "dependsOn": ["^transit"] },
+    "lint": { "dependsOn": ["transit"] },
+    "typecheck": { "dependsOn": ["transit"] },
+    "test": { "dependsOn": ["transit"] },
+    "e2e": { "dependsOn": ["transit"], "outputs": ["test-results/**", "playwright-report/**"], "passThroughEnv": ["CI", "E2E_PORT", "PLAYWRIGHT_BROWSERS_PATH"] },
     "dev": { "cache": false, "persistent": true }
   }
 }
