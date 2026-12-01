@@ -16,8 +16,15 @@ export default defineConfig({
     // placeholder Books in the local store, then a production build with the pseudo-language switched on
     command: `pnpm --filter @books/books seed && next build && next start -p ${port}`,
     // a throwaway session secret and a placeholder Allow-list, so e2e can seal its own session; no Google client;
-    // a placeholder contact address (the End card without one is checked by hand: it is baked into the static build)
-    env: { NEXT_PUBLIC_PSEUDO_LOCALE: '1', SESSION_SECRET: E2E_SESSION_SECRET, OWNER_EMAILS: E2E_OWNER, CONTACT_EMAIL: E2E_CONTACT },
+    // a placeholder contact address (the End card without one is checked by hand: it is baked into the static build);
+    // always the placeholder store, even when .env.local points BOOKS_STORE at the Owner's private Books
+    env: {
+      NEXT_PUBLIC_PSEUDO_LOCALE: '1',
+      SESSION_SECRET: E2E_SESSION_SECRET,
+      OWNER_EMAILS: E2E_OWNER,
+      CONTACT_EMAIL: E2E_CONTACT,
+      BOOKS_STORE: '../../features/books/.store',
+    },
     url: `http://localhost:${port}/en`,
     reuseExistingServer: !process.env.CI,
     timeout: 300_000, // seed (AVIF up to 4096 px, one thread) + a production build: ~3 min on a CI runner
