@@ -16,6 +16,18 @@ export const draft: Record<SiteLocale, boolean> = { ru: true, be: true, pl: true
 
 export const defaultLocale: SiteLocale = 'en';
 
+/** The switcher's labels: each language in its own name, no flags. */
+export const endonyms: Record<string, string> = { ru: 'Русский', be: 'Беларуская', pl: 'Polski', en: 'English', [pseudoLocale]: '[Énglísh]' };
+
+/**
+ * Languages the switcher offers: the non-draft ones plus the current one, so it always shows where the visitor is.
+ * Preview builds (dev, e2e) show drafts too, so their dictionaries can be reviewed.
+ */
+export function switcherLocales(current: string, showDrafts = pseudoEnabled): string[] {
+  const visible: string[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current);
+  return visible.includes(current) ? visible : [...visible, current];
+}
+
 export const routing = defineRouting({
   locales: pseudoEnabled ? [...siteLocales, pseudoLocale] : [...siteLocales],
   defaultLocale,

@@ -17,5 +17,8 @@
     "title": "Something went wrong",
     "body": "The page could not be shown. Please try again.",
     "retry": "Try again"
+  },
+  "LanguageSwitcher": {
+    "label": "Language"
   }
 }
