@@ -26,8 +26,13 @@ const BOOKS = [
 const updatedAt = new Date().toISOString();
 const books: Book[] = [];
 for (const [i, b] of BOOKS.entries()) {
-  const image = async (file: string, id: string) =>
-    processImage(await readFile(join(originalsDir, file)), { id, slug: b.slug, store: publicStore });
+  const image = async (file: string, id: string, scale = 1) => {
+    const svg = (await readFile(join(originalsDir, file), 'utf8')).replace(
+      /width="(\d+)" height="(\d+)"/,
+      (_, w: string, h: string) => `width="${scale * Number(w)}" height="${scale * Number(h)}"`,
+    );
+    return processImage(Buffer.from(svg), { id, slug: b.slug, store: publicStore });
+  };
   const pages = [];
   for (const [n, f] of pageFiles.slice(0, previewPageLimit(b)).entries()) pages.push(await image(f, `p${n + 1}`));
   books.push({
@@ -36,7 +41,9 @@ for (const [i, b] of BOOKS.entries()) {
     status: 'published',
     titleTranslation: { en: `Placeholder Book ${i + 1}` },
     description: { en: 'A placeholder Book for development.', ru: 'Книга-заглушка для разработки.' },
-    cover: await image(coverFile, 'cover'),
+    // placeholder-one's Cover original is declared at twice the size (the drawing is vector), so it alone also gets
+    // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048
+    cover: await image(coverFile, 'cover', b.slug === 'placeholder-one' ? 2 : 1),
     pages,
     shelfOrder: i,
     updatedAt,

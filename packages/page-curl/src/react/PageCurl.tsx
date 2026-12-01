@@ -3,6 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { DEFAULTS, type Params } from '../core/config';
 import type { VerticalDrag } from '../core/gesture';
+import type { PageSource } from '../core/textures';
 import { Viewer, type Rect } from '../core/viewer';
 
 export type PageCurlHandle = {
@@ -13,8 +14,8 @@ export type PageCurlHandle = {
 };
 
 export type PageCurlProps = {
-  /** Page image URLs in order, Cover first. */
-  pages: string[];
+  /** Page images in order, Cover first: a URL, or the web copies (smallest first) to pick from for the device. */
+  pages: PageSource[];
   layout?: Params['layout'];
   /** Sheets turned to open at; applied whenever the pages, the layout or the params change (they reset the viewer). */
   index?: number;

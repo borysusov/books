@@ -1,6 +1,6 @@
 'use client';
 
-import type { PageCurlHandle } from '@books/page-curl/react';
+import type { PageCurlHandle, PageSource } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
@@ -35,8 +35,8 @@ type Props = {
   slug: string;
   /** `single`: always one Page (the per-Book override); `spread`: a Spread on wide screens, one Page on phones. */
   layout: 'single' | 'spread';
-  /** Image URLs, Cover first. */
-  pages: string[];
+  /** Page images, Cover first, each as its web copies. */
+  pages: PageSource[];
   /** The End card's `mailto:` link; without one the End card has no e-mail button. */
   contactHref?: string;
 };
