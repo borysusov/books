@@ -3,7 +3,7 @@
 // the page's top-left corner.
 
 export type Rect = { x: number; y: number; w: number; h: number; rgb: [number, number, number] };
-export type PdfPage = { w: number; h: number; rects: Rect[] };
+export type PdfPage = { w: number; h: number; rects: Rect[]; rotate?: number };
 
 const pt = (mm: number) => ((mm / 25.4) * 72).toFixed(3);
 
@@ -17,7 +17,7 @@ export function printPdf(pages: PdfPage[]): Buffer {
       .map(({ x, y, w, h, rgb }) => `${rgb.map((c) => (c / 255).toFixed(4)).join(' ')} rg ${pt(x)} ${pt(p.h - y - h)} ${pt(w)} ${pt(h)} re f`)
       .join('\n');
     add(`<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`);
-    return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(p.w)} ${pt(p.h)}] /Contents ${objects.length} 0 R >>`);
+    return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(p.w)} ${pt(p.h)}] /Rotate ${p.rotate ?? 0} /Contents ${objects.length} 0 R >>`);
   });
   objects[1] = `<< /Type /Pages /Kids [${kids.map((n) => `${n} 0 R`).join(' ')}] /Count ${kids.length} >>`;
 
