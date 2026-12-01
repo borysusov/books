@@ -60,18 +60,20 @@ test('the switcher is a keyboard menu: Enter/Space open, arrows move without nav
   await expect(page.getByRole('menu')).toBeHidden();
 });
 
-for (const width of [390, 1280]) {
-  test(`at ${width} px the pseudo-language's longer labels fit, unclipped and on screen`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto('/en-XA');
-    await button(page).click();
-    await expect(page.getByRole('menu')).toBeVisible();
-    for (const el of [button(page), ...(await page.getByRole('menuitem').all())]) {
-      const fits = await el.evaluate((e) => {
-        const r = e.getBoundingClientRect();
-        return e.scrollWidth <= e.clientWidth && r.left >= 0 && r.right <= window.innerWidth;
-      });
-      expect(fits).toBe(true);
-    }
-  });
+for (const locale of [...siteLocales, 'en-XA']) {
+  for (const width of [390, 1280]) {
+    test(`${locale} at ${width} px: the button and every language fit, unclipped and on screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/${locale}`);
+      await button(page).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      for (const el of [button(page), ...(await page.getByRole('menuitem').all())]) {
+        const fits = await el.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          return e.scrollWidth <= e.clientWidth && r.left >= 0 && r.right <= window.innerWidth;
+        });
+        expect(fits).toBe(true);
+      }
+    });
+  }
 }
