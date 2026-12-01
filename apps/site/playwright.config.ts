@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+export const E2E_SESSION_SECRET = 'e2e-only-secret-e2e-only-secret-e2e-only';
+export const E2E_OWNER = 'owner@example.com';
+
 const port = Number(process.env.E2E_PORT ?? 3100); // override to run worktrees side by side
 
 export default defineConfig({
@@ -11,7 +14,8 @@ export default defineConfig({
   webServer: {
     // placeholder Books in the local store, then a production build with the pseudo-language switched on
     command: `pnpm --filter @books/books seed && next build && next start -p ${port}`,
-    env: { NEXT_PUBLIC_PSEUDO_LOCALE: '1' },
+    // a throwaway session secret and a placeholder Allow-list, so e2e can seal its own session; no Google client
+    env: { NEXT_PUBLIC_PSEUDO_LOCALE: '1', SESSION_SECRET: E2E_SESSION_SECRET, OWNER_EMAILS: E2E_OWNER },
     url: `http://localhost:${port}/en`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
