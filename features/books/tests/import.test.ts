@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bookJsonSchema, previewPageLimit } from '../src/index.ts';
+import { bookJsonSchema, previewPageLimit, referencedKeys } from '../src/index.ts';
 import { folderStorage, importPrintPdf, readPublished, seed } from '../src/node.ts';
 import { printPdf, type PdfPage } from './print-pdf.ts';
 
@@ -182,12 +182,12 @@ describe('import: Print PDF → Book folder → store', () => {
     await rm(join(originals, 'other-book'), { recursive: true });
     await rm(join(originals, 'loose'), { recursive: true });
     await seed(originals, store);
-    const { books } = await readPublished(folderStorage(join(store, 'content')));
+    const published = await readPublished(folderStorage(join(store, 'content')));
+    const { books } = published;
     expect(books.map((b) => [b.slug, b.pages.length])).toEqual([['placeholder-book', previewPageLimit(json)]]);
     const [b] = books;
     expect([b!.cover, ...b!.pages].map((i) => [i.w, i.h])).toEqual([[CPX.w, CPX.h], ...Array(6).fill([PX.w, PX.h])]);
-    const referenced = [b!.cover, ...b!.pages].flatMap((i) => [...i.variants, ...(i.thumbs ?? [])].flatMap((v) => [v.avif, v.webp]).map((p) => p.slice(1)));
-    expect((await folderStorage(join(store, 'public')).list()).sort()).toEqual([...new Set(referenced)].sort());
+    expect((await folderStorage(join(store, 'public')).list()).sort()).toEqual([...referencedKeys(published)].sort());
 
     // a re-import keeps an edited book.json and renders the Preview it asks for
     const edited = JSON.stringify({ ...json, title: 'Edited', previewCount: 1 });
