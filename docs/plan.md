@@ -5,8 +5,8 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 ## Summary
 
 - **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed → (4) sign-in + Edit mode → (5) Switch, Opening + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
-- **Architecture (ADR-0001):** a modular monolith. One Next.js app is a thin shell over feature packages (`features/books`, `features/editor`, `features/auth`, `packages/page-curl`, `packages/ui`) with public entry points only and lint-enforced boundaries; pnpm workspaces + Turborepo. A future personal hub app imports the same packages. No micro-frontends.
-- **Site stack:** Next.js 16.4.6 (App Router) + React 19.3.1 + TypeScript 6.0.3 + Tailwind 4.3.5, Node 24 LTS, pnpm 12.21.0.
+- **Architecture (ADR-0001):** a modular monolith. One Next.js app is a thin shell over feature packages (`features/books`, `features/editor`, `features/auth`, `packages/page-curl`, `packages/ui` with shadcn/ui components, ADR-0006) with public entry points only and lint-enforced boundaries; pnpm workspaces + Turborepo. A future personal hub app imports the same packages. No micro-frontends.
+- **Site stack:** Next.js 16.4.6 (App Router) + React 19.3.1 + TypeScript 6.0.3 + Tailwind 4.3.5 + shadcn/ui (ADR-0006), Node 24 LTS, pnpm 12.21.0.
 - **Page turn:** a custom viewer on three.js r187 (`WebGLRenderer` + `ShaderMaterial`, WebGL2). The page is a mesh; the cylinder bend is computed in the vertex shader; the curl axis is derived from the grab point and the pointer position. Ready-made flipbook libraries do not give this kind of pointer-following bend.
 - **Screens:** a white home screen with the Shelf (Book thumbnails); a Book opens with the Opening animation; a vertical swipe, wheel or ↑/↓ Switches to the next Book like a cube rotating on a spring, a horizontal drag turns Pages. The Book screen has a fixed layout and never scrolls. One Page on phones, a Spread on wide screens, with a per-Book "always one page" override. Details in "Design" under Decisions.
 - **Edit mode (ADR-0002):** on the live site. Owners (an allow-list of Google accounts) sign in and land in Edit mode: a warm graph-paper canvas where Widgets are moved and resized on the grid, every action autosaves to a draft, undo steps back, Publish makes the draft live. Visitors never sign in.
@@ -30,6 +30,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | pnpm | 12.21.0 (`"packageManager"`) | Commit `pnpm-lock.yaml`; `--frozen-lockfile` in CI | [npm](https://registry.npmjs.org/pnpm) |
 | typescript | 6.0.3 | typescript-eslint 8.73.0 requires `<6.1.0` | [npm](https://registry.npmjs.org/typescript-eslint) |
 | tailwindcss + @tailwindcss/postcss | 4.3.5 | CSS-first, no config file | [Tailwind](https://tailwindcss.com/docs/installation/framework-guides/nextjs) |
+| shadcn (CLI) | 4.23.1 | Copies component source into `packages/ui` (ADR-0006); run as `pnpm dlx shadcn@4.23.1`. The primitives library it installs (Radix or Base UI) and its helpers are pinned in the setup ticket. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/shadcn) |
 | three + @types/three | 0.187.0 (r187) | `WebGLRenderer` is the recommended path for pure WebGL2; three's minor releases are breaking | [npm](https://registry.npmjs.org/three), [manual](https://threejs.org/manual/en/webgpurenderer) |
 | vite | 8.3.8 | For `poc/` only: the shortest path to a page with three and no Next.js | [npm](https://registry.npmjs.org/vite) |
 | zod | 4.6.7 | Manifest schema (`features/books`), looked up 2026-12-01 | [npm](https://registry.npmjs.org/zod) |
@@ -221,6 +222,7 @@ Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × preview
 | Fonts | System stack only (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, …`): SF Pro, Segoe UI and Roboto cover Cyrillic (ў U+045E and і U+0456 are in the basic block) and Polish. No web font. If one is ever added: a single variable font via `next/font` with `cyrillic` + `latin-ext` subsets. |
 | Apple guidelines | Touch targets ≥ 44×44 pt; `viewport-fit=cover` + `env(safe-area-inset-*)`; text in `rem`; contrast ≥ 4.5:1; no Turn gestures starting within 20 px of the left edge on iOS (system back swipe); springs settle in ~0.3–0.5 s; reduced motion everywhere. No PWA. |
 | Theme | Light only; no dark mode. |
+| Components | Every UI building block (dropdown, dialog, sheet, button, tooltip, …) comes from shadcn/ui in `packages/ui`, restyled to the decisions above; features never hand-roll one (ADR-0006, 2026-12-01). |
 | Sound and haptics | None (iOS Safari has no Vibration API). |
 
 ### Image pipeline
