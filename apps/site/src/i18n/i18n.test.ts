@@ -24,7 +24,7 @@ describe('dictionaries', () => {
     const forms = locale === 'en' ? ['one', 'other'] : ['one', 'few', 'many', 'other'];
     const t = createTranslator({ locale: locale as 'en', messages: dictionaries[locale]! });
     for (const [key, message] of flatten(dictionaries[locale]!)) {
-      expect(() => t(key as never, { count: 5, n: 1, m: 2, language: 'be' } as never), key).not.toThrow();
+      expect(() => t(key as never, { count: 5, n: 1, m: 2, language: 'be', email: 'owner@example.com' } as never), key).not.toThrow();
       if (message.includes(', plural,')) for (const form of forms) expect(message, `${key}: ${form}`).toContain(` ${form} {`);
     }
   });
