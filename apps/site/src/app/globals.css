@@ -59,3 +59,22 @@ button {
   padding: 0 1rem;
   cursor: pointer;
 }
+
+/* home screen: the language switcher, top right inside the safe area */
+.corner {
+  position: absolute;
+  top: max(0.5rem, env(safe-area-inset-top));
+  right: max(0.5rem, env(safe-area-inset-right));
+}
+
+.language-switcher {
+  font: inherit;
+  font-size: 1rem;
+  color: #0066cc;
+  min-height: 2.75rem; /* 44 pt touch target; the width follows the longest endonym */
+  padding: 0 0.75rem;
+  border: 1px solid #d2d2d7;
+  border-radius: 0.5rem;
+  background: #fff;
+  cursor: pointer;
+}

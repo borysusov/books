@@ -17,5 +17,8 @@
     "title": "Coś poszło nie tak",
     "body": "Nie udało się wyświetlić strony. Spróbuj ponownie.",
     "retry": "Spróbuj ponownie"
+  },
+  "LanguageSwitcher": {
+    "label": "Język"
   }
 }
