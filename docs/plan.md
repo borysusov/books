@@ -339,7 +339,7 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ## Open questions
 
-Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground); block types (now Widgets, settled in the Edit mode session).
+Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session).
 
 Still open:
 
