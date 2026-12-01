@@ -68,13 +68,17 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
   const raf = useRef(0);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
+  /** The running spring's target, so a reversal can turn the cube back from where it is. */
+  const target = useRef(0);
+
   /**
-   * Run the cube on the spring from `s` to `target` (0: back to `sw.from`, `sw.dir`: on to `sw.to`). Under reduced
+   * Run the cube on the spring from `s` to `to` (0: back to `sw.from`, `sw.dir`: on to `sw.to`). Under reduced
    * motion the cube jumps there: on a change, the incoming face stands in until the viewer is ready.
    */
-  const spin = (sw: Omit<Switching, 'settled'>, s: Spring, target: number) => {
+  const spin = (sw: Omit<Switching, 'settled'>, s: Spring, to: number) => {
+    target.current = to;
     const settle = () => {
-      if (target === 0) return setSwitching(null);
+      if (target.current === 0) return setSwitching(null);
       setSwitching({ ...sw, settled: true });
       setShown(sw.to);
     };
@@ -82,7 +86,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
     setSwitching({ ...sw, settled: false });
     let last = performance.now();
     const frame = (now: number) => {
-      const done = stepSwitch(s, target, (now - last) / 1000);
+      const done = stepSwitch(s, target.current, (now - last) / 1000);
       last = now;
       cube.current?.style.setProperty('--turn', String(s.x));
       if (done) settle();
@@ -98,9 +102,22 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
     document.title = books[to]!.title;
   };
 
-  /** Switch to Book `to`; past the first or last Book, bounce. One Switch at a time. */
+  /** A Switch asked for while the cube turns: it runs once the cube settles. Only the last one is kept. */
+  const pending = useRef<number | null>(null);
+
+  /**
+   * Switch to Book `to`; past the first or last Book, bounce. One Switch at a time: while the cube turns, going back
+   * to either of its Books turns it there from where it is, anything else waits for it to settle.
+   */
   const switchTo = (to: number) => {
-    if ((switching && !switching.settled) || drag.current === 'own' || to === index) return;
+    if (drag.current === 'own' || to === index) return;
+    if (switching && !switching.settled) {
+      const { from, to: next, dir } = switching;
+      if (from === next || (to !== from && to !== next)) return void (pending.current = to);
+      pending.current = null;
+      target.current = to === next ? dir : 0;
+      return go(to);
+    }
     const dir = to > index ? 1 : -1;
     const sw = { from: index, to, dir, box: viewBox() } as const;
     // no bounce while the incoming Book loads: its static face must stay until the viewer has it
@@ -137,6 +154,16 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
     if (done) go(to);
     spin(sw, { x: turn, v: to === index ? 0 : v }, done ? dir : 0);
   };
+
+  // a Switch asked for while the cube turned runs once it settles
+  const flush = useEffectEvent(() => {
+    const to = pending.current;
+    pending.current = null;
+    if (to !== null) switchTo(to);
+  });
+  useEffect(() => {
+    if (!switching || switching.settled) flush();
+  }, [switching]);
 
   // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
   const wheel = useRef<Wheel>({ acc: 0, t: -Infinity, done: false });
