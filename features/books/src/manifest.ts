@@ -30,34 +30,38 @@ export const pageImageSchema = z.strictObject({
   alt: l10n.optional(),
 });
 
-export const bookSchema = z
-  .strictObject({
-    id: z.string().min(1),
-    slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
-    status: z.enum(['draft', 'published']),
-    layout: z.enum(['single', 'spread']),
-    /** Book language. */
-    language: z.enum(BOOK_LANGUAGES),
-    /** Printed Title, in the Book language (ADR-0005). */
-    title: z.string().min(1),
-    /** Translated title per Site language. */
-    titleTranslation: l10n,
-    description: l10n,
-    cover: pageImageSchema,
-    /** Preview Pages only, in order; the Cover is not one of them. */
-    pages: z.array(pageImageSchema),
-    /** Preview length: Pages for `single`, Spreads for `spread`. */
-    previewCount: z.int().nonnegative(),
-    /** Position on the Shelf, ascending. */
-    shelfOrder: z.int().nonnegative(),
-    updatedAt: z.iso.datetime(),
-    buyUrl: z.url().optional(),
-  })
+const bookFields = z.strictObject({
+  id: z.string().min(1),
+  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  status: z.enum(['draft', 'published']),
+  layout: z.enum(['single', 'spread']),
+  /** Book language. */
+  language: z.enum(BOOK_LANGUAGES),
+  /** Printed Title, in the Book language (ADR-0005). */
+  title: z.string().min(1),
+  /** Translated title per Site language. */
+  titleTranslation: l10n,
+  description: l10n,
+  cover: pageImageSchema,
+  /** Preview Pages only, in order; the Cover is not one of them. */
+  pages: z.array(pageImageSchema),
+  /** Preview length: Pages for `single`, Spreads for `spread`. */
+  previewCount: z.int().nonnegative(),
+  /** Position on the Shelf, ascending. */
+  shelfOrder: z.int().nonnegative(),
+  updatedAt: z.iso.datetime(),
+  buyUrl: z.url().optional(),
+});
+
+export const bookSchema = bookFields
   // Privacy invariant (ADR-0004): nothing past the Preview is ever public.
   .refine((b) => b.pages.length <= previewPageLimit(b), {
     message: 'pages go beyond the Preview',
     path: ['pages'],
   });
+
+/** A Book folder's `book.json`: the Book's details without its images, which seed fills in. */
+export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true });
 
 export const manifestSchema = z
   .strictObject({ version: z.literal(1), books: z.array(bookSchema) })
@@ -73,6 +77,7 @@ export const manifestSchema = z
 
 export type PageImage = z.infer<typeof pageImageSchema>;
 export type Book = z.infer<typeof bookSchema>;
+export type BookJson = z.infer<typeof bookJsonSchema>;
 export type Manifest = z.infer<typeof manifestSchema>;
 
 /** How many Pages the Preview allows. */

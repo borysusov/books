@@ -1,0 +1,42 @@
+// Usage: node scripts/placeholders.ts <placeholder-svg-dir> <originals-dir>
+// Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/`) from the SVGs
+// `page-curl-placeholders` generated (placeholder-00 is the Cover). Placeholders only: real Books
+// never go in this repo.
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { bookJsonSchema } from '../src/index.ts';
+
+const [svgDir, originalsDir] = process.argv.slice(2);
+if (!svgDir || !originalsDir) throw new Error('usage: placeholders.ts <placeholder-svg-dir> <originals-dir>');
+const svgs = (await readdir(svgDir)).filter((f) => /^placeholder-\d+\.svg$/.test(f));
+
+const BOOKS = [
+  { slug: 'placeholder-one', language: 'ru', layout: 'single', previewCount: 2, title: 'Книга-заглушка' },
+  { slug: 'placeholder-two', language: 'be', layout: 'spread', previewCount: 2, title: 'Кніга-заглушка' },
+  { slug: 'placeholder-three', language: 'ru', layout: 'single', previewCount: 3, title: 'Ещё одна заглушка' },
+] as const;
+
+for (const [i, b] of BOOKS.entries()) {
+  const dir = join(originalsDir, b.slug);
+  await mkdir(join(dir, 'pages'), { recursive: true });
+  const details = bookJsonSchema.parse({
+    id: `b${i + 1}`,
+    ...b,
+    status: 'published',
+    titleTranslation: { en: `Placeholder Book ${i + 1}` },
+    description: { en: 'A placeholder Book for development.', ru: 'Книга-заглушка для разработки.' },
+    shelfOrder: i,
+  });
+  await writeFile(join(dir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
+  for (const [n, f] of svgs.sort().entries()) {
+    // placeholder-one's Cover original is declared at twice the size (the drawing is vector), so it alone also gets
+    // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048
+    const scale = n === 0 && b.slug === 'placeholder-one' ? 2 : 1;
+    const svg = (await readFile(join(svgDir, f), 'utf8')).replace(
+      /width="(\d+)" height="(\d+)"/,
+      (_, w: string, h: string) => `width="${scale * Number(w)}" height="${scale * Number(h)}"`,
+    );
+    await writeFile(join(dir, 'pages', f), svg);
+  }
+}
+console.log(`wrote ${BOOKS.length} placeholder Book folders to ${originalsDir}`);

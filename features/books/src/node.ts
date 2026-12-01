@@ -2,3 +2,4 @@
 export * from './storage.ts';
 export { processImage } from './images.ts';
 export { PUBLISHED_KEY, readPublished, shelfBooks, unreferencedPublicFiles } from './published.ts';
+export { seed } from './seed.ts';

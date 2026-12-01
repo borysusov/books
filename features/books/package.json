@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "seed": "page-curl-placeholders .originals && node scripts/seed.ts .originals .store",
+    "seed": "page-curl-placeholders .placeholders && node scripts/placeholders.ts .placeholders .originals && node scripts/seed.ts .originals .store",
     "check-public": "node scripts/check-public.ts .store"
   },
   "dependencies": {

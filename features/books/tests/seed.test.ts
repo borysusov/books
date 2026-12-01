@@ -1,0 +1,103 @@
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { bookJsonSchema, type BookJson } from '../src/index.ts';
+import { folderStorage, readPublished, seed } from '../src/node.ts';
+
+const details = (over: Partial<BookJson> = {}): BookJson => ({
+  id: 'b1',
+  slug: 'book-one',
+  status: 'published',
+  layout: 'single',
+  language: 'ru',
+  title: 'Заглушка',
+  titleTranslation: { en: 'Placeholder' },
+  description: {},
+  previewCount: 2,
+  shelfOrder: 0,
+  ...over,
+});
+
+const png = (shade: number) =>
+  sharp({ create: { width: 300, height: 400, channels: 3, background: { r: shade, g: shade, b: shade } } }).png().toBuffer();
+const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex').slice(0, 16);
+const svg = (n: number) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#${n}${n}${n}"/></svg>`;
+
+describe('seed: Book folders → store', () => {
+  let dir: string;
+  let originals: string;
+  let store: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'seed-'));
+    originals = join(dir, 'originals');
+    store = join(dir, 'store');
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  async function bookFolder(slug: string, json: unknown, pages: Record<string, Buffer | string>) {
+    await mkdir(join(originals, slug, 'pages'), { recursive: true });
+    await writeFile(join(originals, slug, 'book.json'), JSON.stringify(json));
+    for (const [name, data] of Object.entries(pages)) await writeFile(join(originals, slug, 'pages', name), data);
+  }
+
+  it('publishes the Cover and the Preview Pages only, and never opens a Page past the Preview', async () => {
+    // single, previewCount 2: Cover + 2 Pages. 004.png is past the Preview and unreadable: opening it would throw.
+    await bookFolder('book-one', details(), {
+      '003.png': await png(30),
+      '001.png': await png(10),
+      '002.png': await png(20),
+      '.DS_Store': 'not an image',
+    });
+    await writeFile(join(originals, 'book-one', 'pages', '004.png'), 'past the Preview', { mode: 0o000 });
+    // spread, previewCount 1: Cover + 2 Pages, from SVG; 04.svg is past the Preview.
+    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', layout: 'spread', previewCount: 1, shelfOrder: 1 }), {
+      '01.svg': svg(1),
+      '02.svg': svg(2),
+      '03.svg': svg(3),
+      '04.svg': svg(4),
+    });
+
+    const before = Date.now();
+    await seed(originals, store);
+
+    const { books } = await readPublished(folderStorage(join(store, 'content')));
+    const [one, two] = books;
+    expect(books.map((b) => b.slug)).toEqual(['book-one', 'book-two']);
+    expect(one!.title).toBe('Заглушка');
+    expect(one!.pages).toHaveLength(2);
+    expect(two!.pages).toHaveLength(2);
+    expect(Date.parse(one!.updatedAt)).toBeGreaterThanOrEqual(before - 1000);
+
+    // Name order: 001 is the Cover, then 002, 003 (by hash of their bytes).
+    expect(one!.cover.hash).toBe(hash(await png(10)));
+    expect(one!.pages.map((p) => p.hash)).toEqual([hash(await png(20)), hash(await png(30))]);
+    expect(two!.pages.map((p) => p.hash)).toEqual([hash(Buffer.from(svg(2))), hash(Buffer.from(svg(3)))]);
+
+    // public/ holds exactly the Cover and Preview copies, nothing from 04.svg.
+    const referenced = books.flatMap((b) => [b.cover, ...b.pages]).flatMap((i) => i.variants.flatMap((v) => [v.avif, v.webp]));
+    expect((await folderStorage(join(store, 'public')).list()).sort()).toEqual(referenced.map((p) => p.slice(1)).sort());
+    expect(referenced).toHaveLength(2 * 3 * 2);
+    expect(two!.pages.map((p) => p.hash)).not.toContain(hash(Buffer.from(svg(4))));
+  });
+
+  it('rejects an invalid book.json with a message naming the file', async () => {
+    await bookFolder('book-one', { ...details(), cover: 'x' }, { '001.png': await png(10) });
+    await expect(seed(originals, store)).rejects.toThrow(/book-one\/book\.json/);
+  });
+
+  it('fails when the public store holds a file the manifest does not reference', async () => {
+    await bookFolder('book-one', details(), { '001.png': await png(10) });
+    await folderStorage(join(store, 'public')).put('books/book-one/stray-1024.webp', 'x');
+    await expect(seed(originals, store)).rejects.toThrow(/books\/book-one\/stray-1024\.webp/);
+  });
+
+  it('book.json is the Book minus cover, pages and updatedAt', () => {
+    expect(bookJsonSchema.safeParse(details()).success).toBe(true);
+    expect(bookJsonSchema.safeParse({ ...details(), updatedAt: '2026-12-01T00:00:00Z' }).success).toBe(false);
+    expect(bookJsonSchema.safeParse({ ...details(), language: 'pl' }).success).toBe(false);
+  });
+});
