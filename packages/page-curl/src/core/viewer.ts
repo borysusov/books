@@ -15,7 +15,7 @@ import {
 import { DEFAULTS, type Params } from './config';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
-import { PageTextures } from './textures';
+import { PageTextures, type PageSource } from './textures';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type PointerKind = 'down' | 'move' | 'up' | 'cancel';
@@ -157,8 +157,8 @@ export class Viewer {
   // ---------- public API ----------
 
   /** Load Page images in order (Cover first) and open at `index` Sheets turned. */
-  async setPages(urls: string[], index = 0): Promise<void> {
-    await this.textures.load(urls);
+  async setPages(pages: PageSource[], index = 0): Promise<void> {
+    await this.textures.load(pages, () => this.measure()?.pageLong ?? 0);
     this.ctrl.reset(this.sheetCount, index);
     this.layout();
     this.emitPage();
@@ -226,6 +226,7 @@ export class Viewer {
     this.ro.disconnect();
     for (const f of this.off) f();
     this.textures.dispose();
+    this.view.cssW = 0; // draw() is a no-op from now on, for an image upgrade that lands late
     this.sheetGeo.dispose();
     for (const m of [...this.sheetPool, this.underLeft, this.underRight]) {
       m.geometry.dispose();
@@ -238,17 +239,27 @@ export class Viewer {
 
   // ---------- layout ----------
 
-  layout(): void {
+  /** The Page (or Spread) size in the container, in CSS px; null while the container has no size. */
+  private measure() {
     const p = this.params;
     const box = this.opts.container.getBoundingClientRect();
     const bw0 = Math.floor(box.width);
     const bh0 = Math.floor(box.height);
-    if (bw0 < 1 || bh0 < 1) return;
+    if (bw0 < 1 || bh0 < 1) return null;
     const spread = p.layout === 'spread';
     const a = this.textures.aspect;
+    const [w, h] = spread ? fit(2 * a, bw0, bh0) : p.curlArea === 'page' ? fit(a, bw0, bh0) : [bw0, bh0];
+    const pageCssW = spread ? w / 2 : w;
+    return { bw0, bh0, w, h, spread, pageCssW, pageLong: Math.max(pageCssW, h) };
+  }
+
+  layout(): void {
+    const p = this.params;
+    const m = this.measure();
+    if (!m) return;
+    const { bw0, bh0, w, h, spread, pageCssW } = m;
     // The Page (or Spread) is centred in the container; the canvas covers the whole container so a
     // lifted flap is not clipped at the Page edge. Whole-px offsets keep the Page on the pixel grid.
-    const [w, h] = spread ? fit(2 * a, bw0, bh0) : p.curlArea === 'page' ? fit(a, bw0, bh0) : [bw0, bh0];
     const ox = Math.floor((bw0 - w) / 2);
     const oy = Math.floor((bh0 - h) / 2);
     const bw = w + 2 * ox;
@@ -261,7 +272,6 @@ export class Viewer {
     v.dpr = Math.min(window.devicePixelRatio || 1, p.dprCap);
     this.renderer.setPixelRatio(v.dpr);
     this.renderer.setSize(bw, bh, false);
-    const pageCssW = spread ? w / 2 : w;
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
     const changed = Math.abs(H - v.pageH) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
@@ -279,6 +289,7 @@ export class Viewer {
     cam.updateProjectionMatrix();
     this.opts.onLayout?.({ x: spread ? ox + pageCssW : ox, y: oy, w: pageCssW, h });
     this.draw();
+    void this.textures.upgrade(m.pageLong).then((changed) => changed && this.draw());
   }
 
   private rebuildGeometry(): void {

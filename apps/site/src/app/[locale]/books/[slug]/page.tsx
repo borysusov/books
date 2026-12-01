@@ -24,8 +24,8 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/books/[s
   return book ? { title: book.title, alternates: alternates(locale, `/books/${slug}`) } : {};
 }
 
-// ponytail: one web copy for every screen (≤ 2048 px, the phone texture ceiling); pick per device size when it shows
-const src = (img: PageImage) => (img.variants.findLast((v) => Math.max(v.w, v.h) <= 2048) ?? img.variants[0]!).webp;
+// every web copy: the viewer picks one for the device (docs/plan.md "Textures")
+const copies = (img: PageImage) => img.variants.map(({ w, h, webp }) => ({ w, h, url: webp }));
 
 /** The Book screen: a fixed layout, the same for every Book, that never scrolls (docs/plan.md "Design"). */
 export default async function BookScreen({ params }: PageProps<'/[locale]/books/[slug]'>) {
@@ -71,7 +71,7 @@ export default async function BookScreen({ params }: PageProps<'/[locale]/books/
         {translated && <p>{translated}</p>}
         <p className="secondary">{t('language', { language: book.language })}</p>
       </div>
-      <BookViewer slug={book.slug} layout={book.layout} contactHref={contactHref} pages={[book.cover, ...book.pages].map(src)} />
+      <BookViewer slug={book.slug} layout={book.layout} contactHref={contactHref} pages={[book.cover, ...book.pages].map(copies)} />
     </main>
   );
 }
