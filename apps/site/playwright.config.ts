@@ -20,6 +20,6 @@ export default defineConfig({
     env: { NEXT_PUBLIC_PSEUDO_LOCALE: '1', SESSION_SECRET: E2E_SESSION_SECRET, OWNER_EMAILS: E2E_OWNER, CONTACT_EMAIL: E2E_CONTACT },
     url: `http://localhost:${port}/en`,
     reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
+    timeout: 300_000, // seed (AVIF up to 4096 px, one thread) + a production build: ~3 min on a CI runner
   },
 });
