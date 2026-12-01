@@ -4,13 +4,13 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 
 ## Summary
 
-- **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed → (4) sign-in + Edit mode → (5) Switch, Opening + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
+- **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed → (4) sign-in + Edit mode (launch does not wait for it) → (5) Switch, Opening + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
 - **Architecture (ADR-0001):** a modular monolith. One Next.js app is a thin shell over feature packages (`features/books`, `features/editor`, `features/auth`, `packages/page-curl`, `packages/ui` with shadcn/ui components, ADR-0006) with public entry points only and lint-enforced boundaries; pnpm workspaces + Turborepo. A future personal hub app imports the same packages. No micro-frontends.
 - **Site stack:** Next.js 16.4.6 (App Router) + React 19.3.1 + TypeScript 6.0.3 + Tailwind 4.3.5 + shadcn/ui (ADR-0006), Node 24 LTS, pnpm 12.21.0.
 - **Page turn:** a custom viewer on three.js r187 (`WebGLRenderer` + `ShaderMaterial`, WebGL2). The page is a mesh; the cylinder bend is computed in the vertex shader; the curl axis is derived from the grab point and the pointer position. Ready-made flipbook libraries do not give this kind of pointer-following bend.
 - **Screens:** a white home screen with the Shelf (Book thumbnails); a Book opens with the Opening animation; a vertical swipe, wheel or ↑/↓ Switches to the next Book like a cube rotating on a spring, a horizontal drag turns Pages. The Book screen has a fixed layout and never scrolls. One Page on phones, a Spread on wide screens, with a per-Book "always one page" override. Details in "Design" under Decisions.
-- **Edit mode (ADR-0002):** on the live site. Owners (an allow-list of Google accounts) sign in and land in Edit mode: a warm graph-paper canvas where Widgets are moved and resized on the grid, every action autosaves to a draft, undo steps back, Publish makes the draft live. Visitors never sign in.
-- **Content (ADR-0003):** `draft.json` and `published.json` in Cloudflare R2 with conditional writes; no database (sign-in needs none either, ADR-0007). The first Books are seeded by a local command before Edit mode exists.
+- **Edit mode (ADR-0002, ADR-0008):** on the live site, after launch. Owners (an allow-list of Google accounts) sign in and land in Edit mode: the real home and Book screens rendered from the draft, where text is edited in place, every change autosaves to the draft, and Publish makes it live. Text only: no layout grid, no uploads, no settings. Visitors never sign in. Details in "Edit mode" under Decisions.
+- **Content (ADR-0003):** `draft.json` and `published.json` in Cloudflare R2 with conditional writes; no database (sign-in needs none either, ADR-0007). Books and their images always come from a local seeding command; the seed keeps text already in the store (ADR-0008).
 - **Privacy (ADR-0004):** originals only in a private R2 bucket; public web copies (1024/2048/4096, AVIF + WebP) only for the Cover and the Preview (default: Cover + 2 Pages, set per Book).
 - **Languages:** Site language ru, be, pl, en in every URL (`/be/books/<slug>`), negotiated from `Accept-Language` with fallback en; each Book keeps its own Book language (Belarusian or Russian), and its Title is always the printed one (ADR-0005). Layouts take labels of any length; errors follow the Site language. Details in "Languages" under Decisions.
 - **Selling:** planned from day one as stubs only: `buyUrl` on a Book and a feature flag; the End card shows an e-mail button now.
@@ -40,14 +40,10 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | eslint / eslint-config-next / typescript-eslint | 10.15.0 / 16.4.6 / 8.73.0 | Flat config; what create-next-app installs | [npm](https://registry.npmjs.org/eslint) |
 | vitest | 5.1.1 | Unit tests for the maths and the pipeline | [npm](https://registry.npmjs.org/vitest) |
 | @playwright/test | 1.65.1 | E2E: dragging on the canvas, screenshots | [npm](https://registry.npmjs.org/@playwright/test) |
-| react-grid-layout | 2.2.3 | Phase 3: dragging and resizing blocks on a grid; the 2.x line is React 18+, TypeScript, with a headless `useGridLayout` hook. React 19 compatibility is not confirmed | [ecosyste.ms](https://packages.ecosyste.ms/api/v1/registries/npmjs.org/packages/react-grid-layout), [socket.dev](https://socket.dev/npm/package/react-grid-layout/overview/2.0.0) |
-| react-dropzone | 20.2.1 | Phase 3: dropping files into a block | [npm](https://registry.npmjs.org/react-dropzone) |
-| @dnd-kit/core + @dnd-kit/sortable | 6.3.1 + 10.0.0 | Phase 3: page order inside a book; fallback for the grid. The old stable API, not `@dnd-kit/react` 0.5.3 | [npm](https://registry.npmjs.org/@dnd-kit/core) |
 | next-intl | 4.15.3 | Phase 4: peer `next ^16`, `proxy.ts` | [npm](https://registry.npmjs.org/next-intl) |
 | @aws-sdk/client-s3 + s3-request-presigner | 3.1175.0 | Phase 6: presigned PUT to R2 (alternative: aws4fetch 1.0.20) | [R2 docs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) |
 | iron-session | 9.1.1 | Phase 4: the Owner session as an encrypted httpOnly cookie (ADR-0007). v9 types reads as `Partial<T>` and throws on a `Date`, so store `signedInAt` as a number. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/iron-session) |
 | openid-client | 6.9.1 | Phase 4: Google sign-in (discovery, PKCE, `state`, ID token validation), ADR-0007. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/openid-client) |
-| file-type | 22.3.0 | Phase 6: magic-byte check; ESM-only | [npm](https://registry.npmjs.org/file-type) |
 
 
 ### Rejected
@@ -66,6 +62,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | Database, CMS | A JSON manifest is enough for 3 books; a CMS gets in the way of live preview in our own viewer (inference in the notes). Sign-in needs none either (ADR-0007, 2026-12-01) | — |
 | KTX2/Basis (GPU texture compression) | Block artefacts on fine lines and text; with 4–8 textures in memory the saving is not needed (inference in the notes, not tested) | — |
 | TypeScript 7.0.2 | Native port without a compiler API; typescript-eslint does not accept it | [TS 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) |
+| react-grid-layout, react-dropzone, file-type | Edit mode edits text only, with no layout grid and no uploads (Edit mode session, 2026-12-01). A drag-and-snap grid, if ever wanted, is its own ticket with dnd-kit | — |
 | Railway Bucket for public images | Public buckets are not supported | [Railway](https://docs.railway.com/storage-buckets) |
 
 ### Conflicts between research notes, and how they were resolved
@@ -101,7 +98,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] TypeScript 6.0.3. Do not install `typescript@latest` (that is 7.0.2).
 - [ ] Tailwind v4: `@import "tailwindcss";` in `globals.css`, `postcss.config.mjs` with `@tailwindcss/postcss`. There is no `tailwind.config.*` file.
 - [ ] `prisma@latest` points to 8.0.0-rc.34; if a database ever appears, use `prisma@7.10.1` ([npm](https://registry.npmjs.org/prisma)). `next-auth@latest` is v4.
-- [ ] `@dnd-kit/react` (0.x) is a different API; we use `@dnd-kit/core` + `@dnd-kit/sortable`.
+- [ ] If dnd-kit is ever added: `@dnd-kit/react` (0.x) is a different API; use `@dnd-kit/core` + `@dnd-kit/sortable`.
 
 **three.js r187** ([color management](https://threejs.org/manual/en/color-management.html), [ImageBitmapLoader](https://threejs.org/docs/pages/ImageBitmapLoader.html), [r187](https://github.com/mrdoob/three.js/releases/tag/r187))
 - [ ] In a `ShaderMaterial`, end the fragment shader's `main()` with `#include <colorspace_fragment>`. Do not use `RawShaderMaterial` (conversion is manual there).
@@ -207,7 +204,7 @@ Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × preview
 | Errors | All visitor and Edit mode errors follow the Site language. Route Handlers return codes only (`{ error: 'conflict' }`); the client maps codes to messages. `not-found` and `error` live under `[locale]`; `global-error` and unprefixed 404s use en. |
 | Switcher | Endonyms (Русский, Беларуская, Polski, English), no flags. Keeps the Screen, the Book and the current Page. On every Screen, including an open Book. |
 | Fonts | Must cover Cyrillic (incl. ў, і) and Polish Latin Extended in every weight used; a hard constraint for the design session. |
-| Edit mode | Each piece of Owner text shows which Site languages are missing (`pl · en missing`); never blocks Publish. Editing UI is for the Edit mode session. |
+| Edit mode | Each piece of Owner text shows which Site languages are missing (`pl · en missing`); never blocks Publish. Editing UI in "Edit mode" under Decisions. |
 | Naming | `locale` in code (next-intl, `[locale]`); "Site language" everywhere else. |
 
 ### Design (design session, 2026-12-01)
@@ -215,7 +212,7 @@ Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × preview
 | Topic | Decision |
 |---|---|
 | Screens and routes | Home screen `/[locale]`, Book screen `/[locale]/books/[slug]`. A Switch updates the URL with `history.replaceState`, so Back returns to the home screen. No wrap-around: a spring bounce after the last Book; the home screen is reached only through the back control. |
-| Home screen | Fixed: only the language switcher, top right. Everything else (Shelf, site title, intro text) is an Owner-placed Widget; no fixed header, logo or footer (a legal-pages footer link arrives with phase 6). |
+| Home screen | Fixed: only the language switcher, top right. Below it, in a fixed order: site title, intro text, Shelf (the Widgets; Owners edit their text, not their place, see "Edit mode"); no header, logo or footer (a legal-pages footer link arrives with phase 6). |
 | Book screen | Fixed layout, the same for every Book, not Widget-arranged. Never scrolls on any device. Top bar inside the safe area: back to the Shelf (left), ⓘ and the language switcher (right). Below it, small: printed Title, Translated title, "In Belarusian". Middle: the Book, as large as fits. Bottom: ‹ › Turn buttons with "3 / 5". Right edge: Book dots. The description opens in a sheet from ⓘ. |
 | Phone landscape | Viewport height < 500 px: Title rows hidden, a thin top bar, ‹ › buttons overlay the sides of the Book, the counter becomes a small overlay. |
 | Shelf | Flat Cover thumbnails with a soft drop shadow, the printed Title on one line beneath (ellipsis). Order set by an Owner. Horizontal scroll with snap when the Books do not fit; no arrows. Only published Books. |
@@ -245,6 +242,26 @@ Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × preview
 | `features/auth` API | `getOwner()` (the Owner's email or `null`, after the Allow-list check) and the sign-in, callback and sign-out handlers. `features/editor` never reads the cookie itself. |
 | Google | Consent screen published "In production" with only `openid email profile`: no verification, no test-user list, so the env var is the only Allow-list. A second OAuth client with a `localhost` redirect for development; no dev bypass flag. Tests seal a session cookie with a test secret. |
 | Audit trail | None; no Owner email is written into `draft.json` or `published.json`. |
+
+### Edit mode (Edit mode session, 2026-12-01)
+
+| Topic | Decision |
+|---|---|
+| When | After launch. The site goes live with the seeded Books and the fixed home layout; until Edit mode exists, a text change is a local seed. |
+| Scope | Text only: site title and intro text, and per Book the printed Title, Translated titles and description. Not editable: published or draft, the "always one page" override, Book language, Shelf order, Preview count, Pages and page order, new Books; these come from the local import and seed (ADR-0008). No uploads, so no file handling in Edit mode. |
+| Layout | The home layout is fixed: language switcher top right, then site title, intro text, Shelf. No grid, no graph paper, no moving or resizing. Later addition, only if an Owner asks to move something: press Edit, a dotted grid appears, a piece is dragged and snaps to a cell; desktop only, the phone keeps one stacked column; its own ticket. |
+| Where | The same two Screens under `/[locale]/edit` and `/[locale]/edit/books/[slug]`, rendered from `draft.json`; public Screens render from `published.json`. Signing in lands on the edit home screen. Turning Pages and Switching work as on the public site. |
+| Editing in place | One `EditableText` component for every editable piece: the text element itself becomes editable (`contenteditable="plaintext-only"`), so it keeps its font and box and nothing shifts. Plain text with paragraphs, no formatting; paste brings in no formatting. Faint dashed outline on hover, caret on tap; Esc or tapping outside ends the edit. The description is edited in the ⓘ sheet; the printed Title only on the Book screen. |
+| Languages | Each piece is edited in the current Site language; the existing switcher changes it. An empty language shows the fallback faded as a CSS placeholder (`:empty::before`), so the field keeps its height. Missing markers in small grey text (`pl · en missing`), Edit mode only, never blocking Publish; none on the printed Title; a missing Translated title reads "no translation". |
+| Saving | Autosave to `draft.json` when a field loses focus and after ~1 s without typing, through a Server Action that checks `getOwner()`, reads the draft, changes the one field and writes it back with `If-Match`. Status in the bar: "Saving…", "Saved", or an error. No Save button. |
+| Publish | A Publish button copies `draft.json` to `published.json` and refreshes the public pages (`revalidateTag`); active only when the draft differs from the published document; no confirm. |
+| Undo | No app-wide undo: the browser's own ⌘Z while typing in a field, and "Discard changes", which resets the draft to the published document behind one confirm. |
+| Two Owners | Conditional writes (ADR-0003). A refused write shows "Someone else changed this page. Reload to see their changes" and keeps the Owner's text in the field. |
+| Seeding after launch | The store owns the text, the seed owns the images: for a Book already in the store, the seed takes the Title, Translated titles and description from the store, `book.json` text only for a new Book; it replaces images and settings in both `published.json` and `draft.json`, keeping each one's text, and never touches the site title or intro (ADR-0008). |
+| Edit bar | The edit Screens look like the public ones plus a thin bar inside the safe area, built from `@books/ui`: left, "Edit mode" and the save status; right, "Discard changes", Publish, and an account menu (the Owner's email, "View site", "Sign out"). On a phone one line: the status becomes a dot, Discard moves into the account menu. Light theme, no graph paper. |
+| Sign-out | As in "Sign-in": a Server Action clears the cookie and goes to the public home screen in the current Site language; no warning, everything is autosaved. |
+| Errors | Codes only (`conflict`, `unauthorized`, `failed`), mapped to messages in the Site language. A failed save keeps the text and shows "Try again" in the status; an expired session shows "You've been signed out" with a sign-in link. Nothing on screen is lost. |
+| Site title and intro | Move from the dictionaries into the content documents, per Site language, with the same fallback as other Owner text. |
 
 ### Image pipeline
 
@@ -388,9 +405,9 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 - Home screen with the Shelf, Book screen with the viewer and the End card (e-mail button; buy button behind the flag), the four Site languages per "Languages" (prefixed routes, negotiation, dictionaries with the missing-key check, the pseudo-language screenshots), content read from `published.json` in R2, the local seeding command for the first Books, deployment to Railway.
 - Keeps the old phase 2 and 4 checks that still apply: Playwright drag past the middle → next Page, short drag → no change, arrow keys, End card after the last Preview Page, reduced motion, context loss, three only in the viewer's lazy chunk, sitemap and robots.
 
-### 4. Sign-in and Edit mode (provisional, after the Edit mode session; sign-in settled 2026-12-01)
+### 4. Sign-in and Edit mode (sign-in settled and built 2026-12-01; Edit mode settled 2026-12-01)
 
-- Google sign-in for Owners on the Allow-list, per "Sign-in" under Decisions and ADR-0007; Edit mode on the graph-paper grid; Widgets move and resize; autosave to `draft.json`, undo, Publish; uploads of originals to the private bucket and web copies of Preview pages to the public one; every edit route checks the session and `Origin`.
+- After launch. Google sign-in for Owners on the Allow-list, per "Sign-in" under Decisions and ADR-0007 (done, #24). Edit mode per "Edit mode" under Decisions: site title and intro move into the content documents; the seed keeps store text and writes the draft too; draft-backed edit Screens; `EditableText` in place with missing markers; autosave with conditional writes; Publish and Discard; the edit bar with sign-out; error codes mapped to messages. No grid, no uploads, no settings.
 
 ### 5. Switch, Opening and polish (provisional)
 
@@ -402,7 +419,7 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ## Open questions
 
-Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005. Design session (2026-12-01): home screen, Shelf, Book screen, Opening, Switch, fonts, Apple guidelines, dark mode, sound and haptics; see "Design" under Decisions. Sign-in session (2026-12-01): Google sign-in, Allow-list, sessions, no database; see "Sign-in" under Decisions and ADR-0007.
+Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, in fixed places). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005. Design session (2026-12-01): home screen, Shelf, Book screen, Opening, Switch, fonts, Apple guidelines, dark mode, sound and haptics; see "Design" under Decisions. Sign-in session (2026-12-01): Google sign-in, Allow-list, sessions, no database; see "Sign-in" under Decisions and ADR-0007. Edit mode session (2026-12-01): after launch, text only, edited in place on draft-backed Screens, autosave and Publish, no grid, no uploads; see "Edit mode" under Decisions and ADR-0008.
 
 Still open:
 
@@ -412,8 +429,7 @@ Still open:
 | ~~Auth library, Google, allow-list, sessions; whether a database is needed~~ | resolved 2026-12-01 in the sign-in session: openid-client + iron-session, no database (ADR-0007) |
 | ~~Routing, layouts for labels of any length, localised errors~~ | resolved 2026-12-01 in the languages session |
 | ~~Home screen, Book-to-Book flip, Apple guidelines~~ | resolved 2026-12-01 in the design session |
-| Graph-paper look of Edit mode | Edit mode session |
-| Widget types, grid and snapping, undo depth | Edit mode session |
+| ~~Graph-paper look of Edit mode; Widget types, grid and snapping, undo depth~~ | resolved 2026-12-01 in the Edit mode session: no graph paper, fixed home layout, no grid, no app-wide undo |
 | Page aspect ratios of the three Books | taken from the scans when they arrive |
 | Domain name | before deployment in phase 3 |
 | ~~Sound and haptics~~ | resolved 2026-12-01: none |
@@ -437,16 +453,12 @@ Still open:
 | Exact Node patch; Node 24/26 in Railway's builder; whether Hobby services sleep | Not checked | nodejs.org, first deploy |
 | Railway cost ≈ $5/month | Estimated from unit prices; Next's memory use was not measured | First month's bill |
 | sharp API (`rotate`, `fit: 'inside'`, `toColourspace`, `limitInputPixels`), memory on a 30 MB TIFF | From memory | sharp documentation, phase 3 tests |
-| Maintenance status of the old dnd-kit | No releases since December 2024 | GitHub |
-| R2: CORS format, conditional writes (`If-Match`), maximum single PUT; Cloudflare Access details | Unconfirmed | R2 documentation in phase 6 |
-| XHR for upload progress | From memory | Phase 6 |
+| R2: conditional writes (`If-Match`) on PUT; Cloudflare Access details | Unconfirmed | R2 documentation before Edit mode |
 | Canvas screenshot practice in Playwright; GitHub Actions versions | Not checked | playwright.dev |
 | Date of the web3dsurvey statistics | Not stated | The site |
 | Stripe: fees; message for non-allowed countries; product image display; turning off Adaptive Pricing | Fees were read through a summarised page; the rest was not found | stripe.com/pl/pricing, sandbox |
-| `react-grid-layout@2.2.3` with React 19.3 | Declared "React 18+", not checked with 19 | Install in phase 3, run the example |
 | CPU deformation (option B) on phones | Expectation without measurement | FPS counter in the PoC |
 | Consuming a workspace package in Next 16.4 (`transpilePackages` or building the package) | Not checked | Next documentation, `pnpm -r build` in phase 2 |
-| Auto-compaction and mobile breakpoint rules in `react-grid-layout` 2.x | Not read | Package documentation in phase 3 |
 
 ## Sources
 
@@ -490,9 +502,7 @@ Still open:
 
 **Images, editor, storage, auth**
 - https://sharp.pixelplumbing.com/install/ · https://registry.npmjs.org/sharp
-- https://registry.npmjs.org/react-dropzone · https://registry.npmjs.org/@dnd-kit/core
-- https://packages.ecosyste.ms/api/v1/registries/npmjs.org/packages/react-grid-layout · https://socket.dev/npm/package/react-grid-layout/overview/2.0.0
-- https://registry.npmjs.org/file-type · https://registry.npmjs.org/iron-session
+- https://registry.npmjs.org/iron-session
 - https://registry.npmjs.org/next-auth · https://authjs.dev/getting-started/migrating-to-v5
 - https://registry.npmjs.org/prisma
 - https://developers.cloudflare.com/r2/pricing/ · https://developers.cloudflare.com/r2/api/s3/presigned-urls/

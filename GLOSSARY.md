@@ -81,12 +81,20 @@ Moving from one Book to the next or previous one on the Book screen, in Shelf or
 _Avoid_: flip, swipe, scroll
 
 **Widget**:
-A self-contained unit on a Screen that an Owner can move, resize and configure in Edit mode, e.g. the Shelf; Widgets exist only on the home screen, the Book screen has a fixed layout.
+One of the pieces of the home screen in its fixed place: the site title, the intro text and the Shelf. An Owner edits a Widget's text in Edit mode, not its place.
 _Avoid_: block, component, control
 
 **Edit mode**:
-The state of the site for a signed-in Owner, where Widgets can be arranged and Books updated.
+The state of the site for a signed-in Owner: the home and Book screens rendered from the Draft, where text is edited in place.
 _Avoid_: admin, CMS, dashboard
+
+**Draft**:
+The version of the site's text that Edit mode saves to; Visitors never see it until it is Published.
+_Avoid_: staging, unsaved changes
+
+**Publish**:
+Making the Draft what Visitors see; it replaces the published version as a whole.
+_Avoid_: deploy, release, save
 
 **Owner**:
 A person allowed to sign in and use Edit mode; Visitors never sign in.
