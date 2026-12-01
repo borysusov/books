@@ -25,9 +25,13 @@ Every ticket ships as its own PR, and the owner reviews and merges it. Only docs
 5. To bring a PR branch up to date with `main`, rebase it onto `origin/main` and `git push --force-with-lease`, also when an Auto-fix message asks for a merge. Never merge `main` into a PR branch: PRs land with "Rebase and merge", which drops merge commits and replays the original commits, so a conflict resolved in a merge commit comes back.
 6. Never merge your own PR.
 
+A ticket session works only on its ticket. Anything else it finds (a flaky test, a refactor, a follow-up) goes to the owner as a question; the owner decides whether it becomes a ticket or a session.
+
 End every issue, PR and comment body an agent writes with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`; commits carry the `Co-Authored-By` line.
 
 ## Agent skills
+
+The owner types some of Matt Pocock's skills as commands, and they never appear in an agent's skill list: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/implement-spec`, `/triage`, `/retro`. When one fits, suggest the owner types it.
 
 ### Issue tracker
 
