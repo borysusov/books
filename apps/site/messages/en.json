@@ -20,5 +20,14 @@
   },
   "LanguageSwitcher": {
     "label": "Language"
+  },
+  "SignIn": {
+    "denied": "This account can’t edit this site.",
+    "home": "Back to the books"
+  },
+  "Edit": {
+    "title": "Edit mode",
+    "signedInAs": "Signed in as {email}",
+    "signOut": "Sign out"
   }
 }

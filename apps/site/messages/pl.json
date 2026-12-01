@@ -20,5 +20,14 @@
   },
   "LanguageSwitcher": {
     "label": "Język"
+  },
+  "SignIn": {
+    "denied": "To konto nie może edytować tej strony.",
+    "home": "Wróć do książek"
+  },
+  "Edit": {
+    "title": "Tryb edycji",
+    "signedInAs": "Zalogowano jako {email}",
+    "signOut": "Wyloguj się"
   }
 }

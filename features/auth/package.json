@@ -1,0 +1,30 @@
+{
+  "name": "@books/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Owner sign-in with Google into a stateless cookie (ADR-0007): getOwner() and the sign-in, callback and sign-out handlers.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "iron-session": "9.1.1",
+    "openid-client": "6.9.1"
+  },
+  "peerDependencies": {
+    "next": "16.4.6"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vitest": "5.1.1"
+  }
+}

@@ -5,7 +5,7 @@ const config: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true, // Next 16.4: new Cache Components projects enable both
   // workspace packages ship TypeScript source, so Next compiles them
-  transpilePackages: ['@books/books', '@books/page-curl', '@books/ui'],
+  transpilePackages: ['@books/auth', '@books/books', '@books/page-curl', '@books/ui'],
   // unprefixed 404s: `[locale]` and `lab` are separate root layouts
   experimental: { globalNotFound: true },
 };

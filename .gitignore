@@ -18,3 +18,7 @@ features/books/.originals/
 features/books/.store/
 test-results/
 playwright-report/
+
+# secrets: only the placeholders in .env.example are committed
+.env*
+!.env.example
