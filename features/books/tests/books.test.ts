@@ -138,6 +138,44 @@ describe('public-files check and storage', () => {
     const blur = await sharp(Buffer.from(img.blurDataURL.split(',')[1]!, 'base64')).metadata();
     expect([blur.format, blur.width, blur.height]).toEqual(['webp', 16, 12]);
   });
+
+  const portrait = () => sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#808080' } }).png().toBuffer();
+
+  it('a Cover also gets Shelf thumbnails 256 and 512 px wide, AVIF + WebP; the viewer copies stay as they are', async () => {
+    const img = await processImage(await portrait(), { id: 'cover', slug: 'book-1', store: pub, thumbs: true });
+    const key = (s: string, e: string) => `/books/book-1/${img.hash}-${s}.${e}`;
+    expect(img.variants).toEqual([{ w: 768, h: 1024, avif: key('1024', 'avif'), webp: key('1024', 'webp') }]);
+    expect(img.thumbs).toEqual([
+      { w: 256, h: 341, avif: key('256w', 'avif'), webp: key('256w', 'webp') },
+      { w: 512, h: 683, avif: key('512w', 'avif'), webp: key('512w', 'webp') },
+    ]);
+    expect(await pub.list()).toHaveLength(6);
+    expect(manifestSchema.safeParse(manifest(book({ cover: img }))).success).toBe(true);
+  });
+
+  it('a Page gets no thumbnails', async () => {
+    expect((await processImage(await portrait(), { id: 'p1', slug: 'book-1', store: pub })).thumbs).toBeUndefined();
+  });
+
+  it('only the copies missing from the store are made: an older store gets just the thumbnails', async () => {
+    const original = await portrait();
+    const before = await processImage(original, { id: 'cover', slug: 'book-1', store: pub });
+    const puts: string[] = [];
+    const store: Storage = { ...pub, put: (k, b) => (puts.push(k), pub.put(k, b)) };
+    const after = await processImage(original, { id: 'cover', slug: 'book-1', store, thumbs: true });
+    expect(after.variants).toEqual(before.variants);
+    expect(puts.sort()).toEqual(['256w.avif', '256w.webp', '512w.avif', '512w.webp'].map((s) => `books/book-1/${before.hash}-${s}`));
+    puts.length = 0;
+    expect(await processImage(original, { id: 'cover', slug: 'book-1', store, thumbs: true })).toEqual(after);
+    expect(puts).toEqual([]);
+  });
+
+  it('thumbnails count as referenced public files', async () => {
+    const cover = { ...image('book-1', 'c0'), thumbs: [{ w: 256, h: 341, avif: '/books/book-1/c0-256w.avif', webp: '/books/book-1/c0-256w.webp' }] };
+    await publish(manifest(book({ cover, pages: [] })));
+    for (const f of ['c0-1024', 'c0-256w']) for (const e of ['avif', 'webp']) await pub.put(`books/book-1/${f}.${e}`, 'x');
+    expect(await unreferencedPublicFiles(content, pub)).toEqual([]);
+  });
 });
 
 describe('localize: Site language → en → Book language → any, tagged with the language shown', () => {

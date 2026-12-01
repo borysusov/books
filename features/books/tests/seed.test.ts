@@ -78,9 +78,10 @@ describe('seed: Book folders → store', () => {
     expect(two!.pages.map((p) => p.hash)).toEqual([hash(Buffer.from(svg(2))), hash(Buffer.from(svg(3)))]);
 
     // public/ holds exactly the Cover and Preview copies, nothing from 04.svg.
-    const referenced = books.flatMap((b) => [b.cover, ...b.pages]).flatMap((i) => i.variants.flatMap((v) => [v.avif, v.webp]));
+    const referenced = books.flatMap((b) => [b.cover, ...b.pages]).flatMap((i) => [...i.variants, ...(i.thumbs ?? [])].flatMap((v) => [v.avif, v.webp]));
     expect((await folderStorage(join(store, 'public')).list()).sort()).toEqual(referenced.map((p) => p.slice(1)).sort());
-    expect(referenced).toHaveLength(2 * 3 * 2);
+    // per Book: 3 images × 1 size, plus 2 Cover thumbnails; × AVIF + WebP
+    expect(referenced).toHaveLength(2 * (3 + 2) * 2);
     expect(two!.pages.map((p) => p.hash)).not.toContain(hash(Buffer.from(svg(4))));
   });
 
