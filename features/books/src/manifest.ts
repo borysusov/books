@@ -7,11 +7,13 @@ export const LOCALES = ['ru', 'be', 'pl', 'en'] as const;
 export const BOOK_LANGUAGES = ['be', 'ru'] as const;
 /** Long side of each web copy, in px. */
 export const SIZES = [1024, 2048, 4096] as const;
+/** Width of each Cover thumbnail for the Shelf, in px: a 176 CSS px slot at DPR 1 and 2–3. */
+export const THUMB_WIDTHS = [256, 512] as const;
 
 const l10n = z.partialRecord(z.enum(LOCALES), z.string().min(1));
 
-/** A path in the public store, e.g. `/books/<slug>/<hash>-1024.webp`. */
-const publicPath = z.string().regex(/^\/books\/[a-z0-9-]+\/[0-9a-f]+-\d+\.(avif|webp)$/);
+/** A path in the public store, e.g. `/books/<slug>/<hash>-1024.webp`, or `<hash>-256w.webp` for a thumbnail. */
+const publicPath = z.string().regex(/^\/books\/[a-z0-9-]+\/[0-9a-f]+-\d+w?\.(avif|webp)$/);
 
 const variant = z.strictObject({
   w: z.int().positive(),
@@ -25,7 +27,10 @@ export const pageImageSchema = z.strictObject({
   hash: z.string().regex(/^[0-9a-f]+$/),
   w: z.int().positive(),
   h: z.int().positive(),
+  /** Web copies by long side (`SIZES`): the Book viewer's textures. */
   variants: z.array(variant).min(1),
+  /** The Cover's Shelf thumbnails by width (`THUMB_WIDTHS`); absent on Pages and in a store seeded before them. */
+  thumbs: z.array(variant).optional(),
   blurDataURL: z.string().startsWith('data:image/webp;base64,'),
   alt: l10n.optional(),
 });
@@ -90,7 +95,7 @@ export function referencedKeys(m: Manifest): Set<string> {
   const keys = new Set<string>();
   for (const b of m.books)
     for (const img of [b.cover, ...b.pages])
-      for (const v of img.variants) for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
+      for (const v of [...img.variants, ...(img.thumbs ?? [])]) for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
   return keys;
 }
 

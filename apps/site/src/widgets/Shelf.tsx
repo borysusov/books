@@ -3,7 +3,9 @@ import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { getShelf } from '../books';
 
-const srcSet = (img: PageImage, format: 'avif' | 'webp') => img.variants.map((v) => `${v[format]} ${v.w}w`).join(', ');
+// the Cover's thumbnails; a store seeded before them has only the viewer copies
+const copies = (img: PageImage) => img.thumbs ?? img.variants;
+const srcSet = (img: PageImage, format: 'avif' | 'webp') => copies(img).map((v) => `${v[format]} ${v.w}w`).join(', ');
 const sizes = 'min(36vw, 11rem)'; // matches `.shelf li` in globals.css
 
 /** The Shelf Widget: every published Book's Cover, in Shelf order, linking to its Book screen. */
@@ -19,12 +21,14 @@ export async function Shelf({ locale }: { locale: string }) {
             <picture>
               <source type="image/avif" srcSet={srcSet(cover, 'avif')} sizes={sizes} />
               <img
-                src={cover.variants[0]!.webp}
+                src={copies(cover)[0]!.webp}
                 srcSet={srcSet(cover, 'webp')}
                 sizes={sizes}
                 width={cover.w}
                 height={cover.h}
                 alt=""
+                // above the fold on the home screen
+                fetchPriority="high"
                 style={{ backgroundImage: `url(${cover.blurDataURL})` }}
               />
             </picture>

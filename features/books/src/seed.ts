@@ -58,12 +58,12 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   for (const { dir, details } of folders) {
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
-    const image = async (file: string, id: string) =>
-      processImage(await readFile(join(dir, 'pages', file)), { id, slug: details.slug, store: publicStore });
+    const image = async (file: string, id: string, thumbs = false) =>
+      processImage(await readFile(join(dir, 'pages', file)), { id, slug: details.slug, store: publicStore, thumbs });
 
     const pages = [];
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) pages.push(await image(f, `p${n + 1}`));
-    books.push({ ...details, cover: await image(coverFile, 'cover'), pages, updatedAt });
+    books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt });
   }
 
   const next = withStoreText(published, books);
