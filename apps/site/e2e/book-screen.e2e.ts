@@ -7,6 +7,10 @@ import { endonyms } from '../src/i18n/routing';
 // placeholder-one: `single`, ru, Cover + 2 Pages; placeholder-two: `spread`, be, Cover + 4 Pages.
 const one = '/en/books/placeholder-one';
 const two = '/en/books/placeholder-two';
+// Turns are instant (reduced motion) unless a test is about the animation: CI renders WebGL in software, where an
+// animated Turn can outlast an assertion's timeout.
+test.use({ reducedMotion: 'reduce' });
+
 const sizes = { phone: { width: 390, height: 844 }, landscape: { width: 844, height: 390 }, desktop: { width: 1280, height: 800 } };
 
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
@@ -103,16 +107,16 @@ test('arrow keys Turn', async ({ page }) => {
 });
 
 test('a drag past the middle Turns, a short drag springs back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await drag(page, 0.9, 0.7);
-  await page.waitForTimeout(800); // let the spring settle
+  await page.waitForTimeout(2000); // let the spring settle, slowly in CI
   await expect(counter(page)).toContainText('1 / 3');
   await drag(page, 0.9, 0.1);
-  await expect(counter(page)).toContainText('2 / 3');
+  await expect(counter(page)).toContainText('2 / 3', { timeout: 20_000 });
 });
 
 test('reduced motion: a Turn is an instant change', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, one);
   await next(page).click();
   await page.waitForTimeout(100);
