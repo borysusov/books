@@ -30,7 +30,9 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | pnpm | 12.21.0 (`"packageManager"`) | Commit `pnpm-lock.yaml`; `--frozen-lockfile` in CI | [npm](https://registry.npmjs.org/pnpm) |
 | typescript | 6.0.3 | typescript-eslint 8.73.0 requires `<6.1.0` | [npm](https://registry.npmjs.org/typescript-eslint) |
 | tailwindcss + @tailwindcss/postcss | 4.3.5 | CSS-first, no config file | [Tailwind](https://tailwindcss.com/docs/installation/framework-guides/nextjs) |
-| shadcn (CLI) | 4.23.1 | Copies component source into `packages/ui` (ADR-0006); run as `pnpm dlx shadcn@4.23.1`. The primitives library it installs (Radix or Base UI) and its helpers are pinned in the setup ticket. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/shadcn) |
+| shadcn (CLI) | 4.23.1 | Copies component source into `packages/ui` (ADR-0006); run as `pnpm dlx shadcn@4.23.1 add <component> -c packages/ui`. Not a dependency: its `shadcn/tailwind.css` (Radix `data-state` variants) is not needed with Base UI. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/shadcn) |
+| @base-ui/react | 1.9.0 | The primitives under shadcn/ui (focus, keyboard, Esc, ARIA). Base UI, not Radix: it is the CLI's default (`shadcn init --defaults` = the `base-nova` style), so registry components arrive written for it. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/@base-ui/react) |
+| class-variance-authority / cn / lucide-react / tw-animate-css | 0.7.1 / 0.5.2 / 1.84.0 / 1.4.0 | What the shadcn components import: variants, class merging (shadcn's `cn` replaces clsx + tailwind-merge), icons, enter/exit animations. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/cn) |
 | three + @types/three | 0.187.0 (r187) | `WebGLRenderer` is the recommended path for pure WebGL2; three's minor releases are breaking | [npm](https://registry.npmjs.org/three), [manual](https://threejs.org/manual/en/webgpurenderer) |
 | vite | 8.3.8 | For `poc/` only: the shortest path to a page with three and no Next.js | [npm](https://registry.npmjs.org/vite) |
 | zod | 4.6.7 | Manifest schema (`features/books`), looked up 2026-12-01 | [npm](https://registry.npmjs.org/zod) |

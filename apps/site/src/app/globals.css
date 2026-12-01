@@ -1,160 +1,173 @@
-/* Site-wide basics (design session): system fonts only, light only, safe areas, text in rem. */
-:root {
-  color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
-  color: #1d1d1f;
-  background: #fff;
-  -webkit-text-size-adjust: 100%;
-}
+@import 'tailwindcss';
+@import '@books/ui/globals.css';
 
-body {
-  margin: 0;
-  background: #fff;
-}
+/*
+ * Site-wide basics (design session): system fonts only, light only, safe areas, text in rem.
+ * In the base layer, so Tailwind utilities (and the `@books/ui` components) override them.
+ */
+@layer base {
+  :root {
+    color-scheme: light;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+    color: #1d1d1f;
+    background: #fff;
+    -webkit-text-size-adjust: 100%;
+    line-height: normal; /* Tailwind's preflight would make it 1.5 */
+  }
 
-.screen {
-  box-sizing: border-box;
-  min-height: 100dvh;
-  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom))
-    max(1rem, env(safe-area-inset-left));
-}
+  body {
+    margin: 0;
+    background: #fff;
+  }
 
-.message {
-  display: grid;
-  place-content: center;
-  gap: 0.75rem;
-  text-align: center;
-}
+  .screen {
+    box-sizing: border-box;
+    min-height: 100dvh;
+    padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom))
+      max(1rem, env(safe-area-inset-left));
+  }
 
-h1 {
-  margin: 0;
-  font-size: 1.75rem;
-  font-weight: 600;
-}
+  .message {
+    display: grid;
+    place-content: center;
+    gap: 0.75rem;
+    text-align: center;
+  }
 
-p {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.4;
-}
+  h1 {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 600;
+  }
 
-.secondary {
-  color: #6e6e73; /* 4.8:1 on white */
-}
+  p {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
 
-a,
-button {
-  font: inherit;
-  font-size: 1rem;
-  color: #0066cc;
-  min-height: 2.75rem; /* 44 pt touch target */
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+  .secondary {
+    color: #6e6e73; /* 4.8:1 on white */
+  }
 
-button {
-  border: 0;
-  background: none;
-  padding: 0 1rem;
-  cursor: pointer;
-}
+  a,
+  button {
+    font: inherit;
+    font-size: 1rem;
+    color: #0066cc;
+    min-height: 2.75rem; /* 44 pt touch target */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 
-/* home screen: the language switcher, top right inside the safe area */
-.corner {
-  position: absolute;
-  top: max(0.5rem, env(safe-area-inset-top));
-  right: max(0.5rem, env(safe-area-inset-right));
-}
+  a {
+    text-decoration: underline; /* Tailwind's preflight would remove it */
+  }
 
-.language-switcher {
-  min-width: 2.75rem; /* 44 pt; the width otherwise follows the endonym */
-}
+  button {
+    border: 0;
+    background: none;
+    padding: 0 1rem;
+    cursor: pointer;
+  }
 
-.language-switcher::after {
-  content: '▾';
-  margin-left: 0.25rem;
-}
+  /* home screen: the language switcher, top right inside the safe area */
+  .corner {
+    position: absolute;
+    top: max(0.5rem, env(safe-area-inset-top));
+    right: max(0.5rem, env(safe-area-inset-right));
+  }
 
-/* top layer, so it sits under the top-right corner whichever Screen holds the switcher */
-.language-menu {
-  inset: auto;
-  top: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem);
-  right: max(0.5rem, env(safe-area-inset-right));
-  margin: 0;
-  padding: 0.25rem 0;
-  list-style: none;
-  border: 1px solid #d2d2d7;
-  border-radius: 0.5rem;
-  background: #fff;
-  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.12);
-}
+  .language-switcher {
+    min-width: 2.75rem; /* 44 pt; the width otherwise follows the endonym */
+  }
 
-.language-menu a {
-  display: flex;
-  justify-content: flex-start;
-  padding: 0 1rem;
-  text-decoration: none;
-}
+  .language-switcher::after {
+    content: '▾';
+    margin-left: 0.25rem;
+  }
 
-.language-menu a[aria-current] {
-  font-weight: 600;
-}
+  /* top layer, so it sits under the top-right corner whichever Screen holds the switcher */
+  .language-menu {
+    inset: auto;
+    top: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem);
+    right: max(0.5rem, env(safe-area-inset-right));
+    margin: 0;
+    padding: 0.25rem 0;
+    list-style: none;
+    border: 1px solid #d2d2d7;
+    border-radius: 0.5rem;
+    background: #fff;
+    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.12);
+  }
 
-.home {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.75rem;
-  text-align: center;
-}
+  .language-menu a {
+    display: flex;
+    justify-content: flex-start;
+    padding: 0 1rem;
+    text-decoration: none;
+  }
 
-/* The Shelf: scrolls sideways with snap when the Books don't fit, centred when they do */
-.shelf {
-  display: flex;
-  align-items: end;
-  gap: 1rem;
-  margin: 1rem 0 0;
-  padding: 0.5rem 0.75rem 0.75rem; /* room for the drop shadow inside the scroller */
-  list-style: none;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: 0.75rem;
-}
+  .language-menu a[aria-current] {
+    font-weight: 600;
+  }
 
-.shelf li {
-  flex: none;
-  width: min(36vw, 11rem); /* `sizes` in Shelf.tsx; on a phone the next Cover peeks in */
-  scroll-snap-align: start;
-}
+  .home {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.75rem;
+    text-align: center;
+  }
 
-.shelf li:first-child {
-  margin-left: auto;
-}
+  /* The Shelf: scrolls sideways with snap when the Books don't fit, centred when they do */
+  .shelf {
+    display: flex;
+    align-items: end;
+    gap: 1rem;
+    margin: 1rem 0 0;
+    padding: 0.5rem 0.75rem 0.75rem; /* room for the drop shadow inside the scroller */
+    list-style: none;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 0.75rem;
+  }
 
-.shelf li:last-child {
-  margin-right: auto;
-}
+  .shelf li {
+    flex: none;
+    width: min(36vw, 11rem); /* `sizes` in Shelf.tsx; on a phone the next Cover peeks in */
+    scroll-snap-align: start;
+  }
 
-.shelf a {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.5rem;
-  color: inherit;
-  text-decoration: none;
-}
+  .shelf li:first-child {
+    margin-left: auto;
+  }
 
-.shelf img {
-  display: block;
-  width: 100%;
-  height: auto;
-  background-size: cover;
-  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.18);
-}
+  .shelf li:last-child {
+    margin-right: auto;
+  }
 
-.shelf span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 0.875rem;
+  .shelf a {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .shelf img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background-size: cover;
+    box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.18);
+  }
+
+  .shelf span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.875rem;
+  }
 }
