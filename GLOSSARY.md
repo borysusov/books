@@ -34,6 +34,22 @@ _Avoid_: leaf, page
 Two facing Pages seen together, as in an open printed book.
 _Avoid_: double page, two-page view
 
+**Back cover**:
+The back of a Book; it is the last Page and never part of the Preview.
+_Avoid_: rear cover, back page
+
+**Print PDF**:
+The file a Book was printed from; every Page and Illustration of the Book is taken from it.
+_Avoid_: source file, master, InDesign file
+
+**Illustration**:
+An image from a Book on its own, without the text set over it on the Page.
+_Avoid_: graphic, artwork, picture
+
+**Original**:
+The full-resolution, private copy of a Page or Illustration; only web copies of the Cover and the Preview are ever public.
+_Avoid_: master, source, full-res
+
 **Title**:
 A Book's name as printed on its Cover, always in the Book language.
 _Avoid_: name, heading
