@@ -77,7 +77,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 
 ## Pitfalls for the coding agent
 
-Copy this section into `AGENTS.md`.
+`AGENTS.md` points here; this is the only copy.
 
 **Next.js 16 / 16.4** ([Next 16](https://nextjs.org/blog/next-16), [Next 16.4](https://nextjs.org/blog/next-16-4))
 - [ ] `proxy.ts` exporting `proxy` (Node runtime), not `middleware.ts`. With next-intl: `src/proxy.ts` default-exports `createMiddleware(routing)` ([next-intl](https://next-intl.dev/docs/routing/setup)).
