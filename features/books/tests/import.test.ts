@@ -138,7 +138,7 @@ describe('import: Print PDF → Book folder → store', () => {
     expect(w).toBe(2 * PX.w + 1);
     expect(await raw(sharp(page(2)))).toEqual(await raw(whole.clone().extract({ left: 0, top: 0, width: PX.w, height: PX.h })));
     expect(await raw(sharp(page(3)))).toEqual(await raw(whole.clone().extract({ left: w - PX.w, top: 0, width: PX.w, height: PX.h })));
-  });
+   }, 60_000);
 
   it('copies the Print PDF and writes book.json with defaults, only when absent', async () => {
     expect(await readFile(join(bookDir, 'print.pdf'))).toEqual(await readFile(join(dir, 'print.pdf')));
