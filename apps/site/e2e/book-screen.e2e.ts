@@ -165,10 +165,15 @@ test('ⓘ opens the description in a sheet; a missing language falls back to Eng
   const sheet = page.getByRole('dialog', { name: 'Книга-заглушка' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText('A placeholder Book for development.')).toHaveAttribute('lang', 'en');
-  await sheet.press('ArrowRight'); // keys inside the sheet do not Turn (on the sheet: focus may still be on its way in)
+  // keys while the sheet is open do not Turn, wherever focus is (it moves in a frame after the sheet opens)
+  await sheet.press('ArrowRight');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('ArrowRight');
+  // a Turn would show within a few frames (reduced motion)
+  await page.evaluate(() => new Promise((r) => { let n = 5; const f = () => (--n ? requestAnimationFrame(f) : setTimeout(r)); requestAnimationFrame(f); }));
+  await expect(counter(page)).toContainText('1 / 3');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
-  await expect(counter(page)).toContainText('1 / 3');
 });
 
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
