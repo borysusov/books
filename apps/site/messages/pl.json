@@ -31,5 +31,16 @@
     "title": "Tryb edycji",
     "signedInAs": "Zalogowano jako {email}",
     "signOut": "Wyloguj się"
+  },
+  "Book": {
+    "back": "Wszystkie książki",
+    "info": "O książce",
+    "close": "Zamknij",
+    "prev": "Poprzednia strona",
+    "next": "Następna strona",
+    "language": "{language, select, be {Po białorusku} ru {Po rosyjsku} other {}}",
+    "page": "Strona {n} z {m}",
+    "endTitle": "Koniec fragmentu",
+    "endBody": "Dalszy ciąg w wydaniu drukowanym."
   }
 }

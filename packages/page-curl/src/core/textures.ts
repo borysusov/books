@@ -25,8 +25,8 @@ export class PageTextures {
 
   async load(urls: string[]): Promise<void> {
     this.dispose();
-    this.urls = urls;
     this.imgs = await Promise.all(urls.map((u) => loadImage(u).catch(() => null)));
+    this.urls = urls; // only now: `count` is the number of loaded pages
   }
 
   /** width / height of the first page (the book's page shape); 3:4 until loaded */

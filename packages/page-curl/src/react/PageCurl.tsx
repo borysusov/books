@@ -16,6 +16,8 @@ export type PageCurlProps = {
   /** Page image URLs in order, Cover first. */
   pages: string[];
   layout?: Params['layout'];
+  /** Sheets turned to open at; applied whenever the pages, the layout or the params change (they reset the viewer). */
+  index?: number;
   /** Overrides of the tuned defaults. Pass a stable object (memoise it) to avoid re-applying. */
   params?: Partial<Params>;
   /** Number of Sheets turned; equals the Sheet count when the end is reached. */
@@ -34,18 +36,21 @@ export type PageCurlProps = {
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with next/dynamic({ ssr: false }) from a client component.
  */
-export function PageCurl({ pages, layout = 'single', params, onPageChange, onVerticalDrag, end, className, style, ref }: PageCurlProps) {
+export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onVerticalDrag, end, className, style, ref }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const onChange = useRef(onPageChange);
   const onVertical = useRef(onVerticalDrag);
+  const start = useRef(index);
   const hasVertical = !!onVerticalDrag;
   const [endRect, setEndRect] = useState<Rect | null>(null);
 
+  // before the effects below, so a layout change and its new index arrive together
   useEffect(() => {
     onChange.current = onPageChange;
     onVertical.current = onVerticalDrag;
-  }, [onPageChange, onVerticalDrag]);
+    start.current = index;
+  }, [onPageChange, onVerticalDrag, index]);
 
   useEffect(() => {
     const v = new Viewer({
@@ -71,10 +76,11 @@ export function PageCurl({ pages, layout = 'single', params, onPageChange, onVer
     if (!v) return;
     Object.assign(v.params, params, { layout });
     v.update('layout');
+    v.goTo(start.current);
   }, [layout, params]);
 
   useEffect(() => {
-    void viewer.current?.setPages(pages);
+    void viewer.current?.setPages(pages, start.current);
   }, [pages]);
 
   useImperativeHandle(

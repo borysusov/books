@@ -13,3 +13,8 @@ export async function getShelf() {
   cacheTag('published');
   return shelfBooks(content);
 }
+
+/** A published Book by slug, or undefined. */
+export async function getBook(slug: string) {
+  return (await getShelf()).find((b) => b.slug === slug);
+}
