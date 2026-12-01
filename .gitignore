@@ -16,3 +16,5 @@ next-env.d.ts
 *.tsbuildinfo
 features/books/.originals/
 features/books/.store/
+test-results/
+playwright-report/

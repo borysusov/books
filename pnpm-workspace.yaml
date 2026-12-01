@@ -3,3 +3,6 @@ packages:
   - apps/*
   - features/*
   - packages/*
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
