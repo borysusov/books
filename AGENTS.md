@@ -55,7 +55,7 @@ This repository and its issues are public. Never put personal information about 
 
 Every ticket ships as its own PR, and the owner reviews and merges it. Only docs from grill sessions go to `main` directly. This replaces `/implement`'s "commit to the current branch" and `/implement-spec`'s single integration branch.
 
-1. Branch from an up-to-date `main`: `ticket/<n>-<slug>`.
+1. Claim the ticket first. If the issue already has an assignee, or a `ticket/<n>-*` branch exists on `origin`, another session owns it: stop and tell the owner. Otherwise `gh issue edit <n> --add-assignee @me`, then branch from an up-to-date `main`: `ticket/<n>-<slug>`.
 2. Build as `/implement` says (`tdd`, then `code-review`), commit, push.
 3. `gh pr create` with the ticket's title. The body starts with `Closes #<n>` and follows the `pr` skill: Summary, Evidence, Merge Danger.
 4. Evidence: for a visible change, before and after screenshots at phone (390×844) and desktop (1280×800) size; otherwise the failing and passing test runs. Screenshots go on the `pr-assets` branch, never on `main`: `git worktree add /tmp/pr-assets-<n> origin/pr-assets`, add PNGs under `<n>/`, commit, `git push origin HEAD:pr-assets`, remove the worktree, then embed `https://raw.githubusercontent.com/borysusov/books/pr-assets/<n>/<file>.png`. Placeholder content only (see Privacy).

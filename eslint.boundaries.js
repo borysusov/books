@@ -27,10 +27,29 @@ const noRelativeCrossPackage = {
   },
 };
 
+// UI building blocks come from @books/ui (ADR-0006): outside packages/ui, no native select, dialog or popover.
+const HAND_ROLLED = new Set(['select', 'dialog', 'popover', 'popoverTarget', 'popovertarget', 'popoverTargetAction']);
+const uiFromBooksUi = {
+  meta: { type: 'problem', messages: { ui: '"{{name}}" makes a hand-rolled control; use the component from @books/ui, or add it there with the shadcn CLI (ADR-0006, AGENTS.md "UI components").' } },
+  create(context) {
+    if (context.filename.replaceAll('\\', '/').includes('/packages/ui/')) return {};
+    const report = (node, name) => context.report({ node, messageId: 'ui', data: { name } });
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.type === 'JSXIdentifier' && HAND_ROLLED.has(node.name.name)) report(node, node.name.name);
+      },
+      JSXAttribute(node) {
+        if (node.name.type === 'JSXIdentifier' && HAND_ROLLED.has(node.name.name)) report(node, node.name.name);
+      },
+    };
+  },
+};
+
 export default {
-  plugins: { boundaries: { rules: { 'no-relative-cross-package': noRelativeCrossPackage } } },
+  plugins: { boundaries: { rules: { 'no-relative-cross-package': noRelativeCrossPackage, 'ui-from-books-ui': uiFromBooksUi } } },
   rules: {
     'boundaries/no-relative-cross-package': 'error',
+    'boundaries/ui-from-books-ui': 'error',
     'no-restricted-imports': [
       'error',
       {

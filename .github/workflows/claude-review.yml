@@ -26,3 +26,5 @@ jobs:
           plugins: "code-review@claude-plugins-official"
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+          # Writes Claude's final report to the run's summary page, so a skipped review says why.
+          display_report: true
