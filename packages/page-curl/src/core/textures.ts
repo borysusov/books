@@ -47,6 +47,7 @@ export class PageTextures {
   }
 
   private pick(variants: ImageVariant[], longCss: number): ImageVariant {
+    // ponytail: "phone" = a screen under 500 px on its short side; a tablet is not capped (its MAX_TEXTURE_SIZE still is)
     const phone = Math.min(screen.width, screen.height) < 500;
     return pickVariant(variants, { longCss, dpr: window.devicePixelRatio || 1, maxTexture: this.renderer.capabilities.maxTextureSize, phone });
   }
@@ -68,16 +69,20 @@ export class PageTextures {
    * never a smaller one. Resolves true when a Page changed.
    */
   async upgrade(longCss: number): Promise<boolean> {
-    if (this.loading) return false; // `load` measures again once it is done
+    if (this.loading) return false; // the viewer lays out, and so upgrades, again once `load` is done
     const ups = this.sources.flatMap((v, i) => {
       const c = this.pick(v, longCss);
-      return Math.max(c.w, c.h) > Math.max(this.chosen[i]!.w, this.chosen[i]!.h) ? [{ i, c }] : [];
+      return long(c) > long(this.chosen[i]!) ? [{ i, c, was: this.chosen[i]! }] : [];
     });
     for (const { i, c } of ups) this.chosen[i] = c;
     const done = await Promise.all(
-      ups.map(async ({ i, c }) => {
+      ups.map(async ({ i, c, was }) => {
         const img = await loadImage(c.url).catch(() => null);
-        if (!img || this.chosen[i] !== c) return false; // failed, or a later load or upgrade took over
+        if (this.chosen[i] !== c) return false; // a later load or upgrade took over
+        if (!img) {
+          this.chosen[i] = was; // the next layout tries again
+          return false;
+        }
         this.imgs[i] = img;
         this.cache.get(i)?.tex.dispose();
         this.cache.delete(i);
@@ -90,7 +95,7 @@ export class PageTextures {
   /** width / height of the first page (the book's page shape); from its copy's size, or 3:4, until loaded */
   get aspect(): number {
     const i = this.imgs.find((x) => x?.naturalWidth);
-    const v = this.sources[0]?.[0];
+    const v = this.sources[0]?.[0]; // the Cover's smallest copy: every copy has the same shape
     return i ? i.naturalWidth / i.naturalHeight : v?.w ? v.w / v.h : 0.75;
   }
 
