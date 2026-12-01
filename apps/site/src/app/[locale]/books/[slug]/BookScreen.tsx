@@ -100,7 +100,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
 
   /** Switch to Book `to`; past the first or last Book, bounce. One Switch at a time. */
   const switchTo = (to: number) => {
-    if ((switching && !switching.settled) || to === index) return;
+    if ((switching && !switching.settled) || drag.current === 'own' || to === index) return;
     const dir = to > index ? 1 : -1;
     const sw = { from: index, to, dir, box: viewBox() } as const;
     // no bounce while the incoming Book loads: its static face must stay until the viewer has it
@@ -109,17 +109,20 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
     spin(sw, { x: 0, v: 0 }, dir);
   };
 
-  /** A vertical drag owns the cube from its first move to its release; none starts during a Switch or its loading. */
-  const dragging = useRef(false);
+  /**
+   * A vertical drag owns the cube from its first move to its release; one that starts during a Switch or its loading
+   * is skipped to its release, also once the Switch is over.
+   */
+  const drag = useRef<'own' | 'skip' | null>(null);
   /** The cube follows the finger: a drag of the Book's height is a quarter turn, held back past the first or last Book. */
   const onVerticalDrag = (d: VerticalDrag) => {
-    if (!dragging.current) {
-      if (switching || d.phase !== 'move') return;
-      dragging.current = true;
-    }
-    if (d.phase !== 'move') dragging.current = false;
+    const owner = drag.current ?? (switching ? 'skip' : 'own');
+    drag.current = d.phase === 'move' ? owner : null;
+    if (owner === 'skip') return;
     const box = viewBox();
-    const [x, v] = [-d.dy / box.h, -d.vy / box.h]; // up: the next Book comes up from below
+    // up: the next Book comes up from below; at most a quarter turn, however far the finger goes
+    const x = Math.max(-1, Math.min(1, -d.dy / box.h));
+    const v = -d.vy / box.h;
     const dir = x < 0 ? -1 : 1;
     const to = books[index + dir] ? index + dir : index;
     const done = d.phase === 'release' && to !== index && completes(x, v);
