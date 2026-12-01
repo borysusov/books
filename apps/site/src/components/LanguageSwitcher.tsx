@@ -1,4 +1,5 @@
 'use client';
+/* eslint-disable boundaries/ui-from-books-ui -- hand-built until #23 moves it onto @books/ui */
 
 import { useLocale, useTranslations } from 'next-intl';
 import { useId } from 'react';
