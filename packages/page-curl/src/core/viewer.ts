@@ -399,7 +399,9 @@ export class Viewer {
 
   private frame(now: number): void {
     this.raf = 0;
-    const dt = this.lastT ? Math.min((now - this.lastT) / 1000, 0.05) : 1 / 60;
+    // real time, so slow frames do not play a Turn in slow motion (the spring substeps, any dt is stable);
+    // capped for a frame after a hidden tab
+    const dt = this.lastT ? Math.min((now - this.lastT) / 1000, 1) : 1 / 60;
     if (this.lastT) {
       this.frames.push(now - this.lastT);
       if (this.frames.length > 120) this.frames.shift();
