@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { DEFAULTS, type Params } from '../core/config';
+import type { VerticalDrag } from '../core/gesture';
 import { Viewer, type Rect } from '../core/viewer';
 
 export type PageCurlHandle = {
@@ -19,6 +20,8 @@ export type PageCurlProps = {
   params?: Partial<Params>;
   /** Number of Sheets turned; equals the Sheet count when the end is reached. */
   onPageChange?(index: number): void;
+  /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
+  onVerticalDrag?(drag: VerticalDrag): void;
   /** Shown under the last Sheet once everything is turned (the End card). */
   end?: ReactNode;
   className?: string;
@@ -31,15 +34,18 @@ export type PageCurlProps = {
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with next/dynamic({ ssr: false }) from a client component.
  */
-export function PageCurl({ pages, layout = 'single', params, onPageChange, end, className, style, ref }: PageCurlProps) {
+export function PageCurl({ pages, layout = 'single', params, onPageChange, onVerticalDrag, end, className, style, ref }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const onChange = useRef(onPageChange);
+  const onVertical = useRef(onVerticalDrag);
+  const hasVertical = !!onVerticalDrag;
   const [endRect, setEndRect] = useState<Rect | null>(null);
 
   useEffect(() => {
     onChange.current = onPageChange;
-  }, [onPageChange]);
+    onVertical.current = onVerticalDrag;
+  }, [onPageChange, onVerticalDrag]);
 
   useEffect(() => {
     const v = new Viewer({
@@ -54,6 +60,11 @@ export function PageCurl({ pages, layout = 'single', params, onPageChange, end, 
       viewer.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const v = viewer.current;
+    if (v) v.ctrl.onVertical = hasVertical ? (d) => onVertical.current?.(d) : undefined;
+  }, [hasVertical]);
 
   useEffect(() => {
     const v = viewer.current;

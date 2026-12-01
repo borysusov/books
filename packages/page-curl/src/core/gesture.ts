@@ -7,6 +7,9 @@ import { isSettled, stepSpring, type Spring } from './spring';
 
 export type Target = 'turned' | 'flat';
 
+/** A vertical drag handed to the host: dy is the offset from the press, vy the velocity (CSS px, px/s). */
+export type VerticalDrag = { phase: 'move' | 'release' | 'cancel'; dy: number; vy: number };
+
 export type Turn = {
   sheet: number;
   /** 1: started flat and turning to the left; -1: started turned and coming back */
@@ -32,7 +35,7 @@ export type Turn = {
 
 type Pointer = {
   id: number;
-  state: 'pressed' | 'dragging';
+  state: 'pressed' | 'dragging' | 'vertical';
   downX: number;
   downY: number;
   downT: number;
@@ -54,6 +57,8 @@ export type Stage = {
 };
 
 const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R → 0
+const EDGE_PX = 20; // no Turn starts this close to the screen's left edge (iOS back swipe)
+const WHEEL_IDLE_MS = 150; // a wheel gap this long ends a gesture (and its momentum)
 
 export class TurnController {
   turned: boolean[] = [];
@@ -64,10 +69,16 @@ export class TurnController {
   /** remembered for scrubbing: the grab point and pull direction of the last pose */
   lastG: Vec2 | null = null;
   lastDir: Vec2 | null = null;
+  /** Vertical drags go here; without it they do nothing. */
+  onVertical: ((d: VerticalDrag) => void) | undefined;
+  private wheelAcc = 0;
+  private wheelT = -Infinity;
+  private wheelDone = false;
 
-  constructor(params: Params, stage: Stage) {
+  constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.params = params;
     this.stage = stage;
+    this.onVertical = onVertical;
   }
 
   reset(nSheets: number, keepIndex = 0): void {
@@ -177,7 +188,9 @@ export class TurnController {
     let turn: Turn | null = null;
     let caught = false;
     const frozen = this.turns.find((t) => t.target === null);
-    if (frozen) {
+    if (cx < EDGE_PX) {
+      // leave the left screen edge to the system back swipe
+    } else if (frozen) {
       turn = frozen;
       caught = true;
       this.grab(turn, f, spread || turn.dir === 1 ? 1 : 2);
@@ -234,11 +247,47 @@ export class TurnController {
     if (ptr.state === 'pressed') {
       const dx = cx - ptr.downX;
       const dy = cy - ptr.downY;
+      // the axis is decided once, here, and stays locked until release
       if (Math.hypot(dx, dy) > this.params.dragThreshold) {
         if (Math.abs(dx) >= Math.abs(dy)) ptr.state = 'dragging';
-        else this.cancel(id); // vertical: not ours
+        else if (!this.onVertical) return this.cancel(id); // vertical and nobody wants it
+        else {
+          if (ptr.turn) this.settleBack(ptr.turn);
+          ptr.turn = null;
+          ptr.state = 'vertical';
+        }
       }
     }
+    if (ptr.state === 'vertical') this.reportVertical(ptr, 'move');
+  }
+
+  private reportVertical(ptr: Pointer, phase: VerticalDrag['phase']): void {
+    const a = ptr.samples[0]!;
+    const b = ptr.samples[ptr.samples.length - 1]!;
+    const dt = (b.t - a.t) / 1000;
+    this.onVertical?.({ phase, dy: ptr.y - ptr.downY, vy: dt > 0.004 ? (b.cy - a.cy) / dt : 0 });
+  }
+
+  /**
+   * Horizontal wheel / trackpad swipe (CSS px, ms): one Turn per gesture once |ΣdeltaX| passes the
+   * threshold; later events, momentum included, are ignored until the wheel goes idle.
+   * Returns whether the event was horizontal (the host should preventDefault it).
+   */
+  wheel(dx: number, dy: number, time: number): boolean {
+    if (Math.abs(dx) <= Math.abs(dy)) return false;
+    if (time - this.wheelT > WHEEL_IDLE_MS) {
+      this.wheelAcc = 0;
+      this.wheelDone = false;
+    }
+    this.wheelT = time;
+    if (this.wheelDone) return true;
+    this.wheelAcc += dx;
+    if (Math.abs(this.wheelAcc) >= this.params.wheelThreshold) {
+      this.wheelDone = true;
+      if (this.wheelAcc > 0) this.next();
+      else this.prev();
+    }
+    return true;
   }
 
   private velocity(ptr: Pointer): Vec2 {
@@ -270,6 +319,7 @@ export class TurnController {
     this.move(id, cx, cy, time);
     if (this.pointer !== ptr) return;
     this.pointer = null;
+    if (ptr.state === 'vertical') return this.reportVertical(ptr, 'release');
     const t = ptr.turn;
     if (!t) return;
     const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
@@ -293,8 +343,12 @@ export class TurnController {
     const ptr = this.pointer;
     if (!ptr || ptr.id !== id) return;
     this.pointer = null;
-    const t = ptr.turn;
-    if (!t) return;
+    if (ptr.state === 'vertical') this.reportVertical(ptr, 'cancel');
+    if (ptr.turn) this.settleBack(ptr.turn);
+  }
+
+  /** Back to where the Turn started. */
+  private settleBack(t: Turn): void {
     t.s.v = { x: 0, y: 0 };
     this.settleTo(t, t.dir === 1 ? 'flat' : 'turned');
   }
