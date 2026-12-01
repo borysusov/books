@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "seed": "page-curl-placeholders .placeholders && node scripts/placeholders.ts .placeholders .originals && node scripts/seed.ts .originals .store",
-    "check-public": "node scripts/check-public.ts .store"
+    "check-public": "node scripts/check-public.ts .store",
+    "import": "node scripts/import.ts"
   },
   "dependencies": {
     "sharp": "0.35.5",
