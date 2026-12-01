@@ -4,7 +4,7 @@ import type { PageCurlHandle, PageSource } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 // three.js stays out of the server bundle and out of every other chunk
 const PageCurl = dynamic(() => import('@books/page-curl/react').then((m) => m.PageCurl), { ssr: false });
@@ -99,19 +99,20 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
     [spread, pages.length, slug, onReady],
   );
 
-  // while the Switch's cube stands in for the Book, nothing Turns it
+  // while the Switch's cube stands in for the Book, nothing Turns it; read when the key comes, so a key right after
+  // the cube goes is not lost to a listener still waiting to be re-added
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (hidden || !forBook(e)) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') curl.current?.next();
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') curl.current?.prev();
+    else return;
+    e.preventDefault();
+  });
   useEffect(() => {
-    if (hidden) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (!forBook(e)) return;
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') curl.current?.next();
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') curl.current?.prev();
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [hidden]);
+    const listener = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   const atEnd = turned >= sheets;
   return (
