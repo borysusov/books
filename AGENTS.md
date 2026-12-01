@@ -47,6 +47,18 @@ Instructions for coding agents working in this repository. The full plan is in `
 
 This repository and its issues are public. Never put personal information about the people behind the project, or anything from the real Books (titles, authors, text, illustrations, scans), into code, tests, fixtures, docs, commit messages, issues or PRs. Use placeholders; real content lives only in R2.
 
+## Pull requests
+
+Every ticket ships as its own PR, and the owner reviews and merges it. Only docs from grill sessions go to `main` directly. This replaces `/implement`'s "commit to the current branch" and `/implement-spec`'s single integration branch.
+
+1. Branch from an up-to-date `main`: `ticket/<n>-<slug>`.
+2. Build as `/implement` says (`tdd`, then `code-review`), commit, push.
+3. `gh pr create` with the ticket's title. The body starts with `Closes #<n>` and follows the `pr` skill: Summary, Evidence, Merge Danger.
+4. Evidence: for a visible change, before and after screenshots at phone (390×844) and desktop (1280×800) size; otherwise the failing and passing test runs. Screenshots go on the `pr-assets` branch, never on `main`: `git worktree add /tmp/pr-assets-<n> origin/pr-assets`, add PNGs under `<n>/`, commit, `git push origin HEAD:pr-assets`, remove the worktree, then embed `https://raw.githubusercontent.com/borysusov/books/pr-assets/<n>/<file>.png`. Placeholder content only (see Privacy).
+5. Never merge your own PR.
+
+End every issue, PR and comment body an agent writes with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`; commits carry the `Co-Authored-By` line.
+
 ## Agent skills
 
 ### Issue tracker

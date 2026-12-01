@@ -9,7 +9,7 @@ Built with coding agents (Claude Code), with the human deciding and the agents i
 1. **Grill session.** The agent interviews the owner until every design decision is settled. Outcomes go to `GLOSSARY.md` (one shared vocabulary for people, agents and code) and `docs/adr/` (decisions that are hard to reverse).
 2. **Plan and phases.** `docs/plan.md` holds the pinned versions, the pitfalls and the phases with their acceptance checks. `AGENTS.md` carries the pitfalls into every session.
 3. **Spec and tickets.** Each phase becomes a spec and small vertical-slice tickets in GitHub Issues, each sized for one fresh agent context and declaring what blocks it.
-4. **One fresh agent per ticket.** It works test-first, runs a code review against the spec and the repo's standards, then commits.
+4. **One fresh agent per ticket, one PR per ticket.** It works test-first, runs a code review against the spec and the repo's standards, then opens a PR with before/after evidence and a merge-danger call. The owner reviews and merges.
 5. **Machine-checked boundaries.** Lint forbids reaching into another package's internals; CI runs lint, typecheck, tests and the build on every push.
 
 Commits written with an agent carry a `Co-Authored-By` line.
