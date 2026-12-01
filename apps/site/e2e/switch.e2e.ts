@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
+import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order:
@@ -192,4 +193,14 @@ test('during a Switch the Turn keys and buttons wait: the hidden Book does not T
   await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
   await expect(heading(page)).toHaveText(titles[0]!);
   await expect(counter(page)).toContainText('1 / 3');
+});
+
+test('after a Switch the End card e-mail names the new Book', async ({ page }) => {
+  await open(page, one);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(counter(page)).toContainText('1 / 4');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', titles[2]!));
+  await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
 });
