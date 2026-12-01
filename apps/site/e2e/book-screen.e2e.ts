@@ -128,6 +128,23 @@ test('arrow keys Turn', async ({ page }) => {
   await expect(counter(page)).toContainText('1 / 3');
 });
 
+test('the counter, ‹ › and the End card follow a Turn when it is committed, not when it lands', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  // a Turn's spring runs in real time for about 1.5 s, so a change within 1 s comes before the Sheet lands
+  const soon = { timeout: 1000 };
+  await next(page).click();
+  await expect(counter(page)).toContainText('2 / 3', soon);
+  await next(page).click();
+  await expect(counter(page)).toContainText('3 / 3', soon);
+  await next(page).click();
+  await expect(next(page)).toBeDisabled(soon);
+  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', soon);
+  await prev(page).click();
+  await expect(next(page)).toBeEnabled(soon);
+  await expect(counter(page)).toContainText('3 / 3', soon);
+});
+
 test('a drag past the middle Turns, a short drag springs back', async ({ page }) => {
   test.slow(); // two animated drags in CI's software WebGL: 20–28 s of the default 30 s
   await page.emulateMedia({ reducedMotion: 'no-preference' });

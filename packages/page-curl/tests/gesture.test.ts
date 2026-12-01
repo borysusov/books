@@ -120,6 +120,56 @@ describe('TurnController gestures', () => {
   });
 });
 
+describe('TurnController index counts committed Turns', () => {
+  it('a click counts at once, before the Sheet lands; quick clicks count one each', () => {
+    const c = make();
+    c.next();
+    expect(c.index).toBe(1);
+    c.tick(1 / 60);
+    c.next();
+    expect(c.index).toBe(2);
+    c.next();
+    expect(c.index).toBe(3);
+    expect(c.turns.length).toBe(3); // all still in flight
+    c.prev();
+    expect(c.index).toBe(2);
+    settle(c);
+    expect(c.index).toBe(2);
+  });
+
+  it('a held Sheet counts on its starting side; a completed drag counts at release', () => {
+    const c = make();
+    c.down(1, 190, 150, 0);
+    for (let i = 1; i <= 10; i++) {
+      c.move(1, 190 - 8 * i, 150, i * 10);
+      c.tick(1 / 60);
+      expect(c.index).toBe(0);
+    }
+    c.move(1, 110, 150, 500); // held still, so no flick
+    c.up(1, 110, 150, 510);
+    expect(c.index).toBe(1);
+    expect(c.turns.length).toBe(1); // not landed yet
+  });
+
+  it('a drag that springs back never changes the count', () => {
+    const c = make();
+    c.reset(3, 1);
+    c.down(1, 190, 150, 0);
+    for (let i = 1; i <= 3; i++) {
+      c.move(1, 190 - 8 * i, 150, i * 10);
+      c.tick(1 / 60);
+    }
+    c.move(1, 166, 150, 500);
+    c.up(1, 166, 150, 510);
+    expect(c.turns.length).toBe(1);
+    for (let i = 0; i < 600 && c.turns.length; i++) {
+      expect(c.index).toBe(1);
+      c.tick(1 / 60);
+    }
+    expect(c.index).toBe(1);
+  });
+});
+
 describe('TurnController wheel', () => {
   it('one horizontal swipe Turns one Page; momentum is ignored until the wheel goes idle', () => {
     const c = make();
