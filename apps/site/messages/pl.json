@@ -5,8 +5,8 @@
   },
   "Home": {
     "title": "Książki",
-    "intro": "Ilustrowane książki dla dzieci. Półka pojawi się wkrótce.",
-    "books": "{count, plural, one {# książka jest w drodze} few {# książki są w drodze} many {# książek jest w drodze} other {# książki są w drodze}}"
+    "intro": "Ilustrowane książki dla dzieci.",
+    "shelf": "Półka"
   },
   "NotFound": {
     "title": "Nie znaleziono strony",
