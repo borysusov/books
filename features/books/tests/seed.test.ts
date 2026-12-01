@@ -169,6 +169,21 @@ describe('seed: Book folders → store', () => {
         expect({ title: two.title, titleTranslation: two.titleTranslation, description: two.description }).toEqual(text);
       }
     });
+
+    it('stops, changing nothing, when a Book in the store has no folder in the import', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '001.png': await png(20) });
+      await seed(originals, store);
+      const [published, draft, files] = [await read(PUBLISHED_KEY), await read(DRAFT_KEY), await folderStorage(join(store, 'public')).list()];
+
+      await rm(join(originals, 'book-two'), { recursive: true });
+      await writeFile(join(originals, 'book-one', 'pages', '001.png'), await png(50));
+      await expect(seed(originals, store)).rejects.toThrow(/book-two/);
+
+      expect(await read(PUBLISHED_KEY)).toEqual(published);
+      expect(await read(DRAFT_KEY)).toEqual(draft);
+      expect(await folderStorage(join(store, 'public')).list()).toEqual(files);
+    });
   });
 
   it('book.json is the Book minus cover, pages and updatedAt', () => {
