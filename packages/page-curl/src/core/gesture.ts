@@ -323,6 +323,8 @@ export class TurnController {
     const t = ptr.turn;
     if (!t) return;
     const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
+    // the pose follows the pointer only once a frame; on slow frames that pose is behind the release point
+    if (ptr.state === 'dragging') this.setHeld(t, cx, cy);
     const vf = this.velocity(ptr);
     if (tap && ptr.fresh) {
       // taps turn only in the edge zones; elsewhere the page settles back

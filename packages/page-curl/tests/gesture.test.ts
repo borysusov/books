@@ -37,6 +37,17 @@ describe('TurnController gestures', () => {
     expect(events).toEqual([]);
   });
 
+  it('a release decides from where the pointer is, not from the last drawn frame (slow frames)', () => {
+    const c = make();
+    c.down(1, 190, 150, 0);
+    c.tick(1 / 60); // one frame at the press, then none until the release
+    for (let i = 1; i <= 10; i++) c.move(1, 190 - 8 * i, 150, i * 10);
+    c.move(1, 110, 150, 500); // held still, so no flick
+    c.up(1, 110, 150, 510);
+    settle(c);
+    expect(c.index).toBe(1);
+  });
+
   it('a vertical drag is reported with progress and release velocity, and Turns nothing', () => {
     const events: VerticalDrag[] = [];
     const c = make((d) => events.push(d));
