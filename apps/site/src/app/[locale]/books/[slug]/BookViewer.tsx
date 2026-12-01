@@ -96,7 +96,7 @@ export function BookViewer({ slug, layout, pages }: Props) {
       />
       <div className="book-turns">
         <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={!ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
-          <span aria-hidden>‹</span>
+          <span aria-hidden className="glyph">‹</span>
         </Button>
         <p className="book-counter secondary" aria-live="polite">
           {/* n / m counts what a Turn shows (a Page, or a Spread), the End card is not one of them */}
@@ -111,7 +111,7 @@ export function BookViewer({ slug, layout, pages }: Props) {
           )}
         </p>
         <Button variant="ghost" size="icon" aria-label={t('next')} disabled={!ready || atEnd} focusableWhenDisabled onClick={() => curl.current?.next()}>
-          <span aria-hidden>›</span>
+          <span aria-hidden className="glyph">›</span>
         </Button>
       </div>
     </div>

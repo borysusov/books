@@ -128,7 +128,7 @@ test('the language switcher keeps the Book and the current Page', async ({ page 
   await next(page).click();
   await expect(counter(page)).toContainText('2 / 3');
   await page.getByRole('button', { name: /: / }).click();
-  await page.getByRole('link', { name: endonyms.pl, exact: true }).click();
+  await page.getByRole('menuitem', { name: endonyms.pl, exact: true }).click();
   await expect(page).toHaveURL('/pl/books/placeholder-one');
   await expect(counter(page)).toContainText('2 / 3');
   await expect(page.getByText('Po rosyjsku')).toBeVisible();

@@ -43,13 +43,13 @@ export default async function BookScreen({ params }: PageProps<'/[locale]/books/
     <main className="book-screen">
       <header className="book-bar">
         <Link href="/" className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
-          <span aria-hidden>‹</span>
+          <span aria-hidden className="glyph">‹</span>
         </Link>
         <div>
           {description && (
             <Sheet>
               <SheetTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
-                <span aria-hidden>ⓘ</span>
+                <span aria-hidden className="glyph">ⓘ</span>
               </SheetTrigger>
               <SheetContent side="bottom" closeLabel={t('close')}>
                 <SheetHeader>
