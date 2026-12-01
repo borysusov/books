@@ -30,6 +30,8 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 Create a GitHub issue.
 
+Every issue that comes out of a `/retro` also gets the `retro` label (`--label retro`), next to its triage label.
+
 ## When a skill says "fetch the relevant ticket"
 
 Read it as in **Read an issue** above.
