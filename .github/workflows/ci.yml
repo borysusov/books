@@ -5,16 +5,29 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  # PRs run only the packages the PR changed and their dependents (docs-only PRs run nothing);
+  # main runs everything, mostly replayed from the cache.
+  AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+  TURBO_SCM_BASE: origin/${{ github.base_ref || 'main' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # --affected compares against the base branch
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ github.job }}-${{ github.sha }}
+          restore-keys: turbo-${{ github.job }}-
       # ADR-0004: scans and page images live only in R2, never in this public repo.
       # Allowed: the site icons, and Playwright snapshot baselines (placeholder pages only).
       - name: No images or PDFs in git
@@ -23,24 +36,39 @@ jobs:
             | grep -vE '^apps/site/src/app/(icon|apple-icon)\.|\.e2e\.ts-snapshots/' || true)
           if [ -n "$files" ]; then echo "::error::Images and PDFs stay out of git (ADR-0004, AGENTS.md Privacy):"; echo "$files"; exit 1; fi
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run lint typecheck test
-      - run: pnpm build
+      - run: pnpm turbo run lint typecheck test build $AFFECTED
 
   e2e:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ github.job }}-${{ github.sha }}
+          restore-keys: turbo-${{ github.job }}-
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @books/site exec playwright install --with-deps chromium
+      # Browsers are needed only if some e2e task will actually execute (affected and not cached).
+      - name: Does this run need Playwright?
+        id: need
+        run: |
+          n=$(pnpm -s turbo run e2e $AFFECTED --dry=json | jq '[.tasks[] | select(.command != "<NONEXISTENT>" and .cache.status == "MISS")] | length')
+          echo "e2e tasks to execute: $n"
+          echo "browsers=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.need.outputs.browsers == 'true'
+        run: pnpm --filter @books/site exec playwright install --with-deps chromium
       # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
-      - run: pnpm --filter @books/site e2e
+      - run: pnpm turbo run e2e $AFFECTED
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: playwright-screenshots
           path: apps/site/test-results/
+          if-no-files-found: ignore
