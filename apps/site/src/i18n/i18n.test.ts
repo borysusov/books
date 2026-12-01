@@ -1,0 +1,49 @@
+import { createTranslator } from 'next-intl';
+import { describe, expect, test } from 'vitest';
+import be from '../../messages/be.json';
+import en from '../../messages/en.json';
+import pl from '../../messages/pl.json';
+import ru from '../../messages/ru.json';
+import { pseudolocalize } from './pseudo';
+import { negotiate } from './routing';
+
+type Tree = { [key: string]: string | Tree };
+const dictionaries = { ru, be, pl, en } as Record<string, Tree>;
+const flatten = (tree: Tree, prefix = ''): [string, string][] =>
+  Object.entries(tree).flatMap(([k, v]) => (typeof v === 'string' ? [[prefix + k, v] as [string, string]] : flatten(v, `${prefix}${k}.`)));
+
+describe('dictionaries', () => {
+  const keys = new Set(Object.values(dictionaries).flatMap((d) => flatten(d).map(([k]) => k)));
+
+  test.each(Object.keys(dictionaries))('%s has every key', (locale) => {
+    const own = new Set(flatten(dictionaries[locale]!).map(([k]) => k));
+    expect([...keys].filter((k) => !own.has(k))).toEqual([]);
+  });
+
+  test.each(Object.keys(dictionaries))('%s: every message is valid ICU with all plural forms', (locale) => {
+    const forms = locale === 'en' ? ['one', 'other'] : ['one', 'few', 'many', 'other'];
+    const t = createTranslator({ locale: locale as 'en', messages: dictionaries[locale]! });
+    for (const [key, message] of flatten(dictionaries[locale]!)) {
+      expect(() => t(key as never, { count: 5 } as never), key).not.toThrow();
+      if (message.includes(', plural,')) for (const form of forms) expect(message, `${key}: ${form}`).toContain(` ${form} {`);
+    }
+  });
+});
+
+test('pseudolocalize brackets, lengthens and keeps ICU syntax', () => {
+  const out = pseudolocalize('{count, plural, one {# book} other {# books}} left');
+  expect(out).toMatch(/^\[\{count, plural, one \{# bóók\} other \{# bóóks\}\} léft ~+\]$/);
+  expect(pseudolocalize('Try again').length).toBeGreaterThanOrEqual('Try again'.length * 1.4);
+});
+
+test.each([
+  ['uk,pl;q=0.8', undefined, 'pl'],
+  ['uk', undefined, 'en'],
+  ['en-GB,ru;q=0.9', undefined, 'en'],
+  ['ru;q=0.5,be;q=0.9', undefined, 'be'],
+  ['ru', 'pl', 'pl'],
+  ['ru', 'xx', 'ru'],
+  [null, undefined, 'en'],
+])('negotiate(%s, cookie %s) → %s', (header, cookie, expected) => {
+  expect(negotiate(header, cookie)).toBe(expected);
+});

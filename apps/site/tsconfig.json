@@ -4,10 +4,11 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "jsx": "react-jsx",
     "allowJs": false,
+    "resolveJsonModule": true,
     "incremental": true,
     "plugins": [{ "name": "next" }],
     "types": ["node"]
   },
-  "include": ["next-env.d.ts", "src", "next.config.ts", ".next/types/**/*.ts"],
+  "include": ["next-env.d.ts", "src", "e2e", "next.config.ts", "playwright.config.ts", ".next/types/**/*.ts"],
   "exclude": ["node_modules"]
 }

@@ -1,0 +1,21 @@
+{
+  "Metadata": {
+    "title": "Books",
+    "description": "Illustrated children’s books."
+  },
+  "Home": {
+    "title": "Books",
+    "intro": "Illustrated picture books for children. The Shelf arrives soon.",
+    "books": "{count, plural, one {# book is on its way} other {# books are on their way}}"
+  },
+  "NotFound": {
+    "title": "Page not found",
+    "body": "There is no page at this address.",
+    "home": "Back to the books"
+  },
+  "Error": {
+    "title": "Something went wrong",
+    "body": "The page could not be shown. Please try again.",
+    "retry": "Try again"
+  }
+}

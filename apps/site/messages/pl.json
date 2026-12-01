@@ -1,0 +1,21 @@
+{
+  "Metadata": {
+    "title": "Książki",
+    "description": "Ilustrowane książki dla dzieci."
+  },
+  "Home": {
+    "title": "Książki",
+    "intro": "Ilustrowane książki dla dzieci. Półka pojawi się wkrótce.",
+    "books": "{count, plural, one {# książka jest w drodze} few {# książki są w drodze} many {# książek jest w drodze} other {# książki są w drodze}}"
+  },
+  "NotFound": {
+    "title": "Nie znaleziono strony",
+    "body": "Pod tym adresem nic nie ma.",
+    "home": "Wróć do książek"
+  },
+  "Error": {
+    "title": "Coś poszło nie tak",
+    "body": "Nie udało się wyświetlić strony. Spróbuj ponownie.",
+    "retry": "Spróbuj ponownie"
+  }
+}
