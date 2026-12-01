@@ -1,6 +1,6 @@
 'use client';
 
-import type { PageCurlHandle, PageSource } from '@books/page-curl/react';
+import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
@@ -43,12 +43,14 @@ type Props = {
   hidden?: boolean;
   /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
   onReady?(): void;
+  /** A vertical drag on the Book (the Switch); the axis locks at the drag threshold. */
+  onVerticalDrag?(drag: VerticalDrag): void;
   /** Shown over the Book, in its place (the Switch's cube). */
   children?: ReactNode;
 };
 
-/** Keys meant for the Book: not with a modifier, not in a text field, and not while a sheet or menu is open. */
-export const forBook = (e: KeyboardEvent) =>
+/** Keys (and wheel gestures) meant for the Book: not with a modifier, not in a text field, and not while a sheet or menu is open. */
+export const forBook = (e: KeyboardEvent | WheelEvent) =>
   !e.defaultPrevented &&
   !e.altKey &&
   !e.ctrlKey &&
@@ -75,7 +77,7 @@ export function EndCard({ hidden, contactHref }: { hidden?: boolean; contactHref
 }
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, children }: Props) {
+export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, onVerticalDrag, children }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -125,6 +127,7 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
         index={turned}
         params={params}
         onPageChange={onPageChange}
+        onVerticalDrag={onVerticalDrag}
         style={hidden ? { visibility: 'hidden' } : undefined}
         end={<EndCard hidden={!atEnd} contactHref={contactHref} />}
       />

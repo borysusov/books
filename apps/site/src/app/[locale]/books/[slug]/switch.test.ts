@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { BOUNCE, stepSwitch, type Spring } from './switch';
+import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
 
 /** Run the spring at 60 fps until it settles; the peak and the time it took. */
 const run = (s: Spring, target: number) => {
@@ -28,4 +28,24 @@ test('the bounce at the first and last Book swings out a little and comes back d
   expect(r.low).toBeGreaterThan(-0.02); // the swing back past the rest position is smaller still
   expect(r.t).toBeLessThan(0.8);
   expect(r.x).toBe(0);
+});
+
+test('a release completes the Switch past the threshold or on a flick towards the next face, else springs back', () => {
+  expect(completes(0.1, 0)).toBe(false); // a short drag
+  expect(completes(0.4, 0)).toBe(true); // past the threshold
+  expect(completes(-0.4, 0)).toBe(true); // either way
+  expect(completes(0.1, 2)).toBe(true); // a flick
+  expect(completes(-0.1, -2)).toBe(true);
+  expect(completes(0.4, -2)).toBe(false); // past the threshold, then flicked back
+  expect(completes(0.1, -2)).toBe(false);
+});
+
+test('a vertical wheel gesture Switches once past the threshold; its momentum is ignored until the wheel goes idle', () => {
+  const w = { acc: 0, t: -Infinity, done: false };
+  const at = (dy: number, t: number, dx = 0) => wheelSwitch(w, dx, dy, t);
+  expect(at(20, 0)).toBe(0);
+  expect(at(30, 16)).toBe(1); // down: the next Book
+  expect([at(80, 32), at(60, 100), at(10, 240)]).toEqual([0, 0, 0]); // momentum, gaps under the idle time
+  expect(at(-50, 500)).toBe(-1); // a new gesture after the wheel went idle: up
+  expect(at(-50, 1000, 100)).toBe(0); // mostly horizontal: a Turn, not a Switch
 });

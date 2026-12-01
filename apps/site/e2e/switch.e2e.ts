@@ -204,3 +204,134 @@ test('after a Switch the End card e-mail names the new Book', async ({ page }) =
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', titles[2]!));
   await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
 });
+
+const cube = (page: Page) => page.locator('.cube');
+/** The cube's turn now (quarter turns), or null while there is no cube. */
+const turnNow = (page: Page) =>
+  page.evaluate(() => {
+    const c = document.querySelector<HTMLElement>('.cube');
+    return c ? Number(c.style.getPropertyValue('--turn')) : null;
+  });
+
+/** Press the mouse on the Book at (x, y), fractions of its box; returns a mover to other points of that box. */
+const pressAt = async (page: Page, x: number, y: number) => {
+  const b = (await page.locator('.book-view:visible').boundingBox())!;
+  const at = (x: number, y: number) => [b.x + b.width * x, b.y + b.height * y] as const;
+  await page.mouse.move(...at(x, y));
+  await page.mouse.down();
+  return (x: number, y: number, steps = 12) => page.mouse.move(...at(x, y), { steps });
+};
+
+/** A vertical drag on the Book from height `from` to `to` (fractions of its box), held still before release: no flick. */
+const swipe = async (page: Page, from: number, to: number) => {
+  const move = await pressAt(page, 0.5, from);
+  await move(0.5, to);
+  await page.waitForTimeout(300); // holding still is part of the input: the release is not a flick
+  await move(0.5, to, 1);
+  await page.mouse.up();
+};
+
+test('a vertical drag Switches: the cube follows the finger, a short drag springs back, past the threshold the next Book comes up', async ({ page }) => {
+  test.slow(); // animated Switches in CI's software WebGL
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  const move = await pressAt(page, 0.5, 0.8);
+  await move(0.5, 0.65); // up by 0.15 of the box: the next Book starts to come up from below
+  await expect.poll(() => turnNow(page)).toBeGreaterThan(0.1);
+  expect(await turnNow(page)).toBeLessThan(0.2);
+  await expect(cube(page).locator('[data-face=to] img')).toBeVisible();
+  await page.waitForTimeout(300); // holding still: not a flick
+  await move(0.5, 0.65, 1);
+  await page.mouse.up();
+  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
+  await expect(page).toHaveURL(one);
+
+  await swipe(page, 0.8, 0.3);
+  await expect(page).toHaveURL('/en/books/placeholder-two');
+  await expect(heading(page)).toHaveText(titles[1]!);
+  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
+  await expect(counter(page)).toContainText('1 / 3');
+});
+
+test('pulling past the first Book bounces and nothing Switches', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  const turns = sampleTurn(page, 2000);
+  await swipe(page, 0.2, 0.8); // down: towards the (missing) previous Book
+  const seen = (await turns).filter((t) => t !== null);
+  expect(Math.min(...seen)).toBeLessThan(-0.02);
+  expect(Math.min(...seen)).toBeGreaterThan(-0.5); // held back, not following the finger all the way
+  await expect(cube(page)).toBeHidden();
+  await expect(page).toHaveURL(one);
+});
+
+test('a diagonal drag keeps the axis it started with until release', async ({ page }) => {
+  await open(page, one);
+  // starts horizontal: a Turn gesture, the vertical part does not Switch
+  let move = await pressAt(page, 0.6, 0.5);
+  await move(0.75, 0.5, 4);
+  await move(0.75, 0.05);
+  await page.mouse.up();
+  await expect(cube(page)).toHaveCount(0);
+  await expect(page).toHaveURL(one);
+  await expect(counter(page)).toContainText('1 / 3');
+  // starts vertical: a Switch, the horizontal part does not Turn
+  move = await pressAt(page, 0.5, 0.8);
+  await move(0.5, 0.65, 4);
+  await move(0.05, 0.3);
+  await page.mouse.up();
+  await expect(page).toHaveURL('/en/books/placeholder-two');
+  await page.keyboard.press('ArrowUp');
+  await expect(counter(page)).toContainText('1 / 3'); // the first Book did not Turn
+});
+
+/**
+ * One trackpad gesture with its momentum tail over the Book: `n` wheel events 16 ms apart, as a trackpad stamps them.
+ * Through CDP with explicit timestamps: `page.mouse.wheel` stamps each event when it is sent, and under load (the next
+ * Book loading) its gaps grow past the idle time and the tail would look like new gestures.
+ */
+const trackpad = async (page: Page, dy: number, n = 12) => {
+  const b = (await page.locator('.book-view:visible').boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const t0 = Date.now() / 1000;
+  for (let i = 0; i < n; i++) {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b.x + b.width / 2, y: b.y + b.height / 2, deltaX: 0, deltaY: dy, timestamp: t0 + i * 0.016 });
+  }
+  await cdp.detach();
+};
+
+test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns', async ({ page }) => {
+  await open(page, one);
+  await trackpad(page, 30);
+  await expect(page).toHaveURL('/en/books/placeholder-two');
+  await expect(heading(page)).toHaveText(titles[1]!);
+  await expect(counter(page)).toContainText('1 / 3');
+  await trackpad(page, -30); // a new gesture, up
+  await expect(page).toHaveURL(one);
+  await expect(counter(page)).toContainText('1 / 3');
+  const b = (await page.locator('.book-view:visible').boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.wheel(60, 0);
+  await expect(counter(page)).toContainText('2 / 3');
+  await expect(page).toHaveURL(one);
+});
+
+test('a Switch also works from the End card, by drag and by wheel', async ({ page }) => {
+  await open(page, one);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.end-card:visible')).toBeVisible();
+  await swipe(page, 0.8, 0.3);
+  await expect(page).toHaveURL('/en/books/placeholder-two');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.end-card:visible')).toBeVisible(); // reopens on the End card
+  await trackpad(page, 30);
+  await expect(page).toHaveURL('/en/books/placeholder-two');
+});
+
+test('reduced motion: a swipe is an instant change, the cube never follows the finger', async ({ page }) => {
+  await open(page, one);
+  const turns = sampleTurn(page, 1500);
+  await swipe(page, 0.8, 0.3);
+  expect((await turns).filter((t) => t !== null && t !== 0 && t !== 1)).toEqual([]);
+  await expect(page).toHaveURL('/en/books/placeholder-two');
+});
