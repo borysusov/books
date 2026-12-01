@@ -1,36 +1,43 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
+import { useId } from 'react';
+import { Link, usePathname } from '../i18n/navigation';
 import { endonyms, switcherLocales } from '../i18n/routing';
-import { usePathname, useRouter } from '../i18n/navigation';
 
 /**
- * Changes the Site language and stays on the same Screen: the path, query and hash (the Book and its Page) are kept,
- * and next-intl's router writes the language cookie. Place it anywhere; it does not position itself.
+ * Changes the Site language and stays on the same Screen. A native popover of links: Esc and outside clicks close it,
+ * and arrow keys never navigate. The links navigate client-side, so in-memory state (the current Page) survives, and
+ * next-intl's `Link` writes the language cookie. Place it anywhere; the button does not position itself.
  */
 export function LanguageSwitcher() {
   const locale = useLocale();
   const pathname = usePathname();
-  const router = useRouter();
   const t = useTranslations('LanguageSwitcher');
+  const menu = useId();
   const locales = switcherLocales(locale);
   if (locales.length < 2) return null;
   return (
-    <select
-      className="language-switcher"
-      aria-label={t('label')}
-      value={locale}
-      onChange={(e) => {
-        // read at change time: a Switch or Turn may have updated the URL with `history.replaceState`
-        const { search, hash } = window.location;
-        router.replace(pathname + search + hash, { locale: e.target.value as typeof locale });
-      }}
-    >
-      {locales.map((l) => (
-        <option key={l} value={l} lang={l}>
-          {endonyms[l]}
-        </option>
-      ))}
-    </select>
+    <>
+      <button className="language-switcher" popoverTarget={menu} aria-label={`${t('label')}: ${endonyms[locale]}`}>
+        {endonyms[locale]}
+      </button>
+      <ul id={menu} popover="auto" className="language-menu">
+        {locales.map((l) => (
+          <li key={l}>
+            <Link
+              href={pathname}
+              locale={l}
+              lang={l}
+              hrefLang={l}
+              aria-current={l === locale ? 'true' : undefined}
+              onClick={() => document.getElementById(menu)?.hidePopover()}
+            >
+              {endonyms[l]}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
