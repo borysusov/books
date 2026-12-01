@@ -43,6 +43,10 @@ Instructions for coding agents working in this repository. The full plan is in `
 - [ ] R2: presigned URLs work only on the S3 endpoint, not on a custom domain; no POST forms; `r2.dev` is for development only ([R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)).
 
 
+## UI components
+
+Every UI building block (dropdown, dialog, sheet, popover, button, tooltip, …) comes from `packages/ui` and is imported as `@books/ui` (ADR-0006). If one is missing, add it there with the shadcn CLI (`pnpm dlx shadcn@<pinned version> add <component>`, version in `docs/plan.md`), then restyle it to the Design decisions in the plan. Never hand-roll one inside a feature or the app.
+
 ## Privacy
 
 This repository and its issues are public. Never put personal information about the people behind the project, or anything from the real Books (titles, authors, text, illustrations, scans), into code, tests, fixtures, docs, commit messages, issues or PRs. Use placeholders; real content lives only in R2.
