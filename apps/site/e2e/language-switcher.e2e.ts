@@ -4,13 +4,13 @@ import { endonyms, siteLocales } from '../src/i18n/routing';
 const button = (page: Page) => page.getByRole('button', { name: /: / });
 const choose = async (page: Page, locale: (typeof siteLocales)[number]) => {
   await button(page).click();
-  await page.getByRole('link', { name: endonyms[locale], exact: true }).click();
+  await page.getByRole('menuitem', { name: endonyms[locale], exact: true }).click();
 };
 
 test('the switcher offers the four endonyms, is at least 44×44 and sits top right', async ({ page }) => {
   await page.goto('/ru');
   await button(page).click();
-  await expect(page.locator('.language-menu a')).toHaveText(siteLocales.map((l) => endonyms[l]));
+  await expect(page.getByRole('menuitem')).toHaveText(siteLocales.map((l) => endonyms[l]));
   const box = (await button(page).boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect(box.width).toBeGreaterThanOrEqual(44);
@@ -36,20 +36,42 @@ for (const from of siteLocales) {
   }
 }
 
-test('the switcher is keyboard operable and arrow keys never navigate', async ({ page }) => {
+test('the switcher is a keyboard menu: Enter/Space open, arrows move without navigating, Esc returns focus', async ({ page }) => {
   await page.goto('/en');
   await page.keyboard.press('Tab');
   await expect(button(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  const item = (locale: (typeof siteLocales)[number]) => page.getByRole('menuitem', { name: endonyms[locale], exact: true });
+  await expect(item('ru')).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(item('be')).toBeFocused();
+  await expect(page).toHaveURL('/en');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(button(page)).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(item('ru')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(item('pl')).toBeFocused();
   await expect(page).toHaveURL('/en');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.language-menu')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.language-menu')).toBeHidden();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab'); // into the menu: Русский, Беларуская, Polski
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/pl');
+  await expect(page.getByRole('menu')).toBeHidden();
 });
+
+for (const width of [390, 1280]) {
+  test(`at ${width} px the pseudo-language's longer labels fit, unclipped and on screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/en-XA');
+    await button(page).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    for (const el of [button(page), ...(await page.getByRole('menuitem').all())]) {
+      const fits = await el.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return e.scrollWidth <= e.clientWidth && r.left >= 0 && r.right <= window.innerWidth;
+      });
+      expect(fits).toBe(true);
+    }
+  });
+}

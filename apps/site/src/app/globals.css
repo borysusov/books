@@ -79,40 +79,6 @@
     right: max(0.5rem, env(safe-area-inset-right));
   }
 
-  .language-switcher {
-    min-width: 2.75rem; /* 44 pt; the width otherwise follows the endonym */
-  }
-
-  .language-switcher::after {
-    content: '▾';
-    margin-left: 0.25rem;
-  }
-
-  /* top layer, so it sits under the top-right corner whichever Screen holds the switcher */
-  .language-menu {
-    inset: auto;
-    top: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem);
-    right: max(0.5rem, env(safe-area-inset-right));
-    margin: 0;
-    padding: 0.25rem 0;
-    list-style: none;
-    border: 1px solid #d2d2d7;
-    border-radius: 0.5rem;
-    background: #fff;
-    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.12);
-  }
-
-  .language-menu a {
-    display: flex;
-    justify-content: flex-start;
-    padding: 0 1rem;
-    text-decoration: none;
-  }
-
-  .language-menu a[aria-current] {
-    font-weight: 600;
-  }
-
   .home {
     display: flex;
     flex-direction: column;
