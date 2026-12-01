@@ -15,6 +15,7 @@
   "dependencies": {
     "@books/books": "workspace:*",
     "@books/page-curl": "workspace:*",
+    "@books/ui": "workspace:*",
     "next": "16.4.6",
     "next-intl": "4.15.3",
     "react": "19.3.1",
@@ -23,10 +24,12 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.5",
     "vitest": "5.1.1"
   }
 }
