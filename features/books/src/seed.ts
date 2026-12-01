@@ -32,8 +32,8 @@ const write = (content: Storage, key: string, doc: Manifest) => content.put(key,
  * Fill a store from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first Page file being
  * the Cover): web copies of the Cover and the Preview Pages into `<store>/public`, and the Draft and the
  * published manifest into `<store>/content`, each merged with the text already there (`withStoreText`).
- * Web copies the previous documents referenced and the new ones do not are removed. Files past the
- * Preview are never opened (ADR-0004).
+ * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
+ * with no folder stops the seed before anything is written. Files past the Preview are never opened (ADR-0004).
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const publicStore = folderStorage(join(storeDir, 'public'));
@@ -42,12 +42,20 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   const updatedAt = new Date().toISOString();
   const books: Book[] = [];
 
+  const folders = [];
   for (const folder of await visible(originalsDir, true)) {
     const dir = join(originalsDir, folder);
     const parsed = bookJsonSchema.safeParse(JSON.parse(await readFile(join(dir, 'book.json'), 'utf8')));
     if (!parsed.success) throw new Error(`invalid ${join(dir, 'book.json')}:\n${z.prettifyError(parsed.error)}`);
-    const details = parsed.data;
+    folders.push({ dir, details: parsed.data });
+  }
 
+  // A Book's folder gone from the originals would drop it, and its edited text, from the site: refuse instead.
+  const imported = new Set(folders.map((f) => f.details.slug));
+  const missing = [...new Set([...published.books, ...draft.books].map((b) => b.slug))].filter((s) => !imported.has(s));
+  if (missing.length) throw new Error(`the store has Books with no folder in ${originalsDir}: ${missing.join(', ')}`);
+
+  for (const { dir, details } of folders) {
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
     const image = async (file: string, id: string) =>
