@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bookJsonSchema, type BookJson } from '../src/index.ts';
-import { folderStorage, readPublished, seed } from '../src/node.ts';
+import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readPublished, seed, unreferencedPublicFiles } from '../src/node.ts';
 
 const details = (over: Partial<BookJson> = {}): BookJson => ({
   id: 'b1',
@@ -93,6 +93,82 @@ describe('seed: Book folders → store', () => {
     await bookFolder('book-one', details(), { '001.png': await png(10) });
     await folderStorage(join(store, 'public')).put('books/book-one/stray-1024.webp', 'x');
     await expect(seed(originals, store)).rejects.toThrow(/books\/book-one\/stray-1024\.webp/);
+  });
+
+  describe('seeding again (ADR-0008: the store owns the text, the seed owns the images)', () => {
+    const content = () => folderStorage(join(store, 'content'));
+    const read = async (key: string) => JSON.parse((await content().get(key))!.toString('utf8'));
+    /** An Owner's edit: change Book `slug` in the document at `key`. */
+    async function edit(key: string, slug: string, change: Record<string, unknown>) {
+      const doc = await read(key);
+      doc.books = doc.books.map((b: { slug: string }) => (b.slug === slug ? { ...b, ...change } : b));
+      await content().put(key, JSON.stringify(doc));
+    }
+
+    it('a first seed into an empty store writes the Draft and the published document, equal', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10) });
+      await seed(originals, store);
+      expect(await read(DRAFT_KEY)).toEqual(await read(PUBLISHED_KEY));
+      expect((await read(DRAFT_KEY)).books.map((b: { slug: string }) => b.slug)).toEqual(['book-one']);
+    });
+
+    it("keeps each document's own edited text, takes images and settings from the import, and passes the public-files check", async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
+      await seed(originals, store);
+      await edit(PUBLISHED_KEY, 'book-one', {
+        title: 'Заглушка опубликованная',
+        titleTranslation: { en: 'Published edit', pl: 'Opublikowany' },
+        description: { en: 'Published description' },
+      });
+      await edit(DRAFT_KEY, 'book-one', {
+        title: 'Заглушка черновик',
+        titleTranslation: { en: 'Draft edit' },
+        description: { en: 'Draft description', be: 'Чарнавік' },
+      });
+
+      // The import changes the Cover, a setting, and its own text, which must not win.
+      await bookFolder(
+        'book-one',
+        details({ title: 'Из book.json', titleTranslation: { en: 'From book.json' }, description: { en: 'From book.json' }, shelfOrder: 5 }),
+        { '001.png': await png(50), '002.png': await png(20) },
+      );
+      await seed(originals, store);
+
+      const published = (await read(PUBLISHED_KEY)).books[0];
+      const draft = (await read(DRAFT_KEY)).books[0];
+      expect([published.title, published.titleTranslation, published.description]).toEqual([
+        'Заглушка опубликованная',
+        { en: 'Published edit', pl: 'Opublikowany' },
+        { en: 'Published description' },
+      ]);
+      expect([draft.title, draft.titleTranslation, draft.description]).toEqual([
+        'Заглушка черновик',
+        { en: 'Draft edit' },
+        { en: 'Draft description', be: 'Чарнавік' },
+      ]);
+      for (const b of [published, draft]) {
+        expect(b.cover.hash).toBe(hash(await png(50)));
+        expect(b.shelfOrder).toBe(5);
+      }
+      expect(await unreferencedPublicFiles(content(), folderStorage(join(store, 'public')))).toEqual([]);
+    });
+
+    it('a Book new to the store takes its text from book.json', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10) });
+      await seed(originals, store);
+      await edit(PUBLISHED_KEY, 'book-one', { description: { en: 'Edited' } });
+      await edit(DRAFT_KEY, 'book-one', { description: { en: 'Edited' } });
+
+      const text = { title: 'Новая', titleTranslation: { en: 'New one' }, description: { ru: 'Из book.json' } };
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1, ...text }), { '001.png': await png(20) });
+      await seed(originals, store);
+
+      for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
+        const [one, two] = (await read(key)).books;
+        expect(one.description).toEqual({ en: 'Edited' });
+        expect({ title: two.title, titleTranslation: two.titleTranslation, description: two.description }).toEqual(text);
+      }
+    });
   });
 
   it('book.json is the Book minus cover, pages and updatedAt', () => {

@@ -1,10 +1,12 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 /** A key-value store of files: a local folder now, an R2 bucket later (ADR-0003). Keys use `/`. */
 export interface Storage {
   get(key: string): Promise<Buffer | null>;
   put(key: string, body: Buffer | string): Promise<void>;
+  /** Removes `key`; a missing key is not an error. */
+  delete(key: string): Promise<void>;
   /** Every key under `prefix` (default: all), sorted. */
   list(prefix?: string): Promise<string[]>;
 }
@@ -30,6 +32,9 @@ export function folderStorage(root: string): Storage {
       const p = path(key);
       await mkdir(dirname(p), { recursive: true });
       await writeFile(p, body);
+    },
+    async delete(key) {
+      await rm(path(key), { force: true });
     },
     async list(prefix = '') {
       let entries;
