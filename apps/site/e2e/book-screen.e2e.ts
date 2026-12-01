@@ -3,6 +3,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
+import { hydrated } from './hydrated';
 
 // The placeholder Books from `features/books/scripts/seed.ts`:
 // placeholder-one: `single`, ru, Cover + 2 Pages; placeholder-two: `spread`, be, Cover + 4 Pages.
@@ -24,6 +25,7 @@ const pageBox = async (page: Page) => (await page.locator('.end-card').boundingB
 const open = async (page: Page, path: string, viewport = sizes.desktop) => {
   await page.setViewportSize(viewport);
   await page.goto(path);
+  await hydrated(page);
   await expect(counter(page)).toContainText('1 /'); // the viewer reports once its pages are in
 };
 
