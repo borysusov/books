@@ -64,6 +64,7 @@ const uniforms = () => ({
   uTex: { value: null as Texture | null },
   uHasTex: { value: 0 },
   uActive: { value: 0 },
+  uSeeThrough: { value: 0 },
 });
 type U = ReturnType<typeof uniforms>;
 
@@ -366,10 +367,15 @@ export class Viewer {
     const ul = this.underLeft.material.uniforms as unknown as U;
     this.applyShared(ul, bottomTurn);
     ul.uActive.value = bottomTurn?.axis ? 1 : 0;
-    const lt = p.layout === 'spread' && left >= 0 ? this.tex(this.backPage(left)) : null;
+    // a left Sheet with no back Page (the last of an odd count) shows its front see-through, as in flight
+    const seeThrough = left >= 0 && this.backPage(left) < 0;
+    const lt = p.layout === 'spread' && left >= 0 ? this.tex(seeThrough ? this.frontPage(left) : this.backPage(left)) : null;
     this.underLeft.visible = p.layout === 'spread';
     ul.uTex.value = lt;
     ul.uHasTex.value = lt ? 1 : 0;
+    ul.uSeeThrough.value = seeThrough ? 1 : 0;
+    ul.uBackWhite.value = p.backWhite;
+    ul.uBackShade.value = p.backShade;
 
     const r = this.renderer;
     r.clear();

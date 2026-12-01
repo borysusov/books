@@ -3,6 +3,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
+import { DEFAULTS } from '@books/page-curl';
 import { hydrated } from './hydrated';
 
 // The placeholder Books from `features/books/scripts/seed.ts`:
@@ -185,3 +186,47 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
     });
   }
 }
+
+/** A Page-sized area's colours on an n×n grid (inset from the edges), in linear light, from a screenshot. */
+const grid = async (page: Page, box: { x: number; y: number; width: number; height: number }, n = 24) => {
+  const inset = 0.05;
+  const clip = { x: box.x + box.width * inset, y: box.y + box.height * inset, width: box.width * (1 - 2 * inset), height: box.height * (1 - 2 * inset) };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async ([png, n]) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = new OffscreenCanvas(n, n).getContext('2d')!;
+    c.drawImage(img, 0, 0, n, n);
+    const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return Array.from(c.getImageData(0, 0, n, n).data, lin).filter((_, i) => i % 4 !== 3);
+  }, [png, n] as const);
+};
+const mirror = (g: number[], n = 24) => g.map((_, i) => {
+  const [px, ch] = [Math.floor(i / 3), i % 3];
+  return g[3 * (Math.floor(px / n) * n + (n - 1 - (px % n))) + ch]!;
+});
+/** Resolves after the next two animation frames: one the viewer draws in, one after it. */
+const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const meanDiff = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]!), 0) / a.length;
+
+test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({ page }) => {
+  await open(page, two); // Cover + 4 Pages: the last Sheet has a front only
+  await next(page).click();
+  await next(page).click();
+  await expect(counter(page)).toContainText('3 / 3');
+  const right = await pageBox(page);
+  const last = await grid(page, right); // the last Page, flat on the right
+  await next(page).click();
+  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+  const left = { ...right, x: right.x - right.width };
+  // the Sheet's back in flight: the front mirrored, mixed with white, a little darker (DEFAULTS backWhite, backShade)
+  const seeThrough = mirror(last).map((v) => (1 - DEFAULTS.backShade) * (v + (1 - v) * DEFAULTS.backWhite));
+  await expect.poll(async () => meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.02);
+  // a press on the left half hands the Sheet to the mesh (held, in flight), which draws its back the same way
+  await page.mouse.move(left.x + left.width * 0.5, left.y + left.height * 0.5);
+  await page.mouse.down();
+  await frames(page); // the frame that draws the press
+  expect(meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.02);
+  await page.mouse.up();
+});
