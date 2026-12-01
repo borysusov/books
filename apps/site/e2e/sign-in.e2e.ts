@@ -27,6 +27,14 @@ test('an Owner sees who is signed in, and Sign out clears the session and goes h
   await expect(page).toHaveURL(/\/be\/sign-in$/);
 });
 
+test('a failed sign-in without a known Site language gets the message in the negotiated one', async ({ page, request }) => {
+  const res = await request.get('/sign-in/failed', { headers: { 'accept-language': 'be' }, maxRedirects: 0 });
+  expect([res.status(), res.headers().location]).toEqual([307, '/be/sign-in/failed']);
+  await page.goto('/be/sign-in/failed');
+  await expect(page.getByRole('heading')).toHaveText(be.SignIn.failed);
+  await expect(page.getByRole('link', { name: be.SignIn.retry })).toHaveAttribute('href', '/be/sign-in');
+});
+
 const sizes = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
 
 for (const [locale, messages] of Object.entries({ en, be })) {

@@ -6,10 +6,10 @@ import { negotiate, routing } from './i18n/routing';
 const intl = createMiddleware(routing);
 
 export default function proxy(request: NextRequest) {
-  const first = request.nextUrl.pathname.split('/')[1] ?? '';
+  const [, first = '', second] = request.nextUrl.pathname.split('/');
   if ((routing.locales as readonly string[]).includes(first)) {
     // Edit mode: a cheap presence check; the screen itself calls getOwner()
-    if (/^\/[^/]+\/edit(\/|$)/.test(request.nextUrl.pathname) && !request.cookies.has(SESSION_COOKIE)) {
+    if (second === 'edit' && !request.cookies.has(SESSION_COOKIE)) {
       return NextResponse.redirect(new URL(`/${first}/sign-in`, request.url), 307);
     }
     // otherwise a prefixed URL is never redirected

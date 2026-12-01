@@ -23,7 +23,9 @@
   },
   "SignIn": {
     "denied": "This account can’t edit this site.",
-    "home": "Back to the books"
+    "home": "Back to the books",
+    "failed": "Sign-in didn’t work.",
+    "retry": "Try again"
   },
   "Edit": {
     "title": "Edit mode",
