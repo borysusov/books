@@ -38,6 +38,9 @@ export default async function BookScreen({ params }: PageProps<'/[locale]/books/
   const content = locale === pseudoLocale ? 'en' : locale;
   const translated = book.titleTranslation[content as keyof typeof book.titleTranslation];
   const description = localize(book.description, content, book.language);
+  // read at build time (the page is static), so a new address needs a redeploy; unset = no button
+  const email = process.env.CONTACT_EMAIL;
+  const contact = email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: book.title }))}` : undefined;
 
   return (
     <main className="book-screen">
@@ -68,7 +71,7 @@ export default async function BookScreen({ params }: PageProps<'/[locale]/books/
         {translated && <p>{translated}</p>}
         <p className="secondary">{t('language', { language: book.language })}</p>
       </div>
-      <BookViewer slug={book.slug} layout={book.layout} pages={[book.cover, ...book.pages].map(src)} />
+      <BookViewer slug={book.slug} layout={book.layout} contact={contact} pages={[book.cover, ...book.pages].map(src)} />
     </main>
   );
 }

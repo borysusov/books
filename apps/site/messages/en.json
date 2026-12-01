@@ -42,6 +42,8 @@
     "page": "Page {n} of {m}",
     "spread": "Spread {n} of {m}",
     "endTitle": "End of the preview",
-    "endBody": "The rest is in the printed book."
+    "endBody": "The rest is in the printed book.",
+    "contact": "Write to us",
+    "contactSubject": "About the book “{title}”"
   }
 }

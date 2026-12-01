@@ -42,6 +42,8 @@
     "page": "Strona {n} z {m}",
     "spread": "Rozkładówka {n} z {m}",
     "endTitle": "Koniec fragmentu",
-    "endBody": "Dalszy ciąg w wydaniu drukowanym."
+    "endBody": "Dalszy ciąg w wydaniu drukowanym.",
+    "contact": "Napisz do nas",
+    "contactSubject": "O książce „{title}”"
   }
 }
