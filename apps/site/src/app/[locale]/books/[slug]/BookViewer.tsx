@@ -46,10 +46,10 @@ export function BookViewer({ slug, layout, pages }: Props) {
   const spread = layout === 'spread' && wide;
   const reduce = useMedia(REDUCE);
   const curl = useRef<PageCurlHandle>(null);
-  const [shown, setShown] = useState(() => remembered.get(slug) ?? 0);
+  const [pagesShown, setPagesShown] = useState(() => remembered.get(slug) ?? 0);
   const [ready, setReady] = useState(false);
   const sheets = spread ? Math.ceil(pages.length / 2) : pages.length;
-  const index = spread ? Math.ceil(shown / 2) : shown; // Sheets turned
+  const turned = spread ? Math.ceil(pagesShown / 2) : pagesShown; // Sheets turned
   // reduced motion: the spring settles within a frame, so a Turn is an instant change
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
 
@@ -57,7 +57,7 @@ export function BookViewer({ slug, layout, pages }: Props) {
     (i: number) => {
       const n = spread ? Math.min(2 * i, pages.length) : i;
       remembered.set(slug, n);
-      setShown(n);
+      setPagesShown(n);
       setReady(true);
     },
     [spread, pages.length, slug],
@@ -76,7 +76,7 @@ export function BookViewer({ slug, layout, pages }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const atEnd = index >= sheets;
+  const atEnd = turned >= sheets;
   return (
     <div className="book-stage">
       <PageCurl
@@ -84,7 +84,7 @@ export function BookViewer({ slug, layout, pages }: Props) {
         className="book-view"
         pages={pages}
         layout={spread ? 'spread' : 'single'}
-        index={index}
+        index={turned}
         params={params}
         onPageChange={onPageChange}
         end={
@@ -95,22 +95,22 @@ export function BookViewer({ slug, layout, pages }: Props) {
         }
       />
       <div className="book-turns">
-        <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={!ready || index === 0} onClick={() => curl.current?.prev()}>
+        <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={!ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
           <span aria-hidden>‹</span>
         </Button>
-        <p className="book-counter" aria-live="polite">
+        <p className="book-counter secondary" aria-live="polite">
           {/* n / m counts what a Turn shows (a Page, or a Spread), the End card is not one of them */}
           {ready && atEnd && <span className="sr-only">{t('endTitle')}</span>}
           {ready && !atEnd && (
             <>
               <span aria-hidden>
-                {index + 1} / {sheets}
+                {turned + 1} / {sheets}
               </span>
-              <span className="sr-only">{t('page', { n: index + 1, m: sheets })}</span>
+              <span className="sr-only">{t(spread ? 'spread' : 'page', { n: turned + 1, m: sheets })}</span>
             </>
           )}
         </p>
-        <Button variant="ghost" size="icon" aria-label={t('next')} disabled={!ready || atEnd} onClick={() => curl.current?.next()}>
+        <Button variant="ghost" size="icon" aria-label={t('next')} disabled={!ready || atEnd} focusableWhenDisabled onClick={() => curl.current?.next()}>
           <span aria-hidden>›</span>
         </Button>
       </div>
