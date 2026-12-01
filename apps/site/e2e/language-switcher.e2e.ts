@@ -82,3 +82,33 @@ for (const locale of [...siteLocales, 'en-XA']) {
     });
   }
 }
+
+for (const screen of ['', '/books/placeholder-one']) {
+  test(`switching en → pl → en on ${screen || 'the home screen'} closes the menu at once and never shows it again`, async ({ page }) => {
+    await page.goto(`/en${screen}`);
+    await hydrated(page);
+    // after each pick, until the menu is opened again, note every frame in which a menu is on screen
+    // from each pick until the next click, note every frame in which a menu is on screen
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      let watching = false;
+      Object.assign(window, { seen });
+      document.addEventListener('click', (e) => (watching = !!(e.target as Element).closest('[role=menuitem]')), true);
+      requestAnimationFrame(function frame() {
+        const menu = [...document.querySelectorAll('[role=menu]')].find((m) =>
+          m.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        );
+        if (watching && menu) seen.push(`${location.pathname} ${getComputedStyle(menu).opacity}`);
+        requestAnimationFrame(frame);
+      });
+    });
+    await choose(page, 'pl');
+    await expect(page).toHaveURL(`/pl${screen}`);
+    await hydrated(page);
+    await choose(page, 'en');
+    await expect(page).toHaveURL(`/en${screen}`);
+    // no menu left anywhere, the Screens Next keeps hidden included
+    await expect(page.locator('[role=menu]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+  });
+}
