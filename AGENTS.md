@@ -55,7 +55,8 @@ Every ticket ships as its own PR, and the owner reviews and merges it. Only docs
 2. Build as `/implement` says (`tdd`, then `code-review`), commit, push.
 3. `gh pr create` with the ticket's title. The body starts with `Closes #<n>` and follows the `pr` skill: Summary, Evidence, Merge Danger.
 4. Evidence: for a visible change, before and after screenshots at phone (390×844) and desktop (1280×800) size; otherwise the failing and passing test runs. Screenshots go on the `pr-assets` branch, never on `main`: `git worktree add /tmp/pr-assets-<n> origin/pr-assets`, add PNGs under `<n>/`, commit, `git push origin HEAD:pr-assets`, remove the worktree, then embed `https://raw.githubusercontent.com/borysusov/books/pr-assets/<n>/<file>.png`. Placeholder content only (see Privacy).
-5. Never merge your own PR.
+5. To bring a PR branch up to date with `main`, rebase it onto `origin/main` and `git push --force-with-lease`. Never merge `main` into a PR branch: PRs land with "Rebase and merge", which drops merge commits and replays the original commits, so a conflict resolved in a merge commit comes back.
+6. Never merge your own PR.
 
 End every issue, PR and comment body an agent writes with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`; commits carry the `Co-Authored-By` line.
 
