@@ -99,7 +99,9 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
     [spread, pages.length, slug, onReady],
   );
 
+  // while the Switch's cube stands in for the Book, nothing Turns it
   useEffect(() => {
+    if (hidden) return;
     const onKey = (e: KeyboardEvent) => {
       if (!forBook(e)) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') curl.current?.next();
@@ -109,7 +111,7 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [hidden]);
 
   const atEnd = turned >= sheets;
   return (
@@ -127,7 +129,7 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
       />
       {children}
       <div className="book-turns">
-        <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={!ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
+        <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={hidden || !ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
           <span aria-hidden className="glyph">‹</span>
         </Button>
         <p className="book-counter secondary" aria-live="polite">
@@ -142,7 +144,7 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
             </>
           )}
         </p>
-        <Button variant="ghost" size="icon" aria-label={t('next')} disabled={!ready || atEnd} focusableWhenDisabled onClick={() => curl.current?.next()}>
+        <Button variant="ghost" size="icon" aria-label={t('next')} disabled={hidden || !ready || atEnd} focusableWhenDisabled onClick={() => curl.current?.next()}>
           <span aria-hidden className="glyph">›</span>
         </Button>
       </div>

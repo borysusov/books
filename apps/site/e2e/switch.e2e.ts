@@ -12,7 +12,7 @@ test.use({ reducedMotion: 'reduce' });
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
 const dots = (page: Page) => page.getByRole('navigation', { name: en.Book.books }).getByRole('button');
-const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+const heading = (page: Page) => page.getByRole('heading', { level: 1 }).locator('visible=true');
 
 const open = async (page: Page, path: string) => {
   await page.goto(path);
@@ -91,8 +91,11 @@ test('a Switch replaces the history entry: Back returns to the home screen; the 
   await page.getByRole('button', { name: /: / }).click();
   await page.getByRole('menuitem', { name: endonyms.pl, exact: true }).click();
   await expect(page).toHaveURL('/pl/books/placeholder-two');
+  await expect(heading(page)).toHaveText(titles[1]!);
   await page.goBack();
   await expect(page).toHaveURL('/en/books/placeholder-two'); // the language change is a navigation of its own
+  await expect(heading(page)).toHaveText(titles[1]!);
+  await expect(counter(page)).toContainText('1 / 3');
   await page.goBack();
   await expect(page).toHaveURL('/en');
 });
@@ -175,4 +178,18 @@ test('reduced motion: a Switch is an instant change', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   expect((await turns).filter((t) => t !== null && t !== 0 && t !== 1)).toEqual([]);
   await expect(page).toHaveURL('/en/books/placeholder-two');
+});
+
+test('during a Switch the Turn keys and buttons wait: the hidden Book does not Turn', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.cube')).toBeVisible();
+  await expect(page.getByRole('button', { name: en.Book.next })).toBeDisabled();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
+  await expect(heading(page)).toHaveText(titles[0]!);
+  await expect(counter(page)).toContainText('1 / 3');
 });

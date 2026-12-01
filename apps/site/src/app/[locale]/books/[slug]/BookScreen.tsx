@@ -67,8 +67,8 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
   const raf = useRef(0);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
-  /** Turn the cube from `from` to `to` (or bounce, `dir` towards the missing neighbour) on the spring. */
-  const turn = (from: number, to: number, dir: 1 | -1) => {
+  /** Spin the cube from `from` to `to` (or bounce, `dir` towards the missing neighbour) on the spring. */
+  const spin = (from: number, to: number, dir: 1 | -1) => {
     const bounce = to === from;
     if (reduce && bounce) return; // nothing to show
     const settle = () => {
@@ -96,12 +96,13 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
     if ((switching && !switching.settled) || to === index) return;
     const dir = to > index ? 1 : -1;
     const book = books[to];
-    if (!book) return turn(index, index, dir);
+    // no bounce while the incoming Book loads: its static face must stay until the viewer has it
+    if (!book) return switching ? undefined : spin(index, index, dir);
     setIndex(to);
     // Next.js keeps its router in step with a direct `replaceState`
     history.replaceState(null, '', `/${locale}/books/${book.slug}`);
     document.title = book.title;
-    turn(index, to, dir);
+    spin(index, to, dir);
   };
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -129,6 +130,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
   const onReady = useCallback(() => setSwitching((s) => (s?.settled ? null : s)), []);
 
   const book = books[index]!;
+  const viewing = books[shown]!;
   const face = (i: number, box: Box) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} />;
   return (
     <main className="book-screen">
@@ -161,7 +163,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
         <p className="secondary">{t('language', { language: book.language })}</p>
       </div>
       <div ref={main} className="book-main">
-        <BookViewer key={books[shown]!.slug} slug={books[shown]!.slug} layout={books[shown]!.layout} pages={books[shown]!.pages} contactHref={books[shown]!.contactHref} hidden={!!switching} onReady={onReady}>
+        <BookViewer key={viewing.slug} slug={viewing.slug} layout={viewing.layout} pages={viewing.pages} contactHref={viewing.contactHref} hidden={!!switching} onReady={onReady}>
           {switching && (
             <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
               <div className="cube-body">
