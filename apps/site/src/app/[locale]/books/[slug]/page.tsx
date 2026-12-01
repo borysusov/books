@@ -40,16 +40,16 @@ export default async function BookScreenPage({ params }: PageProps<'/[locale]/bo
   const books: ScreenBook[] = shelf.map((b) => {
     const description = localize(b.description, content, b.language);
     return {
-    slug: b.slug,
-    title: b.title,
-    language: b.language,
-    layout: b.layout,
-    translated: b.titleTranslation[content as keyof typeof b.titleTranslation],
-    description: description && { text: description.text, lang: description.lang === content ? undefined : description.lang },
-    pages: [b.cover, ...b.pages].map(copies),
-    blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
-    aspect: b.cover.w / b.cover.h,
-    contactHref: email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: b.title }))}` : undefined,
+      slug: b.slug,
+      title: b.title,
+      language: b.language,
+      layout: b.layout,
+      translated: b.titleTranslation[content as keyof typeof b.titleTranslation],
+      description: description && { text: description.text, lang: description.lang === content ? undefined : description.lang },
+      pages: [b.cover, ...b.pages].map(copies),
+      blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
+      aspect: b.cover.w / b.cover.h,
+      contactHref: email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: b.title }))}` : undefined,
     };
   });
   return <BookScreen books={books} start={start} />;
