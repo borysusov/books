@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { endonyms, siteLocales } from '../src/i18n/routing';
+import { hydrated } from './hydrated';
 
 const button = (page: Page) => page.getByRole('button', { name: /: / });
 const choose = async (page: Page, locale: (typeof siteLocales)[number]) => {
@@ -9,6 +10,7 @@ const choose = async (page: Page, locale: (typeof siteLocales)[number]) => {
 
 test('the switcher offers the four endonyms, is at least 44×44 and sits top right', async ({ page }) => {
   await page.goto('/ru');
+  await hydrated(page);
   await button(page).click();
   await expect(page.getByRole('menuitem')).toHaveText(siteLocales.map((l) => endonyms[l]));
   const box = (await button(page).boundingBox())!;
@@ -22,6 +24,7 @@ for (const from of siteLocales) {
   for (const to of siteLocales.filter((l) => l !== from)) {
     test(`switching ${from} → ${to} keeps the Screen and is remembered on the next bare /`, async ({ page, context }) => {
       await page.goto(`/${from}`);
+      await hydrated(page);
       // in-memory state (the Book screen's current Page) must survive: no full reload
       await page.evaluate(() => Object.assign(window, { kept: true }));
       await choose(page, to);
@@ -38,6 +41,7 @@ for (const from of siteLocales) {
 
 test('the switcher is a keyboard menu: Enter/Space open, arrows move without navigating, Esc returns focus', async ({ page }) => {
   await page.goto('/en');
+  await hydrated(page);
   await page.keyboard.press('Tab');
   await expect(button(page)).toBeFocused();
   await page.keyboard.press('Enter');
@@ -65,6 +69,7 @@ for (const locale of [...siteLocales, 'en-XA']) {
     test(`${locale} at ${width} px: the button and every language fit, unclipped and on screen`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`/${locale}`);
+      await hydrated(page);
       await button(page).click();
       await expect(page.getByRole('menu')).toBeVisible();
       for (const el of [button(page), ...(await page.getByRole('menuitem').all())]) {

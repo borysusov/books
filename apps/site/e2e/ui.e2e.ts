@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { hydrated } from './hydrated';
 
 // The dev-only lab page of `@books/ui` (routed in preview builds, so e2e can reach it).
 test.beforeEach(async ({ page }) => {
   await page.goto('/en/lab/ui');
+  await hydrated(page);
 });
 
 test('the dropdown opens and moves with the keyboard and closes with Esc, focus back on its trigger', async ({ page }) => {
