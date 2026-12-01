@@ -27,7 +27,7 @@ export const endonyms: Record<Locale, string> = { ru: 'Русский', be: 'Б�
  */
 export function switcherLocales(current: Locale, showDrafts = pseudoEnabled): Locale[] {
   const visible: Locale[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current);
-  return visible.includes(current) ? visible : [...visible, current];
+  return visible.includes(current) ? [...visible, current] : visible;
 }
 
 export const routing = defineRouting({
