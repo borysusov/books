@@ -137,7 +137,8 @@ export const sheetFragment = /* glsl */ `
 `;
 
 // Flat page underneath (right stack top, or the left page in spread mode), with the shadows of the
-// active turn above it. Without a texture it draws only the shadow, over the DOM end card.
+// active turn above it. Without a texture it draws only the shadow, over the DOM end card. A left Sheet
+// with no back Page (uSeeThrough) draws its front see-through, as the turning sheet's back does at rest.
 export const underVertex = /* glsl */ `
   varying vec2 vUv;
   varying vec2 vXY;
@@ -154,6 +155,9 @@ export const underFragment = /* glsl */ `
   uniform sampler2D uTex;
   uniform float uHasTex;
   uniform float uActive;
+  uniform float uSeeThrough;
+  uniform float uBackWhite;
+  uniform float uBackShade;
   varying vec2 vUv;
   varying vec2 vXY;
   void main() {
@@ -164,7 +168,10 @@ export const underFragment = /* glsl */ `
       s = d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
     }
     if (uHasTex > 0.5) {
-      gl_FragColor = vec4(texture2D(uTex, vUv).rgb * (1.0 - s), 1.0);
+      vec3 c = uSeeThrough > 0.5
+        ? mix(texture2D(uTex, vec2(1.0 - vUv.x, vUv.y)).rgb, vec3(1.0), uBackWhite) * (1.0 - uBackShade)
+        : texture2D(uTex, vUv).rgb;
+      gl_FragColor = vec4(c * (1.0 - s), 1.0);
     } else {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s);
     }
