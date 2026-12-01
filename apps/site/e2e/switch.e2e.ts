@@ -288,12 +288,13 @@ test('a diagonal drag keeps the axis it started with until release', async ({ pa
 /**
  * One trackpad gesture with its momentum tail over the Book: `n` wheel events 16 ms apart, as a trackpad stamps them.
  * Through CDP with explicit timestamps: `page.mouse.wheel` stamps each event when it is sent, and under load (the next
- * Book loading) its gaps grow past the idle time and the tail would look like new gestures.
+ * Book loading) its gaps grow past the idle time and the tail would look like new gestures. Over `.book-main`: the viewer
+ * hides during a Switch, and waiting for it would hold a gesture until the cube is gone. Stamped from `t0` (s); Chrome
+ * holds an event stamped in the future until then.
  */
-const trackpad = async (page: Page, dy: number, n = 12) => {
-  const b = (await page.locator('.book-view:visible').boundingBox())!;
+const trackpad = async (page: Page, dy: number, n = 12, t0 = Date.now() / 1000) => {
+  const b = (await page.locator('.book-main:visible').boundingBox())!;
   const cdp = await page.context().newCDPSession(page);
-  const t0 = Date.now() / 1000;
   for (let i = 0; i < n; i++) {
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b.x + b.width / 2, y: b.y + b.height / 2, deltaX: 0, deltaY: dy, timestamp: t0 + i * 0.016 });
   }
@@ -314,6 +315,34 @@ test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; 
   await page.mouse.wheel(60, 0);
   await expect(counter(page)).toContainText('2 / 3');
   await expect(page).toHaveURL(one);
+});
+
+test('a wheel reversal while the cube turns turns it back to the Book it came from', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  const turns = sampleTurn(page, 2000);
+  await trackpad(page, 30, 3); // down
+  await trackpad(page, -30, 3); // right away, up: the cube is still turning
+  await expect(page).toHaveURL(one);
+  await expect(heading(page)).toHaveText(titles[0]!);
+  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
+  await expect(counter(page)).toContainText('1 / 3');
+  // the cube went part of the way down and back: no settle on the next Book, no Switch the other way
+  const seen = (await turns).filter((t) => t !== null);
+  expect(Math.max(...seen)).toBeGreaterThan(0.02);
+  expect(Math.max(...seen)).toBeLessThan(1);
+  expect(Math.min(...seen)).toBeGreaterThan(-0.3);
+});
+
+test('a wheel gesture while the cube turns is kept and Switches once the cube settles', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  await trackpad(page, 30, 3, Date.now() / 1000 - 0.2); // stamped past the idle time: the next gesture down is a new one
+  await expect(cube(page)).toBeVisible();
+  await trackpad(page, 30, 3); // the cube still turns
+  await expect(page).toHaveURL('/en/books/placeholder-three', { timeout: 20_000 });
+  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
+  await expect(counter(page)).toContainText('1 / 4');
 });
 
 test('a Switch also works from the End card, by drag and by wheel', async ({ page }) => {

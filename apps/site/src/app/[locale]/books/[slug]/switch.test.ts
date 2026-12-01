@@ -49,3 +49,12 @@ test('a vertical wheel gesture Switches once past the threshold; its momentum is
   expect(at(-50, 500)).toBe(-1); // a new gesture after the wheel went idle: up
   expect(at(-50, 1000, 100)).toBe(0); // mostly horizontal: a Turn, not a Switch
 });
+
+test('a reversal starts a new gesture at once, within the idle time; momentum the same way stays ignored', () => {
+  const w = { acc: 0, t: -Infinity, done: false };
+  const at = (dy: number, t: number) => wheelSwitch(w, 0, dy, t);
+  expect([at(30, 0), at(30, 16)]).toEqual([0, 1]); // down
+  expect([at(40, 32), at(20, 48)]).toEqual([0, 0]); // its momentum
+  expect([at(-30, 64), at(-30, 80)]).toEqual([0, -1]); // up, no idle gap: the Switch back
+  expect([at(-60, 96), at(-20, 112)]).toEqual([0, 0]); // its momentum
+});
