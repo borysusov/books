@@ -88,3 +88,12 @@ export function referencedKeys(m: Manifest): Set<string> {
       for (const v of img.variants) for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
   return keys;
 }
+
+/**
+ * Owner text in the Site language, else en, else the Book language, else any language that has it
+ * (docs/plan.md "Languages"). `lang` is the language actually shown, for the element's `lang` attribute.
+ */
+export function localize(text: z.infer<typeof l10n>, locale: string, bookLanguage: (typeof BOOK_LANGUAGES)[number]) {
+  const lang = [locale, 'en', bookLanguage, ...LOCALES].find((l): l is (typeof LOCALES)[number] => !!text[l as keyof typeof text]);
+  return lang && { lang, text: text[lang]! };
+}

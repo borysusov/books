@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
+import { localize, manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
 import { PUBLISHED_KEY, folderStorage, processImage, shelfBooks, unreferencedPublicFiles, type Storage } from '../src/node.ts';
 
 const image = (slug: string, hash: string): PageImage => ({
@@ -137,5 +137,17 @@ describe('public-files check and storage', () => {
     expect(await pub.list()).toEqual([`books/book-1/${img.hash}-1024.avif`, `books/book-1/${img.hash}-1024.webp`]);
     const blur = await sharp(Buffer.from(img.blurDataURL.split(',')[1]!, 'base64')).metadata();
     expect([blur.format, blur.width, blur.height]).toEqual(['webp', 16, 12]);
+  });
+});
+
+describe('localize: Site language → en → Book language → any, tagged with the language shown', () => {
+  it.each([
+    [{ pl: 'pl', en: 'en', ru: 'ru' }, 'pl', { lang: 'pl', text: 'pl' }],
+    [{ en: 'en', ru: 'ru' }, 'pl', { lang: 'en', text: 'en' }],
+    [{ ru: 'ru' }, 'pl', { lang: 'ru', text: 'ru' }],
+    [{ be: 'be' }, 'pl', { lang: 'be', text: 'be' }], // never empty while any language has text
+    [{}, 'en', undefined],
+  ] as const)('%j in %s → %j', (text, locale, expected) => {
+    expect(localize(text, locale, 'ru')).toEqual(expected);
   });
 });

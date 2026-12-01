@@ -31,5 +31,16 @@
     "title": "Edit mode",
     "signedInAs": "Signed in as {email}",
     "signOut": "Sign out"
+  },
+  "Book": {
+    "back": "All books",
+    "info": "About this book",
+    "close": "Close",
+    "prev": "Previous page",
+    "next": "Next page",
+    "language": "{language, select, be {In Belarusian} ru {In Russian} other {}}",
+    "page": "Page {n} of {m}",
+    "endTitle": "End of the preview",
+    "endBody": "The rest is in the printed book."
   }
 }

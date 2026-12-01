@@ -27,7 +27,7 @@ export type ViewerOptions = {
   params?: Params;
   /** Rect of the (right-hand) Page inside the container, in CSS px, for an end card under it. */
   onLayout?(page: Rect): void;
-  /** Number of Sheets turned changed (0 = Cover showing, count = end reached). */
+  /** Number of Sheets turned changed (0 = Cover showing, count = end reached); first called once the pages load. */
   onPageChange?(index: number): void;
   /** After every drawn frame. */
   onFrame?(): void;
@@ -156,10 +156,10 @@ export class Viewer {
 
   // ---------- public API ----------
 
-  /** Load Page images in order (Cover first). Keeps the current position when asked. */
-  async setPages(urls: string[], keepIndex = false): Promise<void> {
+  /** Load Page images in order (Cover first) and open at `index` Sheets turned. */
+  async setPages(urls: string[], index = 0): Promise<void> {
     await this.textures.load(urls);
-    this.ctrl.reset(this.sheetCount, keepIndex ? this.ctrl.index : 0);
+    this.ctrl.reset(this.sheetCount, index);
     this.layout();
     this.emitPage();
   }
@@ -412,7 +412,7 @@ export class Viewer {
 
   private emitPage(): void {
     const i = this.ctrl.index;
-    if (i === this.lastIndex) return;
+    if (i === this.lastIndex || !this.textures.count) return; // the first report comes once the pages are in
     this.lastIndex = i;
     this.opts.onPageChange?.(i);
   }
