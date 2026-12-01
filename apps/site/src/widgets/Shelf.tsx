@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { getShelf } from '../books';
 
 // the Cover's thumbnails; a store seeded before them has only the viewer copies
-const copies = (img: PageImage) => img.thumbs ?? img.variants;
-const srcSet = (img: PageImage, format: 'avif' | 'webp') => copies(img).map((v) => `${v[format]} ${v.w}w`).join(', ');
+const shelfCopies = (img: PageImage) => img.thumbs ?? img.variants;
+const srcSet = (img: PageImage, format: 'avif' | 'webp') => shelfCopies(img).map((v) => `${v[format]} ${v.w}w`).join(', ');
 const sizes = 'min(36vw, 11rem)'; // matches `.shelf li` in globals.css
 
 /** The Shelf Widget: every published Book's Cover, in Shelf order, linking to its Book screen. */
@@ -21,7 +21,7 @@ export async function Shelf({ locale }: { locale: string }) {
             <picture>
               <source type="image/avif" srcSet={srcSet(cover, 'avif')} sizes={sizes} />
               <img
-                src={copies(cover)[0]!.webp}
+                src={shelfCopies(cover)[0]!.webp}
                 srcSet={srcSet(cover, 'webp')}
                 sizes={sizes}
                 width={cover.w}
