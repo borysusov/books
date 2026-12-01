@@ -42,9 +42,9 @@ async function bookDetails(bookDir: string): Promise<{ details: BookJson; isNew:
 
 /**
  * Turn a Print PDF into a Book folder (spec #39): the first PDF page is the Cover, the middle pages
- * are Spreads, the last is the Back cover. Only what seed publishes is rendered: the Cover and the
- * Preview Spreads, each Spread split into two Pages, by Poppler at 600 dpi to exactly the trim size,
- * bleed cropped evenly from the centre, into a fresh `pages/001.png …`. The PDF is copied to
+ * are Spreads, the last is the Back cover. Only what seed publishes is rendered: the Cover, whole, and the
+ * Preview Spreads, each split into two Pages at exactly the trim size, bleed cropped evenly from the centre,
+ * by Poppler at 600 dpi into a fresh `pages/001.png …`. The PDF is copied to
  * `print.pdf`, and `book.json` is written with default details only when absent.
  */
 export async function importPrintPdf(pdf: string, bookDir: string): Promise<void> {
@@ -67,14 +67,16 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
   const trim = { w: narrowest.w / 2, h: narrowest.h };
   const page = { w: px(trim.w), h: px(trim.h) };
 
-  // Each PDF page's target, in pt, and the Pages it becomes: x offsets in px from the target's left edge.
+  // Each PDF page's target, in pt, the size of each Page it becomes, in px, and their x offsets in px from the
+  // target's left edge. The Cover and the Back cover are kept whole: past the trim they may carry art that wraps
+  // onto the spine of a hard cover, not bleed.
   const plan = sizes.map((size, i) => {
-    const isSpread = i > 0 && i < sizes.length - 1;
-    const target = { w: isSpread ? 2 * trim.w : trim.w, h: trim.h };
+    if (i === 0 || i === sizes.length - 1) return { size, target: size, out: { w: px(size.w), h: px(size.h) }, xs: [0] };
+    const target = { w: 2 * trim.w, h: trim.h };
     if (size.w < target.w - 0.01 || size.h < target.h - 0.01)
       throw new Error(`page ${i + 1} (${mm(size.w)} × ${mm(size.h)} mm) is smaller than its target ${mm(target.w)} × ${mm(target.h)} mm`);
     // A split Spread keeps each Page's outer edge; the rounding pixel goes at the gutter.
-    return { size, target, xs: isSpread ? [0, px(target.w) - page.w] : [0] };
+    return { size, target, out: page, xs: [0, px(target.w) - page.w] };
   });
 
   const { details, isNew } = await bookDetails(bookDir);
@@ -89,14 +91,14 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
   await mkdir(tmp, { recursive: true });
   let n = 0;
   try {
-    for (const [i, { size, target, xs }] of plan.slice(0, 1 + previewSpreads).entries()) {
-      // Bleed is cropped evenly from the centre.
+    for (const [i, { size, target, out: o, xs }] of plan.slice(0, 1 + previewSpreads).entries()) {
+      // Bleed is cropped evenly from the centre (none on the Cover, whose target is its whole page).
       const left = px((size.w - target.w) / 2);
       const top = px((size.h - target.h) / 2);
       for (const x of xs) {
         const out = join(tmp, String(++n).padStart(3, '0'));
         // One Page at a time, rendered straight to its crop: a whole 600 dpi Spread is ~51 MP.
-        const crop = ['-x', `${left + x}`, '-y', `${top}`, '-W', `${page.w}`, '-H', `${page.h}`];
+        const crop = ['-x', `${left + x}`, '-y', `${top}`, '-W', `${o.w}`, '-H', `${o.h}`];
         await poppler('pdftoppm', ['-cropbox', '-r', `${DPI}`, '-f', `${i + 1}`, '-l', `${i + 1}`, ...crop, '-png', '-singlefile', pdf, out]);
       }
     }

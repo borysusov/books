@@ -30,13 +30,20 @@ const TH = 60;
 const PX = { w: 1183, h: 1417 };
 const B = 3; // bleed, mm
 
+// The Cover is larger than the trim, with marks at its very edges (art that wraps onto the spine): kept whole.
+const CW = TW + 2 * B;
+const CH = TH + 2 * B;
+const CPX = { w: Math.round((CW / 25.4) * 600), h: Math.round((CH / 25.4) * 600) };
+const EDGE = 1.5; // mm: each edge mark, well inside the 3 mm an even bleed crop would remove
 const cover: PdfPage = {
-  w: TW + 2 * B,
-  h: TH + 2 * B,
+  w: CW,
+  h: CH,
   rects: [
-    { x: 0, y: 0, w: TW + 2 * B, h: TH + 2 * B, rgb: RED },
-    { x: B, y: B, w: TW, h: TH, rgb: WHITE },
-    { x: B, y: B, w: 10, h: TH, rgb: BAND }, // the band: the first 10 mm inside the trim
+    { x: 0, y: 0, w: CW, h: CH, rgb: WHITE },
+    { x: 0, y: 0, w: EDGE, h: CH, rgb: BAND },
+    { x: CW - EDGE, y: 0, w: EDGE, h: CH, rgb: BAND },
+    { x: 0, y: 0, w: CW, h: EDGE, rgb: BAND },
+    { x: 0, y: CH - EDGE, w: CW, h: EDGE, rgb: BAND },
   ],
 };
 const spread = (left: RGB, right: RGB): PdfPage => ({
@@ -101,23 +108,37 @@ describe('import: Print PDF → Book folder → store', () => {
   }, 60_000);
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
-  it('renders only the Cover and the Preview Spreads, 001 to 007, every one a PNG at exactly the trim size', async () => {
+  it('renders only the Cover and the Preview Spreads, 001 to 007, the Cover at its own size, every Page at exactly the trim size', async () => {
     expect(await readdir(join(bookDir, 'pages'))).toEqual(PAGES);
-    for (const f of PAGES) {
+    for (const [i, f] of PAGES.entries()) {
       const m = await sharp(join(bookDir, 'pages', f)).metadata();
-      expect([m.format, m.channels, m.width, m.height]).toEqual(['png', 3, PX.w, PX.h]);
+      const size = i === 0 ? CPX : PX;
+      expect([m.format, m.channels, m.width, m.height]).toEqual(['png', 3, size.w, size.h]);
     }
     near(await pixel(page(6), 0, 0), GREEN);
     near(await pixel(page(7), PX.w - 1, PX.h - 1), YELLOW);
   });
 
-  it('crops the Cover bleed evenly, keeping the band where the trim puts it', async () => {
-    const band = Math.round((10 / 25.4) * 600); // 236 px
-    near(await pixel(page(1), 0, 0), BAND);
-    near(await pixel(page(1), band - 3, PX.h - 1), BAND);
-    near(await pixel(page(1), band + 3, PX.h / 2), WHITE);
-    near(await pixel(page(1), PX.w - 1, PX.h - 1), WHITE);
+  it('keeps the whole Cover page, its edge marks included', async () => {
+    const mark = Math.round((1 / 25.4) * 600); // 1 mm in: inside each 1.5 mm edge mark
+    near(await pixel(page(1), mark, CPX.h / 2), BAND);
+    near(await pixel(page(1), CPX.w - 1 - mark, CPX.h / 2), BAND);
+    near(await pixel(page(1), CPX.w / 2, mark), BAND);
+    near(await pixel(page(1), CPX.w / 2, CPX.h - 1 - mark), BAND);
+    near(await pixel(page(1), CPX.w / 2, CPX.h / 2), WHITE);
   });
+
+  it('renders a Cover that is exactly the trim as the whole page', async () => {
+    const trimCover: PdfPage = { w: TW, h: TH, rects: [{ x: 0, y: 0, w: TW, h: TH, rgb: WHITE }, { x: 0, y: 0, w: 10, h: TH, rgb: BAND }] };
+    const book = join(dir, 'trim-cover');
+    const file = await pdf('trim-cover.pdf', [trimCover, spread(YELLOW, GREEN), spread(YELLOW, GREEN), spread(YELLOW, GREEN), back]);
+    await importPrintPdf(file, book);
+    const { stdout } = await run('pdftoppm', ['-r', '600', '-f', '1', '-l', '1', '-png', '-singlefile', file], { encoding: 'buffer', maxBuffer: 1 << 26 });
+    const m = await sharp(join(book, 'pages', '001.png')).metadata();
+    expect([m.width, m.height]).toEqual([PX.w, PX.h]);
+    // pdftoppm rounds a whole page's size up a pixel; the Cover is its top-left trim, as before the fix
+    expect(await raw(sharp(join(book, 'pages', '001.png')))).toEqual(await raw(sharp(stdout).extract({ left: 0, top: 0, width: PX.w, height: PX.h })));
+  }, 60_000);
 
   it('splits each Spread into a left and a right Page, each keeping its outer edge', async () => {
     near(await pixel(page(2), PX.w - 1, 0), YELLOW);
@@ -164,7 +185,7 @@ describe('import: Print PDF → Book folder → store', () => {
     const { books } = await readPublished(folderStorage(join(store, 'content')));
     expect(books.map((b) => [b.slug, b.pages.length])).toEqual([['placeholder-book', previewPageLimit(json)]]);
     const [b] = books;
-    expect([b!.cover, ...b!.pages].map((i) => [i.w, i.h])).toEqual(Array(7).fill([PX.w, PX.h]));
+    expect([b!.cover, ...b!.pages].map((i) => [i.w, i.h])).toEqual([[CPX.w, CPX.h], ...Array(6).fill([PX.w, PX.h])]);
     const referenced = [b!.cover, ...b!.pages].flatMap((i) => i.variants.flatMap((v) => [v.avif, v.webp]).map((p) => p.slice(1)));
     expect((await folderStorage(join(store, 'public')).list()).sort()).toEqual([...new Set(referenced)].sort());
 
@@ -179,7 +200,7 @@ describe('import: Print PDF → Book folder → store', () => {
   it.each([
     ['has no Spreads', [cover, back], /no Spreads/],
     ['has a middle page that is not a Spread', [cover, spread(YELLOW, GREEN), single(TW, GREY), spread(YELLOW, GREEN), back], /page 3 is not a Spread/],
-    ['has a page smaller than its target', [cover, spread(YELLOW, GREEN), single(TW - 5, GREY)], /page 3 .*smaller than/],
+    ['has a Spread smaller than the trim', [cover, spread(YELLOW, GREEN), { ...spread(YELLOW, GREEN), h: TH - 5 }, back], /page 3 .*smaller than/],
     ['has fewer Spreads than the Preview', [cover, spread(YELLOW, GREEN), back], /1 Spread.*Preview needs 3/],
     ['has a rotated page', [cover, { ...spread(YELLOW, GREEN), rotate: 90 }, back], /page 2 is rotated/],
   ])('rejects a PDF that %s', async (_, pages, message) => {
