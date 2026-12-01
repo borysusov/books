@@ -68,9 +68,18 @@ jobs:
         run: pnpm --filter @books/site exec playwright install --with-deps chromium
       # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
       - run: pnpm turbo run e2e $AFFECTED
+      # a warning, not a failure: a test above half its timeout fails next on a slower runner
+      - name: Tests above 50 % of their timeout
+        if: always() && hashFiles('apps/site/playwright-report/results.json') != ''
+        run: |
+          jq -r '.. | .specs? // empty | .[] | .file as $f | .line as $l | .title as $t | .tests[] | .timeout as $to
+            | .results[] | select(.duration > $to / 2)
+            | "::warning file=apps/site/e2e/\($f),line=\($l)::\($t): \(.duration / 1000 | floor) s of its \($to / 1000) s timeout"' \
+            apps/site/playwright-report/results.json
+      # screenshots, error context and a trace for every failed test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-screenshots
+          name: playwright-results
           path: apps/site/test-results/
           if-no-files-found: ignore

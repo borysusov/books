@@ -10,8 +10,9 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  use: { baseURL: `http://localhost:${port}`, ...devices['Desktop Chrome'] },
+  // CI also writes JSON, for the slow-test report in .github/workflows/ci.yml
+  reporter: process.env.CI ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]] : 'list',
+  use: { baseURL: `http://localhost:${port}`, ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
   webServer: {
     // placeholder Books in the local store, then a production build with the pseudo-language switched on
     command: `pnpm --filter @books/books seed && next build && next start -p ${port}`,

@@ -117,6 +117,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] React Strict Mode mounts effects twice: cleanup must call `renderer.dispose()` and release geometry, material, textures, observers and listeners.
 - [ ] Railway's filesystem is ephemeral: write nothing to disk in production.
 - [ ] R2: presigned URLs work only on the S3 endpoint, not on a custom domain; no POST forms; `r2.dev` is for development only ([R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)).
+- [ ] An e2e test that fails only on CI: reproduce it with `pnpm --filter @books/site e2e:stress` (software WebGL, more workers than cores, every core busy) before changing the test. Such failures have been real bugs, not timing flakes.
 
 ## Architecture
 
