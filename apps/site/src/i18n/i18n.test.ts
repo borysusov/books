@@ -53,6 +53,6 @@ test.each([
   ['ru', false, ['ru', 'en']],
   ['pl', true, ['ru', 'be', 'pl', 'en']],
   ['en-XA', true, ['ru', 'be', 'pl', 'en', 'en-XA']],
-])('switcherLocales(%s, showDrafts %s) → %j', (current, showDrafts, expected) => {
+] as const)('switcherLocales(%s, showDrafts %s) → %j', (current, showDrafts, expected) => {
   expect(switcherLocales(current, showDrafts)).toEqual(expected);
 });

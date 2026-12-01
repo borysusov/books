@@ -5,7 +5,7 @@ export const siteLocales = ['ru', 'be', 'pl', 'en'] as const;
 export type SiteLocale = (typeof siteLocales)[number];
 
 /** Dev-only pseudo-language: English, bracketed and ~50% longer, to catch clipped labels. */
-export const pseudoLocale = 'en-XA';
+export const pseudoLocale = 'en-XA' as const;
 export const pseudoEnabled = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_PSEUDO_LOCALE === '1';
 
 /**
@@ -16,15 +16,17 @@ export const draft: Record<SiteLocale, boolean> = { ru: true, be: true, pl: true
 
 export const defaultLocale: SiteLocale = 'en';
 
+export type Locale = SiteLocale | typeof pseudoLocale;
+
 /** The switcher's labels: each language in its own name, no flags. */
-export const endonyms: Record<string, string> = { ru: 'Русский', be: 'Беларуская', pl: 'Polski', en: 'English', [pseudoLocale]: '[Énglísh]' };
+export const endonyms: Record<Locale, string> = { ru: 'Русский', be: 'Беларуская', pl: 'Polski', en: 'English', [pseudoLocale]: '[Énglísh]' };
 
 /**
  * Languages the switcher offers: the non-draft ones plus the current one, so it always shows where the visitor is.
  * Preview builds (dev, e2e) show drafts too, so their dictionaries can be reviewed.
  */
-export function switcherLocales(current: string, showDrafts = pseudoEnabled): string[] {
-  const visible: string[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current);
+export function switcherLocales(current: Locale, showDrafts = pseudoEnabled): Locale[] {
+  const visible: Locale[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current);
   return visible.includes(current) ? visible : [...visible, current];
 }
 
