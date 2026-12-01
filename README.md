@@ -43,6 +43,24 @@ pnpm --filter @books/poc dev
 pnpm --filter @books/site dev
 ```
 
+## Importing a real Book
+
+Real Books never enter this repo. The Owner keeps them in a private folder outside it, laid out like the R2 buckets (`originals/`, `public/`, `content/`). Needs Poppler (`brew install poppler`). Use absolute paths: package scripts run inside `features/books`.
+
+```bash
+pnpm --filter @books/books run import /path/to/print.pdf ~/books-private/originals/<slug>
+```
+
+```bash
+pnpm --filter @books/books exec node scripts/seed.ts ~/books-private/originals ~/books-private
+```
+
+```bash
+BOOKS_STORE=~/books-private pnpm --filter @books/site dev
+```
+
+Import renders every Page at 600 dpi into `originals/<slug>/pages/`, copies the PDF to `print.pdf` and writes a default `book.json` if there is none (edit it; a re-import keeps it). Seed publishes only the Cover and the Preview.
+
 ## Licence
 
 MIT, see `LICENSE`.

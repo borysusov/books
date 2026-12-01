@@ -35,6 +35,8 @@ jobs:
           files=$(git ls-files | grep -iE '\.(png|jpe?g|webp|avif|gif|tiff?|heic|psd|pdf)$' \
             | grep -vE '^apps/site/src/app/(icon|apple-icon)\.|\.e2e\.ts-snapshots/' || true)
           if [ -n "$files" ]; then echo "::error::Images and PDFs stay out of git (ADR-0004, AGENTS.md Privacy):"; echo "$files"; exit 1; fi
+      # the Print PDF importer's test renders with Poppler (features/books)
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run lint typecheck test build $AFFECTED
 
