@@ -1,4 +1,5 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, type WebGLRenderer } from 'three';
+import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
 async function loadImage(url: string): Promise<HTMLImageElement> {
   const img = new Image();
@@ -8,24 +9,7 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
   return img;
 }
 
-/** One web copy of a Page image; `w`/`h` 0 when unknown (a plain URL). */
-export type ImageVariant = { w: number; h: number; url: string };
-/** A Page image: one URL, or its web copies, smallest first. */
-export type PageSource = string | ImageVariant[];
-
-const long = (v: ImageVariant) => Math.max(v.w, v.h);
-
-/**
- * The copy to load for a Page (docs/plan.md "Textures"): the smallest whose long side covers
- * `longCss × min(dpr, 2)`, never larger than `maxTexture` (2048 on phones), else the largest that fits.
- */
-export function pickVariant(variants: ImageVariant[], d: { longCss: number; dpr: number; maxTexture: number; phone: boolean }): ImageVariant {
-  const need = d.longCss * Math.min(d.dpr, 2);
-  const cap = d.phone ? Math.min(d.maxTexture, 2048) : d.maxTexture;
-  const fits = variants.filter((v) => long(v) <= cap);
-  const pool = fits.length ? fits : variants.slice(0, 1);
-  return pool.find((v) => long(v) >= need) ?? pool.at(-1)!;
-}
+export { pickVariant, type ImageVariant, type PageSource } from './pick';
 
 /**
  * Page textures rasterised at the exact device-pixel size of the page, so a page at rest maps one
@@ -47,9 +31,7 @@ export class PageTextures {
   }
 
   private pick(variants: ImageVariant[], longCss: number): ImageVariant {
-    // ponytail: "phone" = a screen under 500 px on its short side; a tablet is not capped (its MAX_TEXTURE_SIZE still is)
-    const phone = Math.min(screen.width, screen.height) < 500;
-    return pickVariant(variants, { longCss, dpr: window.devicePixelRatio || 1, maxTexture: this.renderer.capabilities.maxTextureSize, phone });
+    return pickForDevice(variants, longCss, this.renderer.capabilities.maxTextureSize);
   }
 
   /** Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss()` CSS px. */

@@ -6,7 +6,8 @@
   "description": "Apple Books-style page curl: a framework-free three.js viewer with a React wrapper.",
   "exports": {
     ".": "./src/index.ts",
-    "./react": "./src/react/index.ts"
+    "./react": "./src/react/index.ts",
+    "./pick": "./src/core/pick.ts"
   },
   "bin": {
     "page-curl-placeholders": "./scripts/make-placeholders.mjs"
