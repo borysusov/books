@@ -213,6 +213,19 @@ const turnNow = (page: Page) =>
     return c ? Number(c.style.getPropertyValue('--turn')) : null;
   });
 
+/**
+ * Where the cube's faces are on screen (CSS px, as the browser lays them out with their 3D transforms): what a
+ * visitor sees, not the `--turn` the code sets.
+ */
+const faces = (page: Page) =>
+  page.evaluate(() => {
+    const rect = (sel: string) => {
+      const r = document.querySelector(sel)!.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: r.height };
+    };
+    return { cube: rect('.cube'), from: rect('.cube [data-face=from] img'), to: rect('.cube [data-face=to] img') };
+  });
+
 /** Press the mouse on the Book at (x, y), fractions of its box; returns a mover to other points of that box. */
 const pressAt = async (page: Page, x: number, y: number) => {
   const b = (await page.locator('.book-view:visible').boundingBox())!;
@@ -240,6 +253,11 @@ test('a vertical drag Switches: the cube follows the finger, a short drag spring
   await expect.poll(() => turnNow(page)).toBeGreaterThan(0.1);
   expect(await turnNow(page)).toBeLessThan(0.2);
   await expect(cube(page).locator('[data-face=to] img')).toBeVisible();
+  // on screen, not just in --turn: the Book tilts towards the viewer, the next one shows as a strip right below it
+  const f = await faces(page);
+  expect(f.from.top).toBeLessThan(f.cube.top);
+  expect(f.to.height).toBeGreaterThan(10);
+  expect(Math.abs(f.to.top - f.from.bottom)).toBeLessThan(2);
   await page.waitForTimeout(300); // holding still: not a flick
   await move(0.5, 0.65, 1);
   await page.mouse.up();
