@@ -335,7 +335,7 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ### 6. Shop stubs on (when wanted)
 
-- `buyUrl` and the feature flag go live with a Stripe Payment Link; legal pages per the Poland launch checklist first. Publishing `page-curl` to npm stays an optional later step.
+- `buyUrl` and the feature flag go live with a Stripe Payment Link; legal pages per the Poland launch checklist first.
 
 ## Open questions
 
@@ -353,7 +353,7 @@ Still open:
 | Page aspect ratios of the three Books | taken from the scans when they arrive |
 | Domain name | before deployment in phase 3 |
 | Sound and haptics | not discussed; default no |
-| Package name and licence for `page-curl` | before publishing it |
+| ~~Package name and licence for `page-curl`~~ | resolved 2026-12-01: MIT for the whole repo; `page-curl` stays a workspace package and is not published to npm |
 
 ## Not verified
 

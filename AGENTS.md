@@ -47,7 +47,7 @@ Instructions for coding agents working in this repository. The full plan is in `
 
 ### Issue tracker
 
-Issues live in this repo's GitHub Issues, managed with the `gh` CLI (the GitHub remote is not added yet). See `docs/agents/issue-tracker.md`.
+Issues live in this repo's GitHub Issues, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

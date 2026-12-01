@@ -2,13 +2,25 @@
 
 A small site presenting three illustrated children's books, with an Apple Books–style page-curl viewer. See `docs/plan.md` for the plan, `docs/adr/` for decisions, `GLOSSARY.md` for vocabulary and `AGENTS.md` for agent rules.
 
+## How this is built
+
+Built with coding agents (Claude Code), with the human deciding and the agents implementing:
+
+1. **Grill session.** The agent interviews the owner until every design decision is settled. Outcomes go to `GLOSSARY.md` (one shared vocabulary for people, agents and code) and `docs/adr/` (decisions that are hard to reverse).
+2. **Plan and phases.** `docs/plan.md` holds the pinned versions, the pitfalls and the phases with their acceptance checks. `AGENTS.md` carries the pitfalls into every session.
+3. **Spec and tickets.** Each phase becomes a spec and small vertical-slice tickets in GitHub Issues, each sized for one fresh agent context and declaring what blocks it.
+4. **One fresh agent per ticket.** It works test-first, runs a code review against the spec and the repo's standards, then commits.
+5. **Machine-checked boundaries.** Lint forbids reaching into another package's internals; CI runs lint, typecheck, tests and the build on every push.
+
+Commits written with an agent carry a `Co-Authored-By` line.
+
 ## Layout
 
 A modular monolith (ADR-0001): a pnpm workspace orchestrated by Turborepo. Packages are used only through their public entry points; lint enforces it.
 
 - `apps/site/`: the Next.js app, a thin shell over the packages. `/lab/viewer` is a dev-only playground.
 - `features/*`: feature packages (books, editor, auth), added from phase 3.
-- `packages/page-curl/`: the page-turn viewer. `@books/page-curl` is the framework-free core; `@books/page-curl/react` is the `PageCurl` client component.
+- `packages/page-curl/`: the page-turn viewer, a separate package inside this repo (not published to npm). `@books/page-curl` is the framework-free core; `@books/page-curl/react` is the `PageCurl` client component.
 - `poc/`: the Vite playground with the tuning panel and comparison tools.
 
 ## Requirements
@@ -30,3 +42,7 @@ pnpm --filter @books/poc dev
 ```bash
 pnpm --filter @books/site dev
 ```
+
+## Licence
+
+MIT, see `LICENSE`.
