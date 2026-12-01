@@ -12,4 +12,6 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+Before you apply `ready-for-agent`, find the open tickets and PRs that change the same screen or file. Link the later ticket as blocked by the earlier one (**Blocking** in `issue-tracker.md`), so the two run one after another.
+
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
