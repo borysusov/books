@@ -55,9 +55,7 @@ pnpm --filter @books/books run import /path/to/print.pdf ~/books-private/origina
 pnpm --filter @books/books exec node scripts/seed.ts ~/books-private/originals ~/books-private
 ```
 
-```bash
-BOOKS_STORE=~/books-private pnpm --filter @books/site dev
-```
+Then set `BOOKS_STORE=/absolute/path/to/books-private` in `apps/site/.env.local` (see `.env.example`), and `pnpm --filter @books/site dev` shows the real Books. e2e ignores it and always uses the placeholders.
 
 Import runs once per Book (again only if the PDF changes). It renders only what the site shows, the Cover and the Preview Spreads (3 by default, so 7 Pages), at 600 dpi into `originals/<slug>/pages/`. It copies the PDF to `print.pdf` and writes a default `book.json` if there is none (edit it; a re-import keeps it and renders the Preview it asks for). Seed cuts the web copies from those Pages and never opens the PDF.
 
