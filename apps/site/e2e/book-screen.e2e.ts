@@ -128,21 +128,30 @@ test('arrow keys Turn', async ({ page }) => {
   await expect(counter(page)).toContainText('1 / 3');
 });
 
-test('the counter, ‹ › and the End card follow a Turn when it is committed, not when it lands', async ({ page }) => {
+// An animated Turn lands about 1.1 s after the click (its spring runs in real time, so a slow frame does not shorten it);
+// a committed Turn is reported within a few frames (66–256 ms measured), so 500 ms is before the Sheet lands.
+const beforeLanding = { timeout: 500 };
+
+test('the counter follows each click on ›, before the Sheet lands', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
-  // a Turn's spring runs in real time for about 1.5 s, so a change within 1 s comes before the Sheet lands
-  const soon = { timeout: 1000 };
   await next(page).click();
-  await expect(counter(page)).toContainText('2 / 3', soon);
+  await expect(counter(page)).toContainText('2 / 3', beforeLanding);
   await next(page).click();
-  await expect(counter(page)).toContainText('3 / 3', soon);
+  await expect(counter(page)).toContainText('3 / 3', beforeLanding);
+});
+
+test('turning onto the last Sheet disables › and shows the End card before it lands; turning back re-enables ›', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
   await next(page).click();
-  await expect(next(page)).toBeDisabled(soon);
-  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', soon);
+  await next(page).click();
+  await expect(counter(page)).toContainText('3 / 3');
+  await next(page).click();
+  await expect(next(page)).toBeDisabled(beforeLanding);
+  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', beforeLanding);
   await prev(page).click();
-  await expect(next(page)).toBeEnabled(soon);
-  await expect(counter(page)).toContainText('3 / 3', soon);
+  await expect(next(page)).toBeEnabled(beforeLanding);
 });
 
 test('a drag past the middle Turns, a short drag springs back', async ({ page }) => {
