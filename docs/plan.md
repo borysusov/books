@@ -332,7 +332,7 @@ As R → 0 this becomes a plain flat fold along the perpendicular bisector of G�
 
 **On-demand rendering.** The rAF loop runs only while the pointer is down or the spring has not settled; an `IntersectionObserver` stops it when off-screen.
 
-**Textures.** `need = page long side in CSS px × min(DPR, 2)`; take the smallest variant ≥ `need`, but no larger than `gl.getParameter(MAX_TEXTURE_SIZE)`; on phones the ceiling is 2048. All preview textures (4–8 per book) load when the book opens, via `ImageBitmapLoader`. Mipmaps on, `LinearMipmapLinearFilter`, `anisotropy = renderer.capabilities.getMaxAnisotropy()` (the extension is present on 99.5% of devices, [web3dsurvey](https://web3dsurvey.com/webgl2/extensions/EXT_texture_filter_anisotropic)).
+**Textures.** `need = page long side in CSS px × min(DPR, 2)`; take the smallest variant ≥ `need`, but no larger than `gl.getParameter(MAX_TEXTURE_SIZE)`; on phones the ceiling is 2048. When the Page grows past its copy (a resize, a rotation) the larger copy loads and replaces it once it is in; a smaller Page never loads a smaller copy. All preview textures (4–8 per book) load when the book opens, via `ImageBitmapLoader`. Mipmaps on, `LinearMipmapLinearFilter`, `anisotropy = renderer.capabilities.getMaxAnisotropy()` (the extension is present on 99.5% of devices, [web3dsurvey](https://web3dsurvey.com/webgl2/extensions/EXT_texture_filter_anisotropic)).
 
 **Robustness.** `webglcontextlost` / `webglcontextrestored` handlers ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/webglcontextlost_event)); on loss show `StaticBook`. `prefers-reduced-motion: reduce` → instant change or crossfade. No WebGL2 → `StaticBook` with buttons. `aria-live` announces the page number. Height uses `100dvh`/`svh`.
 

@@ -163,7 +163,7 @@ test('ⓘ opens the description in a sheet; a missing language falls back to Eng
   const sheet = page.getByRole('dialog', { name: 'Книга-заглушка' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText('A placeholder Book for development.')).toHaveAttribute('lang', 'en');
-  await page.keyboard.press('ArrowRight'); // keys inside the sheet do not Turn
+  await sheet.press('ArrowRight'); // keys inside the sheet do not Turn (on the sheet: focus may still be on its way in)
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await expect(counter(page)).toContainText('1 / 3');
