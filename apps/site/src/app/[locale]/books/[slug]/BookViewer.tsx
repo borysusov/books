@@ -68,7 +68,9 @@ export function BookViewer({ slug, layout, pages, contactHref }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-      if ((e.target as Element).closest?.('[role=dialog], [role=menu], [popover], input, textarea')) return;
+      if ((e.target as Element).closest?.('[popover], input, textarea')) return;
+      // an open sheet or menu owns the keys, also before focus has moved into it
+      if (document.querySelector('[role=dialog], [role=menu]')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') curl.current?.next();
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') curl.current?.prev();
       else return;
