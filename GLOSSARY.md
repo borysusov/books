@@ -34,6 +34,14 @@ _Avoid_: leaf, page
 Two facing Pages seen together, as in an open printed book.
 _Avoid_: double page, two-page view
 
+**Title**:
+A Book's name as printed on its Cover, always in the Book language.
+_Avoid_: name, heading
+
+**Translated title**:
+An optional rendering of a Book's Title in a Site language, shown beside the Title, never instead of it.
+_Avoid_: localised title, subtitle
+
 **Turn**:
 Moving one Sheet from one side of the book to the other.
 _Avoid_: flip, page flip, swipe

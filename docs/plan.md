@@ -12,7 +12,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 - **Edit mode (ADR-0002):** on the live site. Owners (an allow-list of Google accounts) sign in and land in Edit mode: a warm graph-paper canvas where Widgets are moved and resized on the grid, every action autosaves to a draft, undo steps back, Publish makes the draft live. Visitors never sign in.
 - **Content (ADR-0003):** `draft.json` and `published.json` in Cloudflare R2 with conditional writes; no database unless the sign-in session needs one. The first Books are seeded by a local command before Edit mode exists.
 - **Privacy (ADR-0004):** originals only in a private R2 bucket; public web copies (1024/2048/4096, AVIF + WebP) only for the Cover and the Preview (default: Cover + 2 Pages, set per Book).
-- **Languages:** Site language ru, be, pl, en (fallback en; be/ru browsers get be/ru); each Book keeps its own Book language (Belarusian or Russian). Layouts and animations must take labels of any length; error messages follow the Site language.
+- **Languages:** Site language ru, be, pl, en in every URL (`/be/books/<slug>`), negotiated from `Accept-Language` with fallback en; each Book keeps its own Book language (Belarusian or Russian), and its Title is always the printed one (ADR-0005). Layouts take labels of any length; errors follow the Site language. Details in "Languages" under Decisions.
 - **Selling:** planned from day one as stubs only: `buyUrl` on a Book and a feature flag; the End card shows an e-mail button now.
 - **Quality:** Vitest, Playwright on real gestures, Storybook for components; every feature package carries its own tests and stories.
 - **Hosting:** Railway (EU West, Amsterdam) for the app, R2 for content and images.
@@ -155,8 +155,12 @@ type Variant = { w: number; h: number; avif: string; webp: string };
 type PageImage = { id: string; hash: string; w: number; h: number;
   variants: Variant[]; blurDataURL: string; alt?: L10n;
   originalKey?: string };            // editor only, never sent to visitors
+type BookLanguage = 'be' | 'ru';
 type Book = { id: string; slug: string; status: 'draft' | 'published';
-  layout: 'single' | 'spread'; title: L10n; description: L10n;
+  layout: 'single' | 'spread'; language: BookLanguage;
+  title: string;                     // printed Title, in the Book language (ADR-0005)
+  titleTranslation: L10n;            // optional Translated title per Site language
+  description: L10n;
   cover: PageImage; pages: PageImage[];   // array order = page order
   previewCount: number; updatedAt: string;
   buyUrl?: string };                 // extension point (phase 7), unset by default
@@ -170,8 +174,8 @@ type SiteLayout = { version: number; columns: number; blocks: Block[] };   // co
 
 ```json
 { "version": 1, "books": [{
-  "id": "b1", "slug": "book-1", "status": "draft", "layout": "single",
-  "title": { "ru": "Название" }, "description": { "ru": "Описание" },
+  "id": "b1", "slug": "book-1", "status": "draft", "layout": "single", "language": "ru",
+  "title": "Название", "titleTranslation": {}, "description": { "ru": "Описание" },
   "cover": { "id": "c0", "hash": "3fa9c1d2", "w": 2896, "h": 4096,
     "variants": [
       { "w": 724,  "h": 1024, "avif": "/books/book-1/3fa9c1d2-1024.avif", "webp": "/books/book-1/3fa9c1d2-1024.webp" },
@@ -182,6 +186,22 @@ type SiteLayout = { version: number; columns: number; blocks: Block[] };   // co
 ```
 
 Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × previewCount` (spread). The schema rejects anything beyond that, and `check-public` fails if `public/books` contains a file the manifest does not mention.
+
+### Languages (languages session, 2026-12-01)
+
+| Topic | Decision |
+|---|---|
+| URLs | Always prefixed: `/ru/`, `/be/`, `/pl/`, `/en/` (next-intl `localePrefix: 'always'`). One ASCII slug per Book, shared by all languages. Bare `/` → 307 to the negotiated language. Every Screen emits `hreflang` alternates; the sitemap lists all four. |
+| First visit | First exact match of `Accept-Language` against ru/be/pl/en, else en; no mapping of neighbouring languages (`uk` → en). A switcher choice is remembered in a first-party language cookie (strictly necessary, no consent banner) and beats `Accept-Language`. A prefixed URL is never redirected. |
+| Book language vs Site language | The printed Title is always in the Book language and is the only title on the Shelf and the Cover; the Book screen adds the Translated title when one exists, and a line such as "In Belarusian" in the Site language. Description, alt text and the End card follow the Site language (ADR-0005). |
+| Fallback for Owner text | Site language → en → the Book language (text not tied to a Book: ru → be). Never render empty while any language has text. Text shown in a language other than the Site language carries its own `lang` attribute. |
+| Built-in labels | One dictionary per Site language in the repo, ICU messages (plural forms for ru/be/pl, no string concatenation). CI fails on a key missing in any dictionary. The agent drafts all four; be and ru reviewed by an Owner, pl by a fluent reader; an unreviewed dictionary is marked draft and its language is hidden from the switcher. |
+| Labels of any length | No fixed width or height on anything holding text; buttons size to content. Ellipsis only on Shelf titles, with the full Title in `aria-label`. Animations never measure text. A dev-only pseudo-language (~50% longer, bracketed) in the site and Storybook; Playwright screenshots of every Screen in all four Site languages plus the pseudo-language, at phone and desktop width. |
+| Errors | All visitor and Edit mode errors follow the Site language. Route Handlers return codes only (`{ error: 'conflict' }`); the client maps codes to messages. `not-found` and `error` live under `[locale]`; `global-error` and unprefixed 404s use en. |
+| Switcher | Endonyms (Русский, Беларуская, Polski, English), no flags. Keeps the Screen, the Book and the current Page. On every Screen, including an open Book. |
+| Fonts | Must cover Cyrillic (incl. ў, і) and Polish Latin Extended in every weight used; a hard constraint for the design session. |
+| Edit mode | Each piece of Owner text shows which Site languages are missing (`pl · en missing`); never blocks Publish. Editing UI is for the Edit mode session. |
+| Naming | `locale` in code (next-intl, `[locale]`); "Site language" everywhere else. |
 
 ### Image pipeline
 
@@ -322,7 +342,7 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ### 3. Public site, deployed (provisional)
 
-- Home screen with the Shelf, Book screen with the viewer and the End card (e-mail button; buy button behind the flag), the four Site languages, content read from `published.json` in R2, the local seeding command for the first Books, deployment to Railway.
+- Home screen with the Shelf, Book screen with the viewer and the End card (e-mail button; buy button behind the flag), the four Site languages per "Languages" (prefixed routes, negotiation, dictionaries with the missing-key check, the pseudo-language screenshots), content read from `published.json` in R2, the local seeding command for the first Books, deployment to Railway.
 - Keeps the old phase 2 and 4 checks that still apply: Playwright drag past the middle → next Page, short drag → no change, arrow keys, End card after the last Preview Page, reduced motion, context loss, three only in the viewer's lazy chunk, sitemap and robots.
 
 ### 4. Sign-in and Edit mode (provisional, after the sign-in and Edit mode sessions)
@@ -339,7 +359,7 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ## Open questions
 
-Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session).
+Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, settled in the Edit mode session). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005.
 
 Still open:
 
@@ -347,7 +367,7 @@ Still open:
 |---|---|
 | Shader (A) or CPU (B); cone; final curl parameters; how close to Books | iPhone comparison in `poc/NOTES.md` |
 | Auth library, Google, allow-list, sessions; whether a database is needed | sign-in session |
-| Routing, layouts for labels of any length, localised errors | languages session |
+| ~~Routing, layouts for labels of any length, localised errors~~ | resolved 2026-12-01 in the languages session |
 | Home screen, Book-to-Book flip, graph-paper Edit mode, Apple guidelines | design session |
 | Widget types, grid and snapping, undo depth | Edit mode session |
 | Page aspect ratios of the three Books | taken from the scans when they arrive |
