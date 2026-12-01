@@ -48,7 +48,8 @@ export default async function BookScreenPage({ params }: PageProps<'/[locale]/bo
       description: description && { text: description.text, lang: description.lang === content ? undefined : description.lang },
       pages: [b.cover, ...b.pages].map(copies),
       blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
-      aspect: b.cover.w / b.cover.h,
+      // the Pages' shape: the Cover may be a little larger (#67)
+      aspect: (b.pages[0] ?? b.cover).w / (b.pages[0] ?? b.cover).h,
       contactHref: email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: b.title }))}` : undefined,
     };
   });

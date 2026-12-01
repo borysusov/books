@@ -74,10 +74,14 @@ export class PageTextures {
     return done.includes(true);
   }
 
-  /** width / height of the first page (the book's page shape); from its copy's size, or 3:4, until loaded */
+  /**
+   * width / height of the book's page shape: the first Page after the Cover, as the Cover may be a little larger;
+   * from its copy's size until loaded, else any loaded page, else 3:4
+   */
   get aspect(): number {
-    const i = this.imgs.find((x) => x?.naturalWidth);
-    const v = this.sources[0]?.[0]; // the Cover's smallest copy: every copy has the same shape
+    const k = this.sources.length > 1 ? 1 : 0;
+    const v = this.sources[k]?.[0]; // its smallest copy: every copy has the same shape
+    const i = this.imgs[k]?.naturalWidth ? this.imgs[k] : v?.w ? null : this.imgs.find((x) => x?.naturalWidth);
     return i ? i.naturalWidth / i.naturalHeight : v?.w ? v.w / v.h : 0.75;
   }
 

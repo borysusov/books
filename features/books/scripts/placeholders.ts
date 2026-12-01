@@ -30,11 +30,14 @@ for (const [i, b] of BOOKS.entries()) {
   await writeFile(join(dir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
   for (const [n, f] of svgs.sort().entries()) {
     // placeholder-one's Cover original is declared at twice the size (the drawing is vector), so it alone also gets
-    // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048
+    // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048. placeholder-three's Cover is 4%
+    // wider than its Pages, as a Print PDF Cover with art past the trim comes out of the import (#67).
     const scale = n === 0 && b.slug === 'placeholder-one' ? 2 : 1;
+    const wider = n === 0 && b.slug === 'placeholder-three' ? 1.04 : 1;
     const svg = (await readFile(join(svgDir, f), 'utf8')).replace(
       /width="(\d+)" height="(\d+)"/,
-      (_, w: string, h: string) => `width="${scale * Number(w)}" height="${scale * Number(h)}"`,
+      (_, w: string, h: string) =>
+        `width="${Math.round(scale * wider * Number(w))}" height="${scale * Number(h)}"${wider === 1 ? '' : ' preserveAspectRatio="none"'}`,
     );
     await writeFile(join(dir, 'pages', f), svg);
   }
