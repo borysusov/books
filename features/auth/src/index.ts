@@ -21,10 +21,14 @@ function env(name: string) {
   return value;
 }
 const password = () => env('SESSION_SECRET');
-const site = (path: string) => new URL(path, process.env.SITE_URL ?? 'http://localhost:3000');
-const callbackUrl = () => site('/api/auth/callback');
+const siteUrl = (path: string) => new URL(path, process.env.SITE_URL ?? 'http://localhost:3000');
+const callbackUrl = () => siteUrl('/api/auth/callback');
 // SameSite=Lax, not Strict: the callback is a cross-site redirect from Google
-const cookie = (maxAge: number) => ({ httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/', maxAge });
+const cookieOptions = (maxAge: number) => ({ httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/', maxAge });
+/** Sets a cookie sealed with SESSION_SECRET that expires (cookie and seal alike) after `ttl` seconds. */
+async function setSealed(res: NextResponse, name: string, data: Session | SignIn, ttl: number) {
+  res.cookies.set(name, await sealData(data, { password: password(), ttl }), cookieOptions(ttl));
+}
 
 /** The Allow-list is read on every check, so removing an Owner and redeploying locks them out at once. */
 function allowed(email: string) {
@@ -67,7 +71,7 @@ export async function signIn(locale: string): Promise<Response> {
   });
   const res = NextResponse.redirect(url, 303);
   res.headers.set('x-robots-tag', 'noindex');
-  res.cookies.set(SIGN_IN_COOKIE, await sealData({ state, verifier, locale } satisfies SignIn, { password: password(), ttl: SIGN_IN_TTL }), cookie(SIGN_IN_TTL));
+  await setSealed(res, SIGN_IN_COOKIE, { state, verifier, locale }, SIGN_IN_TTL);
   return res;
 }
 
@@ -75,10 +79,17 @@ export async function signIn(locale: string): Promise<Response> {
 export async function callback(request: NextRequest): Promise<Response> {
   const sealed = request.cookies.get(SIGN_IN_COOKIE)?.value;
   const pending: Partial<SignIn> = sealed ? await unsealData(sealed, { password: password(), ttl: SIGN_IN_TTL }) : {};
-  const done = (res: NextResponse) => (res.cookies.set(SIGN_IN_COOKIE, '', cookie(0)), res);
-  if (!pending.state || !pending.verifier || !pending.locale) return done(new NextResponse('Sign-in expired. Open the sign-in page again.', { status: 400 }));
+  // every outcome ends the attempt: the sign-in cookie goes, and nothing here is indexed
+  const finish = (path: string) => {
+    const res = NextResponse.redirect(siteUrl(path), 303);
+    res.headers.set('x-robots-tag', 'noindex');
+    res.cookies.set(SIGN_IN_COOKIE, '', cookieOptions(0));
+    return res;
+  };
+  // without the sign-in cookie the Site language is unknown: the unprefixed path lets the proxy pick it
+  if (!pending.state || !pending.verifier || !pending.locale) return finish('/sign-in/failed');
 
-  const configuration = await config(); // a misconfigured site should fail loudly, not as a 400
+  const configuration = await config(); // a misconfigured site should fail loudly, not as "sign-in failed"
   let claims: oidc.IDToken | undefined;
   try {
     // the redirect_uri sent to Google, not the internal URL the request reached behind Railway's proxy
@@ -88,21 +99,21 @@ export async function callback(request: NextRequest): Promise<Response> {
     claims = tokens.claims();
   } catch {
     // state mismatch, a refused consent, an invalid ID token
-    return done(new NextResponse('Sign-in failed. Open the sign-in page again.', { status: 400 }));
+    return finish(`/${pending.locale}/sign-in/failed`);
   }
 
   const verified = claims?.email_verified === true || claims?.email_verified === 'true';
   const email = typeof claims?.email === 'string' ? claims.email.toLowerCase() : '';
-  // an outsider: no cookie, nothing logged or stored
-  if (!verified || !allowed(email)) return done(NextResponse.redirect(site(`/${pending.locale}/sign-in/denied`), 303));
+  // not an Owner: no cookie, nothing logged or stored
+  if (!verified || !allowed(email)) return finish(`/${pending.locale}/sign-in/denied`);
 
-  const res = done(NextResponse.redirect(site(`/${pending.locale}/edit`), 303));
-  res.cookies.set(SESSION_COOKIE, await sealData({ email, signedInAt: Date.now() } satisfies Session, { password: password(), ttl: SESSION_TTL }), cookie(SESSION_TTL));
+  const res = finish(`/${pending.locale}/edit`);
+  await setSealed(res, SESSION_COOKIE, { email, signedInAt: Date.now() }, SESSION_TTL);
   return res;
 }
 
 /** For a Server Action: clears the session and redirects to `to`, a path the app chose (never user input). */
 export async function signOut(to: string): Promise<never> {
-  (await cookies()).set(SESSION_COOKIE, '', cookie(0));
+  (await cookies()).set(SESSION_COOKIE, '', cookieOptions(0));
   redirect(to);
 }

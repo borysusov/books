@@ -23,7 +23,9 @@
   },
   "SignIn": {
     "denied": "To konto nie może edytować tej strony.",
-    "home": "Wróć do książek"
+    "home": "Wróć do książek",
+    "failed": "Nie udało się zalogować.",
+    "retry": "Spróbuj ponownie"
   },
   "Edit": {
     "title": "Tryb edycji",

@@ -149,15 +149,16 @@ describe('callback', () => {
     expect(sessionCookie(res)).toBeUndefined();
   });
 
-  test('a state mismatch is rejected', async () => {
+  test('a state mismatch is rejected with the sign-in-failed message in the Site language', async () => {
     const res = await signInAndReturn({ state: 'forged' });
-    expect(res.status).toBe(400);
+    expect(res.headers.get('location')).toBe('https://books.example.test/pl/sign-in/failed');
     expect(sessionCookie(res)).toBeUndefined();
   });
 
-  test('no sign-in cookie is rejected', async () => {
+  test('no sign-in cookie is rejected; the proxy picks the Site language for the unprefixed message', async () => {
     const res = await callback(new NextRequest('https://books.example.test/api/auth/callback?code=c&state=s'));
-    expect(res.status).toBe(400);
+    expect(res.headers.get('location')).toBe('https://books.example.test/sign-in/failed');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(sessionCookie(res)).toBeUndefined();
   });
 });
