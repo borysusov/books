@@ -44,11 +44,12 @@ export type Wheel = { acc: number; t: number; done: boolean };
 
 /**
  * A wheel / trackpad event (CSS px, ms): ±1 (down: the next Book) once per mostly vertical gesture, when |ΣdeltaY|
- * passes the threshold; later events, momentum included, give 0 until the wheel goes idle.
+ * passes the threshold; later events, momentum included, give 0 until the wheel goes idle. Momentum never reverses, so
+ * an event the other way starts a new gesture at once.
  */
 export function wheelSwitch(w: Wheel, dx: number, dy: number, time: number): -1 | 0 | 1 {
   if (Math.abs(dy) <= Math.abs(dx)) return 0;
-  if (time - w.t > WHEEL_IDLE_MS) Object.assign(w, { acc: 0, done: false });
+  if (time - w.t > WHEEL_IDLE_MS || dy * w.acc < 0) Object.assign(w, { acc: 0, done: false });
   w.t = time;
   if (w.done) return 0;
   w.acc += dy;
