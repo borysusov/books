@@ -1,13 +1,14 @@
 'use client';
 
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
+import type { VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
 import { BookViewer, EndCard, forBook, REDUCE, remembered, useMedia, WIDE } from './BookViewer';
-import { BOUNCE, stepSwitch, type Spring } from './switch';
+import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, type Wheel } from './switch';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
 export type ScreenBook = {
@@ -45,7 +46,7 @@ function copyUrl(book: ScreenBook, i: number, spread: boolean, box: Box) {
 }
 
 /**
- * The Book screen: top bar, Title rows, the Book, and the Book dots. A Switch (dots, ↑/↓) moves to another Book
+ * The Book screen: top bar, Title rows, the Book, and the Book dots. A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book
  * in place, like a cube turning on a spring, and replaces the URL, so Back still returns to the home screen.
  */
 export function BookScreen({ books, start }: { books: ScreenBook[]; start: number }) {
@@ -67,22 +68,21 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
   const raf = useRef(0);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
-  /** Spin the cube from `from` to `to` (or bounce, `dir` towards the missing neighbour) on the spring. */
-  const spin = (from: number, to: number, dir: 1 | -1) => {
-    const bounce = to === from;
-    if (reduce && bounce) return; // nothing to show
+  /**
+   * Run the cube on the spring from `s` to `target` (0: back to `sw.from`, `sw.dir`: on to `sw.to`). Under reduced
+   * motion the cube jumps there: on a change, the incoming face stands in until the viewer is ready.
+   */
+  const spin = (sw: Omit<Switching, 'settled'>, s: Spring, target: number) => {
     const settle = () => {
-      if (bounce) return setSwitching(null);
-      setSwitching({ from, to, dir, settled: true, box });
-      setShown(to);
+      if (target === 0) return setSwitching(null);
+      setSwitching({ ...sw, settled: true });
+      setShown(sw.to);
     };
-    const box = viewBox();
-    setSwitching({ from, to, dir, settled: false, box });
-    if (reduce) return settle(); // an instant change: the incoming face stands in until the viewer is ready
-    const s: Spring = { x: 0, v: bounce ? dir * BOUNCE : 0 };
+    if (reduce) return settle();
+    setSwitching({ ...sw, settled: false });
     let last = performance.now();
     const frame = (now: number) => {
-      const done = stepSwitch(s, bounce ? 0 : dir, (now - last) / 1000);
+      const done = stepSwitch(s, target, (now - last) / 1000);
       last = now;
       cube.current?.style.setProperty('--turn', String(s.x));
       if (done) settle();
@@ -91,19 +91,63 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
     raf.current = requestAnimationFrame(frame);
   };
 
+  /** The screen moves to Book `to`; Next.js keeps its router in step with a direct `replaceState`. */
+  const go = (to: number) => {
+    setIndex(to);
+    history.replaceState(null, '', `/${locale}/books/${books[to]!.slug}`);
+    document.title = books[to]!.title;
+  };
+
   /** Switch to Book `to`; past the first or last Book, bounce. One Switch at a time. */
   const switchTo = (to: number) => {
     if ((switching && !switching.settled) || to === index) return;
     const dir = to > index ? 1 : -1;
-    const book = books[to];
+    const sw = { from: index, to, dir, box: viewBox() } as const;
     // no bounce while the incoming Book loads: its static face must stay until the viewer has it
-    if (!book) return switching ? undefined : spin(index, index, dir);
-    setIndex(to);
-    // Next.js keeps its router in step with a direct `replaceState`
-    history.replaceState(null, '', `/${locale}/books/${book.slug}`);
-    document.title = book.title;
-    spin(index, to, dir);
+    if (!books[to]) return switching ? undefined : spin({ ...sw, to: index }, { x: 0, v: dir * BOUNCE }, 0);
+    go(to);
+    spin(sw, { x: 0, v: 0 }, dir);
   };
+
+  /** A vertical drag owns the cube from its first move to its release; none starts during a Switch or its loading. */
+  const dragging = useRef(false);
+  /** The cube follows the finger: a drag of the Book's height is a quarter turn, held back past the first or last Book. */
+  const onVerticalDrag = (d: VerticalDrag) => {
+    if (!dragging.current) {
+      if (switching || d.phase !== 'move') return;
+      dragging.current = true;
+    }
+    if (d.phase !== 'move') dragging.current = false;
+    const box = viewBox();
+    const [x, v] = [-d.dy / box.h, -d.vy / box.h]; // up: the next Book comes up from below
+    const dir = x < 0 ? -1 : 1;
+    const to = books[index + dir] ? index + dir : index;
+    const done = d.phase === 'release' && to !== index && completes(x, v);
+    if (reduce) return done ? switchTo(to) : undefined; // no following the finger: an instant change on release
+    const sw = { from: index, to, dir, box } as const;
+    const turn = to === index ? x / (3 + Math.abs(x)) : x;
+    if (d.phase === 'move') {
+      setSwitching((s) => (s && s.to === to && s.dir === dir ? s : { ...sw, settled: false }));
+      cube.current?.style.setProperty('--turn', String(turn));
+      return;
+    }
+    if (done) go(to);
+    spin(sw, { x: turn, v: to === index ? 0 : v }, done ? dir : 0);
+  };
+
+  // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
+  const wheel = useRef<Wheel>({ acc: 0, t: -Infinity, done: false });
+  const onWheel = useEffectEvent((e: WheelEvent) => {
+    if (!forBook(e)) return;
+    const k = e.deltaMode === 1 ? 16 : 1; // lines → px
+    const step = wheelSwitch(wheel.current, e.deltaX * k, e.deltaY * k, e.timeStamp);
+    if (step) switchTo(index + step);
+  });
+  useEffect(() => {
+    const listener = (e: WheelEvent) => onWheel(e);
+    window.addEventListener('wheel', listener);
+    return () => window.removeEventListener('wheel', listener);
+  }, []);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (!forBook(e)) return;
@@ -163,7 +207,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
         <p className="secondary">{t('language', { language: book.language })}</p>
       </div>
       <div ref={main} className="book-main">
-        <BookViewer key={viewing.slug} slug={viewing.slug} layout={viewing.layout} pages={viewing.pages} contactHref={viewing.contactHref} hidden={!!switching} onReady={onReady}>
+        <BookViewer key={viewing.slug} slug={viewing.slug} layout={viewing.layout} pages={viewing.pages} contactHref={viewing.contactHref} hidden={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag}>
           {switching && (
             <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
               <div className="cube-body">
