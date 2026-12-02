@@ -7,9 +7,9 @@ export function Home({ children }: { children: ReactNode }) {
   return (
     <ScreenFade>
       <main className="screen home">
-      <div className="corner">
-        <LanguageSwitcher />
-      </div>
+        <div className="corner">
+          <LanguageSwitcher />
+        </div>
         {children}
       </main>
     </ScreenFade>
