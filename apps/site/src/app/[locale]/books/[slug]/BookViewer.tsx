@@ -2,7 +2,7 @@
 
 import { EditableText, type SaveInput } from '@books/editor';
 import { localizeElement, type PageImage } from '@books/books';
-import { fitPage, openAt, pagesShown as shownAt, type Box } from '@books/page-curl/frame';
+import { coverWidth, fitPage, openAt, pagesShown as shownAt, type Box } from '@books/page-curl/frame';
 import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
@@ -139,15 +139,15 @@ function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cov
       const fit = () => {
         const r = box.getBoundingClientRect();
         const { h, x, y, pageW, board } = fitPage(aspect, { w: r.width, h: r.height }, spread);
-        // the right half of a Spread; the Cover is the front Board: it fills the Board's outline (the curl's "cover" fit)
-        Object.assign(picture.style, { width: `${pageW + board}px`, height: `${h + 2 * board}px`, left: `${x + (spread ? pageW : 0)}px`, top: `${y - board}px` });
+        // the right half of a Spread; the Cover is the front Board: as tall as the Board's outline, the whole image (#198)
+        Object.assign(picture.style, { width: `${coverWidth(h, board, cover.w / cover.h)}px`, height: `${h + 2 * board}px`, left: `${x + (spread ? pageW : 0)}px`, top: `${y - board}px` });
       };
       fit();
       const resize = new ResizeObserver(fit);
       resize.observe(box);
       return () => resize.disconnect();
     },
-    [aspect, spread],
+    [aspect, spread, cover],
   );
   return (
     <div ref={place} className="book-closed" aria-hidden style={hidden ? { visibility: 'hidden' } : undefined}>
@@ -388,6 +388,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
           onTurning={setTurning}
           onVerticalDrag={onVerticalDrag}
           aspect={aspect}
+          coverAspect={cover.w / cover.h}
           board={endCardColours(end.tone)['--end-board']}
           style={hidden ? { visibility: 'hidden' } : undefined}
           end={<EndCard hidden={!atEnd} {...end} />}

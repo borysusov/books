@@ -1,7 +1,7 @@
 'use client';
 
 import { DEFAULTS } from '@books/page-curl/config';
-import { fillsPage, fitPage, openAt, type Box } from '@books/page-curl/frame';
+import { coverWidth, fillsPage, fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import { localizeElement, type Book, type PageImage } from '@books/books';
@@ -334,6 +334,8 @@ function SeeThrough({ children }: { children: ReactNode }) {
 function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean; box: Box; still?: boolean }) {
   const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
   const { w, h, x, y, board, pageW } = fitPage(book.aspect, box, spread);
+  // the Cover: as tall as the Board's outline, the whole image across from the spine (#198)
+  const coverW = coverWidth(h, board, book.cover.w / book.cover.h);
   // a Page as the curl's texture draws it; the Cover keeps its CSS "cover"
   const fill = (i: number) => {
     const v = book.pages[i]![0]!;
@@ -348,16 +350,18 @@ function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean;
       <EndCard {...book.end} still={still} />
     );
   // the Board's outline: the right half of a Spread until the Cover is turned (its back is the left half's Board)
-  const from = !spread ? x : left === null ? x + w / 2 : x - board;
+  const from = !spread ? x : left === null ? x + w / 2 : x + pageW - coverW;
   const outline = { left: from, top: y - board, width: x + w + board - from, height: h + 2 * board };
   return (
-    <div className="face-board" style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties}>
+    <div className="face-board" data-spread={(spread && left !== null) || undefined} style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties}>
       <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>
         {spread && (left === null ? <div /> : seeThrough ? <SeeThrough>{page(left)}</SeeThrough> : page(left))}
         {right === 0 ? (
-          // the Cover is the front Board: it fills the Board's outline
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="face-cover" src={copyUrl(book, 0, spread, box)} alt="" style={{ left: from - x, top: -board, width: outline.width, height: outline.height, backgroundImage: `url(${book.blurs[0]})` }} />
+          // the Cover is the front Board, the object the Shelf shows
+          <span className="face-cover" style={{ left: from - x, top: -board, width: coverW, height: outline.height }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={copyUrl(book, 0, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[0]})` }} />
+          </span>
         ) : (
           page(right)
         )}

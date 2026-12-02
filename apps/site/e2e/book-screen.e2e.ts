@@ -414,6 +414,11 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
 // the Book frame (#154) at the Cover, a Page and the End card, for the PR's before/after
 for (const size of ['phone', 'desktop'] as const) {
   test(`Book frame screenshots: ${size}`, async ({ page }) => {
+    // the Shelf's Cover objects, to set beside the opened Cover (#198)
+    await page.setViewportSize(sizes[size]);
+    await page.goto('/en');
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers' rise
+    await page.screenshot({ path: `screenshots/frame-shelf-${size}.png` });
     await open(page, size === 'phone' ? one : two, sizes[size]); // both are three Turns long
     for (const [i, at] of ['cover', 'page', 'page-2', 'end'].entries()) {
       if (i) await turn(page, i, 3);

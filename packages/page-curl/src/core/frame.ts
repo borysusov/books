@@ -59,6 +59,19 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
 }
 
 /**
+ * The Cover's width in CSS px: the front Board is as tall as the Board's outline (`fitPage`: `h` + 2 × `board`) and has
+ * the Cover image's own shape `coverAspect`, so the whole image shows, as on the Shelf (#198). It starts at the spine
+ * and may reach a little past the Pages' Board on the outer side, as a printed Book's front board does.
+ */
+export const coverWidth = (h: number, board: number, coverAspect: number) => Math.round((h + 2 * board) * coverAspect);
+
+/** The Cover's rounded corners as the Shelf draws them (`.cover-picture` in the site's CSS), CSS px: at the spine, outside. */
+export const COVER_CORNERS = [2, 6] as const;
+
+/** The spine edge shaded on the Cover's front, as on the Shelf, CSS px. */
+export const COVER_SPINE = 6;
+
+/**
  * A Page image within 1% of the Page's shape fills it, stretched: the Page is whole px (`fitPage`), so "contain" would
  * leave a sliver of a margin that shows as a line at the spine (#187). Another shape is fitted inside ("contain").
  * The curl's textures and the Switch's static face both ask here, so they draw the same.

@@ -30,6 +30,20 @@ const boardColour = /* glsl */ `
     return uBoard * (1.0 - 0.1 * n);
   }
 
+  uniform vec2 uCorner;  // the outline's corner radii at the spine and outside (page widths); 0: square
+  uniform vec3 uRect;    // the outline: its outer edge's distance from the spine, its bottom and top
+
+  // how much of the pixel at p lies in the outline with its rounded hardcover corners, as on the Shelf (#198); the left
+  // half's outline is mirrored at the spine. Call it before any branch: it takes a derivative.
+  float inOutline(vec2 p) {
+    vec2 a = vec2(abs(p.x), p.y);
+    float r = a.x < 0.5 * uRect.x ? uCorner.x : uCorner.y;
+    vec2 half_ = 0.5 * vec2(uRect.x, uRect.z - uRect.y);
+    vec2 q = abs(a - vec2(half_.x, uRect.y + half_.y)) - half_ + r;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; // signed: < 0 inside
+    return clamp(0.5 - d / max(fwidth(d), 1e-6), 0.0, 1.0);
+  }
+
   // q in the Page's own coordinates (0..1 both ways) lies on the Page, not on the Board round it
   bool inPage(vec2 q) {
     return all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)));
@@ -135,17 +149,29 @@ export const sheetFragment = /* glsl */ `
   uniform float uHighlight;
   uniform float uHlPos;        // highlight centre, curl angle in units of π
   uniform float uHlWidth;      // highlight width, units of π
+  uniform float uSpine;        // the Cover's spine edge, shaded as on the Shelf (page widths); 0 on a Page
   varying vec2 vUv;
   varying vec2 vXY;
 
+  // the Shelf's spine edge (.cover-picture::after in the site's CSS): dark at the spine, a light ridge, then a faint shade
+  vec3 spineEdge(vec3 c, float x) {
+    float u = x / max(uSpine, 1e-6);
+    vec4 g = u < 0.55 ? mix(vec4(0.0, 0.0, 0.0, 0.22), vec4(1.0, 1.0, 1.0, 0.18), u / 0.55)
+      : mix(vec4(1.0, 1.0, 1.0, 0.18), vec4(0.0, 0.0, 0.0, 0.08), (u - 0.55) / 0.45);
+    // blended in sRGB, as CSS blends it: on a dark spine a linear blend shows a brighter ridge
+    vec3 e = sRGBTransferEOTF(vec4(mix(sRGBTransferOETF(vec4(c, 1.0)).rgb, g.rgb, g.a), 1.0)).rgb;
+    return u < 1.0 ? e : c;
+  }
+
   void main() {
+    float a = inOutline(vXY);
     float d = dot(vXY - uP0, uN);
     float r = localR(vXY);
     float t = uStiff >= 0.0 ? uStiff : d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
     vec3 c;
     float m;
     if (gl_FrontFacing) {
-      c = texture2D(uFront, vUv).rgb;
+      c = spineEdge(texture2D(uFront, vUv).rgb, vXY.x);
       m = 1.0 - uSelfShadow * (1.0 - cos(min(t, 0.5 * PI)));
       if (d <= 0.0 && uStiff < 0.0) m *= 1.0 - flapShadow(vXY, d, r);
     } else {
@@ -164,7 +190,7 @@ export const sheetFragment = /* glsl */ `
       float hEnd = (1.0 - uHlPos) / w;
       m += uHighlight * max(exp(-h * h) - exp(-hEnd * hEnd), 0.0);
     }
-    gl_FragColor = vec4(c * m, 1.0);
+    gl_FragColor = vec4(c * m, a);
     #include <colorspace_fragment>
   }
 `;
@@ -172,7 +198,7 @@ export const sheetFragment = /* glsl */ `
 // Flat page underneath (right stack top, or the left page in spread mode) in its Board, with the shadows of the
 // active turn above it. Without a texture it draws only the shadow, over the DOM end card. A left Sheet
 // with no back Page (uSeeThrough) draws its front see-through, as the turning sheet's back does at rest.
-// The mesh is the Board's size; the Page lies at uPageX; the Cover (uCover) fills the whole Board.
+// The mesh is the Board's size; the Page lies at uPageX. The Cover is never drawn here: closed, it is a Sheet at rest.
 export const underVertex = /* glsl */ `
   varying vec2 vUv;
   varying vec2 vXY;
@@ -193,13 +219,13 @@ export const underFragment = /* glsl */ `
   uniform float uSeeThrough;
   uniform float uBackWhite;
   uniform float uBackShade;
-  uniform float uCover;
   uniform float uFrame;  // draw the Board round the Page
   uniform float uPageX;  // the Page's left edge
   varying vec2 vUv;
   varying vec2 vXY;
   void main() {
-    vec2 q = uCover > 0.5 ? vUv : vec2(vXY.x - uPageX, vXY.y / uSize.y);
+    vec2 q = vec2(vXY.x - uPageX, vXY.y / uSize.y);
+    float a = inOutline(vXY);
     bool onPage = inPage(q);
     // read before any branch on onPage: where a 2x2 pixel block straddles the Page's edge (the spine), a read only
     // some of it makes has no mip level to go by, and draws the Page's blurred average as a line (#187)
@@ -212,10 +238,10 @@ export const underFragment = /* glsl */ `
       s = uStiff >= 0.0 ? boardShadow(vXY.x) : d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
     }
     if (!onPage) {
-      gl_FragColor = vec4(board() * (1.0 - s), 1.0);
+      gl_FragColor = vec4(board() * (1.0 - s), a);
     } else if (uHasTex > 0.5) {
       vec3 c = uSeeThrough > 0.5 ? mix(t, vec3(1.0), uBackWhite) * (1.0 - uBackShade) : t;
-      gl_FragColor = vec4(c * (1.0 - s), 1.0);
+      gl_FragColor = vec4(c * (1.0 - s), a);
     } else {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s);
     }
