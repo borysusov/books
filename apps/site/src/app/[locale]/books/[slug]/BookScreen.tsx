@@ -7,7 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
-import { BookViewer, EndCard, forBook, REDUCE, remembered, useMedia, WIDE } from './BookViewer';
+import { BookViewer, EndCard, forBook, REDUCE, remembered, useForgotten, useMedia, WIDE } from './BookViewer';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, type Wheel } from './switch';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
@@ -205,6 +205,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
 
   const book = books[index]!;
   const viewing = books[shown]!;
+  const forgotten = useForgotten(viewing.slug);
   const face = (i: number, box: Box) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} />;
   return (
     <main className="book-screen">
@@ -237,7 +238,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
         <p className="secondary">{t('language', { language: book.language })}</p>
       </div>
       <div ref={main} className="book-main">
-        <BookViewer key={viewing.slug} slug={viewing.slug} layout={viewing.layout} pages={viewing.pages} contactHref={viewing.contactHref} hidden={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag}>
+        <BookViewer key={`${viewing.slug}/${forgotten}`} slug={viewing.slug} layout={viewing.layout} pages={viewing.pages} contactHref={viewing.contactHref} hidden={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag}>
           {switching && (
             <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
               <div className="cube-body">
