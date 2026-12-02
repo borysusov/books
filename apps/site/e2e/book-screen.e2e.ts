@@ -533,3 +533,51 @@ for (const [name, start, path, minDiff] of [
     await page.mouse.up();
   });
 }
+
+// #206: the Cover held at points of a drag, for the PR's before/after of its shadow
+for (const size of ['phone', 'desktop'] as const) {
+  test(`Cover Turn frames: ${size}`, async ({ page }) => {
+    test.slow(); // a held drag in CI's software WebGL
+    await open(page, size === 'phone' ? one : two, sizes[size]);
+    const box = await pageBox(page);
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.95, y);
+    await page.mouse.down();
+    for (const [at, to] of [['low', 0.6], ['upright', 0.1], ['over', -0.5]] as const) {
+      await page.mouse.move(box.x + box.width * to, y, { steps: 8 });
+      await frames(page);
+      await page.screenshot({ path: `screenshots/cover-turn-${at}-${size}.png` });
+      if (size === 'desktop' && at === 'low') {
+        // the board's shadow on the empty left: as dark along the Board's top edge as across the Page's middle
+        const b = BOARD * box.width;
+        const strip = (y: number) => ({ x: box.x - box.width * 0.08, y, width: box.width * 0.05, height: b * 0.6 });
+        const shaded = async () => {
+          const [top, middle] = [(await mean(page, strip(box.y - b * 0.8)))[0]!, (await mean(page, strip(y)))[0]!];
+          return middle < 0.8 && Math.abs(top - middle) < 0.03; // in the shadow, as dark at the top
+        };
+        // the pose eases to the pointer: slowly in CI's software WebGL
+        await expect.poll(shaded, { timeout: 15_000 }).toBe(true);
+      }
+    }
+    await page.mouse.up();
+  });
+}
+
+// #206: closing the Cover by drag ends on the closed Book, as a fresh visit shows it: no Page on the left
+test('a drag on the back of the Cover closes the Book: nothing on the left', async ({ page }) => {
+  test.slow(); // an animated drag in CI's software WebGL
+  await open(page, two);
+  const clip = await pageBox(page);
+  const left = { ...clip, x: clip.x - clip.width };
+  const closed = await grid(page, left);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await next(page).click();
+  await expect(counter(page)).toContainText('2 / 4');
+  await expect.poll(async () => meanDiff(await grid(page, left), closed), { timeout: 15_000 }).toBeGreaterThan(0.02); // the Cover lies there
+  await drag(page, -0.5, 0.9);
+  await expect(counter(page)).toContainText('1 / 4', { timeout: 20_000 });
+  await expect.poll(async () => meanDiff(await grid(page, left), closed), { timeout: 15_000 }).toBeLessThan(0.005);
+  await page.waitForTimeout(1000);
+  expect(meanDiff(await grid(page, left), closed)).toBeLessThan(0.005); // and stays so once the Sheet lands
+  await page.screenshot({ path: 'screenshots/cover-closed-by-drag-desktop.png' });
+});

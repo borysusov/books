@@ -230,14 +230,17 @@ export const underFragment = /* glsl */ `
     // read before any branch on onPage: where a 2x2 pixel block straddles the Page's edge (the spine), a read only
     // some of it makes has no mip level to go by, and draws the Page's blurred average as a line (#187)
     vec3 t = texture2D(uTex, uSeeThrough > 0.5 ? vec2(1.0 - q.x, q.y) : q).rgb;
-    if (!onPage && uFrame < 0.5) discard;
+    // a board's shadow falls on its whole outline, Board edge included, also where nothing lies yet (#206)
+    if (!onPage && uFrame < 0.5 && uStiff < 0.0) discard;
     float s = 0.0;
     if (uActive > 0.5) {
       float d = dot(vXY - uP0, uN);
       float r = localR(vXY);
       s = uStiff >= 0.0 ? boardShadow(vXY.x) : d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
     }
-    if (!onPage) {
+    if (uFrame < 0.5 && !onPage) {
+      gl_FragColor = vec4(0.0, 0.0, 0.0, s * a);
+    } else if (!onPage) {
       gl_FragColor = vec4(board() * (1.0 - s), a);
     } else if (uHasTex > 0.5) {
       vec3 c = uSeeThrough > 0.5 ? mix(t, vec3(1.0), uBackWhite) * (1.0 - uBackShade) : t;
