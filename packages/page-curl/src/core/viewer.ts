@@ -310,6 +310,7 @@ export class Viewer {
     v.pageH = H;
     v.board = B;
     this.stage.pageH = H;
+    this.stage.board = B;
     this.stage.layout = p.layout;
     if (changed) this.rebuildGeometry();
     const cam = this.camera;

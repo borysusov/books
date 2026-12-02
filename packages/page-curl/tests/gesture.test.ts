@@ -504,3 +504,58 @@ describe('TurnController smooth drags (#159)', () => {
     expect(off.at(-1)!).toBeLessThan(0.5);
   });
 });
+
+describe('TurnController: the Cover lands flat with its Board (#186)', () => {
+  // The Cover's Sheet is the front Board: 3 % wider than the Page on the three outer sides (viewer coverGeo).
+  const B = 0.03;
+  const H = 1.5;
+  const make = () => {
+    const c = new TurnController(
+      { ...DEFAULTS },
+      { layout: 'single', pageH: H, board: B, nSheets: 3, project: (cx, cy) => ({ x: (cx - 100) / 100, y: (cy - 100) / 100 }) },
+    );
+    c.reset(3);
+    return c;
+  };
+  const corners = [
+    { x: 0, y: -B },
+    { x: 1 + B, y: -B },
+    { x: 0, y: H + B },
+    { x: 1 + B, y: H + B },
+  ];
+  /** Per frame until the Cover lands, how far its Board's farthest corner is from flat, in CSS px (Page 100 px wide). */
+  const landing = (c: TurnController) => {
+    const off: number[] = [];
+    while (c.turns.length && off.length < 300) {
+      const a = c.turns[0]!.axis;
+      off.push(Math.max(...corners.map((v) => (a ? deformPoint(v, a) : { ...v, z: 0 })).map((p, i) => 100 * Math.hypot(p.x - corners[i]!.x, p.y - corners[i]!.y, p.z))));
+      c.tick(1 / 60);
+    }
+    return off;
+  };
+  const expectClean = (off: number[]) => {
+    expect(off.length).toBeGreaterThan(5);
+    // the last half second of the spring: nothing of the Board stays folded while the rest lies flat
+    for (const d of off.slice(-30)) expect(d).toBeLessThan(0.5);
+  };
+
+  it('‹ on the Cover: its Board strip unrolls with it, not folded until the last frame', () => {
+    const c = make();
+    c.reset(3, 1);
+    c.prev();
+    expectClean(landing(c));
+  });
+
+  it('a corner of the Cover bent and let go: the Board corner lands with the rest', () => {
+    const c = make();
+    c.down(1, 199, 249, 0);
+    for (let i = 1; i <= 10; i++) {
+      c.move(1, 199 - 3 * i, 249 - 2 * i, i * 10);
+      c.tick(1 / 60);
+    }
+    for (let i = 0; i < 20; i++) c.tick(1 / 60); // held still: no flick
+    c.up(1, 169, 229, 400);
+    expect(c.turns[0]!.target).toBe('flat');
+    expectClean(landing(c));
+  });
+});

@@ -184,12 +184,14 @@ export function curlNormal(t: number, n: Vec2): Vec3 {
  * cylinder; when R → 0 as the page flattens, that strip would stay creased until the very last
  * frame. Moving the anchor to E = G + e·n (e: how far the page reaches beyond G along n) with P set
  * to E's current image gives exactly the same pose, but nothing lies beyond the new anchor, so the
- * page unrolls cleanly as P → E. Returns null when no paper lies beyond G.
+ * page unrolls cleanly as P → E. Returns null when no paper lies beyond G. `board`: the Cover's Board reaches that
+ * far past the Page on the three outer sides, and its corners are the Sheet's (#186).
  */
-export function anchorAtEdge(g: Vec2, axis: Axis, pageW: number, pageH: number): { g: Vec2; p: Vec2 } | null {
+export function anchorAtEdge(g: Vec2, axis: Axis, pageW: number, pageH: number, board = 0): { g: Vec2; p: Vec2 } | null {
   const { n } = axis;
+  const [x1, y0, y1] = [pageW + board, -board, pageH + board];
   let e = 0;
-  for (const c of [{ x: 0, y: 0 }, { x: pageW, y: 0 }, { x: 0, y: pageH }, { x: pageW, y: pageH }]) {
+  for (const c of [{ x: 0, y: y0 }, { x: x1, y: y0 }, { x: 0, y: y1 }, { x: x1, y: y1 }]) {
     e = Math.max(e, (c.x - g.x) * n.x + (c.y - g.y) * n.y);
   }
   if (e < 1e-9) return null;
