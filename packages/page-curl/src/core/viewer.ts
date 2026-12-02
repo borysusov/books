@@ -386,7 +386,7 @@ export class Viewer {
     const r = this.renderer;
     r.clear();
     r.render(this.underScene, this.camera);
-    turns.forEach((t, i) => {
+    this.ctrl.drawOrder().forEach((t, i) => {
       const m = this.sheetMesh(i);
       const u = m.material.uniforms as unknown as U;
       this.applyShared(u, t);
