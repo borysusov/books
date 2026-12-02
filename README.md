@@ -16,4 +16,6 @@ pnpm install && pnpm dev
 
 The site shows the Books from `BOOKS_STORE` in `apps/site/.env.local` (copy `.env.example`). Without it, run `pnpm --filter @books/books seed` once for placeholder Books. Adding a real Book: [`docs/books.md`](docs/books.md).
 
+To judge speed or smoothness, use a production build: `pnpm build && pnpm start`. The dev server compiles each screen on first visit and runs React in debug mode, so it is slower than the live site.
+
 MIT licence, see [`LICENSE`](LICENSE).
