@@ -2,7 +2,7 @@
 
 import { EditableText, type SaveInput } from '@books/editor';
 import type { PageImage } from '@books/books';
-import { fitPage, openAt, pagesShown as shownAt } from '@books/page-curl/frame';
+import { fitPage, openAt, pagesShown as shownAt, type Box } from '@books/page-curl/frame';
 import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
@@ -36,8 +36,13 @@ export function useMedia(query: string) {
 export const remembered = new Map<string, number>();
 /** The Books whose remembered position is the End card. */
 const ended = new Set<string>();
-/** How many times the Shelf has forgotten each Book's End card. */
-const forgotten = new Map<string, number>();
+/**
+ * Puts each Book's viewers back at the Cover. Next keeps a Book screen it left hidden, with its state, and shows it
+ * again when the Visitor comes back: a viewer the Shelf has forgotten the End card of is reset while still hidden, so
+ * the Opening lands on the Cover. Reset later, after it is shown, the closed Book would change under the running View
+ * Transition, which skips it (#157). One entry per viewer ever mounted in the tab: a few dozen at most.
+ */
+const toCover = new Map<string, Set<() => void>>();
 /** The Shelf has been on screen in this tab, so the browser has its Cover copies: the closed Book costs no download. */
 let shelfSeen = false;
 
@@ -50,23 +55,12 @@ export function ForgetEndCards() {
     shelfSeen = true;
     for (const slug of ended) {
       remembered.delete(slug);
-      forgotten.set(slug, (forgotten.get(slug) ?? 0) + 1);
+      for (const reset of toCover.get(slug) ?? []) reset();
     }
     ended.clear();
   });
   return null;
 }
-
-/**
- * Part of the viewer's key. Next keeps a Book screen it left hidden, with its state, and shows it again when the
- * Visitor comes back; a Book whose End card the Shelf has forgotten since gets a new viewer, at the Cover.
- */
-export const useForgotten = (slug: string) =>
-  useSyncExternalStore(
-    () => () => {},
-    () => forgotten.get(slug) ?? 0,
-    () => 0,
-  );
 
 // the Cover's thumbnails, then the viewer copies for a big Cover on a dense screen
 const shelfCopies = (img: PageImage) => [...(img.thumbs ?? []), ...img.variants];
@@ -131,7 +125,7 @@ export function ScreenFade({ children }: { children: ReactNode }) {
  * The closed Book: the Cover, placed where the curl draws it, under the canvas. It is where the Opening lands and
  * what going back shrinks, and it stands in for the canvas until the Cover is drawn (the canvas is blank before, #68).
  */
-function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cover: PageImage; aspect: number; spread: boolean; hidden?: boolean }) {
+function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cover: PageImage; aspect: number; spread: boolean; hidden: boolean }) {
   // whole px from the curl's own fit, set before the View Transition's snapshot and on every resize
   const place = useCallback(
     (box: HTMLDivElement) => {
@@ -158,6 +152,31 @@ function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cov
   );
 }
 
+/**
+ * The Book at its open Page or End card, as a still image under the canvas (the Switch's `Face`): where the Opening
+ * lands and what going back shrinks on any Page, and what shows until the curl has drawn, so a new curl (a language
+ * switch, the Opening) is never a blank Book (#157, #160). The Book's box is measured before the View Transition's
+ * snapshot.
+ */
+function BookStill({ slug, face, hidden }: { slug: string; face: (box: Box) => ReactNode; hidden: boolean }) {
+  const [box, setBox] = useState<Box | null>(null);
+  const measure = useCallback((el: HTMLDivElement) => {
+    const fit = () => {
+      const { width: w, height: h } = el.getBoundingClientRect();
+      setBox((b) => (b?.w === w && b.h === h ? b : { w, h }));
+    };
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
+  return (
+    <div ref={measure} className="book-still" aria-hidden inert style={hidden ? { visibility: 'hidden' } : undefined}>
+      {box && <Opening slug={slug}>{face(box)}</Opening>}
+    </div>
+  );
+}
+
 type Props = {
   slug: string;
   /** The Cover as the Shelf shows it (the closed Book, #11). */
@@ -177,9 +196,37 @@ type Props = {
   onVerticalDrag?(drag: VerticalDrag): void;
   /** Shown over the Book, in its place (the Switch's cube). */
   children?: ReactNode;
-  /** Shown in the Book's place until the curl has drawn, with the counter already showing (a language switch). */
-  standIn?: ReactNode;
+  /** The Book in `box` at its remembered position, as a still image (BookStill). */
+  face(box: Box): ReactNode;
 };
+
+/** A View Transition (the Opening or its reverse) is running; false where the browser cannot tell. */
+const transitioning = () => {
+  try {
+    return document.documentElement.matches(':active-view-transition');
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * True once no View Transition runs: the curl starts after the Opening, so its WebGL set-up (a long task) does not
+ * freeze the animation's first frames (#157). False again while Next keeps the Screen hidden, so a kept Screen shown
+ * again by an Opening waits too.
+ */
+function useAfterTransition() {
+  const [after, setAfter] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const check = () => (transitioning() ? (raf = requestAnimationFrame(check)) : setAfter(true));
+    check();
+    return () => {
+      cancelAnimationFrame(raf);
+      setAfter(false);
+    };
+  }, []);
+  return after;
+}
 
 /** Keys (and wheel gestures) meant for the Book: not with a modifier, not in a text field, and not while a sheet or menu is open. */
 export const forBook = (e: KeyboardEvent | WheelEvent) =>
@@ -206,16 +253,17 @@ export type End = {
 /**
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
  * printed Book's back cover: an endpaper in the Book's tone, in the Board the curl draws round every Page (#73, #154).
+ * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
  */
-export function EndCard({ hidden, tone, note, contactHref, edit }: End & { hidden?: boolean }) {
+export function EndCard({ hidden, still, tone, note, contactHref, edit }: End & { hidden?: boolean; still?: boolean }) {
   const t = useTranslations('Book');
   return (
     // inert: out of the Tab order while it is under the Pages
-    <div className="end-card" style={endCardColours(tone) as CSSProperties} aria-hidden={hidden} inert={hidden}>
+    <div className={still ? 'end-still' : 'end-card'} style={endCardColours(tone) as CSSProperties} aria-hidden={hidden} inert={hidden}>
       <div className="end-paper">
         <h2>{t('endTitle')}</h2>
         <p className="secondary">{t('endBody')}</p>
-        {edit ?
+        {edit && !still ?
           <EditableText as="p" field="endNote" locale={edit.locale} texts={edit.texts} />
         : note && (
             <p className="secondary" lang={note.lang}>
@@ -234,7 +282,7 @@ export function EndCard({ hidden, tone, note, contactHref, edit }: End & { hidde
 }
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, cover, aspect, layout, pages, end, switching, onReady, onVerticalDrag, children, standIn }: Props) {
+export function BookViewer({ slug, cover, aspect, layout, pages, end, switching = false, onReady, onVerticalDrag, children, face }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -242,9 +290,15 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching,
   const curl = useRef<PageCurlHandle>(null);
   const [pagesShown, setPagesShown] = useState(() => remembered.get(slug) ?? 0);
   const [ready, setReady] = useState(false);
-  const hidden = switching || !!standIn;
+  const hidden = switching;
+  const afterTransition = useAfterTransition();
   // a new curl, at the remembered position
   const [curlKey, setCurlKey] = useState(0);
+  const [reset] = useState(() => () => {
+    setPagesShown(0);
+    setCurlKey((k) => k + 1);
+  });
+  if (!toCover.get(slug)?.has(reset)) toCover.set(slug, (toCover.get(slug) ?? new Set()).add(reset));
   // Next shows a Screen it kept hidden as it was, but the Book may have moved since on another one (the same Book in
   // another Site language): before paint, catch up with the remembered position
   const catchUp = useEffectEvent(() => {
@@ -291,10 +345,12 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching,
 
   return (
     <div className="book-stage">
-      {/* Only on the Cover: a Book that reopens on a remembered Page shows no Cover before the curl draws it. Only
-          after the Shelf: a direct visit has no Opening, and loads no Cover copy but the curl's. */}
-      {shelfSeen && pagesShown === 0 && <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden} />}
-      <PageCurl
+      {/* On the Cover after the Shelf, the Shelf's own Cover copy: the Opening waits for no download. Anywhere else
+          (a direct visit loads no Cover copy but the curl's) the still image of the open Page. */}
+      {shelfSeen && pagesShown === 0 ?
+        <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden} />
+      : <BookStill slug={slug} face={face} hidden={hidden} />}
+      {afterTransition && <PageCurl
         key={curlKey}
         ref={curl}
         className="book-view"
@@ -307,14 +363,15 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching,
         board={endCardColours(end.tone)['--end-board']}
         style={hidden ? { visibility: 'hidden' } : undefined}
         end={<EndCard hidden={!atEnd} {...end} />}
-      />
-      {children ?? standIn}
+      />}
+      {children}
       <div className="book-turns">
         <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={hidden || !ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
           <span aria-hidden className="glyph">‹</span>
         </Button>
         <p className="book-counter secondary" aria-live="polite">
-          {(ready || !!standIn) && (
+          {/* from the first frame on a remembered position, under its still image (a language switch, #160) */}
+          {(ready || remembered.has(slug)) && (
             <>
               <span aria-hidden>
                 {turned + 1} / {steps}

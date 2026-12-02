@@ -5,12 +5,12 @@ import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import type { Book, PageImage } from '@books/books';
 import { EditableText, type SaveInput } from '@books/editor';
-import { Button, buttonVariants, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
+import { Button, buttonVariants, InfoIcon, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
-import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useForgotten, useMedia, WIDE, type End } from './BookViewer';
+import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useMedia, WIDE, type End } from './BookViewer';
 import { copyUrl } from './face';
 import { endCardColours } from './tone';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
@@ -203,28 +203,12 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
     }
   }, [books, index, wide]);
 
-  /**
-   * The Book's box while a static face of the remembered Page or End card stands in for the curl. A language switch
-   * mounts a new Screen with a new curl, and Next may show a kept one again with a new curl too: blank until it draws.
-   */
-  const [standInBox, setStandInBox] = useState<Box | null>(null);
-  // on mount and whenever Next shows the Screen again; a Book never Turned has no remembered position
-  const mountStandIn = useEffectEvent(() => {
-    if (remembered.has(books[shown]!.slug)) setStandInBox(viewBox());
-  });
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- before paint, so the blank curl is never seen
-  useLayoutEffect(() => mountStandIn(), []);
-
   // the viewer has the incoming Book's pages in: the curl takes over from the cube's static face
-  const onReady = useCallback(() => {
-    setStandInBox(null);
-    setSwitching((s) => (s?.settled ? null : s));
-  }, []);
+  const onReady = useCallback(() => setSwitching((s) => (s?.settled ? null : s)), []);
 
   const book = books[index]!;
   const viewing = books[shown]!;
-  const forgotten = useForgotten(viewing.slug);
-  const face = (i: number, box: Box) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} />;
+  const face = (i: number, box: Box, still?: boolean) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />;
   return (
     <ScreenFade>
       <main className="book-screen">
@@ -237,7 +221,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
             {(book.description || edit) && (
               <Sheet>
                 <SheetTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
-                  <span aria-hidden className="glyph">ⓘ</span>
+                  <InfoIcon aria-hidden className="size-6" />
                 </SheetTrigger>
                 <SheetContent side="bottom" closeLabel={t('close')}>
                   <SheetHeader>
@@ -273,7 +257,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           <p className="secondary">{t('language', { language: book.language })}</p>
         </div>
         <div ref={main} className="book-main">
-          <BookViewer key={`${viewing.slug}/${forgotten}`} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag} standIn={standInBox && <StandIn>{face(shown, standInBox)}</StandIn>}>
+          <BookViewer key={viewing.slug} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag} face={(box) => face(shown, box, true)}>
             {switching && (
               <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
                 <div className="cube-body">
@@ -302,19 +286,11 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   );
 }
 
-/** A face that stays still where the cube's faces go. */
-function StandIn({ children }: { children: ReactNode }) {
-  return (
-    <div className="cube" aria-hidden inert>
-      <div className="cube-body">
-        <div className="cube-face">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-/** A cube face: a static image of what the viewer shows of a Book, at its remembered Page (else the Cover), placed as the curl places it, in its Board. */
-function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: Box }) {
+/**
+ * A static image of what the viewer shows of a Book, at its remembered Page (else the Cover), placed in `box` as the
+ * curl places it: its root is the Board's outline. A cube face, or (`still`) the Book's still image under the curl.
+ */
+function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean; box: Box; still?: boolean }) {
   const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
   const { w, h, x, y, board } = fitPage(book.aspect, box, spread);
   const page = (i: number) =>
@@ -323,15 +299,14 @@ function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: B
       // eslint-disable-next-line @next/next/no-img-element
       <img src={copyUrl(book, i, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[i]})` }} />
     ) : (
-      <EndCard {...book.end} />
+      <EndCard {...book.end} still={still} />
     );
   // the Board's outline: the right half of a Spread until the Cover is turned (its back is the left half's Board)
   const from = !spread ? x : left === null ? x + w / 2 : x - board;
   const outline = { left: from, top: y - board, width: x + w + board - from, height: h + 2 * board };
   return (
-    <>
-      <div className="face-board" style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties} />
-      <div className="cube-page" style={{ width: w, height: h, margin: `${y}px 0 0 ${x}px` }}>
+    <div className="face-board" style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties}>
+      <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>
         {spread && (left === null ? <div /> : seeThrough ? <div className="see-through">{page(left)}</div> : page(left))}
         {right === 0 ? (
           // the Cover is the front Board: it fills the Board's outline
@@ -341,6 +316,6 @@ function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: B
           page(right)
         )}
       </div>
-    </>
+    </div>
   );
 }
