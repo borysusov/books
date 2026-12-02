@@ -17,7 +17,7 @@ test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept
 
   await page.goto('/en/edit');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   await expect(intro).toBeVisible();
   const before = await intro.boundingBox();
   await intro.click();
@@ -41,7 +41,7 @@ test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept
 test('pasting formatted text inserts plain text', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/en/edit');
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   await page.evaluate(() =>
     navigator.clipboard.write([
       new ClipboardItem({
@@ -85,11 +85,11 @@ const missing = (messages: typeof en, languages: string) => messages.Edit.missin
 
 test('markers list the Site languages with no text and update as one gets text', async ({ page }) => {
   await page.goto('/pl/edit');
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   await clear(page, intro, pl);
   await page.goto('/en/edit');
   await expect(intro).toHaveAccessibleDescription(missing(en, 'pl'));
-  await expect(page.locator('main > h1')).toHaveAccessibleDescription('');
+  await expect(page.locator('h1.editable')).toHaveAccessibleDescription('');
 
   // the marker follows the typing, before any save
   await intro.click();
@@ -110,9 +110,9 @@ test('markers list the Site languages with no text and update as one gets text',
 
 test('a cleared field shows the fallback faded and keeps a line’s height', async ({ page }) => {
   await page.goto('/en/edit');
-  const fallback = await page.locator('main > p').textContent();
+  const fallback = await page.locator('p.editable').textContent();
   await page.goto('/pl/edit');
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   await clear(page, intro, pl);
   await page.reload();
   await expect(intro).toBeVisible(); // the Screen streams in behind a Suspense boundary
@@ -137,11 +137,11 @@ test('a save after another Owner’s write shows the conflict message and keeps 
   const otherPage = await other.newPage();
   await signInAsOwner(otherPage);
   await otherPage.goto('/en/edit');
-  await retype(otherPage, otherPage.locator('main > h1'), `Placeholder title ${Date.now()}`);
+  await retype(otherPage, otherPage.locator('h1.editable'), `Placeholder title ${Date.now()}`);
   await expect(otherPage.getByRole('status')).toHaveText(en.Edit.saved);
   await other.close();
 
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   const text = `Placeholder intro ${Date.now()}`;
   await retype(page, intro, text);
   await expect(page.getByRole('status')).toHaveText(en.Edit.conflict);
@@ -153,7 +153,7 @@ test('a failed save shows "Try again", and trying again saves', async ({ page })
   await hydrated(page);
   // the Server Action posts to the Screen's own URL
   await page.route('**/en/edit', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   const text = `Placeholder intro ${Date.now()}`;
   await retype(page, intro, text);
   const status = page.getByRole('status');
@@ -171,7 +171,7 @@ test('an expired session shows "You’ve been signed out" with a sign-in link, a
   await page.goto('/en/edit');
   await hydrated(page);
   await signInAsOwner(page, Date.now() - 31 * 24 * 60 * 60 * 1000);
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   const text = `Placeholder intro ${Date.now()}`;
   await retype(page, intro, text);
   const status = page.getByRole('status');
@@ -183,7 +183,7 @@ test('an expired session shows "You’ve been signed out" with a sign-in link, a
 test('edit screen screenshots with markers: every Site language and the pseudo-language, phone and desktop', async ({ page }) => {
   // a Site language with no intro, so every screen has a marker and Polish shows its faded fallback
   await page.goto('/pl/edit');
-  const intro = page.locator('main > p');
+  const intro = page.locator('p.editable');
   await clear(page, intro, pl);
 
   const dictionaries = { ru, be, pl, en };
@@ -195,6 +195,11 @@ test('edit screen screenshots with markers: every Site language and the pseudo-l
       if (locale === 'en-XA') await expect(intro).toHaveAccessibleDescription(/^\[pl .+~+\]$/);
       else await expect(intro).toHaveAccessibleDescription(missing(dictionaries[locale], 'pl'));
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      // the marker sits right under its field, whatever the Screen's layout
+      const [field, marker] = [await intro.boundingBox(), await page.locator('.missing').boundingBox()];
+      expect(marker!.y - (field!.y + field!.height)).toBeGreaterThanOrEqual(0);
+      expect(marker!.y - (field!.y + field!.height)).toBeLessThan(8);
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers rise in
       await page.screenshot({ path: `test-results/screenshots/edit-${locale}-${size}.png`, fullPage: true });
     }
   }

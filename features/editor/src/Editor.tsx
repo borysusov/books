@@ -101,8 +101,9 @@ function Field({
     });
   };
 
+  // one box for the field and its marker, so a layout sees one item whether or not the marker shows
   return (
-    <>
+    <div className="editable-field">
       <Tag
         className="editable"
         contentEditable="plaintext-only"
@@ -130,7 +131,7 @@ function Field({
           {note}
         </small>
       )}
-    </>
+    </div>
   );
 }
 
