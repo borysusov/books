@@ -390,7 +390,7 @@ type Box = { x: number; y: number; w: number; h: number };
  * viewer places its End card on, and the left half beside it in a Spread). `end`: the face showed the End card;
  * `seeThrough`: its left half was the last Page seen through its Sheet.
  */
-const swap = async (page: Page, act: () => Promise<unknown>) => {
+const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
   const sampled = page.evaluate(
     () =>
       new Promise<{ cube: Box[]; end: boolean; seeThrough: boolean; viewer: Box[] }>((done, fail) => {
@@ -423,12 +423,16 @@ const swap = async (page: Page, act: () => Promise<unknown>) => {
   return sampled;
 };
 
-/** Each box within 1 px of the other's. */
-const sameBoxes = (a: Box[], b: Box[]) => {
+/** A Switch by `act` swaps the cube for the viewer with every box within 1 px; the face showed the End card or not. */
+const expectSeamlessSwap = async (page: Page, act: () => Promise<unknown>, end: boolean) => {
+  const s = await sampleSwap(page, act);
+  expect(s.end).toBe(end);
+  const [a, b] = [s.cube, s.viewer];
   expect(a.length).toBe(b.length);
   a.forEach((r, i) => {
     for (const k of ['x', 'y', 'w', 'h'] as const) expect(Math.abs(r[k] - b[i]![k]), `box ${i} ${k}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`).toBeLessThanOrEqual(1);
   });
+  return s;
 };
 
 for (const [width, height] of [
@@ -457,28 +461,20 @@ for (const [width, height] of [
     await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
 
     // onto the End card, by wheel
-    let s = await swap(page, () => trackpad(page, -30));
-    expect(s.end).toBe(true);
+    const s = await expectSeamlessSwap(page, () => trackpad(page, -30), true);
     expect(s.seeThrough).toBe(wide); // an odd Page count: the last Sheet has no back Page
-    sameBoxes(s.cube, s.viewer);
     await atEnd();
     // onto a Page, by swipe
-    s = await swap(page, () => swipe(page, 0.8, 0.3));
-    expect(s.end).toBe(false);
-    sameBoxes(s.cube, s.viewer);
+    await expectSeamlessSwap(page, () => swipe(page, 0.8, 0.3), false);
     await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
     // onto the End card, by Book dot
-    s = await swap(page, () => dots(page).nth(1).click());
-    expect(s.end).toBe(true);
-    sameBoxes(s.cube, s.viewer);
+    await expectSeamlessSwap(page, () => dots(page).nth(1).click(), true);
     await atEnd();
     // onto a Spread (a Page on a phone) in the middle of the Book
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toContainText(`${sheets} / ${sheets}`, { timeout: 20_000 });
     await page.keyboard.press('ArrowDown');
     await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
-    s = await swap(page, () => trackpad(page, -30));
-    expect(s.end).toBe(false);
-    sameBoxes(s.cube, s.viewer);
+    await expectSeamlessSwap(page, () => trackpad(page, -30), false);
   });
 }
