@@ -167,6 +167,9 @@ test('arrow keys Turn', async ({ page }) => {
 // a committed Turn is reported within a few frames (~70 ms measured), so 500 ms is before the Sheet lands. The first
 // Turn after load is not bounded: its first frame warms up the renderer (256 ms locally, over 500 ms in CI).
 const beforeLanding = { timeout: 500 };
+// In CI's software WebGL the Turn's first frame can come a second after the click; the spring starts on that frame, so
+// the bound counts from it. Unbounded: a later frame of the Turn is still before it lands.
+const firstFrame = (page: Page) => page.evaluate(() => new Promise(requestAnimationFrame));
 
 test('the counter follows each click on ›, before the Sheet lands', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -186,9 +189,11 @@ test('turning onto the last Sheet disables › and shows the End card before it 
   await next(page).click();
   await expect(counter(page)).toContainText('3 / 3');
   await next(page).click();
+  await firstFrame(page);
   await expect(next(page)).toBeDisabled(beforeLanding);
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', beforeLanding);
   await prev(page).click();
+  await firstFrame(page);
   await expect(next(page)).toBeEnabled(beforeLanding);
 });
 
