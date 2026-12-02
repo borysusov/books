@@ -177,8 +177,10 @@ test('the counter follows each click on ›, before the Sheet lands', async ({ p
   await next(page).click();
   await expect(counter(page)).toContainText('2 / 3'); // warm-up
   await next(page).click();
+  await firstFrame(page);
   await expect(counter(page)).toContainText('3 / 3', beforeLanding);
   await prev(page).click();
+  await firstFrame(page);
   await expect(counter(page)).toContainText('2 / 3', beforeLanding);
 });
 
