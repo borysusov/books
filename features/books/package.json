@@ -17,6 +17,7 @@
     "import": "node scripts/import.ts"
   },
   "dependencies": {
+    "aws4fetch": "1.0.20",
     "sharp": "0.35.5",
     "zod": "4.6.7"
   },

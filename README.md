@@ -59,6 +59,20 @@ Then set `BOOKS_STORE=/absolute/path/to/books-private` in `apps/site/.env.local`
 
 Import runs once per Book (again only if the PDF changes). It renders only what the site shows, the Cover and the Preview Spreads (3 by default, so 7 Pages), at 600 dpi into `originals/<slug>/pages/`. It copies the PDF to `print.pdf` and writes a default `book.json` if there is none (edit it; a re-import keeps it and renders the Preview it asks for). Seed cuts the web copies from those Pages and never opens the PDF.
 
+## Publishing to R2
+
+The live site reads the R2 buckets (`BOOKS_STORE=r2`, docs/plan.md "Deploy"). The `R2_*` keys go in `apps/site/.env.local`, never in git. Copy the private folder's `content/` and `public/` up as they are (nothing is cut again), check that the public bucket holds only what the published manifest names, then redeploy:
+
+```bash
+node --env-file=apps/site/.env.local features/books/scripts/copy-store.ts ~/books-private r2
+```
+
+```bash
+node --env-file=apps/site/.env.local features/books/scripts/check-public.ts r2
+```
+
+`seed.ts <originals> r2` also works, but cuts the Web copies anew from the Originals.
+
 ## Licence
 
 MIT, see `LICENSE`.

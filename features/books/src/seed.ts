@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { bookJsonSchema, manifestSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
 import { mainColour, processImage } from './images.ts';
-import { folderStorage, type Storage } from './storage.ts';
+import { openStore } from './r2.ts';
+import type { Storage } from './storage.ts';
 
 /** Names in a folder, in name order, without hidden files such as `.DS_Store`. */
 const visible = async (dir: string, dirs: boolean) =>
@@ -51,15 +52,14 @@ const withStoreText = (doc: Manifest, books: Book[]): Manifest =>
 const write = (content: Storage, key: string, doc: Manifest) => content.put(key, JSON.stringify(doc, null, 2) + '\n');
 
 /**
- * Fill a store from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first Page file being
+ * Fill a store (`openStore`: a folder or `r2`) from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first Page file being
  * the Cover): web copies of the Cover and the Preview Pages into `<store>/public`, and the Draft and the
  * published manifest into `<store>/content`, each merged with the text already there (`withStoreText`).
  * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
  * with no folder stops the seed before anything is written. Files past the Preview are never opened (ADR-0004).
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
-  const publicStore = folderStorage(join(storeDir, 'public'));
-  const content = folderStorage(join(storeDir, 'content'));
+  const { content, publicStore } = openStore(storeDir);
   // An old store's documents have no site title yet: read them as stored, and `withStoreText` fills it.
   const [published, draft] = [await readPublished(content, storedManifestSchema), await readDraft(content, storedManifestSchema)];
   const updatedAt = new Date().toISOString();
