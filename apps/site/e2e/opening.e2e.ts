@@ -58,6 +58,8 @@ test('tapping a Cover grows it into the closed Book; the Book waits on the Cover
   const closed = (await page.locator('.book-closed picture:visible').boundingBox())!;
   expect(parseFloat(morph!.to!)).toBeCloseTo(closed.width, 0);
   expect(closed.width).toBeGreaterThan(thumb.width);
+  // the Cover fills its Board as the curl draws it: cropped, not stretched (#154)
+  await expect(page.locator('.book-closed img:visible')).toHaveCSS('object-fit', 'cover');
   // no automatic first Turn: once the transition is over, the Book is still on its Cover
   await expect(counter(page)).toHaveText(/^1 \/ 3/);
 });

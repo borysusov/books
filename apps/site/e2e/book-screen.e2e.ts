@@ -4,6 +4,7 @@ import pl from '../messages/pl.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { DEFAULTS } from '@books/page-curl';
+import { BOARD } from '@books/page-curl/frame';
 import { readFileSync } from 'node:fs';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { hydrated } from './hydrated';
@@ -156,7 +157,7 @@ for (const [name, path, slug, viewport] of [
     for (let i = 0; i < 3; i++) {
       await turn(page, i + 1, 3);
       const p = await pageBox(page);
-      const b = Math.floor(0.03 * p.width); // docs/plan.md "Book frame"
+      const b = Math.floor(BOARD * p.width); // docs/plan.md "Book frame"
       const left = path === two ? p.x - p.width : p.x; // a Spread's left Page
       const strips = [
         { x: p.x + p.width + b * 0.25, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }, // outer side
@@ -418,14 +419,15 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   await page.mouse.up();
 });
 
-test('a Cover wider than its Pages (placeholder-three, #67) keeps its own shape: the Book takes the Pages’ shape', async ({ page }) => {
+test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover fills its Board (#154)', async ({ page }) => {
   const three = '/en/books/placeholder-three';
   const pageAspect = 1536 / 2048; // the placeholder Pages; the Cover is 4% wider
   await open(page, three);
   const box = await pageBox(page);
   expect(box.width / box.height).toBeCloseTo(pageAspect, 2);
 
-  // the cube's static face of that Cover, half way into a Switch from placeholder-two: in the Pages' shape, not stretched
+  // the cube's static face of that Cover, half way into a Switch from placeholder-two: the Pages keep their shape, the
+  // Cover fills the Board round them (cropped, not stretched), as the curl draws it
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, two);
   const view = (await page.locator('.book-view:visible').boundingBox())!;
@@ -434,9 +436,14 @@ test('a Cover wider than its Pages (placeholder-three, #67) keeps its own shape:
   await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.65, { steps: 12 });
   const face = page.locator('.cube [data-face=to] .cube-page');
   await expect(face.locator('img')).toBeVisible();
-  const [w, h, fit] = await face.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight, getComputedStyle(el.querySelector('img')!).objectFit]);
+  const [w, h, cw, ch, fit] = await face.evaluate((el: HTMLElement) => {
+    const img = el.querySelector('img')!;
+    return [el.offsetWidth, el.offsetHeight, img.offsetWidth, img.offsetHeight, getComputedStyle(img).objectFit] as const;
+  });
   expect(w / h).toBeCloseTo(pageAspect, 2);
-  expect(fit).toBe('contain');
+  const board = Math.floor(BOARD * w);
+  expect([cw, ch]).toEqual([w + board, h + 2 * board]);
+  expect(fit).toBe('cover');
   await page.mouse.up();
 });
 
