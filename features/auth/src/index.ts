@@ -56,6 +56,19 @@ export async function getOwner(): Promise<string | null> {
   return allowed(session.email) ? session.email : null;
 }
 
+/**
+ * Dev server only (#150, `proxy.ts` guards it): `?edit=1` signs `res` in as the first Owner on the Allow-list,
+ * as the callback would; `?edit=0` signs out. Lets the Owners try Edit mode without a Google client.
+ */
+export async function devSignIn(res: NextResponse, on: boolean) {
+  if (!on) res.cookies.set(SESSION_COOKIE, '', cookieOptions(0));
+  else {
+    const [email = ''] = env('OWNER_EMAILS').split(',');
+    await setSealed(res, SESSION_COOKIE, { email: email.trim().toLowerCase(), signedInAt: Date.now() }, SESSION_TTL);
+  }
+  return res;
+}
+
 /** `GET /[locale]/sign-in`: off to Google. `locale` must already be a valid Site language. */
 export async function signIn(locale: string): Promise<Response> {
   await connection(); // never prerendered: every visit gets its own `state` and verifier
