@@ -1,0 +1,35 @@
+# A comment containing @claude on an issue or PR starts Claude here (issue #173).
+# Auth: the Owner's Claude subscription (CLAUDE_CODE_OAUTH_TOKEN), not an API key.
+# Only users with write access can trigger it (the action's default; keep it that way, the repo is public).
+# No github_token input: Claude acts as the Claude GitHub App, so its comments are not under the Owner's
+# name and CI runs on its commits. CLAUDE.md -> AGENTS.md is read from the base branch on every run.
+name: Claude
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  claude:
+    if: |
+      (github.event_name != 'pull_request_review' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # push commits
+      pull-requests: write # comment on and open PRs
+      issues: write # comment on issues
+      id-token: write # the action's GitHub App authentication
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # v1.0.292
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --max-turns 30
