@@ -60,8 +60,11 @@ test('tapping a Cover grows it into the closed Book, then the Cover Turns once b
   expect(parseFloat(morph!.from!)).toBeCloseTo(thumb.width, 0);
   expect(parseFloat(morph!.to!)).toBeCloseTo(run.closedW!, 0);
   expect(run.closedW!).toBeGreaterThan(thumb.width);
-  // the Cover fills its Board as the curl draws it: cropped, not stretched (#154)
-  expect(await page.locator('.book-closed img').first().evaluate((e) => getComputedStyle(e).objectFit)).toBe('cover');
+  // the same object as on the Shelf: the whole image, its shape kept, with rounded hardcover corners (#198)
+  const closed = page.locator('.book-closed picture').first();
+  const opened = (await closed.boundingBox())!;
+  expect(opened.width / opened.height).toBeCloseTo(thumb.width / thumb.height, 2);
+  expect(await closed.evaluate((e) => getComputedStyle(e).borderTopRightRadius)).toBe('6px');
   // once the transition is over, the Cover Turns once by itself onto the first Page
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });

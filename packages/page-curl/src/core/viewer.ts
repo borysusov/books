@@ -10,11 +10,12 @@ import {
   Scene,
   ShaderMaterial,
   Vector2,
+  Vector3,
   WebGLRenderer,
   type Texture,
 } from 'three';
 import { DEFAULTS, type Params } from './config';
-import { fitPage } from './frame';
+import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage } from './frame';
 import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
@@ -75,7 +76,9 @@ const uniforms = () => ({
   uActive: { value: 0 },
   uSeeThrough: { value: 0 },
   uBoard: { value: new Color() },
-  uCover: { value: 0 },
+  uCorner: { value: new Vector2() },
+  uRect: { value: new Vector3() },
+  uSpine: { value: 0 },
   uFrame: { value: 0 },
   uPageX: { value: 0 },
 });
@@ -91,7 +94,7 @@ export class Viewer {
   readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
   readonly textures: PageTextures;
   /** `boxW` × `boxH`: the part of the container the camera frames, the Page (or Spread) centred in it. */
-  readonly view = { cssW: 0, cssH: 0, boxW: 1, boxH: 1, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number], board: 0, coverPx: [0, 0] as [number, number] };
+  readonly view = { cssW: 0, cssH: 0, boxW: 1, boxH: 1, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number], board: 0, coverW: 1, corner: [0, 0] as [number, number], spine: 0, coverPx: [0, 0] as [number, number] };
   /** Rolling frame statistics while animating. */
   readonly stats = { fps: 0, text: 'idle' };
   /** Ignore user pointer input (e.g. while a recorded gesture replays). */
@@ -102,6 +105,8 @@ export class Viewer {
    * rounded to whole px and can make `fitPage` round the Book a px apart from the host's own static image (#187).
    */
   aspect: number | undefined;
+  /** The Cover's width / height, the original image's: it keeps its own shape (`coverWidth`). Without it, the Board's outline. */
+  coverAspect: number | undefined;
   private readonly opts: ViewerOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: Stage;
@@ -316,13 +321,20 @@ export class Viewer {
     this.renderer.setSize(screenW, screenH, false);
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
-    v.coverPx = [Math.round((pageCssW + board) * v.dpr), Math.round((h + 2 * board) * v.dpr)];
+    const coverCssW = this.coverAspect ? coverWidth(h, board, this.coverAspect) : pageCssW + board;
+    v.coverPx = [Math.round(coverCssW * v.dpr), Math.round((h + 2 * board) * v.dpr)];
     const B = board / pageCssW;
-    const changed = Math.abs(H - v.pageH) > 1e-9 || Math.abs(B - v.board) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
+    const C = coverCssW / pageCssW;
+    const changed =
+      Math.abs(H - v.pageH) > 1e-9 || Math.abs(B - v.board) > 1e-9 || Math.abs(C - v.coverW) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
     v.pageH = H;
     v.board = B;
+    v.coverW = C;
+    v.corner = [COVER_CORNERS[0] / pageCssW, COVER_CORNERS[1] / pageCssW];
+    v.spine = COVER_SPINE / pageCssW;
     this.stage.pageH = H;
     this.stage.board = B;
+    this.stage.coverW = C;
     this.stage.layout = p.layout;
     if (changed) this.rebuildGeometry();
     const cam = this.camera;
@@ -338,19 +350,19 @@ export class Viewer {
   }
 
   private rebuildGeometry(): void {
-    const { pageH: H, board: B } = this.view;
+    const { pageH: H, board: B, coverW: C } = this.view;
     const sx = Math.max(1, Math.round(this.params.mesh));
     const sy = Math.max(1, Math.round(this.params.mesh * H));
     this.sheetGeo.dispose();
     this.coverGeo.dispose();
     this.sheetGeo = new PlaneGeometry(1, H, sx, sy).translate(0.5, H / 2, 0);
-    // the Board's edge on the three outer sides, none at the spine (x = 0)
-    this.coverGeo = new PlaneGeometry(1 + B, H + 2 * B, sx, sy).translate((1 + B) / 2, H / 2, 0);
+    // the front Board: as tall as the Board's outline, its own shape across, from the spine (x = 0)
+    this.coverGeo = new PlaneGeometry(C, H + 2 * B, sx, sy).translate(C / 2, H / 2, 0);
     for (const m of this.sheetPool) m.geometry = this.sheetGeo;
-    // the Pages underneath lie in the Board, the left one mirrored
-    for (const [m, dir] of [[this.underRight, 1], [this.underLeft, -1]] as const) {
+    // the Pages underneath lie in the Board, the left one mirrored in the Cover's back
+    for (const [m, w, dir] of [[this.underRight, 1 + B, 1], [this.underLeft, C, -1]] as const) {
       m.geometry.dispose();
-      m.geometry = new PlaneGeometry(1 + B, H + 2 * B).translate((dir * (1 + B)) / 2, H / 2, 0);
+      m.geometry = new PlaneGeometry(w, H + 2 * B).translate((dir * w) / 2, H / 2, 0);
     }
   }
 
@@ -366,15 +378,23 @@ export class Viewer {
 
   private sheetMesh(i: number) {
     while (this.sheetPool.length <= i) {
-      const m = new ShaderMaterial({ vertexShader: sheetVertex, fragmentShader: sheetFragment, uniforms: uniforms(), side: DoubleSide });
+      // transparent: the Cover's rounded corners blend into what lies below
+      const m = new ShaderMaterial({ vertexShader: sheetVertex, fragmentShader: sheetFragment, uniforms: uniforms(), side: DoubleSide, transparent: true });
       this.sheetPool.push(new Mesh(this.sheetGeo, m));
     }
     return this.sheetPool[i]!;
   }
 
-  private applyShared(u: U, t: Turn | null): void {
+  /** `sheet`: the Sheet drawn, or -1 for the Pages underneath. */
+  private applyShared(u: U, t: Turn | null, sheet = -1): void {
     const p = this.params;
-    u.uSize.value.set(1, this.view.pageH);
+    const { pageH: H, board: B, coverW: C, corner } = this.view;
+    u.uSize.value.set(1, H);
+    // the Board's outline with its rounded corners; the Cover's own, as on the Shelf (#198)
+    const cover = sheet === 0;
+    u.uRect.value.set(cover ? C : 1 + B, -B, H + B);
+    u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
+    u.uSpine.value = cover ? this.view.spine : 0;
     u.uBoard.value.copy(this.boardColour);
     u.uTaper.value = p.taper;
     u.uShadow.value = p.shadow;
@@ -409,10 +429,12 @@ export class Viewer {
     const ur = this.underRight.material.uniforms as unknown as U;
     this.applyShared(ur, topTurn);
     ur.uActive.value = topTurn?.axis ? 1 : 0;
-    const rt = right < n ? this.tex(this.frontPage(right)) : null;
+    // the closed Cover is a Sheet at rest (drawn below, as it Turns), over the Page under it
+    const closed = right === 0 && n > 0;
+    const below = closed ? 1 : right;
+    const rt = below < n ? this.tex(this.frontPage(below)) : null;
     ur.uTex.value = rt;
     ur.uHasTex.value = rt ? 1 : 0;
-    ur.uCover.value = rt && right === 0 ? 1 : 0;
     ur.uFrame.value = n > 0 ? 1 : 0; // not before the Pages are in: the closed Book's Cover shows under the canvas
     ur.uPageX.value = 0;
 
@@ -427,6 +449,7 @@ export class Viewer {
     ul.uHasTex.value = lt ? 1 : 0;
     ul.uSeeThrough.value = seeThrough ? 1 : 0;
     ul.uFrame.value = left >= 0 ? 1 : 0; // the Cover's back, once it is turned
+    ul.uRect.value.x = this.view.coverW;
     ul.uPageX.value = -1;
     ul.uBackWhite.value = p.backWhite;
     ul.uBackShade.value = p.backShade;
@@ -434,13 +457,14 @@ export class Viewer {
     const r = this.renderer;
     r.clear();
     r.render(this.underScene, this.camera);
-    this.ctrl.drawOrder().forEach((t, i) => {
+    const sheets = [...(closed ? [{ sheet: 0, t: null }] : []), ...this.ctrl.drawOrder().map((t) => ({ sheet: t.sheet, t }))];
+    sheets.forEach(({ sheet, t }, i) => {
       const m = this.sheetMesh(i);
-      m.geometry = t.sheet === 0 ? this.coverGeo : this.sheetGeo;
+      m.geometry = sheet === 0 ? this.coverGeo : this.sheetGeo;
       const u = m.material.uniforms as unknown as U;
-      this.applyShared(u, t);
-      u.uFront.value = this.tex(this.frontPage(t.sheet));
-      const bp = this.backPage(t.sheet);
+      this.applyShared(u, t, sheet);
+      u.uFront.value = this.tex(this.frontPage(sheet));
+      const bp = this.backPage(sheet);
       u.uBack.value = bp >= 0 ? this.tex(bp) : null;
       u.uHasBack.value = bp >= 0 ? 1 : 0;
       u.uBackWhite.value = p.backWhite;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillsPage, fitPage, openAt, pagesShown } from '../src/core/frame';
+import { coverWidth, fillsPage, fitPage, openAt, pagesShown } from '../src/core/frame';
 
 // [Pages shown, Sheets turned, left Page, right Page, see-through, End card]; null: an empty left half
 type Row = [number, number, number | null, number, boolean, boolean];
@@ -91,4 +91,12 @@ it('a Spread is an even number of px wide, so its spine is on a whole px as well
     expect(w % 2).toBe(0);
     expect(Number.isInteger(x + pageW)).toBe(true);
   }
+});
+
+it('the Cover is as tall as the Board and keeps its own shape, so none of it is cropped (#198)', () => {
+  const { h, board, pageW } = fitPage(0.7917, { w: 1228, h: 650 }, false);
+  const w = coverWidth(h, board, 0.797);
+  expect(Number.isInteger(w)).toBe(true);
+  expect(Math.abs(w / (h + 2 * board) - 0.797)).toBeLessThan(0.002);
+  expect(w).toBeGreaterThan(pageW + board); // past the Pages' Board: the Board's outline is narrower than the Cover
 });

@@ -304,24 +304,12 @@
     text-decoration: none;
   }
 
-  /* the Cover as an object: hard-cover corners, a spine edge on the left, a soft shadow */
+  /* the Cover on the Shelf: an object (.cover-picture) with a soft shadow */
   .shelf picture {
-    position: relative;
     display: block;
-    overflow: hidden;
-    border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
     box-shadow:
       0 0.125rem 0.25rem rgb(0 0 0 / 0.12),
       0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
-  }
-
-  .shelf picture::after {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 0.375rem;
-    background: linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18) 55%, rgb(0 0 0 / 0.08));
-    pointer-events: none;
   }
 
   .shelf img {
@@ -480,7 +468,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover; /* the Cover fills its Board, cropped as the curl crops it */
+    object-fit: cover; /* the Cover has its image's shape (coverWidth): nothing is cropped but a rounding px */
   }
 
   /*
@@ -491,7 +479,26 @@
   .cover-picture {
     position: relative;
     isolation: isolate;
+  }
+
+  /*
+   * The Cover as an object, on the Shelf and opened (#198): hard-cover corners and a spine edge on the left. The curl
+   * draws the same (COVER_CORNERS and COVER_SPINE in page-curl's frame.ts).
+   */
+  .cover-picture,
+  .face-cover {
     overflow: hidden;
+    border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
+  }
+
+  .cover-picture::after,
+  .face-cover::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0.375rem;
+    background: linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18) 55%, rgb(0 0 0 / 0.08));
+    pointer-events: none;
   }
 
   .cover-picture::before {
@@ -568,11 +575,18 @@
   .face-board {
     position: absolute;
     background: var(--grain), var(--end-board);
+    border-radius: 0 0.375rem 0.375rem 0; /* none at the spine, as the curl draws it */
+  }
+
+  .face-board[data-spread] {
+    border-radius: 0.375rem;
   }
 
   .cube-page .face-cover {
     position: absolute;
-    max-width: none; /* wider than the Page by the Board's edge */
+  }
+
+  .cube-page .face-cover img {
     object-fit: cover;
   }
 
