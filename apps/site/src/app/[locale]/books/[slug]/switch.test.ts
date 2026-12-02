@@ -41,7 +41,7 @@ test('a release completes the Switch past the threshold or on a flick towards th
 });
 
 test('a vertical wheel gesture Switches once past the threshold; its momentum is ignored until the wheel goes idle', () => {
-  const w = { acc: 0, t: -Infinity, done: false, low: Infinity };
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
   const at = (dy: number, t: number, dx = 0) => wheelSwitch(w, dx, dy, t);
   expect(at(20, 0)).toBe(0);
   expect(at(30, 16)).toBe(1); // down: the next Book
@@ -51,7 +51,7 @@ test('a vertical wheel gesture Switches once past the threshold; its momentum is
 });
 
 test('a reversal starts a new gesture at once, within the idle time; momentum the same way stays ignored', () => {
-  const w = { acc: 0, t: -Infinity, done: false, low: Infinity };
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
   const at = (dy: number, t: number) => wheelSwitch(w, 0, dy, t);
   expect([at(30, 0), at(30, 16)]).toEqual([0, 1]); // down
   expect([at(40, 32), at(20, 48)]).toEqual([0, 0]); // its momentum
@@ -60,7 +60,7 @@ test('a reversal starts a new gesture at once, within the idle time; momentum th
 });
 
 test('a second swipe during the first one\'s momentum Switches again, with no idle gap (#172)', () => {
-  const w = { acc: 0, t: -Infinity, done: false, low: Infinity };
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
   let t = 0;
   const swipe = [2, 6, 14, 24, 30, 30, 24];
   const momentum = [20, 16, 13, 13, 14, 10, 8, 6, 5, 4, 3, 3, 2];
@@ -69,7 +69,7 @@ test('a second swipe during the first one\'s momentum Switches again, with no id
 });
 
 test('a long, jittery momentum tail Switches only once', () => {
-  const w = { acc: 0, t: -Infinity, done: false, low: Infinity };
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
   let t = 0;
   const tail = Array.from({ length: 150 }, (_, i) => Math.max(0, Math.round(30 * Math.exp(-i / 25)) + ((i % 3) - 1)));
   const steps = [2, 6, 14, 24, 30, ...tail].map((d) => wheelSwitch(w, 0, d, (t += 16)));
@@ -77,10 +77,15 @@ test('a long, jittery momentum tail Switches only once', () => {
 });
 
 test('one fast flick, still speeding up past the threshold, Switches once (#187)', () => {
-  const w = { acc: 0, t: -Infinity, done: false, low: Infinity };
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
   let t = 0;
   // as Chrome reported a fast trackpad flick: the finger speeds up after the threshold, then momentum decays
-  const flick = [2, 6, 15, 30, 75, 100, 75, 50, 30, 20, 10, 5, 2.5];
-  const steps = flick.map((d) => wheelSwitch(w, 0, d, (t += 50)));
-  expect(steps.filter((s) => s !== 0)).toEqual([1]);
+  for (const flick of [
+    [2, 6, 15, 30, 75, 100, 75, 50, 30, 20, 10, 5, 2.5],
+    [2, 6, 15, 30, 40, 100, 160, 120, 60, 30, 10, 5, 2], // still speeding up two events after the step
+  ]) {
+    w.t = -Infinity;
+    const steps = flick.map((d) => wheelSwitch(w, 0, d, (t += 50)));
+    expect(steps.filter((s) => s !== 0)).toEqual([1]);
+  }
 });

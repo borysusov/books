@@ -94,7 +94,10 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
       const done = stepSwitch(s, target.current, (now - last) / 1000);
       last = now;
       cube.current?.style.setProperty('--turn', String(s.x));
-      if (!done) return void (raf.current = requestAnimationFrame(frame));
+      if (!done) {
+        raf.current = requestAnimationFrame(frame);
+        return;
+      }
       // flat in this very frame: a 3D layer at rest is still resampled, a px off and soft, so the change to the
       // flat Book would show a frame after the motion ends (#187)
       if (cube.current) cube.current.dataset.rest = target.current === 0 ? 'from' : 'to';
@@ -174,7 +177,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   }, [switching]);
 
   // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
-  const wheel = useRef<WheelGesture>({ acc: 0, t: -Infinity, done: false, low: Infinity });
+  const wheel = useRef<WheelGesture>({ acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 });
   const onWheel = useEffectEvent((e: WheelEvent) => {
     if (!forBook(e)) return;
     const k = e.deltaMode === 1 ? 16 : 1; // lines → px
@@ -331,9 +334,10 @@ function SeeThrough({ children }: { children: ReactNode }) {
 function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean; box: Box; still?: boolean }) {
   const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
   const { w, h, x, y, board, pageW } = fitPage(book.aspect, box, spread);
+  // a Page as the curl's texture draws it; the Cover keeps its CSS "cover"
   const fill = (i: number) => {
     const v = book.pages[i]![0]!;
-    return v.w && fillsPage(v.w / v.h, pageW / h) ? 'fill' : undefined; // as the curl's texture draws it
+    return i > 0 && v.w && fillsPage(v.w / v.h, pageW / h) ? 'fill' : undefined;
   };
   const page = (i: number) =>
     i < book.pages.length ? (

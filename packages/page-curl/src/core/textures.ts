@@ -109,10 +109,12 @@ export class PageTextures {
     const s = (fill ? Math.max : Math.min)(w / iw, h / ih);
     const [dw, dh] = !fill && fillsPage(iw / ih, w / h) ? [w, h] : [iw * s, ih * s];
     // on whole CSS px, where the browser puts an <img> drawn by object-fit: the Switch's static face (#187)
-    const [x0, y0, x1, y1] = [(w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2].map((v) => Math.round(v / dpr) * dpr) as [number, number, number, number];
+    const snap = (v: number) => Math.round(v / dpr) * dpr;
+    const x = snap((w - dw) / 2);
+    const y = snap((h - dh) / 2);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0);
+    ctx.drawImage(img, x, y, snap((w + dw) / 2) - x, snap((h + dh) / 2) - y);
     const tex = new CanvasTexture(canvas);
     tex.colorSpace = SRGBColorSpace;
     tex.generateMipmaps = true;
