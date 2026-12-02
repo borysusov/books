@@ -16,7 +16,8 @@ const copiesLoaded = (page: Page) => {
 
 const open = async (page: Page) => {
   await page.goto(one);
-  await expect(page.locator('.book-counter')).toContainText('1 /'); // the viewer reports once its pages are in
+  // the viewer reports once its pages are in; CI's software WebGL takes seconds over a 4096 px Cover (#190)
+  await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
 };
 
 test('a phone asks for no 4096 px copy', async ({ page }) => {
