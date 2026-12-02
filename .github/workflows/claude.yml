@@ -1,5 +1,6 @@
 # A comment containing @claude on an issue or PR starts Claude here (issue #173).
 # Auth: the Owner's Claude subscription (CLAUDE_CODE_OAUTH_TOKEN), not an API key.
+# Model: Opus 5.5, the Owner's choice over the subscription default (Sonnet).
 # Only users with write access can trigger it (the action's default; keep it that way, the repo is public).
 # No github_token input: Claude acts as the Claude GitHub App, so its comments are not under the Owner's
 # name and CI runs on its commits. CLAUDE.md -> AGENTS.md is read from the base branch on every run.
@@ -32,4 +33,4 @@ jobs:
       - uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # v1.0.292
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: --max-turns 30
+          claude_args: --model claude-opus-5-5 --max-turns 30
