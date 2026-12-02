@@ -391,3 +391,31 @@ test('a Cover wider than its Pages (placeholder-three, #67) keeps its own shape:
   expect(fit).toBe('contain');
   await page.mouse.up();
 });
+
+// #75: a corner pulled towards the spine and then away, as if tearing, took the fold radius to 0 and the flap dropped
+// behind the flat part of its own Sheet. Hidden, the held frame looks like that Sheet lying flat on the right Page;
+// drawn on top, the flap covers a good part of it. The mouse is held through every pose. Mean differences from the
+// flat Sheet before / after the fix, at the tearing poses: right ≤ 0.003 / ≥ 0.038, left ≤ 0.24 / ≥ 0.37.
+for (const [name, start, path, min] of [
+  // the right Page's top corner: down to the spine at half height, then down and away from it
+  ['right', { x: 0.98, y: 0.02 }, [{ x: 0.15, y: 0.5 }, { x: 0.3, y: 0.7 }, { x: 0.45, y: 0.9 }], 0.012],
+  // the left Page's top corner: down towards the spine, then straight down
+  ['left', { x: -0.98, y: 0.02 }, [{ x: -0.15, y: 0.5 }, { x: -0.15, y: 0.9 }, { x: -0.15, y: 1.1 }, { x: -0.15, y: 1.3 }], 0.3],
+] as const) {
+  test(`the ${name} Page's corner pulled as if tearing stays above its Sheet (#75)`, async ({ page }) => {
+    await open(page, two);
+    const box = await pageBox(page);
+    const coverFlat = await grid(page, box); // the Sheet the left drag lifts (the Cover's), lying flat on the right
+    await next(page).click();
+    await expect(counter(page)).toContainText('2 / 3');
+    const flat = name === 'right' ? await grid(page, box) : coverFlat;
+    const at = (p: { x: number; y: number }) => [box.x + box.width * p.x, box.y + box.height * p.y] as const;
+    await page.mouse.move(...at(start));
+    await page.mouse.down();
+    for (const p of path) {
+      await page.mouse.move(...at(p), { steps: 8 });
+      await expect.poll(async () => meanDiff(await grid(page, box), flat), { message: `pulled to ${p.x}, ${p.y}` }).toBeGreaterThan(min);
+    }
+    await page.mouse.up();
+  });
+}
