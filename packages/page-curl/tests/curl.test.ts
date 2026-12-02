@@ -4,6 +4,7 @@ import {
   axisFromPointer,
   deformPoint,
   foldDistance,
+  reachable,
   solveTheta,
   type Axis,
   type RadiusParams,
@@ -63,11 +64,12 @@ describe('image of G lands on P in xy', () => {
       const p = { x: g.x - 1.2 * rnd(), y: g.y + (rnd() - 0.5) * 0.8 };
       const a = axisFromPointer(g, p, { ...rp, rSoft: 0.1 }, spine);
       if (!a) continue;
-      const len = Math.hypot(g.x - p.x, g.y - p.y);
-      if (a.l < len - 1e-12) continue; // the spine clamped the pull: the image is on the segment G–P instead
+      const q = reachable(g, p, spine); // a pull the spine forbids goes to the nearest pose it allows
+      const len = Math.hypot(g.x - q.x, g.y - q.y);
+      if (a.l < len - 1e-12) continue; // the radius or the lift floor shortened the pull: the image is on G–q
       const img = deformPoint(g, a);
-      expect(img.x).toBeCloseTo(p.x, 9);
-      expect(img.y).toBeCloseTo(p.y, 9);
+      expect(img.x).toBeCloseTo(q.x, 9);
+      expect(img.y).toBeCloseTo(q.y, 9);
     }
   });
 });
@@ -237,9 +239,22 @@ describe('spine constraint', () => {
     }
   });
 
-  it('refuses directions that would tear the page off the spine', () => {
-    expect(axisFromPointer({ x: 1, y: 1 }, { x: 1, y: 0.2 }, rp, spine)).toBeNull();
+  it('never tears the page off the spine: a steep pull bends as far as the spine allows, an outward one not at all', () => {
+    const a = axisFromPointer({ x: 1, y: 1 }, { x: 1, y: 0.2 }, rp, spine)!;
+    expect(a.l).toBeGreaterThan(0.1);
+    for (const s of [spine.a, spine.b]) expect(deformPoint(s, a).z).toBe(0);
     expect(axisFromPointer({ x: 0.8, y: 1 }, { x: 0.95, y: 1 }, rp, spine)).toBeNull();
+  });
+
+  it('a steep pull bends continuously as it turns past what the spine allows (#159)', () => {
+    const g = { x: 1, y: 0.75 };
+    let prev = axisFromPointer(g, { x: 0.9, y: 0.75 }, rp, spine)!;
+    for (let i = 1; i <= 60; i++) {
+      const a = axisFromPointer(g, { x: 0.9, y: 0.75 + i * 0.005 }, rp, spine)!;
+      expect(a).not.toBeNull();
+      expect(Math.abs(a.l - prev.l)).toBeLessThan(0.01);
+      prev = a;
+    }
   });
 });
 

@@ -97,10 +97,39 @@ export function clampToSpine(g: Vec2, n: Vec2, l: number, spine: Spine): { l: nu
 }
 
 /**
+ * The image of G nearest to P that keeps the spine flat: |P − S| ≤ |G − S| for both spine ends (the plan's rule),
+ * the lens where two discs meet. A pull outside it used to be cut back along its own direction, which drops a steep
+ * pull to flat at once and back: an edge grab moved up and down flapped between flat and a tilted flap (#159). The
+ * nearest point moves with the pointer, so the pose does too.
+ */
+export function reachable(g: Vec2, p: Vec2, spine: Spine): Vec2 {
+  const { a, b } = spine;
+  const ra = Math.hypot(g.x - a.x, g.y - a.y);
+  const rb = Math.hypot(g.x - b.x, g.y - b.y);
+  const inA = (q: Vec2) => Math.hypot(q.x - a.x, q.y - a.y) <= ra * (1 + 1e-12);
+  const inB = (q: Vec2) => Math.hypot(q.x - b.x, q.y - b.y) <= rb * (1 + 1e-12);
+  if (inA(p) && inB(p)) return p;
+  const onto = (c: Vec2, r: number): Vec2 => {
+    const l = Math.hypot(p.x - c.x, p.y - c.y);
+    return l < 1e-12 ? p : { x: c.x + ((p.x - c.x) * r) / l, y: c.y + ((p.y - c.y) * r) / l };
+  };
+  const pa = onto(a, ra);
+  if (inB(pa)) return pa;
+  const pb = onto(b, rb);
+  if (inA(pb)) return pb;
+  // otherwise a tip of the lens: G itself or its mirror across the spine
+  const u = { x: b.x - a.x, y: b.y - a.y };
+  const k = (2 * ((g.x - a.x) * u.x + (g.y - a.y) * u.y)) / (u.x * u.x + u.y * u.y);
+  const m = { x: 2 * a.x + k * u.x - g.x, y: 2 * a.y + k * u.y - g.y };
+  return Math.hypot(p.x - g.x, p.y - g.y) <= Math.hypot(p.x - m.x, p.y - m.y) ? g : m;
+}
+
+/**
  * Axis from the grab point G and the pointer P (both in the page plane), so that the image of G
  * lands on P. Returns null for "no curl" (P == G or a direction the spine forbids).
  */
-export function axisFromPointer(g: Vec2, p: Vec2, rp: RadiusParams, spine: Spine, minR = 0, maxR = Infinity): Axis | null {
+export function axisFromPointer(g: Vec2, pointer: Vec2, rp: RadiusParams, spine: Spine, minR = 0, maxR = Infinity): Axis | null {
+  const p = reachable(g, pointer, spine);
   const dx = g.x - p.x;
   const dy = g.y - p.y;
   const len = Math.hypot(dx, dy);
