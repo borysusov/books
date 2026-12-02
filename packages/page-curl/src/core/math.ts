@@ -197,3 +197,12 @@ export function anchorAtEdge(g: Vec2, axis: Axis, pageW: number, pageH: number):
   const img = deformPoint(edge, axis);
   return { g: edge, p: { x: img.x, y: img.y } };
 }
+
+/**
+ * The Cover Turns as a stiff board (#161): a flat rotation about the spine, no curl. Its angle at turn progress u
+ * (0 flat on the right, 1 flat on the left) puts its outer edge where a curled Page's edge lies, cos θ = 1 − 2u, so a
+ * drag holds the edge under the finger as it does a Page's.
+ */
+export function boardAngle(u: number): number {
+  return Math.acos(Math.min(1, Math.max(-1, 1 - 2 * u)));
+}

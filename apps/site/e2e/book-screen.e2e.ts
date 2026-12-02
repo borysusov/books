@@ -244,7 +244,8 @@ for (const [kind, title, viewport] of [
       await route.continue();
     });
     await page.getByRole('link', { name: title, exact: true }).click();
-    await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
+    // the Cover Turns by itself once the counter shows (#161): any step will do
+    await expect(counter(page)).toContainText(' / ', { timeout: 15_000 });
     expect(await page.evaluate(() => (window as unknown as { endBeforeReady: boolean }).endBeforeReady)).toBe(false);
   });
 }

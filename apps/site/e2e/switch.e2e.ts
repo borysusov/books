@@ -86,7 +86,7 @@ test('the new Title is announced', async ({ page }) => {
 test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book', async ({ page }) => {
   await page.goto('/en');
   await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('1 /');
+  await expect(counter(page)).toContainText('2 /'); // the Cover Turned by itself (#161)
   await page.keyboard.press('ArrowDown');
   await expect(page).toHaveURL('/en/books/placeholder-two');
   await page.getByRole('button', { name: /: / }).click();
@@ -120,24 +120,25 @@ test('each Book reopens on its Page for this tab; a fresh visit starts at the Co
 
 // #96: the End card is not kept for an opening from the Shelf; every other way back to a Book keeps its place
 const endCard = (page: Page) => page.locator('.end-card:visible');
+/** Opens the first Book from the Shelf (the Cover Turns by itself onto Page 1, #161), then Turns `turns` more. */
 const fromShelf = async (page: Page, turns: number) => {
   await page.goto('/en');
   await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('2 / 4');
   for (let i = 0; i < turns; i++) await page.keyboard.press('ArrowRight');
 };
 
-test('End card → back → the same Book from the Shelf opens at the Cover', async ({ page }) => {
-  await fromShelf(page, 3);
+test('End card → back → the same Book from the Shelf starts again: the Cover Turns onto Page 1', async ({ page }) => {
+  await fromShelf(page, 2);
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
   await page.goBack();
   await expect(page).toHaveURL('/en');
   await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('2 / 4');
 });
 
 test('Page 3 → back → the same Book from the Shelf opens on Page 3', async ({ page }) => {
-  await fromShelf(page, 2);
+  await fromShelf(page, 1);
   await expect(counter(page)).toContainText('3 / 4');
   await page.goBack();
   await expect(page).toHaveURL('/en');
@@ -146,7 +147,7 @@ test('Page 3 → back → the same Book from the Shelf opens on Page 3', async (
 });
 
 test('End card → Switch → Switch back shows the End card', async ({ page }) => {
-  await fromShelf(page, 3);
+  await fromShelf(page, 2);
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
   await page.keyboard.press('ArrowDown');
   await expect(heading(page)).toHaveText(titles[1]!);
@@ -156,7 +157,7 @@ test('End card → Switch → Switch back shows the End card', async ({ page }) 
 });
 
 test('End card → language switch stays on the End card', async ({ page }) => {
-  await fromShelf(page, 3);
+  await fromShelf(page, 2);
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
   await page.getByRole('button', { name: /: / }).click();
   await page.getByRole('menuitem', { name: endonyms.pl, exact: true }).click();

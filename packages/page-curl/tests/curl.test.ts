@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   anchorAtEdge,
+  boardAngle,
   axisFromPointer,
   deformPoint,
   foldDistance,
@@ -284,5 +285,17 @@ describe('spring', () => {
       t += 1 / 60;
     }
     expect(t).toBeLessThan(1.5);
+  });
+});
+
+describe('boardAngle: the Cover Turns as a stiff board (#161)', () => {
+  it('lies flat at 0, stands upright half way, lies flat on the left at 1', () => {
+    expect(boardAngle(0)).toBe(0);
+    expect(boardAngle(0.5)).toBeCloseTo(Math.PI / 2, 12);
+    expect(boardAngle(1)).toBeCloseTo(Math.PI, 12);
+  });
+
+  it("keeps the board's edge where a curled Page's edge would be: cos(angle) = 1 − 2u", () => {
+    for (const u of [0.1, 0.3, 0.7, 0.9]) expect(Math.cos(boardAngle(u))).toBeCloseTo(1 - 2 * u, 12);
   });
 });

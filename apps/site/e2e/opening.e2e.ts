@@ -9,7 +9,7 @@ const two = { slug: 'placeholder-two', title: 'Кніга-заглушка' };
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
 
-type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; finishedAt?: number };
+type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; finishedAt?: number; closedW?: number };
 
 /** Records every View Transition the page starts: its groups (with their first and last width) once it is ready. */
 const recordTransitions = (page: Page) =>
@@ -29,7 +29,9 @@ const recordTransitions = (page: Page) =>
           if (name) run.groups.push({ name, from: frames[0]?.width as string, to: frames.at(-1)?.width as string });
         }
       });
-      void t.finished.finally(() => Object.assign(run, { finished: true, finishedAt: performance.now() }));
+      // the closed Book's width as the Opening lands, before the Cover Turns by itself (#161)
+      const closedW = () => [...document.querySelectorAll('.book-closed picture')].find((e) => e.checkVisibility())?.getBoundingClientRect().width;
+      void t.finished.finally(() => Object.assign(run, { finished: true, finishedAt: performance.now(), closedW: closedW() }));
       return t;
     };
   });
@@ -46,7 +48,7 @@ const open = (page: Page, title: string) => transition(page, () => page.getByRol
 const shelfCover = (page: Page, title: string) => page.getByRole('link', { name: title }).locator('picture');
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next }).locator('visible=true');
 
-test('tapping a Cover grows it into the closed Book; the Book waits on the Cover', { tag: '@smoke' }, async ({ page }) => {
+test('tapping a Cover grows it into the closed Book, then the Cover Turns once by itself (#161)', { tag: '@smoke' }, async ({ page }) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -56,13 +58,12 @@ test('tapping a Cover grows it into the closed Book; the Book waits on the Cover
   const morph = run.groups.find((g) => g.name === `cover-${one.slug}`);
   // from the Shelf thumbnail's width to the closed Book's Cover, which is larger
   expect(parseFloat(morph!.from!)).toBeCloseTo(thumb.width, 0);
-  const closed = (await page.locator('.book-closed picture:visible').boundingBox())!;
-  expect(parseFloat(morph!.to!)).toBeCloseTo(closed.width, 0);
-  expect(closed.width).toBeGreaterThan(thumb.width);
+  expect(parseFloat(morph!.to!)).toBeCloseTo(run.closedW!, 0);
+  expect(run.closedW!).toBeGreaterThan(thumb.width);
   // the Cover fills its Board as the curl draws it: cropped, not stretched (#154)
-  await expect(page.locator('.book-closed img:visible')).toHaveCSS('object-fit', 'cover');
-  // no automatic first Turn: once the transition is over, the Book is still on its Cover
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  expect(await page.locator('.book-closed img').first().evaluate((e) => getComputedStyle(e).objectFit)).toBe('cover');
+  // once the transition is over, the Cover Turns once by itself onto the first Page
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
 test('a direct visit to a Book URL has no Opening', async ({ page }) => {
@@ -80,10 +81,11 @@ test('going back shrinks the closed Book into its thumbnail, the current one aft
   await page.goto('/en');
   await hydrated(page);
   await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await page.keyboard.press('ArrowDown'); // Switch to the next Book
   await expect(page.getByRole('heading', { level: 1, name: two.title }).locator('visible=true')).toBeVisible();
   await expect(page.locator('.cube')).toHaveCount(0); // settled, and the viewer has the new Book's pages in
+  await expect(counter(page)).toHaveText(/^1 \//); // a Switch lands on the closed Cover: no Turn by itself (#161)
   const run = await back(page);
   await expect(page).toHaveURL('/en');
   const morph = run.groups.find((g) => g.name === `cover-${two.slug}`);
@@ -96,14 +98,15 @@ test('a Book screen Next kept from an earlier visit runs the Opening again', asy
   await page.goto('/en');
   await hydrated(page);
   await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await back(page);
   const again = await open(page, one.title);
   expect(again.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  // reopened on its remembered first Page: no Turn on the way (#161)
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
-test('reduced motion: the Shelf and the closed Book crossfade, nothing grows', async ({ page }) => {
+test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, and the Book lands on the first Page', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await recordTransitions(page);
   await page.goto('/en');
@@ -111,7 +114,7 @@ test('reduced motion: the Shelf and the closed Book crossfade, nothing grows', a
   const names = (await open(page, one.title)).groups.map((g) => g.name);
   expect(names).toContain('root');
   expect(names.filter((n) => n.startsWith('cover-'))).toEqual([]);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
 test('without View Transitions support a Cover is plain navigation', async ({ page }) => {
@@ -120,8 +123,7 @@ test('without View Transitions support a Cover is plain navigation', async ({ pa
   await hydrated(page);
   await page.getByRole('link', { name: one.title }).click();
   await page.waitForURL(`/en/books/${one.slug}`);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
-  await expect(page.locator('.book-closed picture:visible')).toBeVisible(); // the closed Book, under the curl
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
 test('the Opening starts on the click: no request waits, and the curl starts only once it is over (#157)', async ({ page }) => {
@@ -144,7 +146,7 @@ test('the Opening starts on the click: no request waits, and the curl starts onl
   const run = await open(page, one.title);
   // the Shelf prefetched it in full: the click waits for no request
   expect(requests).toEqual([]);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await expect.poll(() => page.evaluate(() => (window as unknown as { contexts: number[] }).contexts.length)).toBeGreaterThan(0);
   const contexts = await page.evaluate(() => (window as unknown as { contexts: number[] }).contexts);
   expect(Math.min(...contexts)).toBeGreaterThanOrEqual(run.finishedAt!);
@@ -156,7 +158,7 @@ test('the Opening and its reverse play from a later Page and the End card; the E
   await hydrated(page);
   const grows = (run: Run) => run.groups.find((g) => g.name === `cover-${one.slug}`);
   await open(page, one.title);
-  await next(page).click();
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await next(page).click();
   await expect(counter(page)).toHaveText(/^3 \/ 4/);
   // from a later Page: going back shrinks the Book into its thumbnail
@@ -170,11 +172,11 @@ test('the Opening and its reverse play from a later Page and the End card; the E
   await expect(counter(page)).toHaveText(/^4 \/ 4/);
   run = await back(page);
   expect(grows(run)).toBeDefined();
-  // from the End card the Shelf starts the Book again: the Opening runs to its end, onto the Cover
+  // from the End card the Shelf starts the Book again: the Opening runs to its end, onto the Cover, which then Turns
   run = await open(page, one.title);
   expect(grows(run)).toBeDefined();
-  expect(run.groups.find((g) => g.name === `cover-${one.slug}`)!.to).toBe(`${(await page.locator('.book-closed picture:visible').boundingBox())!.width}px`);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  expect(grows(run)!.to).toBe(`${run.closedW}px`);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
 test('reopening a Book on a remembered Page shows no End card on the way (#157)', async ({ page }) => {
@@ -182,7 +184,6 @@ test('reopening a Book on a remembered Page shows no End card on the way (#157)'
   await page.goto('/en');
   await hydrated(page);
   await open(page, one.title);
-  await next(page).click();
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await back(page);
   // every frame of the Opening: is an End card on screen? It lies under the curl, so it shows whenever the curl has not
