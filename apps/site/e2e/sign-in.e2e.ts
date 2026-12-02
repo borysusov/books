@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { sealData } from 'iron-session';
-import { E2E_OWNER, E2E_SESSION_SECRET } from '../playwright.config';
 import be from '../messages/be.json' with { type: 'json' };
 import en from '../messages/en.json' with { type: 'json' };
+import { signInAsOwner } from './owner';
 
 test('Edit mode without a session redirects to the sign-in route', async ({ request }) => {
   const res = await request.get('/be/edit', { maxRedirects: 0 });
@@ -16,8 +15,7 @@ test('a forged session cookie gets past the proxy but not the Edit mode screen',
 });
 
 test('an Owner lands in Edit mode, and Sign out clears the session and goes home in the Site language', async ({ page }) => {
-  const sealed = await sealData({ email: E2E_OWNER, signedInAt: Date.now() }, { password: E2E_SESSION_SECRET, ttl: 30 * 24 * 60 * 60 });
-  await page.context().addCookies([{ name: '__Host-owner', value: sealed, domain: 'localhost', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
+  await signInAsOwner(page);
   await page.goto('/be/edit');
   await expect(page.getByText(be.Edit.title)).toBeVisible();
   await page.getByRole('button', { name: be.Edit.signOut }).click();

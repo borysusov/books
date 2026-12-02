@@ -3,7 +3,8 @@ import { createContext, use, useRef, useState, type ElementType, type ReactNode 
 import type { SaveInput, SaveResult } from './server.ts';
 
 type Status = 'idle' | 'saving' | 'saved' | 'error';
-type Save = (field: SaveInput['field'], locale: SaveInput['locale'], value: string) => void;
+/** Queues a save; resolves to whether it reached the Draft. */
+type Save = (field: SaveInput['field'], locale: SaveInput['locale'], value: string) => Promise<boolean>;
 const EditorContext = createContext<{ save: Save; status: Status } | null>(null);
 
 function useEditor() {
@@ -19,17 +20,19 @@ function useEditor() {
 export function Editor({ etag, action, children }: { etag: string | null; action: (input: SaveInput) => Promise<SaveResult>; children: ReactNode }) {
   const [status, setStatus] = useState<Status>('idle');
   const latest = useRef(etag);
-  const queue = useRef(Promise.resolve());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const save: Save = (field, locale, value) => {
     setStatus('saving');
-    const job: Promise<void> = queue.current.then(async () => {
+    const job: Promise<boolean> = queue.current.then(async () => {
       const result = await action({ field, locale, value, etag: latest.current }).catch((): SaveResult => ({ error: 'failed' }));
       if ('etag' in result) latest.current = result.etag;
       // the status of the last save only; ponytail: one "error" for every code until the messages ticket (#82)
       if (queue.current === job) setStatus('etag' in result ? 'saved' : 'error');
+      return 'etag' in result;
     });
     queue.current = job;
+    return job;
   };
 
   return <EditorContext value={{ save, status }}>{children}</EditorContext>;
@@ -42,7 +45,8 @@ export function Editor({ etag, action, children }: { etag: string | null; action
  */
 export function EditableText({ as: Tag, field, locale, text }: { as: ElementType; field: SaveInput['field']; locale: SaveInput['locale']; text: string }) {
   const { save } = useEditor();
-  const saved = useRef(text);
+  /** The text in the Draft; null after a failed save, so leaving the field again retries. */
+  const saved = useRef<string | null>(text);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const commit = (el: HTMLElement) => {
@@ -50,7 +54,9 @@ export function EditableText({ as: Tag, field, locale, text }: { as: ElementType
     const value = el.innerText.trim();
     if (value === saved.current) return;
     saved.current = value;
-    save(field, locale, value);
+    void save(field, locale, value).then((ok) => {
+      if (!ok && saved.current === value) saved.current = null;
+    });
   };
 
   return (
