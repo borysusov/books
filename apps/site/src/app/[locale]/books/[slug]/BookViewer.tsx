@@ -7,7 +7,7 @@ import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { endCardColours } from './tone';
 
 // three.js stays out of the server bundle and out of every other chunk
@@ -177,6 +177,8 @@ type Props = {
   onVerticalDrag?(drag: VerticalDrag): void;
   /** Shown over the Book, in its place (the Switch's cube). */
   children?: ReactNode;
+  /** Shown in the Book's place until the curl has drawn, with the counter already showing (a language switch). */
+  standIn?: ReactNode;
 };
 
 /** Keys (and wheel gestures) meant for the Book: not with a modifier, not in a text field, and not while a sheet or menu is open. */
@@ -232,7 +234,7 @@ export function EndCard({ hidden, tone, note, contactHref, edit }: End & { hidde
 }
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden, onReady, onVerticalDrag, children }: Props) {
+export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden: switching, onReady, onVerticalDrag, children, standIn }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -240,7 +242,21 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden, on
   const curl = useRef<PageCurlHandle>(null);
   const [pagesShown, setPagesShown] = useState(() => remembered.get(slug) ?? 0);
   const [ready, setReady] = useState(false);
-  const sheets = openAt(pages.length, pages.length, spread).turned; // turned at the End card: the Sheet count
+  const hidden = switching || !!standIn;
+  // a new curl, at the remembered position
+  const [curlKey, setCurlKey] = useState(0);
+  // Next shows a Screen it kept hidden as it was, but the Book may have moved since on another one (the same Book in
+  // another Site language): before paint, catch up with the remembered position
+  const catchUp = useEffectEvent(() => {
+    const n = remembered.get(slug) ?? 0;
+    if (n === pagesShown) return;
+    setPagesShown(n);
+    setCurlKey((k) => k + 1);
+  });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
+  useLayoutEffect(() => catchUp(), []);
+  // the steps of the counter: every Sheet turned, and the Cover before them; the End card is the last (docs/plan.md "Counter")
+  const steps = openAt(pages.length, pages.length, spread).turned + 1;
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
   // reduced motion: the spring settles within a frame, so a Turn is an instant change
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
@@ -279,6 +295,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden, on
           after the Shelf: a direct visit has no Opening, and loads no Cover copy but the curl's. */}
       {shelfSeen && pagesShown === 0 && <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden} />}
       <PageCurl
+        key={curlKey}
         ref={curl}
         className="book-view"
         pages={pages}
@@ -291,20 +308,19 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden, on
         style={hidden ? { visibility: 'hidden' } : undefined}
         end={<EndCard hidden={!atEnd} {...end} />}
       />
-      {children}
+      {children ?? standIn}
       <div className="book-turns">
         <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={hidden || !ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
           <span aria-hidden className="glyph">‹</span>
         </Button>
         <p className="book-counter secondary" aria-live="polite">
-          {/* n / m counts what a Turn shows (a Page, or a Spread), the End card is not one of them */}
-          {ready && atEnd && <span className="sr-only">{t('endTitle')}</span>}
-          {ready && !atEnd && (
+          {(ready || !!standIn) && (
             <>
               <span aria-hidden>
-                {turned + 1} / {sheets}
+                {turned + 1} / {steps}
               </span>
-              <span className="sr-only">{t(spread ? 'spread' : 'page', { n: turned + 1, m: sheets })}</span>
+              {/* on the End card screen readers hear its title, not "Page 5 of 5" */}
+              <span className="sr-only">{atEnd ? t('endTitle') : t(spread ? 'spread' : 'page', { n: turned + 1, m: steps })}</span>
             </>
           )}
         </p>
