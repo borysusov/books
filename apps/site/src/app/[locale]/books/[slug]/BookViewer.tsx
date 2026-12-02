@@ -82,7 +82,7 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
   !e.altKey &&
   !e.ctrlKey &&
   !e.metaKey &&
-  !(e.target as Element).closest?.('[popover], input, textarea') &&
+  !(e.target as Element).closest?.('[popover], input, textarea, [contenteditable]') &&
   // an open sheet or menu owns the keys, also before focus has moved into it
   !document.querySelector('[role=dialog], [role=menu]');
 

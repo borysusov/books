@@ -62,6 +62,30 @@ export async function discardDraft(content: Storage): Promise<void> {
   await content.put(DRAFT_KEY, json(await readPublished(content)));
 }
 
+/**
+ * Sets a Book's printed Title (one for every Site language, so `locale` is ignored), or its Translated title or
+ * description in one Site language, in the Draft read with `etag`; otherwise as `setSiteText`. Throws, writing
+ * nothing, for an unknown slug or an empty printed Title.
+ */
+export async function setBookText(
+  content: Storage,
+  { slug, field, locale, value }: { slug: string; field: 'title' | 'titleTranslation' | 'description'; locale: (typeof LOCALES)[number]; value: string },
+  etag: string | null,
+): Promise<{ etag: string } | 'conflict'> {
+  const { draft: current } = await readDraftForEdit(content);
+  const text = value.trim();
+  if (!current.books.some((b) => b.slug === slug)) throw new Error(`no Book ${slug}`);
+  const books = current.books.map((b) => {
+    if (b.slug !== slug) return b;
+    if (field === 'title') return { ...b, title: text }; // the schema refuses an empty one
+    const texts = { ...b[field], [locale]: text };
+    if (!text) delete texts[locale];
+    return { ...b, [field]: texts };
+  });
+  const draft = manifestSchema.parse({ ...current, books });
+  return content.putIfMatch(DRAFT_KEY, JSON.stringify(draft, null, 2) + '\n', etag);
+}
+
 /** The Books on the Shelf: only published ones, in Shelf order. */
 export async function shelfBooks(content: Storage): Promise<Book[]> {
   return onShelf(await readPublished(content));

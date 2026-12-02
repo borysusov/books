@@ -7,6 +7,7 @@ import { hydrated } from './hydrated';
 import { signInAsOwner } from './owner';
 
 // Edit mode writes the Draft of the placeholder store; every run types new text, so a run never depends on the last one.
+// All Edit mode tests stay in this file, so one worker runs them one after another and no two saves race for the Draft.
 
 test.beforeEach(({ page }) => signInAsOwner(page));
 
@@ -261,4 +262,124 @@ test('Publish: inactive with nothing to publish, active after an edit; the publi
 
   await publishIntro(`${published} ${Date.now()}`);
   await publishIntro(published);
+});
+
+test.describe('the edit Book screen', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  const one = '/en/edit/books/placeholder-one';
+  const saved = (page: Page) => expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+
+  /** Replaces the text of the focused field and leaves it with Esc. */
+  const type = async (page: Page, text: string) => {
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Escape');
+  };
+
+  test('the Shelf on the edit home screen opens the edit Book screen', async ({ page }) => {
+    await page.goto('/en/edit');
+    await page.getByRole('link', { name: 'Книга-заглушка' }).click();
+    await page.waitForURL(one);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('contenteditable', 'plaintext-only');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  });
+
+  test('the description is edited in the ⓘ sheet: "Saved", and it is there after a reload', async ({ page }) => {
+    await page.goto(one);
+    await hydrated(page);
+    const info = page.getByRole('button', { name: en.Book.info });
+    await info.click();
+    const description = page.getByRole('dialog').locator('[data-slot="sheet-description"]');
+    await description.click();
+    const text = `Placeholder description ${Date.now()}`;
+    await type(page, text);
+    await saved(page);
+    await expect(description).toHaveText(text);
+
+    await page.reload();
+    await hydrated(page);
+    await info.click();
+    await expect(description).toHaveText(text);
+  });
+
+  test('the Translated title is edited in place without layout shift; arrow keys in it do not Switch', async ({ page }) => {
+    await page.goto(one);
+    await hydrated(page);
+    const translated = page.locator('.book-titles p').first();
+    const before = await translated.boundingBox();
+    await translated.click();
+    await expect(translated).toBeFocused();
+    expect(await translated.boundingBox()).toEqual(before);
+    await page.keyboard.press('ArrowDown');
+    const text = `Placeholder ${Date.now() % 1000}`;
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(text);
+    expect(await translated.boundingBox()).toEqual(before); // one line before and after: the same box
+    await page.keyboard.press('Escape');
+    await saved(page);
+    expect(page.url()).toMatch(/placeholder-one$/);
+
+    await page.reload();
+    await expect(translated).toHaveText(text);
+  });
+
+  test("Switching stays in Edit mode: the next Book's edit screen, and an edit survives a Switch back", async ({ page }) => {
+    await page.goto(one);
+    await hydrated(page);
+    const description = page.getByRole('dialog').locator('[data-slot="sheet-description"]');
+    const text = `Placeholder ${Date.now() % 1000}`;
+    const translated = page.locator('.book-titles p').first();
+    await translated.click();
+    await type(page, text);
+    await saved(page);
+
+    const dots = page.getByRole('navigation', { name: en.Book.books }).getByRole('button');
+    await dots.nth(1).click();
+    await page.waitForURL('/en/edit/books/placeholder-two');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Кніга-заглушка');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('contenteditable', 'plaintext-only');
+    await page.getByRole('button', { name: en.Book.info }).click();
+    await expect(description).toHaveAttribute('contenteditable', 'plaintext-only');
+    await page.keyboard.press('Escape');
+
+    await dots.nth(0).click();
+    await page.waitForURL(one);
+    await expect(translated).toHaveText(text);
+  });
+
+  // Publish copies the whole Draft, so it starts with Discard: the tests above leave edits in it. It changes
+  // placeholder-three's English description, which no other test reads, and publishes the seed text back at the end.
+  test('after Publish the public Book screen shows the new description', async ({ page }) => {
+    const three = '/en/edit/books/placeholder-three';
+    const description = page.getByRole('dialog').locator('[data-slot="sheet-description"]');
+    const publish = page.getByRole('button', { name: en.Edit.publish });
+
+    await page.goto(three);
+    await hydrated(page);
+    if (await publish.isEnabled()) {
+      await page.getByRole('button', { name: en.Edit.discard }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: en.Edit.discard }).click();
+      await expect(publish).toBeDisabled(); // after the reload Discard does
+    }
+
+    const publishDescription = async (text: string) => {
+      await page.goto(three);
+      await hydrated(page);
+      await page.getByRole('button', { name: en.Book.info }).click();
+      await description.click();
+      await type(page, text);
+      await saved(page);
+      await page.keyboard.press('Escape'); // closes the sheet
+      await publish.click();
+      await expect(publish).toBeDisabled();
+      await page.goto('/en/books/placeholder-three');
+      await hydrated(page);
+      await page.getByRole('button', { name: en.Book.info }).click();
+      await expect(page.getByRole('dialog').getByText(text, { exact: true })).toBeVisible();
+    };
+
+    await publishDescription(`Published placeholder ${Date.now()}`);
+    await publishDescription('A placeholder Book for development.');
+  });
 });

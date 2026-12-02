@@ -18,8 +18,22 @@ type Locale = (typeof LOCALES)[number];
 /** The last save's state; an error is the Server Action's code ("Edit mode" in docs/plan.md, Errors). */
 type Status = 'idle' | 'saving' | 'saved' | Extract<SaveResult, { error: string }>['error'];
 /** Queues a save; resolves to whether it reached the Draft. */
-type Save = (field: SaveInput['field'], locale: SaveInput['locale'], value: string) => Promise<boolean>;
-type Editing = { save: Save; status: Status; retry: () => void; differs: boolean; publish: () => Promise<void>; discard: () => Promise<void> };
+type Text = Omit<SaveInput, 'etag'>;
+type Save = (text: Text) => Promise<boolean>;
+/**
+ * `texts`: what the Owner last left in each field, by `key`, so a field that mounts again (a Switch back, the ⓘ
+ * sheet reopened) shows it rather than the text the Screen was rendered with.
+ */
+type Editing = {
+  save: Save;
+  status: Status;
+  retry: () => void;
+  differs: boolean;
+  publish: () => Promise<void>;
+  discard: () => Promise<void>;
+  texts: Map<string, string>;
+};
+const key = ({ slug, field, locale }: Omit<Text, 'value'>) => `${slug ?? ''}/${field}/${locale}`;
 const EditorContext = createContext<Editing | null>(null);
 
 function useEditor() {
@@ -50,6 +64,7 @@ export function Editor(props: {
   const lastSave = useRef<Promise<boolean>>(undefined);
   /** Saves the last refused text again, for "Try again". */
   const failed = useRef(() => {});
+  const [texts] = useState(() => new Map<string, string>());
 
   const enqueue = <T,>(work: () => Promise<T>) => {
     const job = queue.current.then(work);
@@ -57,14 +72,14 @@ export function Editor(props: {
     return job;
   };
 
-  const save: Save = (field, locale, value) => {
+  const save: Save = (text) => {
     setStatus('saving');
     const job: Promise<boolean> = enqueue(async () => {
-      const result = await action({ field, locale, value, etag: latest.current }).catch((): SaveResult => ({ error: 'failed' }));
+      const result = await action({ ...text, etag: latest.current }).catch((): SaveResult => ({ error: 'failed' }));
       if ('etag' in result) {
         latest.current = result.etag;
         setDiffers(true);
-      } else failed.current = () => void save(field, locale, value);
+      } else failed.current = () => void save(text);
       // the status of the last save only
       if (lastSave.current === job) setStatus('etag' in result ? 'saved' : result.error);
       return 'etag' in result;
@@ -85,7 +100,7 @@ export function Editor(props: {
   // a reload brings the published text back into every field, and the Draft's new ETag
   const discard = () => run(props.discard, () => location.reload());
 
-  return <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard }}>{children}</EditorContext>;
+  return <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard, texts }}>{children}</EditorContext>;
 }
 
 /**
@@ -94,6 +109,7 @@ export function Editor(props: {
  * it saves on leaving and after a second without typing. `texts` is the piece in every Site language; it edits
  * `locale`'s and, while that is empty, shows the fallback faded. Below it, the Site languages with no text
  * (`marker="languages"`), "no translation" when `locale` has none (`"translation"`), or nothing (`"none"`).
+ * With `slug` it is that Book's text; `lang` is the element's language when it is not the Site language.
  */
 export function EditableText(props: EditableTextProps) {
   // a new field for another Site language: its text, fallback and saved state all start over
@@ -103,7 +119,9 @@ export function EditableText(props: EditableTextProps) {
 type EditableTextProps = {
   as: ElementType;
   field: SaveInput['field'];
+  slug?: string;
   locale: Locale;
+  lang?: string;
   texts: Partial<Record<Locale, string>>;
   bookLanguage?: (typeof BOOK_LANGUAGES)[number];
   marker?: 'languages' | 'translation' | 'none';
@@ -112,15 +130,18 @@ type EditableTextProps = {
 function Field({
   as: Tag,
   field,
+  slug,
   locale,
+  lang,
   texts,
   bookLanguage,
   marker = 'languages',
 }: EditableTextProps) {
-  const { save } = useEditor();
+  const editor = useEditor();
+  const target = { field, slug, locale };
   const t = useTranslations('Edit');
   const markerId = useId();
-  const text = texts[locale] ?? '';
+  const [text] = useState(() => editor.texts.get(key(target)) ?? texts[locale] ?? '');
   /** The text in the Draft; null after a failed save, so leaving the field again retries. */
   const saved = useRef<string | null>(text);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -138,7 +159,8 @@ function Field({
     const value = el.innerText.trim();
     if (value === saved.current) return;
     saved.current = value;
-    void save(field, locale, value).then((ok) => {
+    editor.texts.set(key(target), value);
+    void editor.save({ ...target, value }).then((ok) => {
       if (!ok && saved.current === value) saved.current = null;
     });
   };
@@ -152,7 +174,7 @@ function Field({
         suppressContentEditableWarning
         data-fallback={fallback?.text}
         // while the fallback shows, the element speaks its language
-        lang={empty ? fallback?.lang : undefined}
+        lang={empty ? fallback?.lang : lang}
         aria-describedby={note ? markerId : undefined}
         onInput={(e: React.FormEvent<HTMLElement>) => {
           const el = e.currentTarget;

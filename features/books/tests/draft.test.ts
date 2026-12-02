@@ -2,10 +2,26 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Manifest } from '../src/index.ts';
-import { DRAFT_KEY, PUBLISHED_KEY, discardDraft, draftDiffers, folderStorage, publishDraft, readDraft, readDraftForEdit, readPublished, setSiteText, type Storage } from '../src/node.ts';
+import type { Book, Manifest } from '../src/index.ts';
+import { DRAFT_KEY, PUBLISHED_KEY, discardDraft, draftDiffers, folderStorage, publishDraft, readDraft, readDraftForEdit, readPublished, setBookText, setSiteText, type Storage } from '../src/node.ts';
 
-const published: Manifest = { version: 1, siteTitle: { en: 'Placeholder site' }, intro: { en: 'Placeholder intro', ru: 'Заглушка' }, books: [] };
+const image = { id: 'cover', hash: 'ab', w: 3, h: 4, variants: [{ w: 3, h: 4, avif: '/books/one/ab-1024.avif', webp: '/books/one/ab-1024.webp' }], blurDataURL: 'data:image/webp;base64,AA' };
+const book: Book = {
+  id: 'b1',
+  slug: 'one',
+  status: 'published',
+  layout: 'single',
+  language: 'ru',
+  title: 'Заглушка',
+  titleTranslation: { en: 'Placeholder' },
+  description: { en: 'A placeholder Book.' },
+  cover: image,
+  pages: [],
+  previewCount: 0,
+  shelfOrder: 0,
+  updatedAt: '2026-12-01T00:00:00.000Z',
+};
+const published: Manifest = { version: 1, siteTitle: { en: 'Placeholder site' }, intro: { en: 'Placeholder intro', ru: 'Заглушка' }, books: [book] };
 
 describe('editing the Draft', () => {
   let dir: string;
@@ -80,5 +96,29 @@ describe('editing the Draft', () => {
     const saved = await setSiteText(content, { field: 'intro', locale: 'en', value: 'Changed' }, etag);
     await setSiteText(content, { field: 'intro', locale: 'en', value: 'Placeholder intro' }, saved === 'conflict' ? null : saved.etag);
     expect(await draftDiffers(content)).toBe(false);
+  });
+
+  it("setting a Book's printed Title, Translated title and description writes the Draft only", async () => {
+    let { etag } = await readDraftForEdit(content);
+    for (const [field, value] of [['title', ' Новая '], ['titleTranslation', 'Nowy'], ['description', 'Opis\n\nDrugi']] as const) {
+      const saved = await setBookText(content, { slug: 'one', field, locale: 'pl', value }, etag);
+      expect(saved).not.toBe('conflict');
+      ({ etag } = saved as { etag: string });
+    }
+    const [edited] = (await readDraftForEdit(content)).draft.books;
+    expect(edited).toMatchObject({ title: 'Новая', titleTranslation: { en: 'Placeholder', pl: 'Nowy' }, description: { en: 'A placeholder Book.', pl: 'Opis\n\nDrugi' } });
+    expect(await readPublished(content)).toEqual(published);
+    // a stale ETag is a conflict, as for the site text
+    expect(await setBookText(content, { slug: 'one', field: 'title', locale: 'en', value: 'Mine' }, null)).toBe('conflict');
+  });
+
+  it('an empty printed Title or an unknown Book is refused and the Draft is unchanged; an empty translation removes that language', async () => {
+    const { etag } = await readDraftForEdit(content);
+    await expect(setBookText(content, { slug: 'one', field: 'title', locale: 'en', value: ' \n ' }, etag)).rejects.toThrow();
+    await expect(setBookText(content, { slug: 'none', field: 'description', locale: 'en', value: 'Text' }, etag)).rejects.toThrow();
+    expect(await content.get(DRAFT_KEY)).toBeNull();
+
+    await setBookText(content, { slug: 'one', field: 'titleTranslation', locale: 'en', value: '' }, etag);
+    expect((await readDraftForEdit(content)).draft.books[0]!.titleTranslation).toEqual({});
   });
 });
