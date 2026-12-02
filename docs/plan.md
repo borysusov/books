@@ -91,7 +91,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] `serverRuntimeConfig`/`publicRuntimeConfig` are removed — env only.
 - [ ] If large files get cut off on the way to a Route Handler, check the proxy's request-body buffer limit (option name and value are unconfirmed, see "Not verified").
 - [ ] Frequent security releases: stay on the latest 16.4.x patch.
-- [ ] App Router: components in `app/` are server components by default. `'use client'` goes on the first line of a file that uses state, effects or browser APIs; everything such a file imports goes into the client bundle. three.js and the editor are imported only from client files and only through `next/dynamic`.
+- [ ] App Router: components in `app/` are server components by default. `'use client'` goes on the first line of a file that uses state, effects or browser APIs; everything such a file imports goes into the client bundle. three.js is imported only from client files and only through `next/dynamic`. Edit mode's `features/editor` is small and renders the real text on the server, so it is imported directly.
 - [ ] A server component can pass only serialisable props to a client component: no functions, no class instances.
 
 **TypeScript, Tailwind, npm tags**

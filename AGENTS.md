@@ -20,12 +20,20 @@ Every ticket ships as its own PR, and the owner reviews and merges it. Only docs
 
 1. Claim the ticket first. If the issue already has an assignee, or a `ticket/<n>-*` branch exists on `origin`, another session owns it: stop and tell the owner. Otherwise `gh issue edit <n> --add-assignee @me`, then branch from an up-to-date `main`: `ticket/<n>-<slug>`. Before you restructure a file, list the open PRs that touch it (`gh pr list`, then `gh pr view <n> --json files`) and leave a "restructuring <file>" note in the shared session notes; when one of those PRs lands, rebase onto `main` at once (step 5).
 2. Build as `/implement` says (`tdd`, then `code-review` against `CODING_STANDARDS.md`), commit, push.
-3. `gh pr create` with the ticket's title. The body starts with `Closes #<n>` and follows the `pr` skill: Summary, Evidence, Merge Danger.
+3. `gh pr create` with the ticket's title. The body starts with `Closes #<n>` and follows the `pr` skill: Summary, Evidence, Merge Danger. A PR body asks nothing: questions are settled before it (see "Questions" below). If you decided something the ticket, the plan and the ADRs left open, a **Decisions I made without you** section comes right after `Closes #<n>`, one line per decision with the option you took, and the same list goes into a PR comment, so GitHub notifies the owner.
 4. Evidence starts with a table of every acceptance criterion in the ticket and the test that covers it (file and test name), or "not covered" with the reason. Then, for a visible change, before and after screenshots at phone (390×844) and desktop (1280×800) size; otherwise the failing and passing test runs. Screenshots go on the `pr-assets` branch, never on `main`: `git worktree add /tmp/pr-assets-<n> origin/pr-assets`, add PNGs under `<n>/`, commit, `git push origin HEAD:pr-assets`, remove the worktree, then embed `https://raw.githubusercontent.com/borysusov/books/pr-assets/<n>/<file>.png`. Placeholder content only (see Privacy).
 5. To bring a PR branch up to date with `main`, rebase it onto `origin/main` and `git push --force-with-lease`, also when an Auto-fix message asks for a merge. Never merge `main` into a PR branch: PRs land with "Rebase and merge", which drops merge commits and replays the original commits, so a conflict resolved in a merge commit comes back.
 6. Never merge your own PR.
 
 A ticket session works only on its ticket. Anything else it finds (a flaky test, a refactor, a follow-up) goes to the owner as a question; the owner decides whether it becomes a ticket or a session.
+
+### Questions
+
+The owner reads chat, not PR bodies, so a question goes where it gets an answer, before the PR is opened:
+
+- **The answer changes the code** (which behaviour, which approach): send one short message to the session that started you, or ask the owner in chat if none did, and wait for the answer.
+- **Anything else** (a follow-up, a wording choice, an "is this fine?"): decide by `docs/plan.md` and the ADRs, carry on, and list the decision under "Decisions I made without you" (step 3). A follow-up also goes to the starting session or the owner in chat, never only into the PR.
+- A session that starts ticket sessions passes their questions on to the owner in chat as they arrive, and its briefs point here instead of inventing their own rule.
 
 End every issue, PR and comment body an agent writes with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`; commits carry the `Co-Authored-By` line.
 
