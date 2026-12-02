@@ -272,26 +272,35 @@ test('Publish: inactive with nothing to publish, active after an edit; the publi
 });
 
 // Runs right after the Publish test, which leaves the Draft equal to the published document; publishes the seed text back.
-test('the Podcasts link text is edited in place, and an empty one hides the link on the public home screen', async ({ page }) => {
+// An empty language falls back to another one, as the © line does, so only no text in any Site language hides the link.
+test('the Podcasts link text is edited in place, and with no text in any Site language the link is hidden', async ({ page }) => {
   const publish = page.getByRole('button', { name: en.Edit.publish });
   const field = page.locator('.podcasts .editable');
-  const publishText = async (text: string) => {
-    await page.goto('/en/edit');
+  const seeded = { ru: 'Подкасты ↗', be: 'Падкасты ↗', pl: 'Podcasty ↗', en: 'Podcasts ↗' };
+  const setText = async (locale: string, text: string) => {
+    await page.goto(`/${locale}/edit`);
     await field.click();
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await page.keyboard.type(text);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+    // the status speaks the Site language
+    await expect(page.getByRole('status')).toHaveAttribute('data-status', 'saved');
+  };
+  const publishAll = async () => {
     await publish.click();
     await expect(publish).toBeDisabled();
-    await page.goto('/en');
   };
 
-  await publishText('');
+  for (const locale of Object.keys(seeded)) await setText(locale, '');
+  await publishAll();
+  await page.goto('/en');
   await expect(page.locator('.podcasts')).toHaveCount(0);
-  await publishText('Podcasts ↗');
-  await expect(page.getByRole('link', { name: 'Podcasts ↗' })).toBeVisible();
+
+  for (const [locale, text] of Object.entries(seeded)) await setText(locale, text);
+  await publishAll();
+  await page.goto('/en');
+  await expect(page.getByRole('link', { name: seeded.en })).toHaveAttribute('target', '_blank');
 });
 
 test.describe('the edit Book screen', () => {
