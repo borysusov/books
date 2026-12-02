@@ -41,12 +41,10 @@ export function completes(x: number, v: number): boolean {
 
 const WHEEL_THRESHOLD = 40; // CSS px, as for a horizontal wheel Turn
 
-export type Wheel = WheelGesture;
-
 /**
  * A wheel / trackpad event (CSS px, ms): ±1 (down: the next Book) once per mostly vertical swipe, when |ΣdeltaY| passes
  * the threshold; momentum gives 0. Turns and Switches share one "new swipe" rule (`wheelStep`).
  */
-export function wheelSwitch(w: Wheel, dx: number, dy: number, time: number): -1 | 0 | 1 {
+export function wheelSwitch(w: WheelGesture, dx: number, dy: number, time: number): -1 | 0 | 1 {
   return Math.abs(dy) > Math.abs(dx) ? wheelStep(w, dy, time, WHEEL_THRESHOLD) : 0;
 }
