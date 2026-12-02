@@ -27,7 +27,8 @@ const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex').slice(0
 const svg = (n: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#${n}${n}${n}"/></svg>`;
 
-describe('seed: Book folders → store', () => {
+// CI runners have run sharp's AVIF encoding over 10× slower than locally (#105).
+describe('seed: Book folders → store', { timeout: 30_000 }, () => {
   let dir: string;
   let originals: string;
   let store: string;
