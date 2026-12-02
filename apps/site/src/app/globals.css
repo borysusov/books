@@ -91,7 +91,8 @@
 
   /* Owner text is plain text with paragraphs */
   .home > h1,
-  .home > p {
+  .home > p,
+  .editable {
     white-space: pre-wrap;
   }
 
@@ -130,7 +131,6 @@
 
   /* the Site languages with no text, under the field: Edit mode only */
   .missing {
-    margin-top: -0.5rem;
     font-size: 0.75rem;
   }
 
