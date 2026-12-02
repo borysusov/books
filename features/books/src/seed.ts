@@ -16,7 +16,7 @@ const visible = async (dir: string, dirs: boolean) =>
 
 /**
  * The site text a store gets when it has none: the site title and intro the dictionaries held before #78, and a
- * placeholder End card note (#73) until the Owners write theirs in Edit mode.
+ * placeholder End card note (#73) and © line (#151) until the Owners write theirs in Edit mode.
  */
 const SITE_TEXT = {
   siteTitle: { ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' },
@@ -32,6 +32,7 @@ const SITE_TEXT = {
     pl: 'Każda książka została najpierw narysowana i napisana, a potem wydrukowana w twardej oprawie.',
     en: 'Each Book was drawn and written first, then printed as a hardcover.',
   },
+  copyright: { ru: '© Издательство · Автор', be: '© Выдавецтва · Аўтар', pl: '© Wydawnictwo · Autor', en: '© Publisher · Author' },
 };
 
 /**
