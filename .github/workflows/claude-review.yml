@@ -1,8 +1,15 @@
 # Independent review of every PR by Claude, in a fresh context on GitHub's runners.
-# Once per PR, not on every push: a rebase or a fix push would repeat a full review on the owner's quota.
-# Every push is a chance, though: GitHub runs no pull_request workflow while a PR conflicts with its base, so a PR
-# opened with conflicts would otherwise never be reviewed. The `claude-reviewed` label marks a PR as done; remove it
-# to have the next push review the PR again.
+# A push is reviewed when it changes what the PR changes; a rebase or a Markdown-only push would repeat a full review
+# on the owner's quota for nothing. After a review the workflow labels the PR `claude-reviewed` and keeps a fingerprint
+# of the PR's changes in a comment of its own: `git patch-id --stable` of the PR's diff against its merge base, `*.md`
+# files left out. A later push with the same fingerprint (a rebase, a force-push of the same content, a `*.md`-only
+# change) is skipped; any other push reviews the whole PR again. A rebase onto a base that changed lines right next to
+# the PR's own changes alters the diff's context, so it counts as a change and is reviewed.
+# A run with no `claude-reviewed` label always reviews: the first one, one after a failed review (the label and the
+# fingerprint are written only after a review succeeds), and a PR opened with conflicts, since GitHub runs no
+# pull_request workflow while a PR conflicts with its base. To force a review, remove the label, then push (an empty
+# commit will do) or re-run the PR's latest Claude review run. Drafts are not reviewed.
+# Every skipped run says why on its summary page.
 # Auth: the owner's Claude subscription token (repo secret CLAUDE_CODE_OAUTH_TOKEN), no API billing.
 # Setup and behaviour: https://code.claude.com/docs/en/github-actions
 name: Claude review
@@ -13,28 +20,46 @@ on:
 
 jobs:
   review:
-    if: ${{ !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'claude-reviewed') }}
     # two quick pushes must not start two reviews
     concurrency:
       group: claude-review-${{ github.event.pull_request.number }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write # the label: on a PR, the labels API checks this, not `issues`
+      pull-requests: write # the label and the fingerprint comment: on a PR, these APIs check this, not `issues`
       issues: read
       id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       LABELS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+      COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+      MARK: claude-review-fingerprint
     steps:
-      # the event's label list is from when it fired; a run that waited behind the first review reads the current one
-      - id: done
-        run: echo "reviewed=$(gh api "$LABELS" -q 'any(.[]; .name == "claude-reviewed")')" >> "$GITHUB_OUTPUT"
-      - if: steps.done.outputs.reviewed != 'true'
+      - if: github.event.pull_request.draft
+        run: |
+          echo "Skipped: the PR is a draft. Marking it ready for review starts a review." >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !github.event.pull_request.draft }}
         uses: actions/checkout@v5
         with:
-          fetch-depth: 1
-      - if: steps.done.outputs.reviewed != 'true'
+          fetch-depth: 0 # the merge base
+      # The checkout is the PR's merge commit: HEAD^1 is the base, HEAD^2 the PR. The label and the comment are read
+      # now, not from the event, so a run that waited behind a review sees that review.
+      - id: gate
+        if: ${{ !github.event.pull_request.draft }}
+        run: |
+          fp=$(git diff HEAD^1...HEAD^2 -- . ':(exclude)*.md' | git patch-id --stable | cut -d' ' -f1)
+          fp=${fp:-none}
+          echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
+          labelled=$(gh api "$LABELS" -q 'any(.[]; .name == "claude-reviewed")')
+          last=$(gh api "$COMMENTS" --paginate -q ".[] | select(.user.login == \"github-actions[bot]\") | .body | capture(\"$MARK: (?<f>[^ ]+) \").f" | tail -1)
+          if [ "$labelled" = true ] && [ "$last" = "$fp" ]; then
+            echo "review=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped: the PR's changes outside \`*.md\` files are the ones already reviewed (fingerprint \`$fp\`), so this push is a rebase or a Markdown-only change. To force a review, remove the \`claude-reviewed\` label and push or re-run." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "review=true" >> "$GITHUB_OUTPUT"
+            echo "Reviewing: label \`claude-reviewed\` $labelled, reviewed fingerprint \`${last:-none yet}\`, now \`$fp\`." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.gate.outputs.review == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -45,5 +70,15 @@ jobs:
           # Writes Claude's final report to the run's summary page, so a skipped review says why.
           display_report: true
       # after the review, so a failed one is tried again on the next push
-      - if: steps.done.outputs.reviewed != 'true'
-        run: gh api "$LABELS" -f 'labels[]=claude-reviewed' --silent
+      - if: steps.gate.outputs.review == 'true'
+        env:
+          FP: ${{ steps.gate.outputs.fingerprint }}
+        run: |
+          gh api "$LABELS" -f 'labels[]=claude-reviewed' --silent
+          body="<!-- $MARK: $FP -->Claude reviewed this PR's changes. A rebase or a push that changes only \`*.md\` files is not reviewed again; any other push is. To force a review, remove the \`claude-reviewed\` label and push or re-run."
+          id=$(gh api "$COMMENTS" --paginate -q ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$MARK\"))) | .id" | tail -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" --silent
+          else
+            gh api "$COMMENTS" -f body="$body" --silent
+          fi
