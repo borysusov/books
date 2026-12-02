@@ -6,13 +6,26 @@ import { coverWidth, fitPage, openAt, pagesShown as shownAt, type Box } from '@b
 import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { ownerLocale } from '../../../../i18n/routing';
 import { endCardColours } from './tone';
 
-// three.js stays out of the server bundle and out of every other chunk
-const PageCurl = dynamic(() => import('@books/page-curl/react').then((m) => m.PageCurl), { ssr: false });
+// three.js stays in its own chunk, loaded only in the browser: the Shelf asks for it, so the Book screen has it ready
+let curl: typeof import('@books/page-curl/react') | undefined;
+const loadCurl = () => import('@books/page-curl/react').then((m) => (curl = m));
+
+/**
+ * The curl component once its code is in. Not `next/dynamic` or `lazy`: those suspend on their first render even
+ * when the code is in, and React holds a Suspense reveal back ~300 ms, so the Cover sat still that long after the
+ * Opening before it Turned (#209).
+ */
+function useCurl() {
+  const [m, setM] = useState(curl);
+  useEffect(() => {
+    if (!m) void loadCurl().then(setM);
+  }, [m]);
+  return m?.PageCurl;
+}
 
 /** A Spread needs a landscape screen that is not a phone on its side (those are under 500 px tall). */
 export const WIDE = '(orientation: landscape) and (min-height: 500px)';
@@ -62,6 +75,8 @@ let leftShelf = false;
  */
 export function ForgetPositions() {
   useEffect(() => {
+    // the curl's code while the Shelf shows, so the Cover Turns right after the Opening, with no download (#209)
+    void loadCurl();
     shelfSeen = true;
     leftShelf = false;
     for (const [slug, n] of remembered) if (n > 0) for (const reset of coverResets.get(slug) ?? []) reset();
@@ -309,6 +324,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   const hidden = switching;
   const stillHidden = hidden || turning;
   const afterTransition = useAfterTransition();
+  const PageCurl = useCurl();
   // a new curl, at the remembered position
   const [curlKey, setCurlKey] = useState(0);
   const [reset] = useState(() => () => {
@@ -382,7 +398,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
         <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={stillHidden} />
       : <BookStill slug={slug} face={face} hidden={stillHidden} />}
       {/* only once no View Transition runs (useAfterTransition) */}
-      {afterTransition && (
+      {afterTransition && PageCurl && (
         <PageCurl
           key={curlKey}
           ref={curl}

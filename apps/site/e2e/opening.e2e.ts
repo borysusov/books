@@ -9,7 +9,7 @@ const two = { slug: 'placeholder-two', title: 'Кніга-заглушка' };
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
 
-type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; finishedAt?: number; closedW?: number };
+type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; finishedAt?: number; closedW?: number; closed?: { w: number; h: number; radius: string } };
 
 /** Records every View Transition the page starts: its groups (with their first and last width) once it is ready. */
 const recordTransitions = (page: Page) =>
@@ -29,9 +29,13 @@ const recordTransitions = (page: Page) =>
           if (name) run.groups.push({ name, from: frames[0]?.width as string, to: frames.at(-1)?.width as string });
         }
       });
-      // the closed Book's width as the Opening lands, before the Cover Turns by itself (#161)
-      const closedW = () => [...document.querySelectorAll('.book-closed picture')].find((e) => e.checkVisibility())?.getBoundingClientRect().width;
-      void t.finished.finally(() => Object.assign(run, { finished: true, finishedAt: performance.now(), closedW: closedW() }));
+      // the closed Book as the Opening lands, before the Cover Turns by itself (#161), which it does at once (#209)
+      const closed = () => {
+        const e = [...document.querySelectorAll('.book-closed picture')].find((e) => e.checkVisibility());
+        const r = e?.getBoundingClientRect();
+        return r && { w: r.width, h: r.height, radius: getComputedStyle(e!).borderTopRightRadius };
+      };
+      void t.finished.finally(() => Object.assign(run, { finished: true, finishedAt: performance.now(), closedW: closed()?.w, closed: closed() }));
       return t;
     };
   });
@@ -61,10 +65,8 @@ test('tapping a Cover grows it into the closed Book, then the Cover Turns once b
   expect(parseFloat(morph!.to!)).toBeCloseTo(run.closedW!, 0);
   expect(run.closedW!).toBeGreaterThan(thumb.width);
   // the same object as on the Shelf: the whole image, its shape kept, with rounded hardcover corners (#198)
-  const closed = page.locator('.book-closed picture').first();
-  const opened = (await closed.boundingBox())!;
-  expect(opened.width / opened.height).toBeCloseTo(thumb.width / thumb.height, 2);
-  expect(await closed.evaluate((e) => getComputedStyle(e).borderTopRightRadius)).toBe('6px');
+  expect(run.closed!.w / run.closed!.h).toBeCloseTo(thumb.width / thumb.height, 2);
+  expect(run.closed!.radius).toBe('6px');
   // once the transition is over, the Cover Turns once by itself onto the first Page
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
