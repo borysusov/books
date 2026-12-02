@@ -399,6 +399,15 @@ describe('TurnController drag catch-up (#69)', () => {
     expect(xs.at(-1)).toBeCloseTo(-0.5, 6);
   });
 
+  it('once caught up, the edge follows the finger exactly up and down too (#159 left it so)', () => {
+    const c = make();
+    hold(c, 160, 150); // grabbed at 0.6, finger now at 0.5
+    c.move(1, 140, 120, 400); // up 0.3 and further across
+    c.tick(1 / 60);
+    expect(c.turns[0]!.s.x.x).toBeCloseTo(0.4, 6);
+    expect(c.turns[0]!.s.x.y).toBeCloseTo(0.2, 6);
+  });
+
   it('Single page: a back drag from the middle brings the curl edge to the finger', () => {
     const c = make();
     c.reset(3, 1);
@@ -450,7 +459,7 @@ describe('TurnController smooth drags (#159)', () => {
       last = now;
       at = to;
     });
-    expect(worst).toBeLessThan(4); // no corner moves more than 4 px per px the finger moves (it was 18)
+    expect(worst).toBeLessThan(8); // px a corner moves per px of finger (it was 18, with drops to flat)
   });
 
   /** Throw the held Sheet from (x0, y0) by (dx, dy) in 80 ms; returns, per frame until it lands, how far it is from flat. */

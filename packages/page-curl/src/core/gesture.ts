@@ -624,14 +624,15 @@ export class TurnController {
   }
 
   /**
-   * A held pose with the fold's tilt damped by the paper along the edge: the vertical part of the pull counts as
-   * |dx| / (|dx| + e) of itself, e being G's distance to the nearer top or bottom edge. At a corner (e = 0) the pull
-   * is unchanged; from the middle of the edge a finger moved up and down no longer swings the fold to fold the top,
-   * then the bottom corner over (#159), and the tilt grows as the Page is pulled across.
+   * A held pose with the fold's tilt damped while the pull is short: its vertical part counts as dx / w of itself,
+   * w growing from 0 at a corner to the edge zone (grabZone) at the middle of the edge. From the middle a finger
+   * moved up and down near where it grabbed no longer swings the fold to fold the top, then the bottom corner over
+   * (#159); a corner pulls as before, and a pull longer than the edge zone (every catch-up, #69) follows exactly.
    */
   private steady(t: Turn, P: Vec2): Vec2 {
-    const e = Math.max(0, Math.min(t.g.y, this.stage.pageH - t.g.y));
+    const H = this.stage.pageH;
+    const w = (this.params.grabZone * Math.max(0, Math.min(t.g.y, H - t.g.y))) / (H / 2);
     const dx = Math.abs(P.x - t.g.x);
-    return dx + e > 0 ? { x: P.x, y: t.g.y + ((P.y - t.g.y) * dx) / (dx + e) } : P;
+    return dx < w ? { x: P.x, y: t.g.y + ((P.y - t.g.y) * dx) / w } : P;
   }
 }
