@@ -31,6 +31,7 @@ describe('dev server only: ?edit=1 signs in as an Owner, ?edit=0 signs out (#150
     ['/pl?edit=1', 'http://localhost/pl/edit'],
     ['/pl/books/x?edit=1', 'http://localhost/pl/edit/books/x'],
     ['/pl/edit?edit=1', 'http://localhost/pl/edit'],
+    ['/pl/lab/ui?edit=1', 'http://localhost/pl/lab/ui'],
   ])('%s → %s with a session cookie', async (path, location) => {
     const res = await get(path);
     expect(res.headers.get('location')).toBe(location);

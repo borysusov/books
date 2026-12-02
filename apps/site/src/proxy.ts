@@ -1,4 +1,4 @@
-import { devSignIn, SESSION_COOKIE } from '@books/auth';
+import { devSignIn, devSignOut, SESSION_COOKIE } from '@books/auth';
 import createMiddleware from 'next-intl/middleware';
 import { NextResponse, type NextRequest } from 'next/server';
 import { negotiate, routing } from './i18n/routing';
@@ -14,8 +14,11 @@ export default async function proxy(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.searchParams.delete('edit');
       const path = (second === 'edit' ? rest : [second, ...rest]).filter(Boolean);
-      url.pathname = ['', first, ...(edit === '1' ? ['edit'] : []), ...path].join('/');
-      return devSignIn(NextResponse.redirect(url, 307), edit === '1');
+      // only the home screen and Book screens have an Edit mode screen; any other screen stays where it is
+      const toEdit = edit === '1' && (path.length === 0 || path[0] === 'books');
+      url.pathname = ['', first, ...(toEdit ? ['edit'] : []), ...path].join('/');
+      const res = NextResponse.redirect(url, 307);
+      return edit === '1' ? devSignIn(res) : devSignOut(res);
     }
     // Edit mode: a cheap presence check; the screen itself calls getOwner()
     if (second === 'edit' && !request.cookies.has(SESSION_COOKIE)) {
