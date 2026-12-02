@@ -11,7 +11,7 @@ import { getDraft } from '../../../books';
 import { pseudoLocale, routing } from '../../../i18n/routing';
 import { Home } from '../../../widgets/Home';
 import { Shelf } from '../../../widgets/Shelf';
-import { saveDraftText } from './actions';
+import { discardDraft, publishDraft, saveDraftText } from './actions';
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -28,7 +28,7 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   if (!(await getOwner())) redirect(`/${locale}/sign-in`);
-  const [{ draft, etag }, t] = await Promise.all([getDraft(), getTranslations({ locale, namespace: 'Edit' })]);
+  const [{ draft, etag, differs }, t] = await Promise.all([getDraft(), getTranslations({ locale, namespace: 'Edit' })]);
   // Owner text has no pseudo-language: it edits the English
   const content = locale === pseudoLocale ? 'en' : locale;
 
@@ -38,7 +38,7 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
   }
 
   return (
-    <Editor etag={etag} action={saveDraftText}>
+    <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>
       <EditBar>
         {/* until the account menu (#83) */}
         <form action={signOutAction}>

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Manifest } from '../src/index.ts';
-import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readDraftForEdit, readPublished, setSiteText, type Storage } from '../src/node.ts';
+import { DRAFT_KEY, PUBLISHED_KEY, discardDraft, draftDiffers, folderStorage, publishDraft, readDraft, readDraftForEdit, readPublished, setSiteText, type Storage } from '../src/node.ts';
 
 const published: Manifest = { version: 1, siteTitle: { en: 'Placeholder site' }, intro: { en: 'Placeholder intro', ru: 'Заглушка' }, books: [] };
 
@@ -54,5 +54,31 @@ describe('editing the Draft', () => {
   it('an empty value removes that language', async () => {
     await setSiteText(content, { field: 'intro', locale: 'ru', value: ' \n ' }, null);
     expect((await readDraftForEdit(content)).draft.intro).toEqual({ en: 'Placeholder intro' });
+  });
+
+  it('Publish makes the published document equal the Draft; "differs" is true only in between', async () => {
+    expect(await draftDiffers(content)).toBe(false);
+    await setSiteText(content, { field: 'intro', locale: 'en', value: 'New intro' }, null);
+    expect(await draftDiffers(content)).toBe(true);
+    await publishDraft(content);
+    expect(await readPublished(content)).toEqual(await readDraft(content));
+    expect((await readPublished(content)).intro?.en).toBe('New intro');
+    expect(await draftDiffers(content)).toBe(false);
+  });
+
+  it('Discard makes the Draft equal the published document again', async () => {
+    const { etag } = await readDraftForEdit(content);
+    await setSiteText(content, { field: 'siteTitle', locale: 'en', value: 'Draft title' }, etag);
+    await discardDraft(content);
+    expect(await readDraft(content)).toEqual(published);
+    expect(await readPublished(content)).toEqual(published);
+    expect(await draftDiffers(content)).toBe(false);
+  });
+
+  it('the same text set back to the published one does not differ', async () => {
+    const { etag } = await readDraftForEdit(content);
+    const saved = await setSiteText(content, { field: 'intro', locale: 'en', value: 'Changed' }, etag);
+    await setSiteText(content, { field: 'intro', locale: 'en', value: 'Placeholder intro' }, saved === 'conflict' ? null : saved.etag);
+    expect(await draftDiffers(content)).toBe(false);
   });
 });

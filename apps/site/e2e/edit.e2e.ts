@@ -215,3 +215,50 @@ test('public Screens stay static: prerendered, never reading the session', async
     expect(res.headers()['x-nextjs-prerender'], path).toMatch(/^1\b/);
   }
 });
+
+test('Discard changes, after the confirm, brings back the published text', async ({ page }) => {
+  await page.goto('/en');
+  const published = (await page.locator('main > p').textContent())!;
+  await page.goto('/en/edit');
+  const intro = page.locator('p.editable');
+  await intro.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(`Discarded placeholder ${Date.now()}`);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+
+  await page.getByRole('button', { name: en.Edit.discard }).click();
+  const dialog = page.getByRole('alertdialog', { name: en.Edit.discardConfirm });
+  await dialog.getByRole('button', { name: en.Edit.discard }).click();
+  await expect(intro).toHaveText(published);
+  await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
+});
+
+// Publish changes the placeholder store's published intro: it only appends to it, so the seed text the i18n test
+// looks for stays on the page, and publishes it back at the end. Publish copies the whole Draft, so it runs right
+// after the Discard test, which leaves the Draft equal to the published document (tests in a file run in order).
+test('Publish: inactive with nothing to publish, active after an edit; the public home screen shows the new text', async ({ page }) => {
+  await page.goto('/en');
+  const published = (await page.locator('main > p').textContent())!;
+  const publish = page.getByRole('button', { name: en.Edit.publish });
+  const intro = page.locator('p.editable');
+
+  const publishIntro = async (text: string) => {
+    await page.goto('/en/edit');
+    await intro.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+    await expect(publish).toBeEnabled();
+    await publish.click();
+    await expect(publish).toBeDisabled();
+    await page.reload();
+    await expect(publish).toBeDisabled();
+    await page.goto('/en');
+    await expect(page.locator('main > p')).toHaveText(text);
+  };
+
+  await publishIntro(`${published} ${Date.now()}`);
+  await publishIntro(published);
+});

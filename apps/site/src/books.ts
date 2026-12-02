@@ -1,4 +1,4 @@
-import { folderStorage, readDraftForEdit, readPublished, shelfBooks } from '@books/books/node';
+import { draftDiffers, folderStorage, readDraftForEdit, readPublished, shelfBooks } from '@books/books/node';
 import { cacheTag } from 'next/cache';
 import { resolve } from 'node:path';
 
@@ -7,7 +7,7 @@ const store = resolve(/*turbopackIgnore: true*/ process.env.BOOKS_STORE ?? '../.
 export const content = folderStorage(resolve(store, 'content'));
 export const publicStore = folderStorage(resolve(store, 'public'));
 
-/** The Books on the Shelf; a Publish will refresh them with `revalidateTag('published', 'max')`. */
+/** The Books on the Shelf; Publish refreshes them with `updateTag('published')`. */
 export async function getShelf() {
   'use cache';
   cacheTag('published');
@@ -27,5 +27,8 @@ export async function getSiteText() {
   return { siteTitle, intro, endNote };
 }
 
-/** Edit mode: the Draft and the ETag it was read with; never cached, an Owner sees their latest save. */
-export const getDraft = () => readDraftForEdit(content);
+/** Edit mode: the Draft, the ETag it was read with and whether it differs from the published document; never cached. */
+export async function getDraft() {
+  const [draft, differs] = await Promise.all([readDraftForEdit(content), draftDiffers(content)]);
+  return { ...draft, differs };
+}
