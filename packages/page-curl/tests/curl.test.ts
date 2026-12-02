@@ -298,4 +298,14 @@ describe('boardAngle: the Cover Turns as a stiff board (#161)', () => {
   it("keeps the board's edge where a curled Page's edge would be: cos(angle) = 1 − 2u", () => {
     for (const u of [0.1, 0.3, 0.7, 0.9]) expect(Math.cos(boardAngle(u))).toBeCloseTo(1 - 2 * u, 12);
   });
+
+  it('lands as fast as the Turn: near both ends the angle is proportional to what is left of it (#186)', () => {
+    // acos(1 − 2u) ≈ 2√u: at the spring's tail the board stood up long after the Turn had all but ended, then snapped
+    for (const u of [1e-2, 1e-4, 1e-6, 1e-8]) {
+      expect(boardAngle(u) / u).toBeLessThan(20);
+      expect((Math.PI - boardAngle(1 - u)) / u).toBeLessThan(20);
+    }
+    // continuous where the ends join the middle
+    for (const u of [0.02, 0.98]) expect(Math.abs(boardAngle(u + 1e-9) - boardAngle(u - 1e-9))).toBeLessThan(1e-6);
+  });
 });
