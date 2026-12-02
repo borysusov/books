@@ -8,6 +8,10 @@ export const DRAFT_KEY = 'draft.json';
 
 const json = (m: Manifest) => JSON.stringify(m, null, 2) + '\n';
 
+/** The Owner text Edit mode sets on the site (`setSiteText`) and on a Book (`setBookText`). */
+export const SITE_FIELDS = ['siteTitle', 'intro', 'endNote'] as const;
+export const BOOK_FIELDS = ['title', 'titleTranslation', 'description'] as const;
+
 /** Read with `storedManifestSchema` to accept a document with no site title yet (the seed does). */
 type Schema = z.ZodType<Manifest>;
 
@@ -36,7 +40,7 @@ export async function readDraft(content: Storage, schema: Schema = manifestSchem
  */
 export async function setSiteText(
   content: Storage,
-  { field, locale, value }: { field: 'siteTitle' | 'intro' | 'endNote'; locale: (typeof LOCALES)[number]; value: string },
+  { field, locale, value }: { field: (typeof SITE_FIELDS)[number]; locale: (typeof LOCALES)[number]; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
   const { draft: current } = await readDraftForEdit(content);
@@ -69,7 +73,7 @@ export async function discardDraft(content: Storage): Promise<void> {
  */
 export async function setBookText(
   content: Storage,
-  { slug, field, locale, value }: { slug: string; field: 'title' | 'titleTranslation' | 'description'; locale: (typeof LOCALES)[number]; value: string },
+  { slug, field, locale, value }: { slug: string; field: (typeof BOOK_FIELDS)[number]; locale: (typeof LOCALES)[number]; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
   const { draft: current } = await readDraftForEdit(content);
@@ -83,7 +87,7 @@ export async function setBookText(
     return { ...b, [field]: texts };
   });
   const draft = manifestSchema.parse({ ...current, books });
-  return content.putIfMatch(DRAFT_KEY, JSON.stringify(draft, null, 2) + '\n', etag);
+  return content.putIfMatch(DRAFT_KEY, json(draft), etag);
 }
 
 /** The Books on the Shelf: only published ones, in Shelf order. */
