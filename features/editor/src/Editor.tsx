@@ -1,5 +1,5 @@
 'use client';
-import { BOOK_LANGUAGES, LOCALES, localize } from '@books/books';
+import { BOOK_LANGUAGES, LOCALES, localizeElement } from '@books/books';
 import { Button } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { createContext, use, useId, useRef, useState, type ElementType, type ReactNode } from 'react';
@@ -53,21 +53,28 @@ export function Editor({ etag, action, children }: { etag: string | null; action
  * `locale`'s and, while that is empty, shows the fallback faded. Below it, the Site languages with no text
  * (`marker="languages"`), "no translation" when `locale` has none (`"translation"`), or nothing (`"none"`).
  */
-export function EditableText({
-  as: Tag,
-  field,
-  locale,
-  texts,
-  bookLanguage,
-  marker = 'languages',
-}: {
+export function EditableText(props: EditableTextProps) {
+  // a new field for another Site language: its text, fallback and saved state all start over
+  return <Field key={props.locale} {...props} />;
+}
+
+type EditableTextProps = {
   as: ElementType;
   field: SaveInput['field'];
   locale: Locale;
   texts: Partial<Record<Locale, string>>;
   bookLanguage?: (typeof BOOK_LANGUAGES)[number];
   marker?: 'languages' | 'translation' | 'none';
-}) {
+};
+
+function Field({
+  as: Tag,
+  field,
+  locale,
+  texts,
+  bookLanguage,
+  marker = 'languages',
+}: EditableTextProps) {
   const { save } = useEditor();
   const t = useTranslations('Edit');
   const markerId = useId();
@@ -77,7 +84,7 @@ export function EditableText({
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [empty, setEmpty] = useState(!text);
 
-  const fallback = localize(Object.fromEntries(Object.entries(texts).filter(([l]) => l !== locale)), locale, bookLanguage)?.text;
+  const fallback = localizeElement(Object.fromEntries(Object.entries(texts).filter(([l]) => l !== locale)), locale, bookLanguage);
   const missing = LOCALES.filter((l) => (l === locale ? empty : !texts[l]));
   const note =
     marker === 'languages' && missing.length ? t('missing', { languages: missing.join(' · ') })
@@ -100,11 +107,16 @@ export function EditableText({
         className="editable"
         contentEditable="plaintext-only"
         suppressContentEditableWarning
-        data-fallback={fallback}
+        data-fallback={fallback?.text}
+        // while the fallback shows, the element speaks its language
+        lang={empty ? fallback?.lang : undefined}
         aria-describedby={note ? markerId : undefined}
         onInput={(e: React.FormEvent<HTMLElement>) => {
           const el = e.currentTarget;
-          setEmpty(!el.innerText.trim());
+          const isEmpty = !el.innerText.trim();
+          // Safari and Firefox can leave a <br> behind, and the faded fallback needs `:empty`
+          if (!el.textContent && el.firstChild) el.replaceChildren();
+          setEmpty(isEmpty);
           clearTimeout(idle.current);
           idle.current = setTimeout(() => commit(el), 1000);
         }}
@@ -132,20 +144,22 @@ export function EditBar({ children }: { children?: ReactNode }) {
       <span>{t('title')}</span>
       <span role="status" className="secondary">
         {status === 'failed' ?
-          <>
-            {t('failed')}{' '}
-            <Button variant="link" onClick={retry}>
-              {t('retry')}
-            </Button>
-          </>
+          t.rich('failed', {
+            retry: (label) => (
+              <Button variant="link" onClick={retry}>
+                {label}
+              </Button>
+            ),
+          })
         : status === 'unauthorized' ?
           // a new tab, so the typed text stays here; leaving the field after signing in saves it
-          <>
-            {t('unauthorized')}{' '}
-            <a href={`/${locale}/sign-in`} target="_blank">
-              {t('signIn')}
-            </a>
-          </>
+          t.rich('unauthorized', {
+            link: (label) => (
+              <a href={`/${locale}/sign-in`} target="_blank">
+                {label}
+              </a>
+            ),
+          })
         : status !== 'idle' && t(status)}
       </span>
       {children}

@@ -78,6 +78,9 @@ async function clear(page: Page, field: Locator, messages: typeof en) {
   if (had) await expect(page.getByRole('status')).toHaveText(messages.Edit.saved);
 }
 
+/** A rich-text message as shown, and the text of its one tag: `Not saved. <retry>Try again</retry>`. */
+const rich = (message: string) => ({ text: message.replace(/<\/?\w+>/g, ''), tag: message.match(/<(\w+)>(.*)<\/\1>/)![2]! });
+
 const missing = (messages: typeof en, languages: string) => messages.Edit.missing.replace('{languages}', languages);
 
 test('markers list the Site languages with no text and update as one gets text', async ({ page }) => {
@@ -114,6 +117,7 @@ test('a cleared field shows the fallback faded and keeps a line’s height', asy
   await page.reload();
   await expect(intro).toBeVisible(); // the Screen streams in behind a Suspense boundary
   await expect(intro).toHaveText('');
+  await expect(intro).toHaveAttribute('lang', 'en'); // the fallback's language, not the Site language
   const placeholder = await intro.evaluate((el) => {
     const before = getComputedStyle(el, '::before');
     return { content: before.content, opacity: Number(before.opacity), height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
@@ -153,11 +157,11 @@ test('a failed save shows "Try again", and trying again saves', async ({ page })
   const text = `Placeholder intro ${Date.now()}`;
   await retype(page, intro, text);
   const status = page.getByRole('status');
-  await expect(status).toContainText(en.Edit.failed);
+  await expect(status).toHaveText(rich(en.Edit.failed).text);
   await expect(intro).toHaveText(text);
 
   await page.unroute('**/en/edit');
-  await status.getByRole('button', { name: en.Edit.retry }).click();
+  await status.getByRole('button', { name: rich(en.Edit.failed).tag }).click();
   await expect(status).toHaveText(en.Edit.saved);
   await page.reload();
   await expect(intro).toHaveText(text);
@@ -171,8 +175,8 @@ test('an expired session shows "You’ve been signed out" with a sign-in link, a
   const text = `Placeholder intro ${Date.now()}`;
   await retype(page, intro, text);
   const status = page.getByRole('status');
-  await expect(status).toContainText(en.Edit.unauthorized);
-  await expect(status.getByRole('link', { name: en.Edit.signIn })).toHaveAttribute('href', '/en/sign-in');
+  await expect(status).toHaveText(rich(en.Edit.unauthorized).text);
+  await expect(status.getByRole('link', { name: rich(en.Edit.unauthorized).tag })).toHaveAttribute('href', '/en/sign-in');
   await expect(intro).toHaveText(text);
 });
 
