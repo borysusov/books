@@ -1,6 +1,7 @@
 'use client';
 
-import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
+import { fitPage, openAt, type Box } from '@books/page-curl/frame';
+import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import type { Book } from '@books/books';
 import { EditableText, type SaveInput } from '@books/editor';
@@ -10,6 +11,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSPrope
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
 import { BookViewer, EndCard, forBook, REDUCE, remembered, useForgotten, useMedia, WIDE, type End } from './BookViewer';
+import { copyUrl } from './face';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, type Wheel } from './switch';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
@@ -36,17 +38,8 @@ export type ScreenBook = {
  * A Switch in progress: the cube turns from Book `from` to Book `to` (`to === from`: the bounce at the first or last
  * Book). Once `settled`, the incoming face stays in place of the viewer until the viewer has that Book's pages in.
  */
-type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box: Box };
+type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; /** The Book's box (the viewer's). */ box: Box };
 
-/** The Book's box (the viewer's), CSS px. */
-type Box = { w: number; h: number };
-
-/** Page `i` of a Book as the web copy the curl loads for it in `box`, so a static face and the curl share the cache. */
-function copyUrl(book: ScreenBook, i: number, spread: boolean, box: Box) {
-  const a = spread ? 2 * book.aspect : book.aspect; // the viewer fits the Page, or the Spread, in its box
-  const h = Math.min(box.h, box.w / a);
-  return pickForDevice(book.pages[i]!, Math.max(spread ? (h * a) / 2 : h * a, h)).url;
-}
 
 /**
  * The Book screen: top bar, Title rows, the Book, and the Book dots. A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book
@@ -288,15 +281,12 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   );
 }
 
-/** A cube face: a static image of what the viewer shows of a Book, at its remembered Page (else the Cover). */
+/** A cube face: a static image of what the viewer shows of a Book, at its remembered Page (else the Cover), placed as the curl places it. */
 function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: Box }) {
-  const n = remembered.get(book.slug) ?? 0; // Pages shown
-  const count = book.pages.length;
-  // a Spread shows whole Sheets turned: the left Page is the back of the last one; the last Sheet of an odd count has
-  // no back Page and lies see-through, as the curl draws it
-  const m = spread ? Math.min(2 * Math.ceil(n / 2), count) : n;
+  const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
+  const { w, h, x, y } = fitPage(book.aspect, box, spread);
   const page = (i: number) =>
-    i < count ? (
+    i < book.pages.length ? (
       // the exact URL the curl loads, so a prefetched or already seen Page comes from the cache
       // eslint-disable-next-line @next/next/no-img-element
       <img src={copyUrl(book, i, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[i]})` }} />
@@ -304,9 +294,9 @@ function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: B
       <EndCard {...book.end} />
     );
   return (
-    <div className="cube-page" style={{ '--aspect': spread ? 2 * book.aspect : book.aspect } as CSSProperties}>
-      {spread && (m === 0 ? <div /> : m % 2 ? <div className="see-through">{page(m - 1)}</div> : page(m - 1))}
-      {page(m)}
+    <div className="cube-page" style={{ width: w, height: h, margin: `${y}px 0 0 ${x}px` }}>
+      {spread && (left === null ? <div /> : seeThrough ? <div className="see-through">{page(left)}</div> : page(left))}
+      {page(right)}
     </div>
   );
 }

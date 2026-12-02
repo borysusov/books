@@ -394,7 +394,7 @@
 
   .cube-face {
     display: grid;
-    place-items: start; /* the Page is placed by its margin, below */
+    place-items: start; /* the Page is placed by its inline margin (.cube-page) */
     backface-visibility: hidden;
     transform: translateZ(50cqh);
   }
@@ -403,31 +403,11 @@
     transform: rotateX(calc(var(--dir) * -90deg)) translateZ(50cqh);
   }
 
-  /*
-   * The Page (or Spread) as large as fits, centred: in whole px, rounded down exactly as the curl lays it out
-   * (`measure` and `layout` in packages/page-curl/src/core/viewer.ts), so the swap to the viewer does not move it.
-   */
+  /* The Page (or Spread): its size and place come inline from page-curl's fitPage, as the curl's (Face in BookScreen.tsx). */
   .cube-page {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr); /* equal halves, whatever is in them: the End card's padding must not widen it */
-    /* without round(): within a px of the curl's */
-    width: min(100cqw, 100cqh * var(--aspect));
-    height: min(100cqh, 100cqw / var(--aspect));
-    margin: auto;
-  }
-
-  @supports (width: round(down, 1px, 1px)) {
-    .cube-page {
-      --bw: round(down, 100cqw, 1px);
-      --bh: round(down, 100cqh, 1px);
-      --fit: min(var(--bh), var(--bw) / var(--aspect));
-      --w: round(down, var(--fit) * var(--aspect), 1px);
-      --h: round(down, var(--fit), 1px);
-      width: var(--w);
-      height: var(--h);
-      margin: round(down, (var(--bh) - var(--h)) / 2, 1px) 0 0 round(down, (var(--bw) - var(--w)) / 2, 1px);
-    }
   }
 
   .cube-page > * {

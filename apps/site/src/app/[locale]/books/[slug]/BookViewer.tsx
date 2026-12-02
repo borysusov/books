@@ -1,6 +1,7 @@
 'use client';
 
 import { EditableText, type SaveInput } from '@books/editor';
+import { openAt, pagesShown as shownAt } from '@books/page-curl/frame';
 import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
@@ -138,14 +139,14 @@ export function BookViewer({ slug, layout, pages, end, hidden, onReady, onVertic
   const curl = useRef<PageCurlHandle>(null);
   const [pagesShown, setPagesShown] = useState(() => remembered.get(slug) ?? 0);
   const [ready, setReady] = useState(false);
-  const sheets = spread ? Math.ceil(pages.length / 2) : pages.length;
-  const turned = spread ? Math.ceil(pagesShown / 2) : pagesShown; // Sheets turned
+  const sheets = openAt(pages.length, pages.length, spread).turned;
+  const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
   // reduced motion: the spring settles within a frame, so a Turn is an instant change
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
 
   const onPageChange = useCallback(
     (i: number) => {
-      const n = spread ? Math.min(2 * i, pages.length) : i;
+      const n = shownAt(i, pages.length, spread);
       remembered.set(slug, n);
       if (n === pages.length) ended.add(slug);
       else ended.delete(slug);
@@ -171,7 +172,6 @@ export function BookViewer({ slug, layout, pages, end, hidden, onReady, onVertic
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  const atEnd = turned >= sheets;
   return (
     <div className="book-stage">
       <PageCurl

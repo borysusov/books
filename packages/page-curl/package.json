@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react/index.ts",
-    "./pick": "./src/core/pick.ts"
+    "./pick": "./src/core/pick.ts",
+    "./frame": "./src/core/frame.ts"
   },
   "bin": {
     "page-curl-placeholders": "./scripts/make-placeholders.mjs"
