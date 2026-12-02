@@ -9,7 +9,7 @@ import { getDraft } from '../../../../../books';
 import { pseudoLocale, routing } from '../../../../../i18n/routing';
 import { BookScreen } from '../../../books/[slug]/BookScreen';
 import { screenBooks } from '../../../books/[slug]/screen-books';
-import { discardDraft, publishDraft, saveDraftText } from '../../actions';
+import { discardDraft, publishDraft, saveDraftText, signOutOwner } from '../../actions';
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -25,7 +25,8 @@ export default function EditBookScreen({ params }: PageProps<'/[locale]/edit/boo
 async function EditBook({ params }: Pick<PageProps<'/[locale]/edit/books/[slug]'>, 'params'>) {
   const { locale, slug } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
-  if (!(await getOwner())) redirect(`/${locale}/sign-in`);
+  const email = await getOwner();
+  if (!email) redirect(`/${locale}/sign-in`);
   const { draft, etag, differs } = await getDraft();
   const shelf = onShelf(draft);
   const start = shelf.findIndex((b) => b.slug === slug);
@@ -35,7 +36,7 @@ async function EditBook({ params }: Pick<PageProps<'/[locale]/edit/books/[slug]'
 
   return (
     <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>
-      <BookScreen books={await screenBooks(shelf, locale, draft.endNote, true)} start={start} edit={{ bar: <EditBar />, locale: content }} />
+      <BookScreen books={await screenBooks(shelf, locale, draft.endNote, true)} start={start} edit={{ bar: <EditBar email={email} signOut={signOutOwner.bind(null, locale)} />, locale: content }} />
     </Editor>
   );
 }

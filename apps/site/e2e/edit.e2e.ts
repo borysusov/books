@@ -4,6 +4,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 import { hydrated } from './hydrated';
+import { E2E_OWNER } from '../playwright.config';
 import { signInAsOwner } from './owner';
 
 // Edit mode writes the Draft of the placeholder store; every run types new text, so a run never depends on the last one.
@@ -416,5 +417,97 @@ test.describe('the edit Book screen', () => {
 
     await publishDescription(`Published placeholder ${Date.now()}`);
     await publishDescription('A placeholder Book for development.');
+  });
+});
+
+test.describe('the edit bar’s account menu', () => {
+  const account = (page: Page) => page.getByRole('button', { name: en.Edit.account });
+
+  test('shows the signed-in email', async ({ page }) => {
+    await page.goto('/en/edit');
+    await account(page).click();
+    await expect(page.getByRole('menu')).toContainText(E2E_OWNER);
+  });
+
+  test('"View site" from an edit Book screen opens the same public Book screen, after a Switch too', async ({ page }) => {
+    await page.goto('/en/edit/books/placeholder-one');
+    await hydrated(page);
+    await account(page).click();
+    await page.getByRole('menuitem', { name: en.Edit.viewSite }).click();
+    await expect(page).toHaveURL(/\/en\/books\/placeholder-one$/);
+
+    await page.goto('/en/edit/books/placeholder-one');
+    await hydrated(page);
+    await page.keyboard.press('ArrowDown'); // Switch to the next Book
+    await expect(page).not.toHaveURL(/placeholder-one$/);
+    const next = new URL(page.url()).pathname.replace('/edit', '');
+    await account(page).click();
+    await page.getByRole('menuitem', { name: en.Edit.viewSite }).click();
+    await expect(page).toHaveURL(new RegExp(`${next}$`));
+  });
+
+  test('"Sign out" lands on the public home screen in the Site language, and the edit route then goes to sign-in', async ({ page }) => {
+    await page.goto('/be/edit');
+    await page.getByRole('button', { name: be.Edit.account }).click();
+    await page.getByRole('menuitem', { name: be.Edit.signOut }).click();
+    await expect(page).toHaveURL(/\/be$/);
+    expect((await page.context().cookies()).map((c) => c.name)).not.toContain('__Host-owner');
+    await page.goto('/be/edit');
+    await expect(page).toHaveURL(/\/be\/sign-in$/);
+  });
+
+  test('at 390×844 the bar is one line, the status is a dot and Discard is in the account menu', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of ['/en/edit', '/en/edit/books/placeholder-one']) {
+      await page.goto(path);
+      await hydrated(page);
+      const bar = page.locator('.edit-bar');
+      await expect(page.getByRole('button', { name: en.Edit.discard })).toBeHidden();
+      await account(page).click();
+      await expect(page.getByRole('menuitem', { name: en.Edit.discard })).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      const editable = page.locator(path.includes('books') ? 'h1.editable' : 'p.editable');
+      await editable.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('!');
+      await page.keyboard.press('Escape');
+      const status = page.getByRole('status');
+      await expect(status).toHaveText(en.Edit.saved); // still read out
+      const dot = await status.boundingBox();
+      expect(dot!.width).toBeLessThan(16); // a dot, not the word
+      const items = await bar.locator(':scope > *:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+      const middle = (r: DOMRect) => r.top + r.height / 2;
+      for (const r of items) expect(Math.abs(middle(r) - middle(items[0]!)), 'one line').toBeLessThan(4);
+      const box = (await bar.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      await page.screenshot({ path: `test-results/screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-phone.png` });
+
+      // Discard from the account menu, behind the same confirm
+      await account(page).click();
+      await page.getByRole('menuitem', { name: en.Edit.discard }).click();
+      await page.getByRole('alertdialog', { name: en.Edit.discardConfirm }).getByRole('button', { name: en.Edit.discard }).click();
+      await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
+    }
+  });
+
+  test('screenshots of the open account menu: every Site language and the pseudo-language, phone and desktop', async ({ page }) => {
+    test.setTimeout(120_000); // 20 Screens
+    const dictionaries = { ru, be, pl, en, 'en-XA': en };
+    for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'] as const) {
+      for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
+        await page.setViewportSize(viewport);
+        for (const [screen, path] of Object.entries({ home: `/${locale}/edit`, book: `/${locale}/edit/books/placeholder-one` })) {
+          await page.goto(path);
+          await hydrated(page);
+          await page.locator('.edit-bar [aria-haspopup="menu"]').click();
+          await expect(page.getByRole('menu')).toContainText(E2E_OWNER);
+          if (locale !== 'en-XA') await expect(page.getByRole('menuitem', { name: dictionaries[locale].Edit.signOut })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+          await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+          await page.screenshot({ path: `test-results/screenshots/account-${screen}-${locale}-${size}.png` });
+        }
+      }
+    }
   });
 });
