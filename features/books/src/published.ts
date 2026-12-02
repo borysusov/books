@@ -8,10 +8,10 @@ export const DRAFT_KEY = 'draft.json';
 /** Read with `storedManifestSchema` to accept a document with no site title yet (the seed does). */
 type Schema = z.ZodType<Manifest>;
 
-/** The published manifest; an empty one, which only `storedManifestSchema` accepts, when nothing has been published yet. */
+/** The published manifest; an empty one when nothing has been published yet (a store never seeded, as in a CI build). */
 export async function readPublished(content: Storage, schema: Schema = manifestSchema): Promise<Manifest> {
   const raw = await content.get(PUBLISHED_KEY);
-  return schema.parse(raw ? JSON.parse(raw.toString('utf8')) : { version: 1, books: [] });
+  return raw ? schema.parse(JSON.parse(raw.toString('utf8'))) : { version: 1, books: [] };
 }
 
 /** The Draft and the ETag to save it with; with no Draft yet, the published manifest and `etag` null. */

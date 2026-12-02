@@ -123,12 +123,13 @@ describe('public-files check and storage', () => {
     expect(await unreferencedPublicFiles(content, pub)).toEqual(['books/book-1/a3-1024.webp']);
   });
 
-  it('fails, naming the site title, when nothing is published: an unseeded store has no site title', async () => {
-    await expect(shelfBooks(content)).rejects.toThrow(/site title/);
-    await expect(unreferencedPublicFiles(content, pub)).rejects.toThrow(/site title/);
+  it('treats every file as stray when nothing is published', async () => {
+    await pub.put('books/x/a-1024.webp', 'x');
+    expect(await unreferencedPublicFiles(content, pub)).toEqual(['books/x/a-1024.webp']);
   });
 
-  it('the Shelf: only published Books, in Shelf order', async () => {
+  it('the Shelf: only published Books, in Shelf order; empty when nothing is published', async () => {
+    expect(await shelfBooks(content)).toEqual([]);
     await publish(
       manifest(
         book({ id: 'b1', slug: 'one', shelfOrder: 2 }),
