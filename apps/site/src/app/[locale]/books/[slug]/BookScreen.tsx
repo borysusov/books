@@ -1,5 +1,6 @@
 'use client';
 
+import { DEFAULTS } from '@books/page-curl/config';
 import { fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
@@ -212,6 +213,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   return (
     <ScreenFade>
       <main className="book-screen">
+        <SeeThroughFilter />
         <header className="book-bar">
           <Link href={edit ? '/edit' : '/'} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
             <span aria-hidden className="glyph">‹</span>
@@ -283,6 +285,27 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
         </div>
       </main>
     </ScreenFade>
+  );
+}
+
+/**
+ * The curl's see-through back, `mix(page, white, backWhite) × (1 − backShade)`, as an SVG filter: it computes in linear
+ * light, as the shader does, so a still image matches the curl that replaces it (an sRGB opacity did not, #188).
+ */
+function SeeThroughFilter() {
+  const slope = (1 - DEFAULTS.backWhite) * (1 - DEFAULTS.backShade);
+  const intercept = DEFAULTS.backWhite * (1 - DEFAULTS.backShade);
+  const fn = { type: 'linear', slope, intercept } as const;
+  return (
+    <svg aria-hidden width="0" height="0" className="absolute">
+      <filter id="see-through" colorInterpolationFilters="linearRGB">
+        <feComponentTransfer>
+          <feFuncR {...fn} />
+          <feFuncG {...fn} />
+          <feFuncB {...fn} />
+        </feComponentTransfer>
+      </filter>
+    </svg>
   );
 }
 

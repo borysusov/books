@@ -573,18 +573,17 @@
   }
 
   /*
-   * A Page seen through its Sheet, mirrored, as the curl's shader draws it: backWhite (0.8) of the way to white and
-   * darkened by backShade (0.04) (packages/page-curl/src/core/config.ts). The shader mixes in linear light; in CSS's
-   * sRGB that is about 0.1 opacity and 0.98 brightness, measured on screenshots of both.
+   * A Page seen through its Sheet, mirrored, as the curl's shader draws it: the `#see-through` filter (BookScreen.tsx)
+   * mixes it with white and darkens it in linear light. Round a Page that does not fill its half, the white the
+   * shader's texture has there, through the same filter: 0.96 in linear light.
    */
   .see-through {
-    background: #fff;
-    filter: brightness(0.98);
+    background: rgb(250 250 250);
   }
 
   .see-through img {
     scale: -1 1;
-    opacity: 0.1;
+    filter: url(#see-through);
   }
 
   .book-turns {
