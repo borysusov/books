@@ -123,7 +123,10 @@ export class Viewer {
     this.canvas = document.createElement('canvas');
     Object.assign(this.canvas.style, { position: 'absolute', left: '0', top: '0', display: 'block', pointerEvents: 'none', zIndex: '1' });
     c.append(this.canvas);
-    this.renderer = new WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    // MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
+    // rate, while from 2× up the silhouette's steps are too fine to see (#159)
+    const antialias = Math.min(window.devicePixelRatio || 1, this.params.dprCap) < 2;
+    this.renderer = new WebGLRenderer({ canvas: this.canvas, alpha: true, antialias, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.autoClear = false;
