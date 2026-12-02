@@ -91,7 +91,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] `serverRuntimeConfig`/`publicRuntimeConfig` are removed — env only.
 - [ ] If large files get cut off on the way to a Route Handler, check the proxy's request-body buffer limit (option name and value are unconfirmed, see "Not verified").
 - [ ] Frequent security releases: stay on the latest 16.4.x patch.
-- [ ] App Router: components in `app/` are server components by default. `'use client'` goes on the first line of a file that uses state, effects or browser APIs; everything such a file imports goes into the client bundle. three.js is imported only from client files and only through `next/dynamic`. Edit mode's `features/editor` is small and renders the real text on the server, so it is imported directly.
+- [ ] App Router: components in `app/` are server components by default. `'use client'` goes on the first line of a file that uses state, effects or browser APIs; everything such a file imports goes into the client bundle. three.js is imported only from client files and only by a dynamic `import()` run in an effect (`useCurl` in BookViewer.tsx), never at a module's top: not `next/dynamic` or `lazy`, which suspend on their first render even when the code is in, and React holds a Suspense reveal back ~300 ms (the Cover sat still after the Opening, #209). The Shelf starts that import, so the Book screen has the curl's code ready. Edit mode's `features/editor` is small and renders the real text on the server, so it is imported directly.
 - [ ] A server component can pass only serialisable props to a client component: no functions, no class instances.
 
 **TypeScript, Tailwind, npm tags**
@@ -112,7 +112,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 
 **Browsers and platform**
 - [ ] `ResizeObserverEntry.devicePixelContentBoxSize` does not exist in Safari — fall back to `contentRect × devicePixelRatio` ([caniuse](https://caniuse.com/mdn-api_resizeobserverentry_devicepixelcontentboxsize)).
-- [ ] The viewer is a client component, loaded with `next/dynamic(..., { ssr: false })` from a client wrapper.
+- [ ] The viewer is a client component, loaded by a dynamic `import()` in an effect from a client wrapper (see the App Router item above, #209).
 - [ ] React Strict Mode mounts effects twice: cleanup must call `renderer.dispose()` and release geometry, material, textures, observers and listeners.
 - [ ] Railway's filesystem is ephemeral: write nothing to disk in production.
 - [ ] R2: presigned URLs work only on the S3 endpoint, not on a custom domain; no POST forms; `r2.dev` is for development only ([R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)).
