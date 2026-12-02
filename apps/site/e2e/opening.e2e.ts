@@ -204,3 +204,43 @@ test('reopening a Book from the Shelf shows no End card on the way (#157)', asyn
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
   expect(await page.evaluate(() => (window as unknown as { endSeen: boolean }).endSeen)).toBe(false);
 });
+
+const heading = (page: Page, title: string) => page.getByRole('heading', { level: 1, name: title }).locator('visible=true');
+
+test('a tap on Cover N opens Book N: after load, after returning from a Book, and after a Switch there (#209)', async ({ page }) => {
+  await recordTransitions(page);
+  await page.goto('/en');
+  await hydrated(page);
+  for (const book of [one, two, one]) {
+    await open(page, book.title);
+    await expect(page).toHaveURL(`/en/books/${book.slug}`);
+    await expect(heading(page, book.title)).toBeVisible();
+    await back(page);
+  }
+  // a Switch replaces the URL in place: Next still keeps Book one's Screen, now showing Book two, for its next visit
+  await open(page, one.title);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await page.keyboard.press('ArrowDown');
+  await expect(heading(page, two.title)).toBeVisible();
+  await expect(page.locator('.cube')).toHaveCount(0);
+  await back(page);
+  const run = await open(page, one.title);
+  await expect(page).toHaveURL(`/en/books/${one.slug}`);
+  await expect(heading(page, one.title)).toBeVisible();
+  expect(run.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+});
+
+test('on a phone, a tap on each Cover opens its Book, also after the Shelf is scrolled (#209)', async ({ page }) => {
+  await recordTransitions(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/en');
+  await hydrated(page);
+  await open(page, one.title);
+  await expect(heading(page, one.title)).toBeVisible();
+  await back(page);
+  await page.locator('.shelf').evaluate((e) => e.scrollTo({ left: e.scrollWidth }));
+  await open(page, two.title);
+  await expect(page).toHaveURL(`/en/books/${two.slug}`);
+  await expect(heading(page, two.title)).toBeVisible();
+});
