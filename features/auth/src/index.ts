@@ -15,8 +15,11 @@ const SIGN_IN_TTL = 10 * 60;
 type Session = { email: string; signedInAt: number };
 type SignIn = { state: string; verifier: string; locale: string };
 
+/** `pnpm dev` works with no setup (#212): these stand in for unset values there, and only there. */
+const DEV_DEFAULTS: Record<string, string> = { SESSION_SECRET: 'dev-only-secret-dev-only-secret-dev-only', OWNER_EMAILS: 'owner@example.com' };
+const devDefault = (name: string) => (process.env.NODE_ENV === 'development' ? DEV_DEFAULTS[name] : undefined);
 function env(name: string) {
-  const value = process.env[name];
+  const value = process.env[name] || devDefault(name);
   if (!value) throw new Error(`${name} is not set (see apps/site/.env.example)`);
   return value;
 }
@@ -31,7 +34,7 @@ async function setSealed(res: NextResponse, name: string, data: Session | SignIn
 }
 
 /** The Allow-list is read on every check, so removing an Owner and redeploying locks them out at once. */
-const ownerEmails = () => (process.env.OWNER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase());
+const ownerEmails = () => (process.env.OWNER_EMAILS || devDefault('OWNER_EMAILS') || '').split(',').map((e) => e.trim().toLowerCase());
 function allowed(email: string) {
   return email !== '' && ownerEmails().includes(email);
 }
