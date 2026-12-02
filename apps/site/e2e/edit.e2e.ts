@@ -269,7 +269,8 @@ test.describe('the edit Book screen', () => {
   test.use({ reducedMotion: 'reduce' });
 
   const one = '/en/edit/books/placeholder-one';
-  const saved = (page: Page) => expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+  // includeHidden: an open sheet makes the rest of the page aria-hidden
+  const saved = (page: Page) => expect(page.getByRole('status', { includeHidden: true })).toHaveText(en.Edit.saved);
 
   /** Replaces the text of the focused field and leaves it with Esc. */
   const type = async (page: Page, text: string) => {
@@ -296,7 +297,10 @@ test.describe('the edit Book screen', () => {
     const text = `Placeholder description ${Date.now()}`;
     await type(page, text);
     await saved(page);
+    await expect(page.getByRole('dialog')).toBeVisible(); // the first Esc only ended the edit
     await expect(description).toHaveText(text);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden(); // the second one closes the sheet
 
     await page.reload();
     await hydrated(page);
@@ -377,7 +381,10 @@ test.describe('the edit Book screen', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('contenteditable', 'plaintext-only');
     await page.getByRole('button', { name: en.Book.info }).click();
     await expect(description).toHaveAttribute('contenteditable', 'plaintext-only');
+    await expect(description).toBeFocused(); // the sheet opens with the description focused, so the first Esc only blurs it
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
 
     await dots.nth(0).click();
     await page.waitForURL(one);

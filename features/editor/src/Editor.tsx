@@ -193,7 +193,12 @@ function Field({
           idle.current = setTimeout(() => commit(el), 1000);
         }}
         onBlur={(e: React.FocusEvent<HTMLElement>) => commit(e.currentTarget)}
-        onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => e.key === 'Escape' && e.currentTarget.blur()}
+        onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
+          if (e.key !== 'Escape') return;
+          // the first Esc only ends the edit; inside a sheet a second one, with no field focused, closes it
+          e.stopPropagation();
+          e.currentTarget.blur();
+        }}
       >
         {text}
       </Tag>
