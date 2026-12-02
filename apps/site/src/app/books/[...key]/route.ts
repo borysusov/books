@@ -4,7 +4,7 @@ import { publicStore } from '../../../books';
 export async function GET(_: Request, { params }: RouteContext<'/books/[...key]'>) {
   const key = `books/${(await params).key.join('/')}`;
   const type = { avif: 'image/avif', webp: 'image/webp' }[key.split('.').pop()!];
-  // folder storage throws on a key outside its root
+  // both stores throw on a key outside their root
   const body = type ? await publicStore.get(key).catch(() => null) : null;
   if (!body) return new Response(null, { status: 404 });
   return new Response(new Uint8Array(body), { headers: { 'content-type': type!, 'cache-control': 'public, max-age=31536000, immutable' } });

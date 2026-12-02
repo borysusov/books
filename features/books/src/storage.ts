@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-/** A key-value store of files: a local folder now, an R2 bucket later (ADR-0003). Keys use `/`. */
+/** A key-value store of files: a local folder, or an R2 bucket in production (ADR-0003, `r2.ts`). Keys use `/`. */
 export interface Storage {
   get(key: string): Promise<Buffer | null>;
   put(key: string, body: Buffer | string): Promise<void>;
