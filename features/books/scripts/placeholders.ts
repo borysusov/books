@@ -10,13 +10,14 @@ const [svgDir, originalsDir] = process.argv.slice(2);
 if (!svgDir || !originalsDir) throw new Error('usage: placeholders.ts <placeholder-svg-dir> <originals-dir>');
 const svgs = (await readdir(svgDir)).filter((f) => /^placeholder-\d+\.svg$/.test(f));
 
+// `cover`: the Cover's background, so each Book gets its own tone (#73): a dark, a mid and a light one
 const BOOKS = [
-  { slug: 'placeholder-one', language: 'ru', layout: 'single', previewCount: 2, title: 'Книга-заглушка' },
-  { slug: 'placeholder-two', language: 'be', layout: 'spread', previewCount: 2, title: 'Кніга-заглушка' },
-  { slug: 'placeholder-three', language: 'ru', layout: 'single', previewCount: 3, title: 'Ещё одна заглушка' },
+  { slug: 'placeholder-one', language: 'ru', layout: 'single', previewCount: 2, title: 'Книга-заглушка', cover: '#1f5f8b' },
+  { slug: 'placeholder-two', language: 'be', layout: 'spread', previewCount: 2, title: 'Кніга-заглушка', cover: '#6b8e4e' },
+  { slug: 'placeholder-three', language: 'ru', layout: 'single', previewCount: 3, title: 'Ещё одна заглушка', cover: '#ead9a0' },
 ] as const;
 
-for (const [i, b] of BOOKS.entries()) {
+for (const [i, { cover, ...b }] of BOOKS.entries()) {
   const dir = join(originalsDir, b.slug);
   await mkdir(join(dir, 'pages'), { recursive: true });
   const details = bookJsonSchema.parse({
@@ -34,7 +35,8 @@ for (const [i, b] of BOOKS.entries()) {
     // wider than its Pages, as a Print PDF Cover with art past the trim comes out of the import (#67).
     const scale = n === 0 && b.slug === 'placeholder-one' ? 2 : 1;
     const wider = n === 0 && b.slug === 'placeholder-three' ? 1.04 : 1;
-    const svg = (await readFile(join(svgDir, f), 'utf8')).replace(
+    const drawn = await readFile(join(svgDir, f), 'utf8');
+    const svg = (n === 0 ? drawn.replace('#1f5f8b', cover) : drawn).replace(
       /width="(\d+)" height="(\d+)"/,
       (_, w: string, h: string) =>
         `width="${Math.round(scale * wider * Number(w))}" height="${scale * Number(h)}"${wider === 1 ? '' : ' preserveAspectRatio="none"'}`,

@@ -55,6 +55,8 @@ const bookFields = z.strictObject({
   /** Position on the Shelf, ascending. */
   shelfOrder: z.int().nonnegative(),
   updatedAt: z.iso.datetime(),
+  /** The Cover's main colour, `#rrggbb`, set by the seed (the End card's board and endpaper); absent in a store seeded before it. */
+  tone: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
   buyUrl: z.url().optional(),
 });
 
@@ -65,8 +67,8 @@ export const bookSchema = bookFields
     path: ['pages'],
   });
 
-/** A Book folder's `book.json`: the Book's details without its images, which seed fills in. */
-export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true });
+/** A Book folder's `book.json`: the Book's details without its images and tone, which seed fills in. */
+export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true, tone: true });
 
 /**
  * A content document as stored, which in a store not seeded since #78 has no site title yet: only the
@@ -78,6 +80,8 @@ export const storedManifestSchema = z
     /** Owner text on the home screen, per Site language (ADR-0008); `manifestSchema` requires the site title. */
     siteTitle: l10n.optional(),
     intro: l10n.optional(),
+    /** Owner text on the End card, the same for every Book: a short note on how the Books were made. */
+    endNote: l10n.optional(),
     books: z.array(bookSchema),
   })
   .superRefine(({ books }, ctx) => {

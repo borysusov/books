@@ -85,6 +85,20 @@ describe('seed: Book folders → store', () => {
     expect(two!.pages.map((p) => p.hash)).not.toContain(hash(Buffer.from(svg(4))));
   });
 
+  it("takes each Book's tone from its Cover's main colour, and gives the same tone on a reseed", async () => {
+    const red = await sharp({ create: { width: 300, height: 400, channels: 3, background: { r: 180, g: 40, b: 40 } } }).png().toBuffer();
+    await bookFolder('book-one', details(), { '001.png': red, '002.png': await png(20) });
+    await seed(originals, store);
+    const tone = async () => (await readPublished(folderStorage(join(store, 'content')))).books[0]!.tone!;
+    const first = await tone();
+    expect(first).toMatch(/^#[0-9a-f]{6}$/);
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(first.slice(i, i + 2), 16));
+    expect(r).toBeGreaterThan(2 * g!);
+    expect(r).toBeGreaterThan(2 * b!);
+    await seed(originals, store);
+    expect(await tone()).toBe(first);
+  });
+
   it('rejects an invalid book.json with a message naming the file', async () => {
     await bookFolder('book-one', { ...details(), cover: 'x' }, { '001.png': await png(10) });
     await expect(seed(originals, store)).rejects.toThrow(/book-one\/book\.json/);
@@ -171,11 +185,12 @@ describe('seed: Book folders → store', () => {
       }
     });
 
-    it('a first seed fills the site title and intro with the text the dictionaries had', async () => {
+    it('a first seed fills the site title and intro with the text the dictionaries had, and an End card note in every Site language', async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10) });
       await seed(originals, store);
       for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
         const doc = await read(key);
+        expect(Object.keys(doc.endNote).sort()).toEqual(['be', 'en', 'pl', 'ru']);
         expect(doc.siteTitle).toEqual({ ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' });
         expect(doc.intro).toEqual({
           ru: 'Иллюстрированные книги для детей.',
@@ -203,18 +218,18 @@ describe('seed: Book folders → store', () => {
       }
     });
 
-    it("leaves each document's site title and intro as they are", async () => {
+    it("leaves each document's site title, intro and End card note as they are", async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10) });
       await seed(originals, store);
       const set = async (key: string, text: object) => content().put(key, JSON.stringify({ ...(await read(key)), ...text }));
-      await set(PUBLISHED_KEY, { siteTitle: { en: 'Published title' }, intro: { pl: 'Opublikowany' } });
-      await set(DRAFT_KEY, { siteTitle: { en: 'Draft title', be: 'Чарнавік' }, intro: {} });
+      await set(PUBLISHED_KEY, { siteTitle: { en: 'Published title' }, intro: { pl: 'Opublikowany' }, endNote: { en: 'Published note' } });
+      await set(DRAFT_KEY, { siteTitle: { en: 'Draft title', be: 'Чарнавік' }, intro: {}, endNote: {} });
 
       await seed(originals, store);
 
-      const siteText = async (key: string) => (({ siteTitle, intro }) => ({ siteTitle, intro }))(await read(key));
-      expect(await siteText(PUBLISHED_KEY)).toEqual({ siteTitle: { en: 'Published title' }, intro: { pl: 'Opublikowany' } });
-      expect(await siteText(DRAFT_KEY)).toEqual({ siteTitle: { en: 'Draft title', be: 'Чарнавік' }, intro: {} });
+      const siteText = async (key: string) => (({ siteTitle, intro, endNote }) => ({ siteTitle, intro, endNote }))(await read(key));
+      expect(await siteText(PUBLISHED_KEY)).toEqual({ siteTitle: { en: 'Published title' }, intro: { pl: 'Opublikowany' }, endNote: { en: 'Published note' } });
+      expect(await siteText(DRAFT_KEY)).toEqual({ siteTitle: { en: 'Draft title', be: 'Чарнавік' }, intro: {}, endNote: {} });
     });
 
     it('stops, changing nothing, when a Book in the store has no folder in the import', async () => {

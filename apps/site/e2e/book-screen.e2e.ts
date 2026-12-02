@@ -4,6 +4,8 @@ import pl from '../messages/pl.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { DEFAULTS } from '@books/page-curl';
+import { readFileSync } from 'node:fs';
+import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { hydrated } from './hydrated';
 
 // The placeholder Books from `features/books/scripts/seed.ts`:
@@ -119,6 +121,39 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
   await mail.click();
   await expect(mail).toHaveAttribute('data-clicked');
 });
+
+/** A Book's tone as the seed stored it (`features/books/.store`, filled by the web server's seed). */
+const toneOf = (slug: string) =>
+  (JSON.parse(readFileSync('../../features/books/.store/content/published.json', 'utf8')).books as { slug: string; tone: string }[]).find(
+    (b) => b.slug === slug,
+  )!.tone;
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+
+for (const [name, path, slug, viewport] of [
+  ['in a Spread, as the right Page', two, 'placeholder-two', sizes.desktop],
+  ['on a phone, as the one Page', one, 'placeholder-one', sizes.phone],
+] as const) {
+  test(`the End card is the inside of the back cover in the Book's tone, ${name}`, async ({ page }) => {
+    await open(page, path, viewport);
+    for (let i = 0; i < 3; i++) await next(page).click(); // both Books are three Turns long
+    const card = page.locator('.end-card');
+    await expect(card).toHaveAttribute('aria-hidden', 'false');
+    const colours = endCardColours(toneOf(slug));
+    await expect(card).toHaveCSS('background-color', rgb(colours['--end-board']));
+    await expect(card.locator('.end-paper')).toHaveCSS('background-color', rgb(colours['--end-paper']));
+    await expect(card.getByRole('link', { name: en.Book.contact })).toHaveCSS('background-color', rgb(colours['--primary']));
+    await expect(card).toContainText(en.Book.endBody);
+    await expect(card).toContainText('printed as a hardcover'); // the seeded End card note, in English
+
+    // the board shows on the three outer sides, none at the spine
+    const [c, p] = [(await card.boundingBox())!, (await card.locator('.end-paper').boundingBox())!];
+    expect(p.x).toBeCloseTo(c.x, 0);
+    for (const gap of [c.x + c.width - (p.x + p.width), p.y - c.y, c.y + c.height - (p.y + p.height)]) expect(gap).toBeCloseTo(0.03 * c.width, 0);
+    // in a Spread it is the right Page: right of the Book's middle
+    const view = (await page.locator('.book-view').boundingBox())!;
+    if (path === two) expect(c.x).toBeGreaterThanOrEqual(view.x + view.width / 2 - 1);
+  });
+}
 
 test('arrow keys Turn', async ({ page }) => {
   await open(page, one);

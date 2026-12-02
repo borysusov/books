@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { bookJsonSchema, manifestSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { processImage } from './images.ts';
+import { mainColour, processImage } from './images.ts';
 import { folderStorage, type Storage } from './storage.ts';
 
 /** Names in a folder, in name order, without hidden files such as `.DS_Store`. */
@@ -13,7 +13,10 @@ const visible = async (dir: string, dirs: boolean) =>
     .map((e) => e.name)
     .sort();
 
-/** The site title and intro a store gets when it has none: the text the dictionaries held before #78. */
+/**
+ * The site text a store gets when it has none: the site title and intro the dictionaries held before #78, and a
+ * placeholder End card note (#73) until the Owners write theirs in Edit mode.
+ */
 const SITE_TEXT = {
   siteTitle: { ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' },
   intro: {
@@ -22,11 +25,17 @@ const SITE_TEXT = {
     pl: 'Ilustrowane książki dla dzieci.',
     en: 'Illustrated picture books for children.',
   },
+  endNote: {
+    ru: 'Каждая книга сначала была нарисована и написана, а потом напечатана в твёрдой обложке.',
+    be: 'Кожная кніга спачатку была намаляваная і напісаная, а потым надрукаваная ў цвёрдай вокладцы.',
+    pl: 'Każda książka została najpierw narysowana i napisana, a potem wydrukowana w twardej oprawie.',
+    en: 'Each Book was drawn and written first, then printed as a hardcover.',
+  },
 };
 
 /**
  * `doc` with the imported Books, each keeping the Title, Translated titles and description `doc` already
- * has for its slug, and `doc`'s site title and intro (`SITE_TEXT` when it has none): the store owns the
+ * has for its slug, and `doc`'s site text (`SITE_TEXT` for each piece it has none of): the store owns the
  * text, the seed owns the images and settings (ADR-0008).
  */
 const withStoreText = (doc: Manifest, books: Book[]): Manifest =>
@@ -72,12 +81,13 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   for (const { dir, details } of folders) {
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
-    const image = async (file: string, id: string, thumbs = false) =>
-      processImage(await readFile(join(dir, 'pages', file)), { id, slug: details.slug, store: publicStore, thumbs });
+    const read = (file: string) => readFile(join(dir, 'pages', file));
+    const image = async (file: string, id: string, thumbs = false) => processImage(await read(file), { id, slug: details.slug, store: publicStore, thumbs });
 
     const pages = [];
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) pages.push(await image(f, `p${n + 1}`));
-    books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt });
+    const tone = await mainColour(await read(coverFile));
+    books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt, tone });
   }
 
   const next = withStoreText(published, books);

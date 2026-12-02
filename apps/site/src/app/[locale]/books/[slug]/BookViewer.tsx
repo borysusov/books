@@ -4,7 +4,8 @@ import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { endCardColours } from './tone';
 
 // three.js stays out of the server bundle and out of every other chunk
 const PageCurl = dynamic(() => import('@books/page-curl/react').then((m) => m.PageCurl), { ssr: false });
@@ -64,8 +65,7 @@ type Props = {
   layout: 'single' | 'spread';
   /** Page images, Cover first, each as its web copies. */
   pages: PageSource[];
-  /** The End card's `mailto:` link; without one the End card has no e-mail button. */
-  contactHref?: string;
+  end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   hidden?: boolean;
   /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
@@ -86,25 +86,45 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
   // an open sheet or menu owns the keys, also before focus has moved into it
   !document.querySelector('[role=dialog], [role=menu]');
 
-/** The End card: shown after the last Preview Page; `hidden` while it is under the Pages. */
-export function EndCard({ hidden, contactHref }: { hidden?: boolean; contactHref?: string }) {
+/** What the End card shows of a Book. */
+export type End = {
+  /** The Book's tone (the Cover's main colour); without one, a neutral warm grey. */
+  tone: string | undefined;
+  /** The Owners' End card note; `lang` only when it is not in the Site language (a fallback). */
+  note: { text: string; lang: string | undefined } | undefined;
+  /** The `mailto:` link; without one the End card has no e-mail button. */
+  contactHref: string | undefined;
+};
+
+/**
+ * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
+ * printed Book's back cover: the board in the Book's tone shows round an endpaper, but not at the spine (#73).
+ */
+export function EndCard({ hidden, tone, note, contactHref }: End & { hidden?: boolean }) {
   const t = useTranslations('Book');
   return (
     // inert: out of the Tab order while it is under the Pages
-    <div className="end-card" aria-hidden={hidden} inert={hidden}>
-      <h2>{t('endTitle')}</h2>
-      <p className="secondary">{t('endBody')}</p>
-      {contactHref && (
-        <a href={contactHref} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
-          {t('contact')}
-        </a>
-      )}
+    <div className="end-card" style={endCardColours(tone) as CSSProperties} aria-hidden={hidden} inert={hidden}>
+      <div className="end-paper">
+        <h2>{t('endTitle')}</h2>
+        <p className="secondary">{t('endBody')}</p>
+        {note && (
+          <p className="secondary" lang={note.lang}>
+            {note.text}
+          </p>
+        )}
+        {contactHref && (
+          <a href={contactHref} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
+            {t('contact')}
+          </a>
+        )}
+      </div>
     </div>
   );
 }
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, onVerticalDrag, children }: Props) {
+export function BookViewer({ slug, layout, pages, end, hidden, onReady, onVerticalDrag, children }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -158,7 +178,7 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
         onPageChange={onPageChange}
         onVerticalDrag={onVerticalDrag}
         style={hidden ? { visibility: 'hidden' } : undefined}
-        end={<EndCard hidden={!atEnd} contactHref={contactHref} />}
+        end={<EndCard hidden={!atEnd} {...end} />}
       />
       {children}
       <div className="book-turns">

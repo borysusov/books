@@ -1,8 +1,8 @@
-import { localize, type PageImage } from '@books/books';
+import { localize, localizeElement, type PageImage } from '@books/books';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { getBook, getShelf } from '../../../../books';
+import { getBook, getShelf, getSiteText } from '../../../../books';
 import { alternates, pseudoLocale, type Locale } from '../../../../i18n/routing';
 import { BookScreen, type ScreenBook } from './BookScreen';
 
@@ -36,6 +36,8 @@ export default async function BookScreenPage({ params }: PageProps<'/[locale]/bo
   const t = await getTranslations('Book');
   // read at build time (the page is static), so a new address needs a redeploy; unset = no button
   const email = process.env.CONTACT_EMAIL;
+  // one note for every Book, in the Site language or the usual fallback; none in any language = no note
+  const note = localizeElement((await getSiteText()).endNote, content);
   // every Book on the Shelf, so a Switch needs no request
   const books: ScreenBook[] = shelf.map((b) => {
     const description = localize(b.description, content, b.language);
@@ -50,7 +52,11 @@ export default async function BookScreenPage({ params }: PageProps<'/[locale]/bo
       blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
       // the Pages' shape: the Cover may be a little larger (#67)
       aspect: (b.pages[0] ?? b.cover).w / (b.pages[0] ?? b.cover).h,
-      contactHref: email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: b.title }))}` : undefined,
+      end: {
+        tone: b.tone,
+        note,
+        contactHref: email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: b.title }))}` : undefined,
+      },
     };
   });
   return <BookScreen books={books} start={start} />;
