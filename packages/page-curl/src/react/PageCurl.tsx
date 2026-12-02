@@ -63,6 +63,7 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
       params: { ...DEFAULTS },
       onLayout: setEndRect,
       onPageChange: (i) => {
+        if (viewer.current !== v) return; // disposed while its pages loaded: a newer one reports
         setDrawn(true);
         onChange.current?.(i);
       },

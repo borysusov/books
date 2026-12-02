@@ -7,7 +7,7 @@ import type { Book, PageImage } from '@books/books';
 import { EditableText, type SaveInput } from '@books/editor';
 import { Button, buttonVariants, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
 import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useForgotten, useMedia, WIDE, type End } from './BookViewer';
@@ -202,8 +202,23 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
     }
   }, [books, index, wide]);
 
+  /**
+   * The Book's box while a static face of the remembered Page or End card stands in for the curl. A language switch
+   * mounts a new Screen with a new curl, and Next may show a kept one again with a new curl too: blank until it draws.
+   */
+  const [standIn, setStandIn] = useState<Box | null>(null);
+  // on mount and whenever Next shows the Screen again; a Book never Turned has no remembered position
+  const mountStandIn = useEffectEvent(() => {
+    if (remembered.has(books[shown]!.slug)) setStandIn(viewBox());
+  });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- before paint, so the blank curl is never seen
+  useLayoutEffect(() => mountStandIn(), []);
+
   // the viewer has the incoming Book's pages in: the curl takes over from the cube's static face
-  const onReady = useCallback(() => setSwitching((s) => (s?.settled ? null : s)), []);
+  const onReady = useCallback(() => {
+    setStandIn(null);
+    setSwitching((s) => (s?.settled ? null : s));
+  }, []);
 
   const book = books[index]!;
   const viewing = books[shown]!;
@@ -257,7 +272,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           <p className="secondary">{t('language', { language: book.language })}</p>
         </div>
         <div ref={main} className="book-main">
-          <BookViewer key={`${viewing.slug}/${forgotten}`} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} hidden={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag}>
+          <BookViewer key={`${viewing.slug}/${forgotten}`} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} hidden={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag} standIn={standIn && <StandIn>{face(shown, standIn)}</StandIn>}>
             {switching && (
               <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
                 <div className="cube-body">
@@ -283,6 +298,17 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
         </div>
       </main>
     </ScreenFade>
+  );
+}
+
+/** A face that stays still where the cube's faces go. */
+function StandIn({ children }: { children: ReactNode }) {
+  return (
+    <div className="cube" aria-hidden inert>
+      <div className="cube-body">
+        <div className="cube-face">{children}</div>
+      </div>
+    </div>
   );
 }
 

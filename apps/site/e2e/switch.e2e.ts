@@ -52,7 +52,7 @@ test('Book dots: one button per Book in Shelf order, named with its Title, at le
   await expect(page).toHaveURL('/en/books/placeholder-three');
   await expect(heading(page)).toHaveText(titles[2]!);
   await expect(page).toHaveTitle(titles[2]!);
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('1 / 5');
   await expect(dots(page).nth(2)).toHaveAttribute('aria-current', 'true');
   await expect(dots(page).nth(0)).toHaveAttribute('aria-current', 'false');
 });
@@ -65,11 +65,11 @@ test('↓/↑ Switch to the next and previous Book, with no wrap-around', { tag:
     await page.keyboard.press('ArrowDown');
     await expect(page).toHaveURL(`/en/books/${slug}`);
   }
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('1 / 5');
   await page.keyboard.press('ArrowUp');
   await expect(page).toHaveURL('/en/books/placeholder-two');
   await expect(heading(page)).toHaveText(titles[1]!);
-  await expect(counter(page)).toContainText('1 / 3'); // a Spread on desktop
+  await expect(counter(page)).toContainText('1 / 4'); // a Spread on desktop
 });
 
 test('the new Title is announced', async ({ page }) => {
@@ -96,7 +96,7 @@ test('a Switch replaces the history entry: Back returns to the home screen; the 
   await page.goBack();
   await expect(page).toHaveURL('/en/books/placeholder-two'); // the language change is a navigation of its own
   await expect(heading(page)).toHaveText(titles[1]!);
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   await page.goBack();
   await expect(page).toHaveURL('/en');
 });
@@ -104,17 +104,17 @@ test('a Switch replaces the history entry: Back returns to the home screen; the 
 test('each Book reopens on its Page for this tab; a fresh visit starts at the Cover', async ({ page }) => {
   await open(page, one);
   await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText('2 / 3');
+  await expect(counter(page)).toContainText('2 / 4');
   await page.keyboard.press('ArrowDown');
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText('2 / 3');
+  await expect(counter(page)).toContainText('2 / 4');
   await page.keyboard.press('ArrowUp');
   await expect(heading(page)).toHaveText(titles[0]!);
-  await expect(counter(page)).toContainText('2 / 3');
+  await expect(counter(page)).toContainText('2 / 4');
   await page.keyboard.press('ArrowDown');
   await expect(heading(page)).toHaveText(titles[1]!);
-  await expect(counter(page)).toContainText('2 / 3');
+  await expect(counter(page)).toContainText('2 / 4');
   await open(page, one);
 });
 
@@ -123,7 +123,7 @@ const endCard = (page: Page) => page.locator('.end-card:visible');
 const fromShelf = async (page: Page, turns: number) => {
   await page.goto('/en');
   await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   for (let i = 0; i < turns; i++) await page.keyboard.press('ArrowRight');
 };
 
@@ -133,16 +133,16 @@ test('End card → back → the same Book from the Shelf opens at the Cover', as
   await page.goBack();
   await expect(page).toHaveURL('/en');
   await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
 });
 
 test('Page 3 → back → the same Book from the Shelf opens on Page 3', async ({ page }) => {
   await fromShelf(page, 2);
-  await expect(counter(page)).toContainText('3 / 3');
+  await expect(counter(page)).toContainText('3 / 4');
   await page.goBack();
   await expect(page).toHaveURL('/en');
   await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('3 / 3');
+  await expect(counter(page)).toContainText('3 / 4');
 });
 
 test('End card → Switch → Switch back shows the End card', async ({ page }) => {
@@ -177,7 +177,7 @@ test('the Cover and first Page of the neighbouring Books prefetch; the rest of a
   expect(count('placeholder-two')).toBe(2);
   expect(count('placeholder-three')).toBe(0); // not a neighbour
   await page.keyboard.press('ArrowDown');
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   expect(count('placeholder-two')).toBe(5); // Cover + 4 Pages
   await expect.poll(() => count('placeholder-three')).toBe(2); // the new neighbour
 });
@@ -186,7 +186,7 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText('2 / 3', { timeout: 20_000 });
+  await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
   const canvas = page.locator('.book-view canvas');
   const turns = sampleTurn(page, 1500);
   await page.keyboard.press('ArrowDown');
@@ -200,11 +200,11 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   expect(seen.some((t) => t > 0.05 && t < 0.95)).toBe(true);
   await expect(cube).toBeHidden({ timeout: 20_000 });
   await expect(canvas).toBeVisible();
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
 
   await page.keyboard.press('ArrowUp');
   await expect(cube.locator('[data-face=to] img')).toHaveAttribute('src', outgoing!);
-  await expect(counter(page)).toContainText('2 / 3', { timeout: 20_000 });
+  await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
 });
 
 test('at the first and last Book the cube bounces back and nothing Switches', async ({ page }) => {
@@ -238,14 +238,14 @@ test('during a Switch the Turn keys and buttons wait: the hidden Book does not T
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
   await expect(heading(page)).toHaveText(titles[0]!);
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
 });
 
 test('after a Switch the End card e-mail names the new Book', async ({ page }) => {
   await open(page, one);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('1 / 5');
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', titles[2]!));
   await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
@@ -314,7 +314,7 @@ test('a vertical drag Switches: the cube follows the finger, a short drag spring
   await expect(page).toHaveURL('/en/books/placeholder-two');
   await expect(heading(page)).toHaveText(titles[1]!);
   await expect(cube(page)).toBeHidden({ timeout: 20_000 });
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
 });
 
 test('pulling past the first Book bounces and nothing Switches', async ({ page }) => {
@@ -338,7 +338,7 @@ test('a diagonal drag keeps the axis it started with until release', async ({ pa
   await page.mouse.up();
   await expect(cube(page)).toHaveCount(0);
   await expect(page).toHaveURL(one);
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   // starts vertical: a Switch, the horizontal part does not Turn
   move = await pressAt(page, 0.5, 0.8);
   await move(0.5, 0.65, 4);
@@ -346,7 +346,7 @@ test('a diagonal drag keeps the axis it started with until release', async ({ pa
   await page.mouse.up();
   await expect(page).toHaveURL('/en/books/placeholder-two');
   await page.keyboard.press('ArrowUp');
-  await expect(counter(page)).toContainText('1 / 3'); // the first Book did not Turn
+  await expect(counter(page)).toContainText('1 / 4'); // the first Book did not Turn
 });
 
 /**
@@ -370,14 +370,14 @@ test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; 
   await trackpad(page, 30);
   await expect(page).toHaveURL('/en/books/placeholder-two');
   await expect(heading(page)).toHaveText(titles[1]!);
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   await trackpad(page, -30); // a new gesture, up
   await expect(page).toHaveURL(one);
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   const b = (await page.locator('.book-view:visible').boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.wheel(60, 0);
-  await expect(counter(page)).toContainText('2 / 3');
+  await expect(counter(page)).toContainText('2 / 4');
   await expect(page).toHaveURL(one);
 });
 
@@ -390,7 +390,7 @@ test('a wheel reversal while the cube turns turns it back to the Book it came fr
   await expect(page).toHaveURL(one);
   await expect(heading(page)).toHaveText(titles[0]!);
   await expect(cube(page)).toBeHidden({ timeout: 20_000 });
-  await expect(counter(page)).toContainText('1 / 3');
+  await expect(counter(page)).toContainText('1 / 4');
   // the cube went part of the way down and back: no settle on the next Book, no Switch the other way
   const seen = (await turns).filter((t) => t !== null);
   expect(Math.max(...seen)).toBeGreaterThan(0.02);
@@ -405,7 +405,7 @@ test('a wheel gesture while the cube turns is kept and Switches once the cube se
   await trackpad(page, 30, 3); // the cube still turns
   await expect(page).toHaveURL('/en/books/placeholder-three', { timeout: 20_000 });
   await expect(cube(page)).toBeHidden({ timeout: 20_000 });
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('1 / 5');
 });
 
 test('a Switch also works from the End card, by drag and by wheel', async ({ page }) => {
@@ -495,15 +495,15 @@ for (const [width, height] of [
     // one at a time: a key during a Turn is dropped
     for (let i = 2; i <= sheets; i++) {
       await page.keyboard.press('ArrowRight');
-      await expect(counter(page)).toContainText(`${i} / ${sheets}`, { timeout: 20_000 });
+      await expect(counter(page)).toContainText(`${i} / ${sheets + 1}`, { timeout: 20_000 });
     }
     await page.keyboard.press('ArrowRight');
-    const atEnd = () => expect(page.locator('.book-counter')).toHaveText(en.Book.endTitle, { timeout: 20_000 });
+    const atEnd = () => expect(page.locator('.book-counter')).toHaveText(`${sheets + 1} / ${sheets + 1}${en.Book.endTitle}`, { timeout: 20_000 });
     await atEnd();
     await page.keyboard.press('ArrowDown');
-    await expect(counter(page)).toContainText('1 / 4', { timeout: 20_000 });
+    await expect(counter(page)).toContainText('1 / 5', { timeout: 20_000 });
     await page.keyboard.press('ArrowRight');
-    await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+    await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
 
     // onto the End card, by wheel
     const s = await expectSeamlessSwap(page, () => trackpad(page, -30), true);
@@ -511,15 +511,15 @@ for (const [width, height] of [
     await atEnd();
     // onto a Page, by swipe
     await expectSeamlessSwap(page, () => swipe(page, 0.8, 0.3), false);
-    await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+    await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
     // onto the End card, by Book dot
     await expectSeamlessSwap(page, () => dots(page).nth(1).click(), true);
     await atEnd();
     // onto a Spread (a Page on a phone) in the middle of the Book
     await page.keyboard.press('ArrowLeft');
-    await expect(counter(page)).toContainText(`${sheets} / ${sheets}`, { timeout: 20_000 });
+    await expect(counter(page)).toContainText(`${sheets} / ${sheets + 1}`, { timeout: 20_000 });
     await page.keyboard.press('ArrowDown');
-    await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+    await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
     await expectSeamlessSwap(page, () => trackpad(page, -30), false);
   });
 }
