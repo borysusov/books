@@ -220,12 +220,14 @@ describe('spine constraint', () => {
       clamped++;
       // nearly parallel to the spine the flat part under the flap is a sliver (≤ H·|n.y| wide) and the lift shrinks with it
       if (Math.abs(a.n.y) >= 0.05) expect(2 * a.r).toBeGreaterThan(1e-5);
+      // one expect per pose: 500 poses × ~900 points of expect() ran past the 5 s timeout on CI
+      let flat = 0;
       for (let x = 0; x <= 1; x += 0.05) {
         for (let y = 0; y <= H; y += 0.05) {
-          const v = { x, y };
-          if ((v.x - a.p0.x) * a.n.x + (v.y - a.p0.y) * a.n.y > 1e-9) expect(deformPoint(v, a).z).toBeGreaterThan(0);
+          if ((x - a.p0.x) * a.n.x + (y - a.p0.y) * a.n.y > 1e-9 && !(deformPoint({ x, y }, a).z > 0)) flat++;
         }
       }
+      expect(flat).toBe(0);
     }
     expect(clamped).toBeGreaterThan(100);
   });
