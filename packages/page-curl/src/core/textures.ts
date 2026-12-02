@@ -1,4 +1,5 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, type WebGLRenderer } from 'three';
+import { fillsPage } from './frame';
 import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
 async function loadImage(url: string): Promise<HTMLImageElement> {
@@ -14,7 +15,8 @@ export { pickVariant, type ImageVariant, type PageSource } from './pick';
 /**
  * Page textures rasterised at the exact device-pixel size of the page, so a page at rest maps one
  * texel to one pixel (sharp), with mipmaps and anisotropy for the curved part. A Page's image is fitted
- * inside the sheet ("contain") on white, as Books shows a fixed-layout page; the Cover's fills its Board ("cover").
+ * inside the sheet ("contain") on white, as Books shows a fixed-layout page, or fills it when it has the Page's
+ * shape (`fillsPage`); the Cover's fills its Board ("cover").
  */
 export class PageTextures {
   private imgs: (HTMLImageElement | null)[] = [];
@@ -89,7 +91,7 @@ export class PageTextures {
     return this.urls.length;
   }
 
-  get(i: number, w: number, h: number, fill = false): CanvasTexture | null {
+  get(i: number, w: number, h: number, fill = false, dpr = 1): CanvasTexture | null {
     const img = this.imgs[i];
     if (!img || w < 1 || h < 1) return null;
     const key = `${w}x${h}`;
@@ -105,11 +107,12 @@ export class PageTextures {
     const iw = img.naturalWidth || w;
     const ih = img.naturalHeight || h;
     const s = (fill ? Math.max : Math.min)(w / iw, h / ih);
-    const dw = iw * s;
-    const dh = ih * s;
+    const [dw, dh] = !fill && fillsPage(iw / ih, w / h) ? [w, h] : [iw * s, ih * s];
+    // on whole CSS px, where the browser puts an <img> drawn by object-fit: the Switch's static face (#187)
+    const [x0, y0, x1, y1] = [(w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2].map((v) => Math.round(v / dpr) * dpr) as [number, number, number, number];
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0);
     const tex = new CanvasTexture(canvas);
     tex.colorSpace = SRGBColorSpace;
     tex.generateMipmaps = true;

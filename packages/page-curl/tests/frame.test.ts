@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitPage, openAt, pagesShown } from '../src/core/frame';
+import { fillsPage, fitPage, openAt, pagesShown } from '../src/core/frame';
 
 // [Pages shown, Sheets turned, left Page, right Page, see-through, End card]; null: an empty left half
 type Row = [number, number, number | null, number, boolean, boolean];
@@ -74,4 +74,21 @@ describe('fitPage: the Page, or the Spread, in its Board, as large as fits, cent
     expect(Math.abs(left - (Math.floor(bw) - x - w - board))).toBeLessThanOrEqual(1);
     expect(Math.abs(y - board - (Math.floor(bh) - y - h - board))).toBeLessThanOrEqual(1);
   });
+});
+
+describe('fillsPage', () => {
+  it('a Page image of the Page shape fills its whole-px Page, so no sliver of margin is left at the spine (#187)', () => {
+    const { pageW, h } = fitPage(4488 / 5669, { w: 1460, h: 709.625 }, true); // whole px: a little off the image
+    expect(pageW / h).not.toBe(4488 / 5669);
+    expect(fillsPage(4488 / 5669, pageW / h)).toBe(true);
+    expect(fillsPage(0.6, pageW / h)).toBe(false); // a Page of another shape is fitted inside
+  });
+});
+
+it('a Spread is an even number of px wide, so its spine is on a whole px as well (#187)', () => {
+  for (let bw = 1400; bw < 1520; bw++) {
+    const { w, pageW, x } = fitPage(4488 / 5669, { w: bw, h: 709.625 }, true);
+    expect(w % 2).toBe(0);
+    expect(Number.isInteger(x + pageW)).toBe(true);
+  }
 });

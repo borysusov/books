@@ -37,7 +37,7 @@ export const BOARD = 0.03;
 /**
  * The Page of shape `aspect` (w / h), or the Spread of two, in its Board, as large as fits in `box`, centred: the
  * Pages' size `w` × `h` and offset `x`, `y`, and the Board's edge `board`, all whole CSS px so they sit on the pixel
- * grid; `pageW` is one Page's width (half a Spread's, so possibly half a px) and `pageLong` a Page's long side, which
+ * grid; `pageW` is one Page's width (half a Spread's, also whole) and `pageLong` a Page's long side, which
  * picks the web copy to load. A single Page's spine is its left edge: its Board is on the top, right and bottom.
  */
 export function fitPage(aspect: number, box: Box, spread: boolean) {
@@ -47,7 +47,9 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
   const a = spread ? 2 * aspect : aspect;
   // the Pages' height at which the Book (Pages and Board) fits
   const fh = Math.min(bh / (1 + 2 * BOARD * aspect), bw / (a + sides * BOARD * aspect));
-  const w = Math.floor(fh * a);
+  // a Spread's width even, so the spine is on a whole px too: a box at half a px is snapped one way by CSS and drawn
+  // exactly by WebGL, a px apart (#187)
+  const w = spread ? 2 * Math.floor(fh * aspect) : Math.floor(fh * a);
   const h = Math.floor(fh);
   const pageW = spread ? w / 2 : w;
   const board = Math.floor(BOARD * pageW);
@@ -55,3 +57,10 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
   const y = Math.floor((bh - h - 2 * board) / 2) + board;
   return { w, h, x, y, pageW, board, pageLong: Math.max(pageW, h) };
 }
+
+/**
+ * A Page image within 1% of the Page's shape fills it, stretched: the Page is whole px (`fitPage`), so "contain" would
+ * leave a sliver of a margin that shows as a line at the spine (#187). Another shape is fitted inside ("contain").
+ * The curl's textures and the Switch's static face both ask here, so they draw the same.
+ */
+export const fillsPage = (imageAspect: number, pageAspect: number) => Math.abs(imageAspect / pageAspect - 1) < 0.01;

@@ -25,6 +25,8 @@ export type PageCurlProps = {
   onPageChange?(index: number): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;
+  /** A Page's width / height, the original image's: pass it when the host draws the Book itself too (`fitPage`). */
+  aspect?: number;
   /** The Board's colour (the hard cover round the Pages), a CSS colour. */
   board?: string;
   /** Shown under the last Sheet once everything is turned (the End card); placed once the first Page is drawn. */
@@ -39,7 +41,7 @@ export type PageCurlProps = {
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with next/dynamic({ ssr: false }) from a client component.
  */
-export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onVerticalDrag, board, end, className, style, ref }: PageCurlProps) {
+export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onVerticalDrag, aspect, board, end, className, style, ref }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const onChange = useRef(onPageChange);
@@ -91,8 +93,11 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
   }, [layout, params]);
 
   useEffect(() => {
-    void viewer.current?.setPages(pages, start.current);
-  }, [pages]);
+    const v = viewer.current;
+    if (!v) return;
+    v.aspect = aspect;
+    void v.setPages(pages, start.current);
+  }, [pages, aspect]);
 
   useEffect(() => {
     if (board) viewer.current?.setBoard(board);

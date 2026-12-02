@@ -390,6 +390,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
           params={params}
           onPageChange={onPageChange}
           onVerticalDrag={onVerticalDrag}
+          aspect={aspect}
           board={endCardColours(end.tone)['--end-board']}
           style={hidden ? { visibility: 'hidden' } : undefined}
           end={<EndCard hidden={!atEnd} {...end} />}

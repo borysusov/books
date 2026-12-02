@@ -75,3 +75,12 @@ test('a long, jittery momentum tail Switches only once', () => {
   const steps = [2, 6, 14, 24, 30, ...tail].map((d) => wheelSwitch(w, 0, d, (t += 16)));
   expect(steps.filter((s) => s !== 0)).toEqual([1]);
 });
+
+test('one fast flick, still speeding up past the threshold, Switches once (#187)', () => {
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity };
+  let t = 0;
+  // as Chrome reported a fast trackpad flick: the finger speeds up after the threshold, then momentum decays
+  const flick = [2, 6, 15, 30, 75, 100, 75, 50, 30, 20, 10, 5, 2.5];
+  const steps = flick.map((d) => wheelSwitch(w, 0, d, (t += 50)));
+  expect(steps.filter((s) => s !== 0)).toEqual([1]);
+});

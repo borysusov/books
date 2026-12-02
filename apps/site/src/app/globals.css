@@ -539,12 +539,24 @@
     transform: rotateX(calc(var(--dir) * -90deg)) translateZ(50cqh);
   }
 
+  /* at rest the face lies flat (data-rest, set the frame the spring lands): a 3D layer is resampled even facing front (#187) */
+  .cube[data-rest] :is(.cube-body, .cube-face) {
+    transform: none;
+    transform-style: flat;
+  }
+
+  .cube[data-rest='to'] [data-face='from'],
+  .cube[data-rest='from'] [data-face='to'] {
+    visibility: hidden;
+  }
+
   /* The Page (or Spread) in its Board: its size and place come inline from page-curl's fitPage, as the curl's (Face in BookScreen.tsx). */
   .cube-page {
     position: absolute;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr); /* equal halves, whatever is in them: the End card's padding must not widen it */
+    grid-template-rows: 100%; /* the Page's height, not the image's: an auto row takes its intrinsic height, a fraction of a px more (#187) */
   }
 
   .cube-page > * {

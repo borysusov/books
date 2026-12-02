@@ -1,7 +1,7 @@
 'use client';
 
 import { DEFAULTS } from '@books/page-curl/config';
-import { fitPage, openAt, type Box } from '@books/page-curl/frame';
+import { fillsPage, fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import { localizeElement, type Book, type PageImage } from '@books/books';
@@ -94,8 +94,11 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
       const done = stepSwitch(s, target.current, (now - last) / 1000);
       last = now;
       cube.current?.style.setProperty('--turn', String(s.x));
-      if (done) settle();
-      else raf.current = requestAnimationFrame(frame);
+      if (!done) return void (raf.current = requestAnimationFrame(frame));
+      // flat in this very frame: a 3D layer at rest is still resampled, a px off and soft, so the change to the
+      // flat Book would show a frame after the motion ends (#187)
+      if (cube.current) cube.current.dataset.rest = target.current === 0 ? 'from' : 'to';
+      settle();
     };
     raf.current = requestAnimationFrame(frame);
   };
@@ -264,7 +267,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
         <div ref={main} className="book-main">
           <BookViewer key={viewing.slug} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag} face={(box) => face(shown, box, true)}>
             {switching && (
-              <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
+              <div ref={cube} className="cube" aria-hidden inert data-rest={switching.settled ? 'to' : undefined} style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
                 <div className="cube-body">
                   <div className="cube-face" data-face="from">
                     {face(switching.from, switching.box)}
@@ -327,12 +330,16 @@ function SeeThrough({ children }: { children: ReactNode }) {
  */
 function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean; box: Box; still?: boolean }) {
   const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
-  const { w, h, x, y, board } = fitPage(book.aspect, box, spread);
+  const { w, h, x, y, board, pageW } = fitPage(book.aspect, box, spread);
+  const fill = (i: number) => {
+    const v = book.pages[i]![0]!;
+    return v.w && fillsPage(v.w / v.h, pageW / h) ? 'fill' : undefined; // as the curl's texture draws it
+  };
   const page = (i: number) =>
     i < book.pages.length ? (
       // the exact URL the curl loads, so a prefetched or already seen Page comes from the cache
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={copyUrl(book, i, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[i]})` }} />
+      <img src={copyUrl(book, i, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[i]})`, objectFit: fill(i) }} />
     ) : (
       <EndCard {...book.end} still={still} />
     );
