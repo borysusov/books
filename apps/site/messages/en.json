@@ -29,7 +29,13 @@
     "signOut": "Sign out",
     "saving": "Saving…",
     "saved": "Saved",
-    "error": "Not saved"
+    "failed": "Not saved.",
+    "retry": "Try again",
+    "conflict": "Someone else changed this page. Reload to see their changes.",
+    "unauthorized": "You’ve been signed out.",
+    "signIn": "Sign in",
+    "missing": "{languages} missing",
+    "noTranslation": "no translation"
   },
   "Book": {
     "back": "All books",

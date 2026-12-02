@@ -1,5 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import be from '../messages/be.json' with { type: 'json' };
 import en from '../messages/en.json' with { type: 'json' };
+import pl from '../messages/pl.json' with { type: 'json' };
+import ru from '../messages/ru.json' with { type: 'json' };
+import { hydrated } from './hydrated';
 import { signInAsOwner } from './owner';
 
 // Edit mode writes the Draft of the placeholder store; every run types new text, so a run never depends on the last one.
@@ -54,6 +58,146 @@ test('pasting formatted text inserts plain text', async ({ page, context }) => {
   // settle the save, so it cannot land after the next test has read the Draft
   await page.keyboard.press('Escape');
   await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+});
+
+/** Replaces the text of `field` with `text` (empty clears it) and leaves it, which saves when the text changed. */
+async function retype(page: Page, field: Locator, text: string) {
+  await hydrated(page);
+  await field.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  if (text) await page.keyboard.type(text);
+  await page.keyboard.press('Escape');
+}
+
+/** Clears `field` and waits for the save; a field already empty has nothing to save. */
+async function clear(page: Page, field: Locator, messages: typeof en) {
+  await expect(field).toBeVisible(); // the Screen streams in behind a Suspense boundary
+  const had = await field.textContent();
+  await retype(page, field, '');
+  if (had) await expect(page.getByRole('status')).toHaveText(messages.Edit.saved);
+}
+
+const missing = (messages: typeof en, languages: string) => messages.Edit.missing.replace('{languages}', languages);
+
+test('markers list the Site languages with no text and update as one gets text', async ({ page }) => {
+  await page.goto('/pl/edit');
+  const intro = page.locator('main > p');
+  await clear(page, intro, pl);
+  await page.goto('/en/edit');
+  await expect(intro).toHaveAccessibleDescription(missing(en, 'pl'));
+  await expect(page.locator('main > h1')).toHaveAccessibleDescription('');
+
+  // the marker follows the typing, before any save
+  await intro.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await expect(intro).toHaveAccessibleDescription(missing(en, 'pl · en'));
+  await page.keyboard.type(`Placeholder intro ${Date.now()}`);
+  await expect(intro).toHaveAccessibleDescription(missing(en, 'pl'));
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+
+  await page.goto('/pl/edit');
+  await expect(intro).toHaveAccessibleDescription(missing(pl, 'pl'));
+  await retype(page, intro, `Placeholder intro pl ${Date.now()}`);
+  await expect(intro).toHaveAccessibleDescription('');
+  await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
+});
+
+test('a cleared field shows the fallback faded and keeps a line’s height', async ({ page }) => {
+  await page.goto('/en/edit');
+  const fallback = await page.locator('main > p').textContent();
+  await page.goto('/pl/edit');
+  const intro = page.locator('main > p');
+  await clear(page, intro, pl);
+  await page.reload();
+  await expect(intro).toBeVisible(); // the Screen streams in behind a Suspense boundary
+  await expect(intro).toHaveText('');
+  const placeholder = await intro.evaluate((el) => {
+    const before = getComputedStyle(el, '::before');
+    return { content: before.content, opacity: Number(before.opacity), height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
+  });
+  expect(placeholder.content).toBe(JSON.stringify(fallback));
+  expect(placeholder.opacity).toBeLessThan(1);
+  expect(placeholder.height).toBeGreaterThan(placeholder.line - 0.5); // sub-pixel rounding
+
+  await retype(page, intro, `Placeholder intro pl ${Date.now()}`);
+  await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
+});
+
+test('a save after another Owner’s write shows the conflict message and keeps the typed text', async ({ page, browser, baseURL }) => {
+  await page.goto('/en/edit');
+  await hydrated(page);
+  const other = await browser.newContext({ baseURL });
+  const otherPage = await other.newPage();
+  await signInAsOwner(otherPage);
+  await otherPage.goto('/en/edit');
+  await retype(otherPage, otherPage.locator('main > h1'), `Placeholder title ${Date.now()}`);
+  await expect(otherPage.getByRole('status')).toHaveText(en.Edit.saved);
+  await other.close();
+
+  const intro = page.locator('main > p');
+  const text = `Placeholder intro ${Date.now()}`;
+  await retype(page, intro, text);
+  await expect(page.getByRole('status')).toHaveText(en.Edit.conflict);
+  await expect(intro).toHaveText(text);
+});
+
+test('a failed save shows "Try again", and trying again saves', async ({ page }) => {
+  await page.goto('/en/edit');
+  await hydrated(page);
+  // the Server Action posts to the Screen's own URL
+  await page.route('**/en/edit', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  const intro = page.locator('main > p');
+  const text = `Placeholder intro ${Date.now()}`;
+  await retype(page, intro, text);
+  const status = page.getByRole('status');
+  await expect(status).toContainText(en.Edit.failed);
+  await expect(intro).toHaveText(text);
+
+  await page.unroute('**/en/edit');
+  await status.getByRole('button', { name: en.Edit.retry }).click();
+  await expect(status).toHaveText(en.Edit.saved);
+  await page.reload();
+  await expect(intro).toHaveText(text);
+});
+
+test('an expired session shows "You’ve been signed out" with a sign-in link, and keeps the typed text', async ({ page }) => {
+  await page.goto('/en/edit');
+  await hydrated(page);
+  await signInAsOwner(page, Date.now() - 31 * 24 * 60 * 60 * 1000);
+  const intro = page.locator('main > p');
+  const text = `Placeholder intro ${Date.now()}`;
+  await retype(page, intro, text);
+  const status = page.getByRole('status');
+  await expect(status).toContainText(en.Edit.unauthorized);
+  await expect(status.getByRole('link', { name: en.Edit.signIn })).toHaveAttribute('href', '/en/sign-in');
+  await expect(intro).toHaveText(text);
+});
+
+test('edit screen screenshots with markers: every Site language and the pseudo-language, phone and desktop', async ({ page }) => {
+  // a Site language with no intro, so every screen has a marker and Polish shows its faded fallback
+  await page.goto('/pl/edit');
+  const intro = page.locator('main > p');
+  await clear(page, intro, pl);
+
+  const dictionaries = { ru, be, pl, en };
+  for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'] as const) {
+    for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
+      await page.setViewportSize(viewport);
+      await page.goto(`/${locale}/edit`);
+      await expect(intro).toBeVisible();
+      if (locale === 'en-XA') await expect(intro).toHaveAccessibleDescription(/^\[pl .+~+\]$/);
+      else await expect(intro).toHaveAccessibleDescription(missing(dictionaries[locale], 'pl'));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      await page.screenshot({ path: `test-results/screenshots/edit-${locale}-${size}.png`, fullPage: true });
+    }
+  }
+
+  await page.goto('/pl/edit');
+  await retype(page, intro, `Placeholder intro pl ${Date.now()}`);
+  await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
 });
 
 test('public Screens stay static: prerendered, never reading the session', async ({ request }) => {

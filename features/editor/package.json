@@ -15,7 +15,9 @@
   },
   "dependencies": {
     "@books/auth": "workspace:*",
-    "@books/books": "workspace:*"
+    "@books/books": "workspace:*",
+    "@books/ui": "workspace:*",
+    "next-intl": "4.15.3"
   },
   "peerDependencies": {
     "react": "^19.3.0"

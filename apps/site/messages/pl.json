@@ -29,7 +29,13 @@
     "signOut": "Wyloguj się",
     "saving": "Zapisywanie…",
     "saved": "Zapisano",
-    "error": "Nie zapisano"
+    "failed": "Nie zapisano.",
+    "retry": "Spróbuj ponownie",
+    "conflict": "Ktoś inny zmienił tę stronę. Odśwież ją, aby zobaczyć zmiany.",
+    "unauthorized": "Wylogowano Cię.",
+    "signIn": "Zaloguj się",
+    "missing": "brak tekstu: {languages}",
+    "noTranslation": "brak tłumaczenia"
   },
   "Book": {
     "back": "Wszystkie książki",
