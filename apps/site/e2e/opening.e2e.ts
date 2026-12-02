@@ -102,7 +102,6 @@ test('a Book screen Next kept from an earlier visit runs the Opening again', asy
   await back(page);
   const again = await open(page, one.title);
   expect(again.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
-  // reopened on its remembered first Page: no Turn on the way (#161)
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
@@ -152,7 +151,7 @@ test('the Opening starts on the click: no request waits, and the curl starts onl
   expect(Math.min(...contexts)).toBeGreaterThanOrEqual(run.finishedAt!);
 });
 
-test('the Opening and its reverse play from a later Page and the End card; the End card reopens at the Cover (#157)', async ({ page }) => {
+test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195)', async ({ page }) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -164,10 +163,11 @@ test('the Opening and its reverse play from a later Page and the End card; the E
   // from a later Page: going back shrinks the Book into its thumbnail
   let run = await back(page);
   expect(parseFloat(grows(run)!.to!)).toBeCloseTo((await shelfCover(page, one.title).boundingBox())!.width, 0);
-  // and opening it again grows it into that Page
+  // opening it again starts over: the Opening grows the closed Book, whose Cover Turns onto the first Page
   run = await open(page, one.title);
-  expect(grows(run)).toBeDefined();
-  await expect(counter(page)).toHaveText(/^3 \/ 4/);
+  expect(grows(run)!.to).toBe(`${run.closedW}px`);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await next(page).click();
   await next(page).click();
   await expect(counter(page)).toHaveText(/^4 \/ 4/);
   run = await back(page);
@@ -179,7 +179,7 @@ test('the Opening and its reverse play from a later Page and the End card; the E
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
-test('reopening a Book on a remembered Page shows no End card on the way (#157)', async ({ page }) => {
+test('reopening a Book from the Shelf shows no End card on the way (#157)', async ({ page }) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);

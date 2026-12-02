@@ -32,15 +32,13 @@ export function useMedia(query: string) {
 
 /**
  * Pages shown per Book (0 = the Cover, the page count = the End card), in memory for this tab: a Spread ↔ one-Page
- * change, a Switch back or another way back to the Book reopens the same Page; a fresh visit starts at the Cover (docs/plan.md "Position memory").
+ * change or a Switch back reopens the same Page; a fresh visit and the Shelf start at the Cover (docs/plan.md "Position memory").
  */
 export const remembered = new Map<string, number>();
-/** The Books whose remembered position is the End card. */
-const ended = new Set<string>();
 /**
  * Puts each Book's viewers back at the Cover. Next keeps a Book screen it left hidden, with its state, and shows it
- * again when the Visitor comes back: a viewer the Shelf has forgotten the End card of is reset while still hidden, so
- * the Opening lands on the Cover. Reset later, after it is shown, the closed Book would change under the running View
+ * again when the Visitor comes back: the Shelf resets every viewer while still hidden, so the Opening lands on the
+ * Cover. Reset later, after it is shown, the closed Book would change under the running View
  * Transition, which skips it (#157). One entry per viewer ever mounted in the tab: a few dozen at most.
  */
 const coverResets = new Map<string, Set<() => void>>();
@@ -53,18 +51,15 @@ let shelfSeen = false;
 let leftShelf = false;
 
 /**
- * On the home screen: a Book opened from the Shelf after its End card starts at the Cover; any other Page is kept.
+ * On the home screen: a Book opened from the Shelf always starts over, with the Opening and the Cover Turn (#195).
  * It also notes that the Shelf was seen (the Opening, #11).
  */
-export function ForgetEndCards() {
+export function ForgetPositions() {
   useEffect(() => {
     shelfSeen = true;
     leftShelf = false;
-    for (const slug of ended) {
-      remembered.delete(slug);
-      for (const reset of coverResets.get(slug) ?? []) reset();
-    }
-    ended.clear();
+    for (const slug of remembered.keys()) for (const reset of coverResets.get(slug) ?? []) reset();
+    remembered.clear();
     // Next hides the home screen it leaves, which runs this cleanup
     return () => {
       leftShelf = true;
@@ -302,6 +297,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   const curl = useRef<PageCurlHandle>(null);
   const [pagesShown, setPagesShown] = useState(() => remembered.get(slug) ?? 0);
   const [ready, setReady] = useState(false);
+  // a Sheet in flight: the still image under the canvas would show through where none lies yet (#195)
+  const [turning, setTurning] = useState(false);
   const hidden = switching;
   const afterTransition = useAfterTransition();
   // a new curl, at the remembered position
@@ -325,8 +322,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   // the steps of the counter: every Sheet turned, and the Cover before them; the End card is the last (docs/plan.md "Counter")
   const steps = openAt(pages.length, pages.length, spread).turned + 1;
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
-  // after an Opening onto the Cover, the Cover Turns once by itself as soon as the curl is in (#161); on a remembered
-  // Page it does not. Taken once no View Transition runs: the curl starts then (useAfterTransition)
+  // after an Opening (always onto the Cover, #195), the Cover Turns once by itself as soon as the curl is in (#161).
+  // Taken once no View Transition runs: the curl starts then (useAfterTransition)
   const openCover = useRef(false);
   const takeOpening = useEffectEvent(() => {
     if (!leftShelf) return; // Strict Mode runs the effect twice: the second run keeps the first one's answer
@@ -343,8 +340,6 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
     (i: number) => {
       const n = shownAt(i, pages.length, spread);
       remembered.set(slug, n);
-      if (n === pages.length) ended.add(slug);
-      else ended.delete(slug);
       setPagesShown(n);
       setReady(true);
       onReady?.();
@@ -376,8 +371,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
       {/* On the Cover after the Shelf, the Shelf's own Cover copy: the Opening waits for no download. Anywhere else
           (a direct visit loads no Cover copy but the curl's) the still image of the open Page. */}
       {shelfSeen && pagesShown === 0 ?
-        <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden} />
-      : <BookStill slug={slug} face={face} hidden={hidden} />}
+        <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden || turning} />
+      : <BookStill slug={slug} face={face} hidden={hidden || turning} />}
       {/* only once no View Transition runs (useAfterTransition) */}
       {afterTransition && (
         <PageCurl
@@ -389,6 +384,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
           index={turned}
           params={params}
           onPageChange={onPageChange}
+          onTurning={setTurning}
           onVerticalDrag={onVerticalDrag}
           aspect={aspect}
           board={endCardColours(end.tone)['--end-board']}

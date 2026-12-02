@@ -23,6 +23,8 @@ export type PageCurlProps = {
   params?: Partial<Params>;
   /** Number of Sheets turned, counted when a Turn is committed (not when it lands); equals the Sheet count when the end is reached. */
   onPageChange?(index: number): void;
+  /** A Sheet is in flight, or all lie flat again (`ViewerOptions.onTurning`). */
+  onTurning?(turning: boolean): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;
   /** A Page's width / height, the original image's: pass it when the host draws the Book itself too (`fitPage`). */
@@ -41,11 +43,12 @@ export type PageCurlProps = {
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with next/dynamic({ ssr: false }) from a client component.
  */
-export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onVerticalDrag, aspect, board, end, className, style, ref }: PageCurlProps) {
+export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onTurning, onVerticalDrag, aspect, board, end, className, style, ref }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const onChange = useRef(onPageChange);
   const onVertical = useRef(onVerticalDrag);
+  const onTurn = useRef(onTurning);
   const start = useRef(index);
   const hasVertical = !!onVerticalDrag;
   const [endRect, setEndRect] = useState<Rect | null>(null);
@@ -56,14 +59,16 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
   useEffect(() => {
     onChange.current = onPageChange;
     onVertical.current = onVerticalDrag;
+    onTurn.current = onTurning;
     start.current = index;
-  }, [onPageChange, onVerticalDrag, index]);
+  }, [onPageChange, onVerticalDrag, onTurning, index]);
 
   useEffect(() => {
     const v = new Viewer({
       container: box.current!,
       params: { ...DEFAULTS },
       onLayout: setEndRect,
+      onTurning: (on) => onTurn.current?.(on),
       onPageChange: (i) => {
         if (viewer.current !== v) return; // disposed while its pages loaded: a newer one reports
         setDrawn(true);
