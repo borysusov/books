@@ -239,8 +239,8 @@ test('Discard changes, after the confirm, brings back the published text', async
 });
 
 // Publish changes the placeholder store's published intro and © line: it only appends to them, so the seed text the
-// i18n test looks for stays on the page, and publishes it back at the end. Publish copies the whole Draft, so it runs right
-// after the Discard test, which leaves the Draft equal to the published document (tests in a file run in order).
+// i18n test looks for stays on the page, and publishes it back at the end. Publish copies the whole Draft, so it runs
+// right after the Discard test, which leaves the Draft equal to the published document (tests in a file run in order).
 test('Publish: inactive with nothing to publish, active after an edit; the public home screen shows the new text', async ({ page }) => {
   const publish = page.getByRole('button', { name: en.Edit.publish });
 

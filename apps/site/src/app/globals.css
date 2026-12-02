@@ -105,7 +105,8 @@
     color: #6e6e73;
   }
 
-  @media (width >= 40rem) {
+  /* more room above on a large window; a phone on its side keeps its little height for the Shelf */
+  @media (width >= 40rem) and (height >= 36rem) {
     .home {
       padding-top: max(4.5rem, env(safe-area-inset-top) + 3.5rem);
     }
