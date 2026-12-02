@@ -8,7 +8,7 @@ export const DRAFT_KEY = 'draft.json';
 /** Read with `storedManifestSchema` to accept a document with no site title yet (the seed does). */
 type Schema = z.ZodType<Manifest>;
 
-/** The published manifest; an empty one when nothing has been published yet. */
+/** The published manifest; an empty one, which only `storedManifestSchema` accepts, when nothing has been published yet. */
 export async function readPublished(content: Storage, schema: Schema = manifestSchema): Promise<Manifest> {
   const raw = await content.get(PUBLISHED_KEY);
   return schema.parse(raw ? JSON.parse(raw.toString('utf8')) : { version: 1, books: [] });
