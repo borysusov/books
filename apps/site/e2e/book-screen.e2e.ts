@@ -168,6 +168,23 @@ test('a drag past the middle Turns, a short drag springs back', async ({ page })
   await expect(counter(page)).toContainText('2 / 3', { timeout: 20_000 });
 });
 
+// #69: from the middle the Page's outer edge eases to the finger; the release rule is unchanged.
+// A Turn counts at release, so the counter shows each decision without waiting for the Sheet to land.
+for (const [name, path, viewport, past] of [
+  ['single', one, sizes.phone, 0.1],
+  ['spread', two, sizes.desktop, -0.4], // past the spine, over the left Page
+] as const) {
+  test(`${name}: a drag from the middle of the Page past the middle Turns, a short one springs back`, async ({ page }) => {
+    test.slow(); // two animated drags in CI's software WebGL
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page, path, viewport);
+    await drag(page, 0.6, past);
+    await expect(counter(page)).toContainText('2 / 3', { timeout: 20_000 });
+    await drag(page, 0.6, 0.55);
+    await expect(counter(page)).toContainText('2 / 3');
+  });
+}
+
 test('reduced motion: a Turn is an instant change', async ({ page }) => {
   await open(page, one);
   await next(page).click();
