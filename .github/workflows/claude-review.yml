@@ -1,11 +1,12 @@
 # Independent review of every PR by Claude, in a fresh context on GitHub's runners.
+# Once per PR, not on every push: a rebase or a fix push would repeat a full review on the owner's quota.
 # Auth: the owner's Claude subscription token (repo secret CLAUDE_CODE_OAUTH_TOKEN), no API billing.
 # Setup and behaviour: https://code.claude.com/docs/en/github-actions
 name: Claude review
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened]
 
 jobs:
   review:
