@@ -67,6 +67,8 @@ export type Stage = {
 const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R → 0
 const EDGE_PX = 20; // no Turn starts this close to the screen's left edge (iOS back swipe)
 const WHEEL_IDLE_MS = 150; // a wheel gap this long ends a gesture (and its momentum)
+// during momentum a |deltaX| over twice the lowest since the Turn plus this many px is a new swipe (tail jitter is ~1 px)
+const WHEEL_RISE_PX = 4;
 // ω·T for the catch-up spring: (1 + ωT)·e^(−ωT) ≈ 0.7 %, so the last step to exact at T is invisible
 const CATCH_UP_OMEGA_T = 7;
 const ORIGIN: Vec2 = { x: 0, y: 0 };
@@ -85,7 +87,8 @@ export class TurnController {
   private wheelAcc = 0;
   private wheelT = -Infinity;
   private wheelDone = false;
-  private wheelLow = 0;
+  /** the lowest |deltaX| since the last wheel Turn */
+  private wheelLow = Infinity;
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.params = params;
@@ -329,7 +332,7 @@ export class TurnController {
     const w = Math.abs(dx);
     // A new gesture: after an idle gap, a reversal, or a clear rise. Momentum only decays, and a swipe made during it
     // brings no idle gap (#155), so a delta well above the lowest since the Turn is a new swipe.
-    if (time - this.wheelT > WHEEL_IDLE_MS || dx * this.wheelAcc < 0 || (this.wheelDone && w > 2 * this.wheelLow + 2)) {
+    if (time - this.wheelT > WHEEL_IDLE_MS || dx * this.wheelAcc < 0 || (this.wheelDone && w > 2 * this.wheelLow + WHEEL_RISE_PX)) {
       this.wheelAcc = 0;
       this.wheelDone = false;
     }
