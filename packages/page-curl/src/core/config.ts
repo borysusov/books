@@ -39,65 +39,6 @@ export const DEFAULTS = {
 };
 
 export type Params = typeof DEFAULTS;
-export type NumKey = { [K in keyof Params]: Params[K] extends number ? K : never }[keyof Params];
-export type BoolKey = { [K in keyof Params]: Params[K] extends boolean ? K : never }[keyof Params];
-
-type Range = { key: NumKey; label: string; min: number; max: number; step: number };
-export const GROUPS: { title: string; ranges: Range[]; checks?: { key: BoolKey; label: string }[] }[] = [
-  {
-    title: 'Radius',
-    ranges: [
-      { key: 'k', label: 'k (R per L)', min: 0, max: 0.5, step: 0.005 },
-      { key: 'rMin', label: 'R min', min: 0, max: 0.3, step: 0.005 },
-      { key: 'rMax', label: 'R max', min: 0, max: 0.4, step: 0.005 },
-      { key: 'rSoft', label: 'soft start L', min: 0, max: 0.4, step: 0.005 },
-      { key: 'taper', label: 'cone (taper)', min: -2, max: 2, step: 0.05 },
-    ],
-  },
-  {
-    title: 'Shading',
-    ranges: [
-      { key: 'backWhite', label: 'back: white share', min: 0, max: 1, step: 0.01 },
-      { key: 'backShade', label: 'back: darken', min: 0, max: 0.3, step: 0.005 },
-      { key: 'selfShadow', label: 'self-shadow', min: 0, max: 0.5, step: 0.005 },
-      { key: 'highlight', label: 'highlight', min: 0, max: 0.4, step: 0.005 },
-      { key: 'hlPos', label: 'highlight pos (×π)', min: 0.5, max: 1, step: 0.01 },
-      { key: 'hlWidth', label: 'highlight width (×π)', min: 0.01, max: 0.5, step: 0.01 },
-    ],
-  },
-  {
-    title: 'Shadows',
-    ranges: [
-      { key: 'shadow', label: 'under-page shadow', min: 0, max: 1, step: 0.01 },
-      { key: 'shadowSigma', label: 'under-page softness ×R', min: 0, max: 3, step: 0.05 },
-      { key: 'flapShadow', label: 'flap shadow', min: 0, max: 1, step: 0.01 },
-      { key: 'flapSigma', label: 'flap softness ×R', min: 0, max: 3, step: 0.05 },
-    ],
-  },
-  {
-    title: 'Gesture & spring',
-    ranges: [
-      { key: 'grabZone', label: 'tap zone (×W)', min: 0.05, max: 0.5, step: 0.01 },
-      { key: 'dragThreshold', label: 'drag threshold px', min: 0, max: 20, step: 1 },
-      { key: 'catchUp', label: 'drag catch-up s', min: 0, max: 0.6, step: 0.01 },
-      { key: 'wheelThreshold', label: 'wheel threshold px', min: 5, max: 200, step: 5 },
-      { key: 'completeAt', label: 'complete at progress', min: 0.1, max: 0.9, step: 0.01 },
-      { key: 'flickVelocity', label: 'flick velocity W/s', min: 0.05, max: 3, step: 0.05 },
-      { key: 'omega', label: 'spring ω rad/s', min: 4, max: 40, step: 0.5 },
-      { key: 'zeta', label: 'spring ζ', min: 0.3, max: 2, step: 0.05 },
-      { key: 'predictMs', label: 'pointer prediction ms', min: 0, max: 30, step: 1 },
-    ],
-  },
-  {
-    title: 'Render',
-    ranges: [
-      { key: 'mesh', label: 'mesh segments', min: 8, max: 256, step: 8 },
-      { key: 'fov', label: 'camera FOV °', min: 1, max: 60, step: 1 },
-      { key: 'dprCap', label: 'DPR cap', min: 1, max: 3, step: 0.5 },
-    ],
-    checks: [{ key: 'wireframe', label: 'wireframe' }],
-  },
-];
 
 /** Keep only known keys with the right types; unknown or missing keys fall back to defaults. */
 export function sanitize(input: unknown): Params {
