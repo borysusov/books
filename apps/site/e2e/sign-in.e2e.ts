@@ -34,6 +34,20 @@ test('a failed sign-in without a known Site language gets the message in the neg
   await expect(page.getByRole('link', { name: be.SignIn.retry })).toHaveAttribute('href', '/be/sign-in');
 });
 
+test('the failed sign-in screen starts no sign-in until "Try again" is clicked', async ({ page }) => {
+  // the sign-in route starts a Google sign-in, and e2e has no Google client: count the requests, answer them here
+  const signIns: string[] = [];
+  await page.route('**/en/sign-in*', (route) => {
+    signIns.push(route.request().url());
+    return route.fulfill({ body: '' });
+  });
+  await page.goto('/en/sign-in/failed');
+  await page.waitForLoadState('networkidle'); // a Link prefetches once hydrated and idle
+  expect(signIns).toEqual([]);
+  await page.getByRole('link', { name: en.SignIn.retry }).click();
+  await expect.poll(() => signIns.length).toBe(1);
+});
+
 const sizes = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
 
 for (const [locale, messages] of Object.entries({ en, be })) {
