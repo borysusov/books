@@ -323,6 +323,7 @@ for (const [row, selector, corner] of [
   ['the ‹ › row', '.book-turns', 0.95],
 ] as const) {
   test(`a corner dragged over ${row} is drawn there`, async ({ page }) => {
+    test.slow(); // an animated drag in CI's software WebGL: 22–27 s of the default 30 s
     await open(page, one);
     const box = await pageBox(page);
     const over = (await page.locator(`${selector}:visible`).boundingBox())!;
@@ -332,7 +333,8 @@ for (const [row, selector, corner] of [
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 }); // a Turn, not a Switch: the axis locks horizontal
     await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 8 });
-    await expect.poll(async () => meanDiff(await grid(page, over), before)).toBeGreaterThan(0.02);
+    // in CI's software WebGL one screenshot can take seconds: 5 s left the poll a single look (#190)
+    await expect.poll(async () => meanDiff(await grid(page, over), before), { timeout: 15_000 }).toBeGreaterThan(0.02);
     await page.mouse.up();
   });
 }
