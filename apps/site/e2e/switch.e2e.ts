@@ -331,6 +331,7 @@ test('pulling past the first Book bounces and nothing Switches', async ({ page }
 });
 
 test('a diagonal drag keeps the axis it started with until release', async ({ page }) => {
+  test.slow(); // four drags in CI's software WebGL: ~18 s alone, past 30 s when the file runs in parallel
   await open(page, one);
   // starts horizontal: a Turn gesture, the vertical part does not Switch
   let move = await pressAt(page, 0.6, 0.5);
