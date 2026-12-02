@@ -237,8 +237,7 @@ for (const [row, selector, corner] of [
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 }); // a Turn, not a Switch: the axis locks horizontal
     await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 8 });
-    await frames(page);
-    expect(meanDiff(await grid(page, over), before)).toBeGreaterThan(0.02);
+    await expect.poll(async () => meanDiff(await grid(page, over), before)).toBeGreaterThan(0.02);
     await page.mouse.up();
   });
 }

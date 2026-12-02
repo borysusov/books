@@ -149,6 +149,10 @@ export class Viewer {
     this.listen();
     this.ro = new ResizeObserver(() => this.layout());
     this.ro.observe(c);
+    // the canvas covers the screen: a new screen size moves it even when the container keeps its size
+    const relayout = () => this.layout();
+    window.addEventListener('resize', relayout);
+    this.off.push(() => window.removeEventListener('resize', relayout));
   }
 
   // ---------- public API ----------
@@ -254,18 +258,18 @@ export class Viewer {
     if (!m) return;
     const { w, h, x: ox, y: oy, spread, pageW: pageCssW } = m;
     // The camera frames the container with the Page (or Spread) centred in it; whole-px offsets keep the Page on the
-    // pixel grid. The canvas covers the viewport, and shows its part of that view, so a lifted Sheet is drawn over
+    // pixel grid. The canvas covers the screen and shows its part of that view, so a lifted Sheet is drawn over
     // whatever is round the Book, up to the screen edges (#70); at rest everything outside the Page stays transparent.
+    // The canvas starts a whole number of px up and left of the container, so it keeps the container's fraction of a
+    // px and the Page lands on the same device pixels as in a container-sized canvas; the extra px covers that fraction.
     const bw = w + 2 * ox;
     const bh = h + 2 * oy;
-    // Whole-px steps back from the container keep the canvas at its fractional offset, so the Page lands on the same
-    // device pixels as when the canvas was the container's size; the extra px covers the last fraction of the screen.
-    const box = this.opts.container.getBoundingClientRect();
-    const cx = Math.ceil(box.left);
-    const cy = Math.ceil(box.top);
-    const sw = window.innerWidth + 1;
-    const sh = window.innerHeight + 1;
-    Object.assign(this.canvas.style, { left: `${-cx}px`, top: `${-cy}px`, width: `${sw}px`, height: `${sh}px` });
+    const rect = this.opts.container.getBoundingClientRect();
+    const left = Math.ceil(rect.left);
+    const top = Math.ceil(rect.top);
+    const screenW = window.innerWidth + 1;
+    const screenH = window.innerHeight + 1;
+    Object.assign(this.canvas.style, { left: `${-left}px`, top: `${-top}px`, width: `${screenW}px`, height: `${screenH}px` });
     const v = this.view;
     v.cssW = w;
     v.cssH = h;
@@ -273,7 +277,7 @@ export class Viewer {
     v.boxH = bh;
     v.dpr = Math.min(window.devicePixelRatio || 1, p.dprCap);
     this.renderer.setPixelRatio(v.dpr);
-    this.renderer.setSize(sw, sh, false);
+    this.renderer.setSize(screenW, screenH, false);
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
     const changed = Math.abs(H - v.pageH) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
@@ -287,7 +291,7 @@ export class Viewer {
     cam.position.set(spread ? 0 : 0.5, H / 2, dist);
     cam.near = dist * 0.05;
     cam.far = dist * 3;
-    cam.setViewOffset(bw, bh, -cx, -cy, sw, sh); // sets the aspect and the projection
+    cam.setViewOffset(bw, bh, -left, -top, screenW, screenH); // sets the aspect and the projection
     this.opts.onLayout?.({ x: spread ? ox + pageCssW : ox, y: oy, w: pageCssW, h });
     this.draw();
     void this.textures.upgrade(m.pageLong).then((changed) => changed && this.draw());
