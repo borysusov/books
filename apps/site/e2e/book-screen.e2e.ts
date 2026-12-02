@@ -477,7 +477,7 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.002);
 });
 
-test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover fills its Board (#154)', async ({ page }) => {
+test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the whole Cover shows (#154, #198)', async ({ page }) => {
   const three = '/en/books/placeholder-three';
   const pageAspect = 1536 / 2048; // the placeholder Pages; the Cover is 4% wider
   await open(page, three);
@@ -485,7 +485,7 @@ test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the 
   expect(box.width / box.height).toBeCloseTo(pageAspect, 2);
 
   // the cube's static face of that Cover, half way into a Switch from placeholder-two: the Pages keep their shape, the
-  // Cover fills the Board round them (cropped, not stretched), as the curl draws it
+  // Cover is as tall as the Board round them and keeps its own shape, nothing cropped, as the curl draws it (#198)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, two);
   const view = (await page.locator('.book-view:visible').boundingBox())!;
@@ -494,14 +494,14 @@ test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the 
   await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.65, { steps: 12 });
   const face = page.locator('.cube [data-face=to] .cube-page');
   await expect(face.locator('img')).toBeVisible();
-  const [w, h, cw, ch, fit] = await face.evaluate((el: HTMLElement) => {
-    const img = el.querySelector('img')!;
-    return [el.offsetWidth, el.offsetHeight, img.offsetWidth, img.offsetHeight, getComputedStyle(img).objectFit] as const;
+  const [w, h, cw, ch] = await face.evaluate((el: HTMLElement) => {
+    const cover = el.querySelector<HTMLElement>('.face-cover')!;
+    return [el.offsetWidth, el.offsetHeight, cover.offsetWidth, cover.offsetHeight] as const;
   });
   expect(w / h).toBeCloseTo(pageAspect, 2);
   const board = Math.floor(BOARD * w);
-  expect([cw, ch]).toEqual([w + board, h + 2 * board]);
-  expect(fit).toBe('cover');
+  expect(ch).toBe(h + 2 * board);
+  expect(cw / ch).toBeCloseTo(pageAspect * 1.04, 2);
   await page.mouse.up();
 });
 

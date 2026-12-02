@@ -38,8 +38,8 @@ const boardColour = /* glsl */ `
   float inOutline(vec2 p) {
     vec2 a = vec2(abs(p.x), p.y);
     float r = a.x < 0.5 * uRect.x ? uCorner.x : uCorner.y;
-    vec2 half_ = 0.5 * vec2(uRect.x, uRect.z - uRect.y);
-    vec2 q = abs(a - vec2(half_.x, uRect.y + half_.y)) - half_ + r;
+    vec2 halfSize = 0.5 * vec2(uRect.x, uRect.z - uRect.y);
+    vec2 q = abs(a - vec2(halfSize.x, uRect.y + halfSize.y)) - halfSize + r;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; // signed: < 0 inside
     return clamp(0.5 - d / max(fwidth(d), 1e-6), 0.0, 1.0);
   }
@@ -243,7 +243,7 @@ export const underFragment = /* glsl */ `
       vec3 c = uSeeThrough > 0.5 ? mix(t, vec3(1.0), uBackWhite) * (1.0 - uBackShade) : t;
       gl_FragColor = vec4(c * (1.0 - s), a);
     } else {
-      gl_FragColor = vec4(0.0, 0.0, 0.0, s);
+      gl_FragColor = vec4(0.0, 0.0, 0.0, s * a);
     }
     #include <colorspace_fragment>
   }
