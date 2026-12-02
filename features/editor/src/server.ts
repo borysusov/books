@@ -1,7 +1,7 @@
 // Server only: what Edit mode's Server Actions do, given the content store (the app binds it).
 import { getOwner } from '@books/auth';
 import { LOCALES } from '@books/books';
-import { discardDraft, publishDraft, setBookText, setSiteText, type Storage } from '@books/books/node';
+import { BOOK_FIELDS, SITE_FIELDS, discardDraft, publishDraft, setBookText, setSiteText, type Storage } from '@books/books/node';
 
 /** A piece of Owner text: the site's, or with `slug` a Book's (its printed Title ignores `locale`). */
 export type SaveInput = {
@@ -17,25 +17,22 @@ export type SaveResult = { etag: string } | { error: 'conflict' | 'unauthorized'
 /** What Publish and Discard return: a code only. */
 export type DoneResult = 'ok' | 'unauthorized' | 'failed';
 
-const SITE_FIELDS = ['siteTitle', 'intro', 'endNote'] as const;
-const BOOK_FIELDS = ['title', 'titleTranslation', 'description'] as const;
-const has = (list: readonly string[], x: unknown) => list.includes(x as string);
+const isIn = <T>(list: readonly T[], x: unknown): x is T => list.includes(x as T);
 
 /** Saves one piece of Owner text to the Draft, for a signed-in Owner only. `input` comes from the browser, so it is checked. */
 export async function saveText(content: Storage, input: Partial<Record<keyof SaveInput, unknown>>): Promise<SaveResult> {
   if (!(await getOwner())) return { error: 'unauthorized' };
   const { field, locale, slug, value, etag } = input;
-  const valid =
-    ((has(SITE_FIELDS, field) && slug === undefined) || (has(BOOK_FIELDS, field) && typeof slug === 'string')) &&
-    (LOCALES as readonly unknown[]).includes(locale) &&
-    typeof value === 'string' &&
-    (etag === null || typeof etag === 'string');
-  if (!valid) return { error: 'failed' };
+  if (!isIn(LOCALES, locale) || typeof value !== 'string' || !(etag === null || typeof etag === 'string')) return { error: 'failed' };
+  const save =
+    isIn(BOOK_FIELDS, field) && typeof slug === 'string'
+      ? () => setBookText(content, { slug, field, locale, value }, etag)
+      : isIn(SITE_FIELDS, field) && slug === undefined
+        ? () => setSiteText(content, { field, locale, value }, etag)
+        : null;
+  if (!save) return { error: 'failed' };
   try {
-    const text = input as SaveInput;
-    const saved = has(BOOK_FIELDS, field)
-      ? await setBookText(content, text as Parameters<typeof setBookText>[1], text.etag)
-      : await setSiteText(content, text as Parameters<typeof setSiteText>[1], text.etag);
+    const saved = await save();
     return saved === 'conflict' ? { error: 'conflict' } : saved;
   } catch {
     return { error: 'failed' };
