@@ -389,7 +389,7 @@ Still open:
 | ~~Home screen, Book-to-Book flip, Apple guidelines~~ | resolved 2026-12-01 in the design session |
 | ~~Graph-paper look of Edit mode; Widget types, grid and snapping, undo depth~~ | resolved 2026-12-01 in the Edit mode session: no graph paper, fixed home layout, no grid, no app-wide undo |
 | Page aspect ratios of the three Books | taken from the scans when they arrive |
-| Podcast URLs: where the podcasts live now, one per printed QR path (`/pc/<slug>`) or one for all, and the URL for the Podcasts link | the Owner provides them; until then no redirect rules and no Podcasts link (its URL goes into `site.json` next to the Book folders, #156) |
+| Podcasts behind the printed QR paths | URLs received 2026-12-02 and kept outside the repo; the Podcasts link goes to the publisher's podcast profile (its URL goes into `site.json` next to the Book folders, #156). Each `/pc/<slug>` leads to that Book's episodes: one episode = a redirect to it, several = a list. A Book's back-cover QR may carry another Book's path; the target follows the path, not the Book. Open: whether the author still has the podcast account. Yes = the lists are playlists there and every path is a Cloudflare redirect, no code. No = a plain page of ours at `/pc/<slug>` with the episode links, taken from the private content, never the repo. |
 | ~~Domain name~~ | resolved 2026-12-02 in the deploy session: `gotopole.by` (see "Deploy") |
 | ~~Sound and haptics~~ | resolved 2026-12-01: none |
 | ~~Package name and licence for `page-curl`~~ | resolved 2026-12-01: MIT for the whole repo; `page-curl` stays a workspace package and is not published to npm |
