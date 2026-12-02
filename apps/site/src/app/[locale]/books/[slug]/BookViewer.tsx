@@ -45,6 +45,11 @@ const ended = new Set<string>();
 const coverResets = new Map<string, Set<() => void>>();
 /** The Shelf has been on screen in this tab, so the browser has its Cover copies: the closed Book costs no download. */
 let shelfSeen = false;
+/**
+ * The Visitor has just left the Shelf: the next Book screen came by an Opening, and its Cover Turns once by itself
+ * (docs/plan.md "Opening", #161). The first viewer to start takes it, so a later Switch does not Turn.
+ */
+let leftShelf = false;
 
 /**
  * On the home screen: a Book opened from the Shelf after its End card starts at the Cover; any other Page is kept.
@@ -53,11 +58,16 @@ let shelfSeen = false;
 export function ForgetEndCards() {
   useEffect(() => {
     shelfSeen = true;
+    leftShelf = false;
     for (const slug of ended) {
       remembered.delete(slug);
       for (const reset of coverResets.get(slug) ?? []) reset();
     }
     ended.clear();
+    // Next hides the home screen it leaves, which runs this cleanup
+    return () => {
+      leftShelf = true;
+    };
   });
   return null;
 }
@@ -312,7 +322,18 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   // the steps of the counter: every Sheet turned, and the Cover before them; the End card is the last (docs/plan.md "Counter")
   const steps = openAt(pages.length, pages.length, spread).turned + 1;
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
-  // reduced motion: the spring settles within a frame, so a Turn is an instant change
+  // after an Opening onto the Cover, the Cover Turns once by itself as soon as the curl is in (#161); on a remembered
+  // Page it does not. Taken once no View Transition runs: the curl starts then (useAfterTransition)
+  const openCover = useRef(false);
+  const takeOpening = useEffectEvent(() => {
+    if (!leftShelf) return; // Strict Mode runs the effect twice: the second run keeps the first one's answer
+    openCover.current = pagesShown === 0;
+    leftShelf = false;
+  });
+  useEffect(() => {
+    if (afterTransition) takeOpening();
+  }, [afterTransition]);
+  // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too)
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
 
   const onPageChange = useCallback(
@@ -324,6 +345,10 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
       setPagesShown(n);
       setReady(true);
       onReady?.();
+      if (openCover.current) {
+        openCover.current = false;
+        if (i === 0) curl.current?.next();
+      }
     },
     [spread, pages.length, slug, onReady],
   );

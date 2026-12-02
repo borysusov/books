@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { DEFAULTS, type Params } from './config';
 import { fitPage } from './frame';
+import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, type PageSource } from './textures';
@@ -50,6 +51,7 @@ const uniforms = () => ({
   uG: { value: new Vector2() },
   uSize: { value: new Vector2(1, 1) },
   uLift: { value: 0 },
+  uStiff: { value: -1 },
   uShadow: { value: 0 },
   uShadowSigma: { value: 0 },
   uFlapShadow: { value: 0 },
@@ -366,6 +368,8 @@ export class Viewer {
     u.uShadowSigma.value = p.shadowSigma;
     u.uFlapShadow.value = p.flapShadow;
     u.uFlapSigma.value = p.flapSigma;
+    // the Cover Turns as a stiff board, and casts a board's shadow (#161)
+    u.uStiff.value = t?.sheet === 0 && t.axis ? boardAngle(this.ctrl.turnedPart(t)) : -1;
     if (t?.axis) {
       u.uP0.value.set(t.axis.p0.x, t.axis.p0.y);
       u.uN.value.set(t.axis.n.x, t.axis.n.y);

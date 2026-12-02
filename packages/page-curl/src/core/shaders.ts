@@ -11,6 +11,7 @@ const common = /* glsl */ `
   uniform vec2 uG;       // grab point
   uniform vec2 uSize;    // sheet size (W, H) in sheet coordinates
   uniform float uLift;   // sin(π · turn progress): 0 flat, 1 half turned, 0 fully turned
+  uniform float uStiff;  // the Cover, a stiff board: its angle about the spine (boardAngle); < 0 for a Page's curl
 
   float localR(vec2 v) {
     if (uTaper == 0.0) return uR;
@@ -80,6 +81,16 @@ const shadows = /* glsl */ `
     float sigma = uShadowSigma * r + 0.004;
     return uShadow * uLift * k * exp(-max(d - e, 0.0) / sigma);
   }
+
+  // Shadow from the Cover turning as a stiff board (uStiff) at x: it falls off from the board's footprint on the page
+  // plane, between the spine and its outer edge, softer the higher the board stands.
+  // ponytail: the edge is at the Page's width, not the Board's (~3% short); hidden under the board but at a low angle
+  float boardShadow(float x) {
+    float edge = cos(uStiff);
+    float dist = max(max(min(0.0, edge) - x, x - max(0.0, edge)), 0.0);
+    float sigma = 0.15 * uShadowSigma * sin(uStiff) + 0.004;
+    return uShadow * uLift * exp(-dist / sigma);
+  }
 `;
 
 export const sheetVertex = /* glsl */ `
@@ -93,7 +104,9 @@ export const sheetVertex = /* glsl */ `
     float d = dot(v - uP0, uN);
     float r = localR(v);
     vec3 p = vec3(v, 0.0);
-    if (d > 0.0) {
+    if (uStiff >= 0.0) {
+      p = vec3(v.x * cos(uStiff), v.y, v.x * sin(uStiff));
+    } else if (d > 0.0) {
       if (r <= 0.0) {
         p.xy -= 2.0 * d * uN;
       } else if (d < PI * r) {
@@ -128,13 +141,13 @@ export const sheetFragment = /* glsl */ `
   void main() {
     float d = dot(vXY - uP0, uN);
     float r = localR(vXY);
-    float t = d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
+    float t = uStiff >= 0.0 ? uStiff : d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
     vec3 c;
     float m;
     if (gl_FrontFacing) {
       c = texture2D(uFront, vUv).rgb;
       m = 1.0 - uSelfShadow * (1.0 - cos(min(t, 0.5 * PI)));
-      if (d <= 0.0) m *= 1.0 - flapShadow(vXY, d, r);
+      if (d <= 0.0 && uStiff < 0.0) m *= 1.0 - flapShadow(vXY, d, r);
     } else {
       // the back Page lies on the Page's place: round it, the Cover's back is the Board
       vec2 q = vec2(1.0 - vXY.x, vXY.y / uSize.y);
@@ -193,7 +206,7 @@ export const underFragment = /* glsl */ `
     if (uActive > 0.5) {
       float d = dot(vXY - uP0, uN);
       float r = localR(vXY);
-      s = d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
+      s = uStiff >= 0.0 ? boardShadow(vXY.x) : d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
     }
     if (!onPage) {
       gl_FragColor = vec4(board() * (1.0 - s), 1.0);

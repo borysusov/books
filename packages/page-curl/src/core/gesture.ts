@@ -462,7 +462,7 @@ export class TurnController {
   }
 
   /** How far a Sheet is over, 0 (flat on the right) to 1 (flat on the left); 0.5 is about upright. */
-  private turnedPart(t: Turn): number {
+  turnedPart(t: Turn): number {
     if (!t.axis) return 0;
     const lMax = spineLimit(t.g, t.axis.n, this.spine);
     return lMax > 0 ? Math.min(1, t.axis.l / lMax) : 0;
