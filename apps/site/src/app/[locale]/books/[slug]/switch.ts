@@ -1,3 +1,5 @@
+import { wheelStep, type WheelGesture } from '@books/page-curl/wheel';
+
 /**
  * The Switch's spring: the cube's turn in quarter turns (0 = the current face, ±1 = the neighbouring one).
  * Underdamped for a slight overshoot; ω and ζ give a settle in ~0.3–0.5 s (docs/plan.md "Apple guidelines").
@@ -38,22 +40,13 @@ export function completes(x: number, v: number): boolean {
 }
 
 const WHEEL_THRESHOLD = 40; // CSS px, as for a horizontal wheel Turn
-const WHEEL_IDLE_MS = 150; // a wheel gap this long ends a gesture (and its momentum)
 
-export type Wheel = { acc: number; t: number; done: boolean };
+export type Wheel = WheelGesture;
 
 /**
- * A wheel / trackpad event (CSS px, ms): ±1 (down: the next Book) once per mostly vertical gesture, when |ΣdeltaY|
- * passes the threshold; later events, momentum included, give 0 until the wheel goes idle. Momentum never reverses, so
- * an event the other way starts a new gesture at once.
+ * A wheel / trackpad event (CSS px, ms): ±1 (down: the next Book) once per mostly vertical swipe, when |ΣdeltaY| passes
+ * the threshold; momentum gives 0. Turns and Switches share one "new swipe" rule (`wheelStep`).
  */
 export function wheelSwitch(w: Wheel, dx: number, dy: number, time: number): -1 | 0 | 1 {
-  if (Math.abs(dy) <= Math.abs(dx)) return 0;
-  if (time - w.t > WHEEL_IDLE_MS || dy * w.acc < 0) Object.assign(w, { acc: 0, done: false });
-  w.t = time;
-  if (w.done) return 0;
-  w.acc += dy;
-  if (Math.abs(w.acc) < WHEEL_THRESHOLD) return 0;
-  w.done = true;
-  return w.acc > 0 ? 1 : -1;
+  return Math.abs(dy) > Math.abs(dx) ? wheelStep(w, dy, time, WHEEL_THRESHOLD) : 0;
 }

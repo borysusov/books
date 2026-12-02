@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./react": "./src/react/index.ts",
     "./pick": "./src/core/pick.ts",
-    "./frame": "./src/core/frame.ts"
+    "./frame": "./src/core/frame.ts",
+    "./wheel": "./src/core/wheel.ts"
   },
   "bin": {
     "page-curl-placeholders": "./scripts/make-placeholders.mjs"
