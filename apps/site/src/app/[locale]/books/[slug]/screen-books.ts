@@ -1,30 +1,22 @@
-import { localizeElement, type Book, type Manifest, type PageImage } from '@books/books';
-import { getTranslations } from 'next-intl/server';
-import { ownerLocale, type Locale } from '../../../../i18n/routing';
+import type { Book, Manifest, PageImage } from '@books/books';
 import type { ScreenBook } from './BookScreen';
 
 // every web copy: the viewer picks one for the device (docs/plan.md "Textures")
 const copies = (img: PageImage) => img.variants.map(({ w, h, webp }) => ({ w, h, url: webp }));
 
 /**
- * `shelf` as the Book screen needs it, in Site language `locale`, with `endNote` (the End card's note in every Site
- * language); `edit`: with the text in every Site language, to edit.
+ * `shelf` as the Book screen needs it, with `endNote` (the End card's note, one for every Book), the Owner text in
+ * every Site language: the screen shows the Site language's and switches it in place (#188). `edit`: the edit Book screen.
  */
-export async function screenBooks(shelf: Book[], locale: Locale, endNote: Manifest['endNote'] = {}, edit = false): Promise<ScreenBook[]> {
-  const content = ownerLocale(locale);
-  const t = await getTranslations({ locale, namespace: 'Book' });
+export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, edit = false): ScreenBook[] {
   // read at build time on the public screen (it is static), so a new address needs a redeploy; unset = no button
   const email = process.env.CONTACT_EMAIL;
-  // one note for every Book, in the Site language or the usual fallback; none in any language = no note
-  const note = localizeElement(endNote, content);
   return shelf.map((b) => ({
     slug: b.slug,
     title: b.title,
     language: b.language,
     layout: b.layout,
-    translated: b.titleTranslation[content],
-    description: localizeElement(b.description, content, b.language),
-    texts: edit ? { titleTranslation: b.titleTranslation, description: b.description } : undefined,
+    texts: { titleTranslation: b.titleTranslation, description: b.description },
     cover: b.cover,
     pages: [b.cover, ...b.pages].map(copies),
     blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
@@ -32,9 +24,9 @@ export async function screenBooks(shelf: Book[], locale: Locale, endNote: Manife
     aspect: (b.pages[0] ?? b.cover).w / (b.pages[0] ?? b.cover).h,
     end: {
       tone: b.tone,
-      note,
-      contactHref: email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: b.title }))}` : undefined,
-      edit: edit ? { texts: endNote, locale: content } : undefined,
+      notes: endNote,
+      contact: email ? { email, title: b.title } : undefined,
+      edit,
     },
   }));
 }

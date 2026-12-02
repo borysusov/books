@@ -46,6 +46,30 @@ test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept
   await expect(page.locator('main > p')).toHaveText(published!);
 });
 
+test('the language switcher changes the edited language in place: the text typed next is saved in that language (#188)', async ({ page }) => {
+  await page.goto('/en/edit');
+  await hydrated(page);
+  const intro = page.locator('p.editable');
+  const english = await intro.textContent();
+  await page.getByRole('button', { name: /: / }).click();
+  await page.getByRole('menuitem', { name: 'Polski', exact: true }).click();
+  await expect(page).toHaveURL('/pl/edit');
+  const type = async (text: string) => {
+    await intro.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
+  };
+  const text = `Placeholder intro pl ${Date.now()}`;
+  await type(text);
+  await page.goto('/pl/edit');
+  await expect(intro).toHaveText(text);
+  await type('Ilustrowane książki dla dzieci.'); // the seed's (features/books/src/seed.ts): i18n.e2e.ts expects it once published
+  await page.goto('/en/edit');
+  await expect(intro).toHaveText(english!);
+});
+
 test('pasting formatted text inserts plain text', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/en/edit');

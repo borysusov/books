@@ -29,6 +29,6 @@ export default async function BookScreenPage({ params }: PageProps<'/[locale]/bo
   const start = shelf.findIndex((b) => b.slug === slug);
   if (start < 0) notFound();
   // every Book on the Shelf, so a Switch needs no request
-  const books = await screenBooks(shelf, locale as Locale, (await getSiteText()).endNote);
+  const books = screenBooks(shelf, (await getSiteText()).endNote);
   return <BookScreen books={books} start={start} />;
 }

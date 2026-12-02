@@ -1,13 +1,14 @@
 'use client';
 
 import { EditableText, type SaveInput } from '@books/editor';
-import type { PageImage } from '@books/books';
+import { localizeElement, type PageImage } from '@books/books';
 import { fitPage, openAt, pagesShown as shownAt, type Box } from '@books/page-curl/frame';
 import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { ownerLocale } from '../../../../i18n/routing';
 import { endCardColours } from './tone';
 
 // three.js stays out of the server bundle and out of every other chunk
@@ -30,8 +31,8 @@ export function useMedia(query: string) {
 }
 
 /**
- * Pages shown per Book (0 = the Cover, the page count = the End card), in memory for this tab: a language switch or
- * a Spread ↔ one-Page change reopens the same Page; a fresh visit starts at the Cover (docs/plan.md "Position memory").
+ * Pages shown per Book (0 = the Cover, the page count = the End card), in memory for this tab: a Spread ↔ one-Page
+ * change, a Switch back or another way back to the Book reopens the same Page; a fresh visit starts at the Cover (docs/plan.md "Position memory").
  */
 export const remembered = new Map<string, number>();
 /** The Books whose remembered position is the End card. */
@@ -164,8 +165,8 @@ function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cov
 
 /**
  * The Book at its open Page or End card, as a still image under the canvas (the Switch's `Face`): where the Opening
- * lands and what going back shrinks on any Page, and what shows until the curl has drawn, so a new curl (a language
- * switch, the Opening) is never a blank Book (#157, #160). The Book's box is measured before the View Transition's
+ * lands and what going back shrinks on any Page, and what shows until the curl has drawn, so a new curl (the Opening)
+ * is never a blank Book (#157). The Book's box is measured before the View Transition's
  * snapshot.
  */
 function BookStill({ slug, face, hidden }: { slug: string; face: (box: Box) => ReactNode; hidden: boolean }) {
@@ -251,12 +252,12 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
 export type End = {
   /** The Book's tone (the Cover's main colour); without one, a neutral warm grey. */
   tone: string | undefined;
-  /** The Owners' End card note; `lang` only when it is not in the Site language (a fallback). */
-  note: { text: string; lang: string | undefined } | undefined;
-  /** The `mailto:` link; without one the End card has no e-mail button. */
-  contactHref: string | undefined;
-  /** On the edit Book screen: the note in every Site language, edited in place in `locale`. */
-  edit?: { texts: Partial<Record<SaveInput['locale'], string>>; locale: SaveInput['locale'] };
+  /** The Owners' End card note in every Site language: the card shows the Site language's (or its fallback). */
+  notes: Partial<Record<SaveInput['locale'], string>>;
+  /** The e-mail button's address and the printed Title for its subject; without one the End card has no e-mail button. */
+  contact: { email: string; title: string } | undefined;
+  /** On the edit Book screen: the note is edited in place, in the Site language. */
+  edit?: boolean;
 };
 
 /**
@@ -264,8 +265,10 @@ export type End = {
  * printed Book's back cover: an endpaper in the Book's tone, in the Board the curl draws round every Page (#73, #154).
  * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
  */
-export function EndCard({ hidden, still, tone, note, contactHref, edit }: End & { hidden?: boolean; still?: boolean }) {
+export function EndCard({ hidden, still, tone, notes, contact, edit }: End & { hidden?: boolean; still?: boolean }) {
   const t = useTranslations('Book');
+  const content = ownerLocale(useLocale());
+  const note = localizeElement(notes, content);
   return (
     // inert: out of the Tab order while it is under the Pages
     <div className={still ? 'end-still' : 'end-card'} style={endCardColours(tone) as CSSProperties} aria-hidden={hidden} inert={hidden}>
@@ -273,15 +276,15 @@ export function EndCard({ hidden, still, tone, note, contactHref, edit }: End & 
         <h2>{t('endTitle')}</h2>
         <p className="secondary">{t('endBody')}</p>
         {edit && !still ?
-          <EditableText as="p" field="endNote" locale={edit.locale} texts={edit.texts} />
+          <EditableText as="p" field="endNote" locale={content} texts={notes} />
         : note && (
             <p className="secondary" lang={note.lang}>
               {note.text}
             </p>
           )
         }
-        {contactHref && (
-          <a href={contactHref} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
+        {contact && (
+          <a href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
             {t('contact')}
           </a>
         )}
@@ -309,8 +312,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   });
   // in render, not an effect: a hidden Screen's effects are torn down, and it is a hidden one the Shelf must reach
   if (!coverResets.get(slug)?.has(reset)) coverResets.set(slug, (coverResets.get(slug) ?? new Set()).add(reset));
-  // Next shows a Screen it kept hidden as it was, but the Book may have moved since on another one (the same Book in
-  // another Site language): before paint, catch up with the remembered position
+  // Next shows a Screen it kept hidden as it was, but the Book may have moved since on another one (a Switch to it
+  // from another Book's Screen): before paint, catch up with the remembered position
   const catchUp = useEffectEvent(() => {
     const n = remembered.get(slug) ?? 0;
     if (n === pagesShown) return;
@@ -398,7 +401,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
           <span aria-hidden className="glyph">‹</span>
         </Button>
         <p className="book-counter secondary" aria-live="polite">
-          {/* from the first frame on a remembered position, under its still image (a language switch, #160) */}
+          {/* from the first frame on a remembered position, under its still image (the Opening, #157) */}
           {(ready || remembered.has(slug)) && (
             <>
               <span aria-hidden>

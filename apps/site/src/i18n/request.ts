@@ -4,9 +4,12 @@ import en from '../../messages/en.json';
 import { pseudoLocale, routing } from './routing';
 import { pseudolocalizeAll } from './pseudo';
 
+/** Site language `locale`'s messages. */
+export const loadMessages = async (locale: (typeof routing.locales)[number]) =>
+  locale === pseudoLocale ? pseudolocalizeAll(en) : ((await import(`../../messages/${locale}.json`)).default as typeof en);
+
 export default getRequestConfig(async ({ requestLocale }) => {
   const requested = await requestLocale;
   const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
-  const messages = locale === pseudoLocale ? pseudolocalizeAll(en) : (await import(`../../messages/${locale}.json`)).default;
-  return { locale, messages };
+  return { locale, messages: await loadMessages(locale) };
 });
