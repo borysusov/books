@@ -51,7 +51,7 @@ test('an unknown slug shows the not-found screen in the Site language', async ({
 });
 
 test('the top bar, the Title rows and the Book; nothing scrolls, every control is at least 44×44', async ({ page }) => {
-  await open(page, one, sizes.phone);
+  await open(page, one);
   await expect(page).toHaveTitle('Книга-заглушка');
   await expect(page.getByRole('link', { name: en.Book.back })).toHaveAttribute('href', '/en');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Книга-заглушка');
@@ -69,15 +69,30 @@ test('the top bar, the Title rows and the Book; nothing scrolls, every control i
   }
 });
 
-test('under 500 px tall the Title rows go and ‹ › sit over the sides of the Book', async ({ page }) => {
-  await open(page, one, sizes.landscape);
-  await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
-  const view = (await page.locator('.book-view').boundingBox())!;
-  const [p, n] = [(await prev(page).boundingBox())!, (await next(page).boundingBox())!];
-  expect(p.x).toBeLessThan(view.x + 10);
-  expect(n.x + n.width).toBeGreaterThan(view.x + view.width - 10);
-  expect(p.y).toBeGreaterThan(view.y);
-});
+// #211: on a phone the Book screen is the Book and the back arrow; the rest stays for screen readers only
+for (const size of ['phone', 'landscape'] as const) {
+  test(`${size}: only the Book and the back arrow show, the Book as large as fits`, async ({ page }) => {
+    const viewport = sizes[size];
+    await open(page, one, viewport);
+    const back = page.getByRole('link', { name: en.Book.back });
+    await expect(back).toBeInViewport();
+    const box = (await back.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    for (const hidden of ['.book-titles', '.book-turns', '.book-dots', '.book-bar > div']) {
+      const r = await page.locator(hidden).evaluate((e) => e.getBoundingClientRect());
+      expect(r.width * r.height, hidden).toBeLessThanOrEqual(1);
+    }
+    // still there for screen readers
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Книга-заглушка');
+    await expect(next(page)).toHaveCount(1);
+    // the Book's box is the whole screen but the 0.25rem side gutters, and the arrow does not cover the Page
+    const view = (await page.locator('.book-view').boundingBox())!;
+    expect(view.height).toBe(viewport.height);
+    expect(view.width).toBe(viewport.width - 8);
+    const p = await pageBox(page);
+    expect(box.y + box.height <= p.y || box.x + box.width <= p.x).toBe(true);
+  });
+}
 
 test('one Page on phones, a Spread on wide screens; a `single` Book is always one Page', async ({ page }) => {
   await open(page, two, sizes.phone);
@@ -138,7 +153,8 @@ for (const [name, path, slug, viewport] of [
 ] as const) {
   test(`the End card is the inside of the back cover in the Book's tone, ${name}`, async ({ page }) => {
     await open(page, path, viewport);
-    for (let i = 0; i < 3; i++) await next(page).click(); // both Books are three Turns long
+    // both Books are three Turns long; on a phone › is there for screen readers only (#211)
+    for (let i = 0; i < 3; i++) await next(page).dispatchEvent('click');
     const card = page.locator('.end-card');
     await expect(card).toHaveAttribute('aria-hidden', 'false');
     const colours = endCardColours(toneOf(slug));
@@ -169,14 +185,16 @@ for (const [name, path, slug, viewport] of [
       ];
       for (const strip of strips) expect(near(await mean(page, strip), board), `Turn ${i + 1}, ${JSON.stringify(strip)}`).toBe(true);
       // a single Page's spine is its left edge: the background shows there, not the Board
-      if (path === one) expect(near(await mean(page, { x: p.x - b * 0.75, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }), board)).toBe(false);
+      // (on a phone the Page fills the screen's width, #211: only the side gutter is left of it)
+      const spine = Math.max(0, p.x - b * 0.75);
+      if (path === one) expect(near(await mean(page, { x: spine, y: p.y + p.height * 0.25, width: Math.min(b * 0.5, p.x - spine), height: p.height * 0.5 }), board)).toBe(false);
     }
   });
 }
 
 /** Clicks › to the `n`th of `m` Turns (the last one shows the End card) and waits until it is drawn. */
 const turn = async (page: Page, n: number, m: number) => {
-  await next(page).click();
+  await next(page).dispatchEvent('click'); // on a phone › is there for screen readers only (#211)
   if (n < m) await expect(counter(page)).toContainText(`${n + 1} /`);
   else await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
   await frames(page);

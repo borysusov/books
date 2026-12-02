@@ -39,7 +39,7 @@ const sampleTurn = (page: Page, ms: number) =>
   );
 
 test('Book dots: one button per Book in Shelf order, named with its Title, at least 44×44; a tap Switches to it', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no dots (#211)
   await open(page, one);
   await expect(dots(page)).toHaveText(['', '', '']);
   for (const [i, dot] of (await dots(page).all()).entries()) {
@@ -515,7 +515,8 @@ for (const [width, height] of [
     await expectSeamlessSwap(page, () => swipe(page, 0.8, 0.3), false);
     await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
     // onto the End card, by Book dot
-    await expectSeamlessSwap(page, () => dots(page).nth(1).click(), true);
+    // on a phone the dots are there for screen readers only (#211)
+    await expectSeamlessSwap(page, () => dots(page).nth(1).dispatchEvent('click'), true);
     await atEnd();
     // onto a Spread (a Page on a phone) in the middle of the Book
     await page.keyboard.press('ArrowLeft');

@@ -363,7 +363,8 @@
 
   /*
    * The Book screen: one viewport tall, never scrolls. Top bar, Title rows, the Book in the remaining space,
-   * ‹ n / m › at the bottom. Under 500 px tall (a phone on its side) the Title rows go and the controls overlay the Book.
+   * ‹ n / m › at the bottom. Under 500 px tall (a phone on its side) the edit screen's Title rows go and its controls
+   * overlay the Book; on a phone the public screen is the Book and the back arrow only (#211, at the end).
    */
   .book-screen {
     /* the Board's and the endpaper's faint grain; the curl draws its own (shaders.ts) */
@@ -697,6 +698,39 @@
       font-size: 0.75rem;
       background: rgb(255 255 255 / 0.9);
       color: #1d1d1f;
+    }
+  }
+
+  /*
+   * On a phone (#211) the public Book screen is the Book, as large as fits in the safe area, and the back arrow over
+   * its top-left corner. The rest (ⓘ, language switcher, Title rows, Turn buttons, counter, Book dots) is hidden from
+   * sight but kept for screen readers. The edit Book screen keeps everything.
+   */
+  @media (width < 40rem), (max-height: 499.98px) {
+    .book-screen:not([data-edit]) {
+      position: relative;
+      grid-template-rows: minmax(0, 1fr);
+
+      .book-bar {
+        position: absolute;
+        z-index: 3; /* over the viewer's canvas and the Turn row */
+        top: env(safe-area-inset-top);
+        left: max(0.25rem, env(safe-area-inset-left));
+      }
+
+      .book-titles {
+        display: grid; /* dropped under 500 px tall (above): here screen readers keep them */
+      }
+
+      :is(.book-bar > div, .book-titles, .book-turns, .book-dots) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        padding: 0;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
     }
   }
 }
