@@ -12,7 +12,11 @@ import { signInAsOwner } from './owner';
 // (`default` mode opts this file out of `fullyParallel`).
 test.describe.configure({ mode: 'default' });
 
-test.beforeEach(({ page }) => signInAsOwner(page));
+test.beforeEach(({ page }, testInfo) => {
+  // CI's --repeat-each=3 puts the repeats on other workers, where they race for the one Draft: run each test once
+  test.skip(testInfo.repeatEachIndex > 0, 'Edit mode tests share one Draft');
+  return signInAsOwner(page);
+});
 
 test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept on reload, not on the public home screen', async ({ page }) => {
   await page.goto('/en');
