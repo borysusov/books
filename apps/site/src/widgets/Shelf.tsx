@@ -1,6 +1,6 @@
 import type { Book } from '@books/books';
 import Link from 'next/link';
-import { CoverPicture, ForgetEndCards, Opening } from '../app/[locale]/books/[slug]/BookViewer';
+import { CoverPicture, ForgetPositions, Opening } from '../app/[locale]/books/[slug]/BookViewer';
 import type { CSSProperties } from 'react';
 import { ShelfList } from './ShelfList';
 
@@ -12,7 +12,7 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
   if (!books.length) return null;
   return (
     <>
-      <ForgetEndCards />
+      <ForgetPositions />
       <ShelfList className="shelf">
         {books.map(({ id, slug, title, language, cover }, i) => (
           <li key={id} style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}>

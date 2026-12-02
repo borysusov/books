@@ -219,6 +219,30 @@ test('the counter follows each click on ›, before the Sheet lands', async ({ p
   await expect(counter(page)).toContainText('2 / 4', beforeLanding);
 });
 
+// #195: the canvas is see-through where no Sheet lies yet (the left of a Spread while the Cover Turns), so the still
+// image under it must not show the Page the Turn is heading for
+test('while a Sheet is in flight the still image under the canvas is hidden, from the frame the Turn is counted', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, two);
+  await expect(counter(page)).toContainText('1 / ');
+  await page.evaluate(() => {
+    const w = window as unknown as { seen: { counted: boolean; still: boolean }[] };
+    w.seen = [];
+    const tick = () => {
+      const counted = !!document.querySelector('.book-counter:not(:empty)')?.textContent?.startsWith('2 /');
+      const still = [...document.querySelectorAll('.book-still, .book-closed')].some((e) => e.checkVisibility({ visibilityProperty: true }));
+      w.seen.push({ counted, still });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await next(page).click();
+  const seen = () => page.evaluate(() => (window as unknown as { seen: { counted: boolean; still: boolean }[] }).seen);
+  // shown again once the Sheet lands, under the drawn canvas
+  await expect.poll(async () => (await seen()).at(-1)).toEqual({ counted: true, still: true });
+  expect((await seen()).find((f) => f.counted)).toEqual({ counted: true, still: false });
+});
+
 // #68: the canvas is blank until the first Page is drawn, so an End card placed under it before then shows through
 for (const [kind, title, viewport] of [
   ['a one-Page Book', 'Книга-заглушка', sizes.phone],

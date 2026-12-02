@@ -32,6 +32,11 @@ export type ViewerOptions = {
   onLayout?(page: Rect): void;
   /** Number of Sheets turned changed: a Turn counts once committed (click, key, or a release that completes it), not when it lands; 0 = Cover showing, count = end reached; first called once the pages load. */
   onPageChange?(index: number): void;
+  /**
+   * A Sheet is in flight (true) or every Sheet lies flat again (false). While one is, the canvas is see-through
+   * wherever no Sheet lies yet (the left of a Spread while the Cover Turns): a host picture under it must not show there.
+   */
+  onTurning?(turning: boolean): void;
   /** After every drawn frame. */
   onFrame?(): void;
   /** Host hooks for the playground (replay): run before each tick, keep the loop alive. */
@@ -115,6 +120,7 @@ export class Viewer {
   private frames: number[] = [];
   private lastStats = 0;
   private lastIndex = -1;
+  private turning = false;
   private readonly off: (() => void)[] = [];
 
   constructor(opts: ViewerOptions) {
@@ -262,6 +268,7 @@ export class Viewer {
       m.geometry.dispose();
       m.material.dispose();
     }
+    this.reportTurning(false);
     this.renderer.dispose();
     this.renderer.forceContextLoss(); // free the context now: React Strict Mode mounts twice
     this.canvas.remove();
@@ -446,7 +453,14 @@ export class Viewer {
       r.clearDepth();
       r.render(m, this.camera);
     });
+    this.reportTurning();
     this.opts.onFrame?.();
+  }
+
+  private reportTurning(now = this.ctrl.turns.length > 0): void {
+    if (now === this.turning) return;
+    this.turning = now;
+    this.opts.onTurning?.(now);
   }
 
   // ---------- loop (on demand) ----------
@@ -480,6 +494,7 @@ export class Viewer {
   /** A Turn counts when committed: report it now, not after the next frame draws (slow in software WebGL). Not
    *  before the first report, which waits for a drawn frame (#68). */
   private committed(): void {
+    this.reportTurning(); // with the commit, before the next frame: the host hides its picture in the same render
     if (this.lastIndex >= 0) this.emitPage();
   }
 

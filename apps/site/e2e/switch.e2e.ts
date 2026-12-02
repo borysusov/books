@@ -116,7 +116,7 @@ test('each Book reopens on its Page for this tab; a fresh visit starts at the Co
   await open(page, one);
 });
 
-// #96: the End card is not kept for an opening from the Shelf; every other way back to a Book keeps its place
+// #195: an opening from the Shelf always starts the Book over; a Switch back or a language switch keeps its place
 const endCard = (page: Page) => page.locator('.end-card:visible');
 /** Opens the first Book from the Shelf (the Cover Turns by itself onto Page 1, #161), then Turns `turns` more. */
 const fromShelf = async (page: Page, turns: number) => {
@@ -135,13 +135,13 @@ test('End card → back → the same Book from the Shelf starts again: the Cover
   await expect(counter(page)).toContainText('2 / 4');
 });
 
-test('Page 3 → back → the same Book from the Shelf opens on Page 3', async ({ page }) => {
+test('Page 3 → back → the same Book from the Shelf starts again: the Cover Turns onto Page 1 (#195)', async ({ page }) => {
   await fromShelf(page, 1);
   await expect(counter(page)).toContainText('3 / 4');
   await page.goBack();
   await expect(page).toHaveURL('/en');
   await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('3 / 4');
+  await expect(counter(page)).toContainText('2 / 4');
 });
 
 test('End card → Switch → Switch back shows the End card', async ({ page }) => {
