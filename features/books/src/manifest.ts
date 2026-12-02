@@ -68,10 +68,14 @@ export const bookSchema = bookFields
 /** A Book folder's `book.json`: the Book's details without its images, which seed fills in. */
 export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true });
 
-export const manifestSchema = z
+/**
+ * A content document as stored, which in a store not seeded since #78 has no site title yet: only the
+ * seed reads with it, and fills the site title in. Everything else reads with `manifestSchema`.
+ */
+export const storedManifestSchema = z
   .strictObject({
     version: z.literal(1),
-    /** Owner text on the home screen, per Site language; absent until the first seed fills it (ADR-0008). */
+    /** Owner text on the home screen, per Site language (ADR-0008); `manifestSchema` requires the site title. */
     siteTitle: l10n.optional(),
     intro: l10n.optional(),
     books: z.array(bookSchema),
@@ -85,6 +89,12 @@ export const manifestSchema = z
       });
     }
   });
+
+/** A content document the site can show: the site title in at least one Site language, so the home screen is never blank. */
+export const manifestSchema = storedManifestSchema.refine((m) => Object.keys(m.siteTitle ?? {}).length > 0, {
+  message: 'no site title in any Site language: seed the store to fill it',
+  path: ['siteTitle'],
+});
 
 export type PageImage = z.infer<typeof pageImageSchema>;
 export type Book = z.infer<typeof bookSchema>;

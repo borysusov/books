@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { bookJsonSchema, referencedKeys, type BookJson } from '../src/index.ts';
+import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson } from '../src/index.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readPublished, seed, unreferencedPublicFiles } from '../src/node.ts';
 
 const details = (over: Partial<BookJson> = {}): BookJson => ({
@@ -183,6 +183,23 @@ describe('seed: Book folders → store', () => {
           pl: 'Ilustrowane książki dla dzieci.',
           en: 'Illustrated picture books for children.',
         });
+      }
+    });
+
+    it('fills the site title of a store seeded before it had one, and the result passes the schema', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10) });
+      await seed(originals, store);
+      for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
+        await content().put(key, JSON.stringify({ ...(await read(key)), siteTitle: undefined, intro: undefined }));
+      }
+      await expect(readPublished(content())).rejects.toThrow(/site title/);
+
+      await seed(originals, store);
+
+      for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
+        const doc = await read(key);
+        expect(manifestSchema.safeParse(doc).success).toBe(true);
+        expect(doc.siteTitle).toEqual({ ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' });
       }
     });
 

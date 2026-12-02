@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { bookJsonSchema, manifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest } from './manifest.ts';
+import { bookJsonSchema, manifestSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
 import { processImage } from './images.ts';
 import { folderStorage, type Storage } from './storage.ts';
@@ -51,7 +51,8 @@ const write = (content: Storage, key: string, doc: Manifest) => content.put(key,
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const publicStore = folderStorage(join(storeDir, 'public'));
   const content = folderStorage(join(storeDir, 'content'));
-  const [published, draft] = [await readPublished(content), await readDraft(content)];
+  // An old store's documents have no site title yet: read them as stored, and `withStoreText` fills it.
+  const [published, draft] = [await readPublished(content, storedManifestSchema), await readDraft(content, storedManifestSchema)];
   const updatedAt = new Date().toISOString();
   const books: Book[] = [];
 

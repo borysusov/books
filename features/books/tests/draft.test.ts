@@ -33,6 +33,11 @@ describe('editing the Draft', () => {
     expect((await readDraftForEdit(content)).draft.siteTitle).toEqual({ en: 'Placeholder site', pl: 'Tytuł' });
   });
 
+  it('clearing the last site title is refused and leaves the Draft unchanged', async () => {
+    await expect(setSiteText(content, { field: 'siteTitle', locale: 'en', value: ' ' }, null)).rejects.toThrow(/site title/);
+    expect(await content.get(DRAFT_KEY)).toBeNull();
+  });
+
   it('a stale ETag returns conflict and leaves the Draft unchanged', async () => {
     const { etag: stale } = await readDraftForEdit(content);
     await setSiteText(content, { field: 'intro', locale: 'en', value: 'Another Owner' }, stale);
