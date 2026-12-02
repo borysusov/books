@@ -40,7 +40,7 @@ describe('manifest schema', () => {
   });
 
   it('accepts the site title and intro per Site language, and rejects an unknown language or key', () => {
-    const site = { siteTitle: { ru: 'Заглушка', en: 'Placeholder' }, intro: { pl: 'Zaślepka' } };
+    const site = { siteTitle: { ru: 'Заглушка', en: 'Placeholder' }, intro: { pl: 'Zaślepka' }, endNote: { be: 'Заглушка' } };
     expect(manifestSchema.safeParse({ ...manifest(book()), ...site }).success).toBe(true);
     expect(manifestSchema.safeParse({ ...manifest(book()), siteTitle: { de: 'Platzhalter' } }).success).toBe(false);
     expect(manifestSchema.safeParse({ ...manifest(book()), siteSubtitle: { en: 'Placeholder' } }).success).toBe(false);
@@ -63,6 +63,11 @@ describe('manifest schema', () => {
   it('rejects unknown keys, such as a private original', () => {
     const b = { ...book(), cover: { ...image('book-1', 'c0'), originalKey: 'originals/book-1/cover.tif' } };
     expect(manifestSchema.safeParse(manifest(b as Book)).success).toBe(false);
+  });
+
+  it("accepts a Book's tone as #rrggbb only", () => {
+    expect(manifestSchema.safeParse(manifest(book({ tone: '#3d6489' }))).success).toBe(true);
+    expect(manifestSchema.safeParse(manifest(book({ tone: 'blue' }))).success).toBe(false);
   });
 
   it('rejects an unknown Book language and an empty Title', () => {

@@ -19,12 +19,12 @@ export async function getBook(slug: string) {
   return (await getShelf()).find((b) => b.slug === slug);
 }
 
-/** The published site title and intro, per Site language. */
+/** The published site title, intro and End card note, per Site language. */
 export async function getSiteText() {
   'use cache';
   cacheTag('published');
-  const { siteTitle = {}, intro = {} } = await readPublished(content);
-  return { siteTitle, intro };
+  const { siteTitle = {}, intro = {}, endNote = {} } = await readPublished(content);
+  return { siteTitle, intro, endNote };
 }
 
 /** Edit mode: the Draft and the ETag it was read with; never cached, an Owner sees their latest save. */

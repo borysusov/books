@@ -58,3 +58,9 @@ export async function processImage(
     blurDataURL: `data:image/webp;base64,${blur.toString('base64')}`,
   };
 }
+
+/** The image's main colour as `#rrggbb` (sharp's most frequent colour bin): a Book's tone, from its Cover. */
+export async function mainColour(original: Buffer): Promise<string> {
+  const { dominant } = await sharp(original, { limitInputPixels: 50_000_000 }).toColourspace('srgb').stats();
+  return '#' + [dominant.r, dominant.g, dominant.b].map((c) => c.toString(16).padStart(2, '0')).join('');
+}
