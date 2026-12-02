@@ -45,7 +45,7 @@ const open = (page: Page, title: string) => transition(page, () => page.getByRol
 
 const shelfCover = (page: Page, title: string) => page.getByRole('link', { name: title }).locator('picture');
 
-test('tapping a Cover grows it into the closed Book; the Book waits on the Cover', async ({ page }) => {
+test('tapping a Cover grows it into the closed Book; the Book waits on the Cover', { tag: '@smoke' }, async ({ page }) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
