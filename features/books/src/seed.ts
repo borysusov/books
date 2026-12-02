@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { bookJsonSchema, manifestSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest } from './manifest.ts';
+import { bookJsonSchema, manifestSchema, siteJsonSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest, type SiteJson } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
 import { mainColour, processImage } from './images.ts';
 import { openStore } from './r2.ts';
@@ -16,7 +16,7 @@ const visible = async (dir: string, dirs: boolean) =>
 
 /**
  * The site text a store gets when it has none: the site title and intro the dictionaries held before #78, and a
- * placeholder End card note (#73) and © line (#151) until the Owners write theirs in Edit mode.
+ * placeholder End card note (#73), © line (#151) and Podcasts link text (#156) until the Owners write theirs in Edit mode.
  */
 const SITE_TEXT = {
   siteTitle: { ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' },
@@ -33,17 +33,19 @@ const SITE_TEXT = {
     en: 'Each Book was drawn and written first, then printed as a hardcover.',
   },
   copyright: { ru: '© Издательство · Автор', be: '© Выдавецтва · Аўтар', pl: '© Wydawnictwo · Autor', en: '© Publisher · Author' },
+  podcasts: { ru: 'Подкасты ↗', be: 'Падкасты ↗', pl: 'Podcasty ↗', en: 'Podcasts ↗' },
 };
 
 /**
  * `doc` with the imported Books, each keeping the Title, Translated titles and description `doc` already
  * has for its slug, and `doc`'s site text (`SITE_TEXT` for each piece it has none of): the store owns the
- * text, the seed owns the images and settings (ADR-0008).
+ * text, the seed owns the images and settings (ADR-0008), the site-wide ones from `site`.
  */
-const withStoreText = (doc: Manifest, books: Book[]): Manifest =>
+const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =>
   manifestSchema.parse({
     ...SITE_TEXT,
     ...doc,
+    podcastsUrl: site.podcastsUrl,
     books: books.map((b) => {
       const stored = doc.books.find((s) => s.slug === b.slug);
       return stored ? { ...b, title: stored.title, titleTranslation: stored.titleTranslation, description: stored.description } : b;
@@ -52,9 +54,18 @@ const withStoreText = (doc: Manifest, books: Book[]): Manifest =>
 
 const write = (content: Storage, key: string, doc: Manifest) => content.put(key, JSON.stringify(doc, null, 2) + '\n');
 
+/** `<originals>/site.json`, the site-wide settings; none when the file is missing. */
+async function readSiteJson(originalsDir: string): Promise<SiteJson> {
+  const file = join(originalsDir, 'site.json');
+  const raw = await readFile(file, 'utf8').catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? '{}' : Promise.reject(e)));
+  const parsed = siteJsonSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) throw new Error(`invalid ${file}:\n${z.prettifyError(parsed.error)}`);
+  return parsed.data;
+}
+
 /**
  * Fill a store (`openStore`: a folder or `r2`) from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first Page file being
- * the Cover): web copies of the Cover and the Preview Pages into `<store>/public`, and the Draft and the
+ * the Cover) and the optional `<originals>/site.json` (`siteJsonSchema`): web copies of the Cover and the Preview Pages into `<store>/public`, and the Draft and the
  * published manifest into `<store>/content`, each merged with the text already there (`withStoreText`).
  * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
  * with no folder stops the seed before anything is written. Files past the Preview are never opened (ADR-0004).
@@ -64,6 +75,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   // An old store's documents have no site title yet: read them as stored, and `withStoreText` fills it.
   const [published, draft] = [await readPublished(content, storedManifestSchema), await readDraft(content, storedManifestSchema)];
   const updatedAt = new Date().toISOString();
+  const site = await readSiteJson(originalsDir);
   const books: Book[] = [];
 
   const folders = [];
@@ -91,9 +103,9 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt, tone });
   }
 
-  const next = withStoreText(published, books);
+  const next = withStoreText(published, books, site);
   await write(content, PUBLISHED_KEY, next);
-  await write(content, DRAFT_KEY, withStoreText(draft, books));
+  await write(content, DRAFT_KEY, withStoreText(draft, books, site));
   const kept = referencedKeys(next);
   for (const key of new Set([...referencedKeys(published), ...referencedKeys(draft)])) if (!kept.has(key)) await publicStore.delete(key);
   console.log(`published ${books.length} Books, ${(await publicStore.list()).length} public files, to ${storeDir}`);

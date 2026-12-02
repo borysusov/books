@@ -12,7 +12,7 @@ import { discardDraft, publishDraft, saveDraftText, signOutOwner } from './actio
 
 export const metadata: Metadata = { robots: { index: false } };
 
-/** The edit home screen: the home screen rendered from the Draft, its site title, intro and © line editable in place. */
+/** The edit home screen: the home screen rendered from the Draft, its site title, intro, Podcasts link text and © line editable in place. */
 export default function EditScreen({ params }: PageProps<'/[locale]/edit'>) {
   return (
     <Suspense>
@@ -36,6 +36,10 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
         <EditableText as="h1" field="siteTitle" locale={content} texts={draft.siteTitle ?? {}} />
         <EditableText as="p" field="intro" locale={content} texts={draft.intro ?? {}} />
         <Shelf locale={locale} books={shelf} edit />
+        {/* the link's text, not a link while it is edited; shown even with no URL yet, so its text can be written */}
+        <div className="podcasts">
+          <EditableText as="a" field="podcasts" locale={content} texts={draft.podcasts ?? {}} />
+        </div>
         <EditableText as="footer" field="copyright" locale={content} texts={draft.copyright ?? {}} />
       </Home>
     </Editor>

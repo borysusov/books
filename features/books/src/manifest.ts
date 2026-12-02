@@ -70,6 +70,12 @@ export const bookSchema = bookFields
 /** A Book folder's `book.json`: the Book's details without its images and tone, which seed fills in. */
 export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true, tone: true });
 
+/** `site.json` next to the Book folders, optional: the site-wide settings the seed copies into both documents. */
+export const siteJsonSchema = z.strictObject({
+  /** Where the Podcasts link under the Shelf goes; the Owner's real URL lives only there, never in this repo (#115). */
+  podcastsUrl: z.url().optional(),
+});
+
 /**
  * A content document as stored, which in a store not seeded since #78 has no site title yet: only the
  * seed reads with it, and fills the site title in. Everything else reads with `manifestSchema`.
@@ -84,6 +90,10 @@ export const storedManifestSchema = z
     endNote: l10n.optional(),
     /** Owner text at the bottom of the home screen: the publisher and the author. */
     copyright: l10n.optional(),
+    /** Owner text of the Podcasts link under the Shelf; the link shows only with `podcastsUrl` too. */
+    podcasts: l10n.optional(),
+    /** Where the Podcasts link goes, one for every Site language: a setting, so it comes from the seed (`site.json`). */
+    podcastsUrl: siteJsonSchema.shape.podcastsUrl,
     books: z.array(bookSchema),
   })
   .superRefine(({ books }, ctx) => {
@@ -105,6 +115,7 @@ export const manifestSchema = storedManifestSchema.refine((m) => Object.keys(m.s
 export type PageImage = z.infer<typeof pageImageSchema>;
 export type Book = z.infer<typeof bookSchema>;
 export type BookJson = z.infer<typeof bookJsonSchema>;
+export type SiteJson = z.infer<typeof siteJsonSchema>;
 export type Manifest = z.infer<typeof manifestSchema>;
 
 /** How many Pages the Preview allows. */

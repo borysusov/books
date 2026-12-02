@@ -47,21 +47,25 @@ test('site-wide basics: system fonts only, light colour scheme, viewport-fit=cov
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
 });
 
-test('the home screen and its tab title show the site title, intro and © line from the published document in each Site language', async ({ page }) => {
+test('the home screen and its tab title show the site title, intro, © line and Podcasts link from the published document in each Site language', async ({ page }) => {
   // what the seed fills an empty store with (features/books/src/seed.ts); the pseudo-language reads the English
   const text = {
-    ru: ['Книги', 'Иллюстрированные книги для детей.', '© Издательство · Автор'],
-    be: ['Кнігі', 'Ілюстраваныя кнігі для дзяцей.', '© Выдавецтва · Аўтар'],
-    pl: ['Książki', 'Ilustrowane książki dla dzieci.', '© Wydawnictwo · Autor'],
-    en: ['Books', 'Illustrated picture books for children.', '© Publisher · Author'],
-    'en-XA': ['Books', 'Illustrated picture books for children.', '© Publisher · Author'],
+    ru: ['Книги', 'Иллюстрированные книги для детей.', '© Издательство · Автор', 'Подкасты ↗'],
+    be: ['Кнігі', 'Ілюстраваныя кнігі для дзяцей.', '© Выдавецтва · Аўтар', 'Падкасты ↗'],
+    pl: ['Książki', 'Ilustrowane książki dla dzieci.', '© Wydawnictwo · Autor', 'Podcasty ↗'],
+    en: ['Books', 'Illustrated picture books for children.', '© Publisher · Author', 'Podcasts ↗'],
+    'en-XA': ['Books', 'Illustrated picture books for children.', '© Publisher · Author', 'Podcasts ↗'],
   };
-  for (const [locale, [title, intro, copyright]] of Object.entries(text)) {
+  for (const [locale, [title, intro, copyright, podcasts]] of Object.entries(text)) {
     await page.goto(`/${locale}`);
     await expect(page).toHaveTitle(title!);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title!);
     await expect(page.getByText(intro!)).toBeVisible();
     await expect(page.getByText(copyright!)).toBeVisible();
+    // the placeholder URL from features/books/scripts/placeholders.ts, in a new tab
+    const link = page.getByRole('link', { name: podcasts! });
+    await expect(link).toHaveAttribute('href', 'https://example.com/podcasts');
+    await expect(link).toHaveAttribute('target', '_blank');
     // shown in the Site language, so no `lang` of its own
     await expect(page.getByRole('heading', { level: 1 })).not.toHaveAttribute('lang');
   }

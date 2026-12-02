@@ -80,14 +80,14 @@
   }
 
   /*
-   * One window tall, never scrolls: the site title and intro, the Shelf in all the room left, the © line at the bottom.
+   * One window tall, never scrolls: the site title and intro, the Shelf in all the room left, the Podcasts link, the © line at the bottom.
    * The title starts below the language switcher's row; the intro sits close under it and wraps to a readable width.
    */
   .home {
     height: 100dvh;
     overflow: hidden;
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
     gap: 0.5rem;
     padding-top: max(3.5rem, env(safe-area-inset-top) + 2.5rem);
     text-align: center;
@@ -96,6 +96,25 @@
   .home > p {
     justify-self: center;
     max-width: 36rem;
+  }
+
+  /* the Podcasts link: small, quiet and centred, right under the Shelf; a 44 px touch target that takes no more room */
+  .home > .podcasts {
+    grid-row: -3;
+    justify-self: center;
+  }
+
+  .podcasts a {
+    display: inline-block;
+    padding: 0.75rem 1rem;
+    margin-block: -0.5rem;
+    font-size: 0.875rem;
+    color: #6e6e73;
+    text-decoration: none;
+  }
+
+  .podcasts a[href]:hover {
+    text-decoration: underline;
   }
 
   /* the © line: small and quiet, always the last row (also without a site title or intro) */
