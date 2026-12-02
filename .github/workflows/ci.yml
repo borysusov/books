@@ -10,6 +10,8 @@ env:
   # main runs everything, mostly replayed from the cache.
   AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
   TURBO_SCM_BASE: origin/${{ github.base_ref || 'main' }}
+  # PRs run the @smoke e2e tests (plus the changed specs, below); main runs the whole suite
+  E2E_ARGS: ${{ github.event_name == 'pull_request' && '-- --grep @smoke' || '' }}
 
 jobs:
   check:
@@ -61,7 +63,7 @@ jobs:
       - name: Does this run need Playwright?
         id: need
         run: |
-          n=$(pnpm -s turbo run e2e $AFFECTED --dry=json | jq '[.tasks[] | select(.command != "<NONEXISTENT>" and .cache.status == "MISS")] | length')
+          n=$(pnpm -s turbo run e2e $AFFECTED --dry=json $E2E_ARGS | jq '[.tasks[] | select(.command != "<NONEXISTENT>" and .cache.status == "MISS")] | length')
           echo "e2e tasks to execute: $n"
           echo "browsers=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.need.outputs.browsers == 'true'
@@ -75,7 +77,7 @@ jobs:
           path: features/books/.store/public
           key: seed-images-${{ hashFiles('features/books/src/**', 'features/books/scripts/**', 'packages/page-curl/scripts/**', 'pnpm-lock.yaml') }}
       # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
-      - run: pnpm turbo run e2e $AFFECTED
+      - run: pnpm turbo run e2e $AFFECTED $E2E_ARGS
       # a new or changed test must pass three times in a row: one lucky pass let a 1-in-4 test onto main (#124)
       - if: github.event_name == 'pull_request' && steps.need.outputs.browsers == 'true'
         run: pnpm --filter @books/site exec playwright test --only-changed=origin/${{ github.base_ref }} --repeat-each=3 --pass-with-no-tests
