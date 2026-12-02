@@ -26,6 +26,8 @@
   },
   "Edit": {
     "title": "Tryb edycji",
+    "account": "Konto",
+    "viewSite": "Zobacz stronę",
     "signOut": "Wyloguj się",
     "saving": "Zapisywanie…",
     "saved": "Zapisano",

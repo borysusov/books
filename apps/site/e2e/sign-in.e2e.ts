@@ -14,15 +14,11 @@ test('a forged session cookie gets past the proxy but not the Edit mode screen',
   await expect(page).toHaveURL(/\/en\/sign-in$/);
 });
 
-test('an Owner lands in Edit mode, and Sign out clears the session and goes home in the Site language', async ({ page }) => {
+// Sign out is in the edit bar's account menu: e2e/edit.e2e.ts
+test('an Owner lands in Edit mode', async ({ page }) => {
   await signInAsOwner(page);
   await page.goto('/be/edit');
   await expect(page.getByText(be.Edit.title)).toBeVisible();
-  await page.getByRole('button', { name: be.Edit.signOut }).click();
-  await expect(page).toHaveURL(/\/be$/);
-  expect((await page.context().cookies()).map((c) => c.name)).not.toContain('__Host-owner');
-  await page.goto('/be/edit');
-  await expect(page).toHaveURL(/\/be\/sign-in$/);
 });
 
 test('a failed sign-in without a known Site language gets the message in the negotiated one', async ({ page, request }) => {

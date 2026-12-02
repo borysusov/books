@@ -26,6 +26,8 @@
   },
   "Edit": {
     "title": "Edit mode",
+    "account": "Account",
+    "viewSite": "View site",
     "signOut": "Sign out",
     "saving": "Saving…",
     "saved": "Saved",
