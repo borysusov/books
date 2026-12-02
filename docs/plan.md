@@ -118,78 +118,11 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 
 ## Architecture
 
-> Superseded in part after the grill-me session: the package layout follows ADR-0001, `content/*.json` moves to R2 (ADR-0003), blocks are now Widgets, and the editor is no longer dev-only (ADR-0002). The tree, data types and phases below are redrawn when phase 2 is specified.
-
-### Routes and files
-
-```
-pnpm-workspace.yaml · package.json · tsconfig.base.json · AGENTS.md · docs/plan.md
-poc/                                   # phase 1: Vite + three, no React
-  index.html · src/main.ts · src/panel.ts · src/config.ts
-  src/curl/{math,shaders,gesture,spring}.ts · src/textures.ts
-  public/pages/ · tests/curl.test.ts · NOTES.md
-packages/page-curl/                    # phase 2: core + React wrapper, zero imports from apps/site
-  src/core/{math,shaders,gesture,spring,textures,config}.ts
-  src/react/{PageCurl,PageCurlCanvas,StaticBook}.tsx
-  tests/curl.test.ts
-apps/site/                             # phases 2–5: Next.js
-  src/app/[locale]/layout.tsx · page.tsx            # home: blocks from content/site.json
-  src/app/[locale]/books/[slug]/page.tsx            # book + viewer
-  src/app/[locale]/contact/page.tsx
-  src/app/lab/viewer/page.tsx                       # dev-only
-  src/app/api/edit/{upload,layout,book,delete}/route.ts   # dev-only in the test stage
-  src/app/sitemap.ts · robots.ts
-  src/blocks/{BookBlock,TextBlock,ImageBlock,registry}.tsx
-  src/editor/{EditModeProvider,Toolbar,BlockChrome,BookSettings}.tsx   # dynamic import, dev only
-  src/viewer/{BookViewer,EndCard}.tsx               # wrapper around the package: dynamic ssr:false, fallback
-  src/content/{schema,load}.ts                      # zod schema, getBooks(), getSiteLayout()
-  src/images/{processImage,storage}.ts              # storage: put/get/list; fs → later R2
-  src/i18n/{routing,navigation,request}.ts · src/proxy.ts
-  content/books.json · content/site.json · content/originals/ (in .gitignore)
-  public/books/<slug>/<hash>-<w>.{avif,webp}
-  scripts/{process-images,check-public}.ts
-```
-
 ### Data
 
-```ts
-type Locale = 'ru' | 'be' | 'pl' | 'en';
-type L10n = Partial<Record<Locale, string>>;
-type Variant = { w: number; h: number; avif: string; webp: string };
-type PageImage = { id: string; hash: string; w: number; h: number;
-  variants: Variant[]; blurDataURL: string; alt?: L10n;
-  originalKey?: string };            // editor only, never sent to visitors
-type BookLanguage = 'be' | 'ru';
-type Book = { id: string; slug: string; status: 'draft' | 'published';
-  layout: 'single' | 'spread'; language: BookLanguage;
-  title: string;                     // printed Title, in the Book language (ADR-0005)
-  titleTranslation: L10n;            // optional Translated title per Site language
-  description: L10n;
-  cover: PageImage; pages: PageImage[];   // array order = page order
-  previewCount: number; updatedAt: string;
-  buyUrl?: string };                 // extension point (phase 7), unset by default
-type Manifest = { version: number; books: Book[] };          // content/books.json
+The manifest schema in `features/books` is the source of truth for the shape of `draft.json` and `published.json`; the code is the source of truth for routes and files (packages per ADR-0001).
 
-type Block = { id: string; type: 'book' | 'text' | 'image';
-  x: number; y: number; w: number; h: number;   // in grid cells
-  props: Record<string, unknown> };  // book: { bookId }; text: { text: L10n }; image: { image: PageImage }
-type SiteLayout = { version: number; columns: number; blocks: Block[] };   // content/site.json
-```
-
-```json
-{ "version": 1, "books": [{
-  "id": "b1", "slug": "book-1", "status": "draft", "layout": "single", "language": "ru",
-  "title": "Название", "titleTranslation": {}, "description": { "ru": "Описание" },
-  "cover": { "id": "c0", "hash": "3fa9c1d2", "w": 2896, "h": 4096,
-    "variants": [
-      { "w": 724,  "h": 1024, "avif": "/books/book-1/3fa9c1d2-1024.avif", "webp": "/books/book-1/3fa9c1d2-1024.webp" },
-      { "w": 1448, "h": 2048, "avif": "/books/book-1/3fa9c1d2-2048.avif", "webp": "/books/book-1/3fa9c1d2-2048.webp" },
-      { "w": 2896, "h": 4096, "avif": "/books/book-1/3fa9c1d2-4096.avif", "webp": "/books/book-1/3fa9c1d2-4096.webp" }],
-    "blurDataURL": "data:image/webp;base64,..." },
-  "pages": [], "previewCount": 2, "updatedAt": "2026-11-22T00:00:00Z" }] }
-```
-
-Privacy invariant: `pages.length ≤ previewCount` (single) or `≤ 2 × previewCount` (spread). The schema rejects anything beyond that, and `check-public` fails if `public/books` contains a file the manifest does not mention.
+Privacy invariant (ADR-0004): `pages.length ≤ previewCount` (single) or `≤ 2 × previewCount` (spread). The schema rejects anything beyond that, and the seed fails if the public store holds a file the published document does not reference.
 
 ### Languages (languages session, 2026-12-01)
 
