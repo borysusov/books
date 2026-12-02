@@ -46,8 +46,9 @@ export type ScreenBook = {
 type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box: Box };
 
 /**
- * The Book screen: top bar, Title rows, the Book, and the Book dots. A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book
- * in place, like a cube turning on a spring, and replaces the URL, so Back still returns to the home screen.
+ * The Book screen: top bar, Title rows, the Book, and the Book dots; on a phone only the Book and the back arrow show
+ * (globals.css, #211). A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book in place, like a cube
+ * turning on a spring, and replaces the URL, so Back still returns to the home screen.
  *
  * `edit`: the edit Book screen, inside an `<Editor>`: `bar` (the edit bar) goes in the top bar, the printed Title,
  * Translated title and description are edited in place in the Site language, and every link stays in Edit mode.
@@ -228,7 +229,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   const face = (i: number, box: Box, still?: boolean) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />;
   return (
     <ScreenFade>
-      <main className="book-screen">
+      <main className="book-screen" data-edit={edit ? '' : undefined}>
         <header className="book-bar">
           {/* the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider) */}
           <Link href={`/${routeLocale}${edit ? '/edit' : ''}`} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
