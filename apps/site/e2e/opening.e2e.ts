@@ -136,18 +136,13 @@ test('the Opening starts on the click: no request waits, and the curl starts onl
       return get.apply(this, a);
     } as typeof get;
   });
+  // the Book screen's own request: the Shelf's prefetches (`next-router-prefetch`) may still be on their way
+  const requests: string[] = [];
+  page.on('request', (r) => r.url().includes(`/books/${one.slug}?_rsc`) && !r.headers()['next-router-prefetch'] && requests.push(r.url()));
   await page.goto('/en');
   await hydrated(page);
-  // the Shelf prefetches each Book screen in full; wait until it has, as a Visitor's tap comes after a look at the Shelf
-  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('_rsc')).length);
-  let before = -1;
-  for (let now = await fetched(); now !== before; now = await fetched()) {
-    before = now;
-    await page.waitForTimeout(300);
-  }
-  const requests: string[] = [];
-  page.on('request', (r) => r.url().includes('_rsc') && r.url().includes(`/books/${one.slug}`) && requests.push(r.url()));
   const run = await open(page, one.title);
+  // the Shelf prefetched it in full: the click waits for no request
   expect(requests).toEqual([]);
   await expect(counter(page)).toHaveText(/^1 \/ 4/);
   await expect.poll(() => page.evaluate(() => (window as unknown as { contexts: number[] }).contexts.length)).toBeGreaterThan(0);
