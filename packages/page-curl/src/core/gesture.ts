@@ -505,12 +505,17 @@ export class TurnController {
   /**
    * Start settling. A page heading back to flat is re-anchored at its far edge first (same pose this
    * frame), so paper beyond the grab point unrolls instead of staying creased until the last frame.
+   * It moves straight back along the fold's normal: velocity across it would turn the fold on the way, and paper
+   * would end up beyond the new anchor again, a curled corner until the last frame snaps it flat (#159, #71).
    */
   settleTo(t: Turn, target: Target): void {
     t.target = target;
     if (target !== 'flat') return;
     this.computeAxis(t);
     if (!t.axis) return;
+    const { n } = t.axis;
+    const vn = t.s.v.x * n.x + t.s.v.y * n.y;
+    t.s.v = { x: vn * n.x, y: vn * n.y };
     const re = anchorAtEdge(t.g, t.axis, 1, this.stage.pageH);
     if (!re) return;
     t.rCap = t.axis.r;
@@ -595,11 +600,11 @@ export class TurnController {
         x: t.anchorP.x - t.anchorC.x + t.scale * (f.x - t.anchorF.x),
         y: t.anchorP.y - t.anchorC.y + t.scale * (f.y - t.anchorF.y),
       };
-      t.s.x = base;
+      t.s.x = this.steady(t, base);
       if (t.scale === 2) {
         for (let i = 0; i < 5; i++) {
           const c = this.edgeCorrection(t, t.s.x);
-          t.s.x = { x: base.x + c.x, y: base.y + c.y };
+          t.s.x = this.steady(t, { x: base.x + c.x, y: base.y + c.y });
         }
       }
       return;
@@ -615,5 +620,18 @@ export class TurnController {
       if (Math.abs(nh - h) < 1e-7) break;
       h = nh;
     }
+    t.s.x = this.steady(t, t.s.x);
+  }
+
+  /**
+   * A held pose with the fold's tilt damped by the paper along the edge: the vertical part of the pull counts as
+   * |dx| / (|dx| + e) of itself, e being G's distance to the nearer top or bottom edge. At a corner (e = 0) the pull
+   * is unchanged; from the middle of the edge a finger moved up and down no longer swings the fold to fold the top,
+   * then the bottom corner over (#159), and the tilt grows as the Page is pulled across.
+   */
+  private steady(t: Turn, P: Vec2): Vec2 {
+    const e = Math.max(0, Math.min(t.g.y, this.stage.pageH - t.g.y));
+    const dx = Math.abs(P.x - t.g.x);
+    return dx + e > 0 ? { x: P.x, y: t.g.y + ((P.y - t.g.y) * dx) / (dx + e) } : P;
   }
 }

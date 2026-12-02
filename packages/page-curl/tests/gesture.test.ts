@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/core/config';
 import { TurnController, type VerticalDrag } from '../src/core/gesture';
+import { deformPoint } from '../src/core/math';
 
 // A single-layout stage: the Page is 100 CSS px wide, its left edge at client x = 100.
 const make = (onVertical?: (d: VerticalDrag) => void) => {
@@ -409,5 +410,88 @@ describe('TurnController drag catch-up (#69)', () => {
     expect(edge()).toBeLessThan(0.2);
     for (let i = 1; i < frames; i++) c.tick(1 / 60);
     expect(edge()).toBeCloseTo(0.5, 2);
+  });
+});
+
+describe('TurnController smooth drags (#159)', () => {
+  const corners = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 0, y: 1.5 },
+    { x: 1, y: 1.5 },
+  ];
+  /** Where each corner of the held Sheet is drawn, flat when there is no curl. */
+  const pose = (c: TurnController) => {
+    const a = c.turns[0]?.axis;
+    return corners.map((v) => (a ? deformPoint(v, a) : { ...v, z: 0 }));
+  };
+  /** The largest distance any corner moves between two poses, in CSS px (the Page is 100 px wide). */
+  const jump = (a: ReturnType<typeof pose>, b: ReturnType<typeof pose>) =>
+    Math.max(...a.map((p, i) => 100 * Math.hypot(p.x - b[i]!.x, p.y - b[i]!.y, p.z - b[i]!.z)));
+
+  it('an edge grab moved up and down bends smoothly: no drop to flat, no flapping', () => {
+    const c = make();
+    c.down(1, 199, 175, 0);
+    for (let i = 1; i <= 5; i++) c.move(1, 199 - 2 * i, 175, i * 10); // locks horizontal, finger 10 px in
+    c.tick(1 / 60);
+    let last = pose(c);
+    let at = { x: 189, y: 175 };
+    let worst = 0;
+    // 1 px steps up 30, down 60, up 30, while the finger wobbles 9–11 px in from where it grabbed
+    const ys = [...Array(30).keys()].map((i) => i + 1);
+    const path = [...ys, ...ys.map((i) => 30 - 2 * i), ...ys.map((i) => i - 30)];
+    path.forEach((dy, i) => {
+      const to = { x: 189 + (i % 3) - 1, y: 175 + dy };
+      c.move(1, to.x, to.y, 60 + i * 16);
+      c.tick(1 / 60);
+      expect(c.turns[0]!.axis).not.toBeNull();
+      const now = pose(c);
+      worst = Math.max(worst, jump(last, now) / Math.hypot(to.x - at.x, to.y - at.y));
+      last = now;
+      at = to;
+    });
+    expect(worst).toBeLessThan(4); // no corner moves more than 4 px per px the finger moves (it was 18)
+  });
+
+  /** Throw the held Sheet from (x0, y0) by (dx, dy) in 80 ms; returns, per frame until it lands, how far it is from flat. */
+  const throwBack = (c: TurnController, x0: number, y0: number, dx: number, dy: number) => {
+    c.down(1, x0, y0, 0);
+    for (let i = 1; i <= 10; i++) {
+      c.move(1, x0 + (dx * i) / 10, y0 + (dy * i) / 10, i * 8);
+      c.tick(0.008);
+    }
+    c.up(1, x0 + dx, y0 + dy, 80);
+    expect(c.turns[0]!.target).toBe('flat');
+    const flat = corners.map((v) => ({ ...v, z: 0 }));
+    const off: number[] = [];
+    while (c.turns.length && off.length < 300) {
+      off.push(jump(pose(c), flat));
+      c.tick(1 / 60);
+    }
+    return off;
+  };
+
+  it('a Sheet thrown back to flat unrolls to the end: never stuck with a curled corner, never a snap', () => {
+    const cases = [
+      () => { const c = make(); c.reset(3, 1); return throwBack(c, 110, 110, 50, 40); }, // single, curl mode, diagonal
+      () => { const c = make(); c.reset(3, 1); return throwBack(c, 130, 230, 60, -40); },
+    ];
+    for (const run of cases) {
+      const off = run();
+      expect(off.length).toBeGreaterThan(5);
+      for (let i = 1; i < off.length; i++) expect(off[i]!).toBeLessThanOrEqual(off[i - 1]! + 1e-6);
+      expect(off.at(-1)!).toBeLessThan(0.5); // px: the last drawn frame before it lies flat
+    }
+  });
+
+  it('Spread: the left Page thrown diagonally back lands without a curled corner', () => {
+    const c = new TurnController(
+      { ...DEFAULTS },
+      { layout: 'spread', pageH: 1.5, nSheets: 3, project: (cx, cy) => ({ x: (cx - 200) / 100, y: (cy - 100) / 100 }) },
+    );
+    c.reset(3, 1);
+    const off = throwBack(c, 110, 120, 60, 50);
+    for (let i = 1; i < off.length; i++) expect(off[i]!).toBeLessThanOrEqual(off[i - 1]! + 1e-6);
+    expect(off.at(-1)!).toBeLessThan(0.5);
   });
 });
