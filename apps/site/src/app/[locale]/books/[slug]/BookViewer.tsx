@@ -1,12 +1,13 @@
 'use client';
 
 import { EditableText, type SaveInput } from '@books/editor';
-import { openAt, pagesShown as shownAt } from '@books/page-curl/frame';
+import type { PageImage } from '@books/books';
+import { fitPage, openAt, pagesShown as shownAt } from '@books/page-curl/frame';
 import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { endCardColours } from './tone';
 
 // three.js stays out of the server bundle and out of every other chunk
@@ -37,10 +38,16 @@ export const remembered = new Map<string, number>();
 const ended = new Set<string>();
 /** How many times the Shelf has forgotten each Book's End card. */
 const forgotten = new Map<string, number>();
+/** The Shelf has been on screen in this tab, so the browser has its Cover copies: the closed Book costs no download. */
+let shelfSeen = false;
 
-/** On the home screen: a Book opened from the Shelf after its End card starts at the Cover; any other Page is kept. */
+/**
+ * On the home screen: a Book opened from the Shelf after its End card starts at the Cover; any other Page is kept.
+ * It also notes that the Shelf was seen (the Opening, #11).
+ */
 export function ForgetEndCards() {
   useEffect(() => {
+    shelfSeen = true;
     for (const slug of ended) {
       remembered.delete(slug);
       forgotten.set(slug, (forgotten.get(slug) ?? 0) + 1);
@@ -61,8 +68,104 @@ export const useForgotten = (slug: string) =>
     () => 0,
   );
 
+// the Cover's thumbnails, then the viewer copies for a big Cover on a dense screen
+const shelfCopies = (img: PageImage) => [...(img.thumbs ?? []), ...img.variants];
+const srcSet = (img: PageImage, format: 'avif' | 'webp') => shelfCopies(img).map((v) => `${v[format]} ${v.w}w`).join(', ');
+// the width of `.shelf li` in globals.css: at most 60% of the window tall, ~75% of a phone's width, a third of a wider one
+const sizes = (aspect: number) => {
+  const tall = `${(60 * aspect).toFixed(2)}vh`;
+  return `(max-width: 40rem) min(75vw, ${tall}), min(${tall}, (100vw - 5.5rem) / 3)`;
+};
+
+/**
+ * A Book's Cover as the Shelf shows it. The closed Book on the Book screen uses the same `srcset` and `sizes`, so
+ * the browser picks the copy the Shelf already has and the Opening does not wait for a download.
+ */
+export function CoverPicture({ cover, fetchPriority }: { cover: PageImage; fetchPriority?: ComponentProps<'img'>['fetchPriority'] }) {
+  return (
+    <picture>
+      <source type="image/avif" srcSet={srcSet(cover, 'avif')} sizes={sizes(cover.w / cover.h)} />
+      <img
+        src={shelfCopies(cover)[0]!.webp}
+        srcSet={srcSet(cover, 'webp')}
+        sizes={sizes(cover.w / cover.h)}
+        width={cover.w}
+        height={cover.h}
+        alt=""
+        fetchPriority={fetchPriority}
+        style={{ backgroundImage: `url(${cover.blurDataURL})` }}
+      />
+    </picture>
+  );
+}
+
+/**
+ * The Opening (#11): the Cover of Book `slug`, on the Shelf and as the closed Book, named for its Book, so a
+ * navigation between the two grows it from one place into the other (View Transitions) and going back shrinks it.
+ * Nothing else moves it (`default="none"`); under reduced motion it stays still and the Screens crossfade (ScreenFade).
+ * Only the class changes with the media query: a different element type would remount the Shelf or the Book.
+ */
+export function Opening({ slug, children }: { slug: string; children: ReactNode }) {
+  const reduce = useMedia(REDUCE);
+  return (
+    <ViewTransition name={`cover-${slug}`} share={reduce ? 'none' : 'auto'} default="none">
+      {children}
+    </ViewTransition>
+  );
+}
+
+/**
+ * Around a whole Screen, above its DOM: under reduced motion a navigation to or from it crossfades (the Opening's
+ * stand-in). React runs an enter or exit only for a `<ViewTransition>` with no element of the Screen above it.
+ */
+export function ScreenFade({ children }: { children: ReactNode }) {
+  const fade = useMedia(REDUCE) ? 'auto' : 'none';
+  return (
+    <ViewTransition enter={fade} exit={fade} default="none">
+      {children}
+    </ViewTransition>
+  );
+}
+
+/**
+ * The closed Book: the Cover, placed where the curl draws it, under the canvas. It is where the Opening lands and
+ * what going back shrinks, and it stands in for the canvas until the Cover is drawn (the canvas is blank before, #68).
+ */
+function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cover: PageImage; aspect: number; spread: boolean; hidden?: boolean }) {
+  // whole px from the curl's own fit, set before the View Transition's snapshot and on every resize
+  const place = useCallback(
+    (box: HTMLDivElement) => {
+      const picture = box.firstElementChild as HTMLElement;
+      const fit = () => {
+        const r = box.getBoundingClientRect();
+        const { h, x, y, pageW } = fitPage(aspect, { w: r.width, h: r.height }, spread);
+        // the right half of a Spread; the Cover keeps its own shape inside the Page ("contain", centred, #67)
+        const w = Math.min(pageW, (h * cover.w) / cover.h);
+        const ch = (w * cover.h) / cover.w;
+        Object.assign(picture.style, { width: `${w}px`, height: `${ch}px`, left: `${x + (spread ? pageW : 0) + (pageW - w) / 2}px`, top: `${y + (h - ch) / 2}px` });
+      };
+      fit();
+      const resize = new ResizeObserver(fit);
+      resize.observe(box);
+      return () => resize.disconnect();
+    },
+    [aspect, spread, cover.w, cover.h],
+  );
+  return (
+    <div ref={place} className="book-closed" aria-hidden style={hidden ? { visibility: 'hidden' } : undefined}>
+      <Opening slug={slug}>
+        <CoverPicture cover={cover} />
+      </Opening>
+    </div>
+  );
+}
+
 type Props = {
   slug: string;
+  /** The Cover as the Shelf shows it (the closed Book, #11). */
+  cover: PageImage;
+  /** A Page's width / height. */
+  aspect: number;
   /** `single`: always one Page (the per-Book override); `spread`: a Spread on wide screens, one Page on phones. */
   layout: 'single' | 'spread';
   /** Page images, Cover first, each as its web copies. */
@@ -131,7 +234,7 @@ export function EndCard({ hidden, tone, note, contactHref, edit }: End & { hidde
 }
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, layout, pages, end, hidden, onReady, onVerticalDrag, children }: Props) {
+export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden, onReady, onVerticalDrag, children }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -174,6 +277,9 @@ export function BookViewer({ slug, layout, pages, end, hidden, onReady, onVertic
 
   return (
     <div className="book-stage">
+      {/* Only on the Cover: a Book that reopens on a remembered Page shows no Cover before the curl draws it. Only
+          after the Shelf: a direct visit has no Opening, and loads no Cover copy but the curl's. */}
+      {shelfSeen && pagesShown === 0 && <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden} />}
       <PageCurl
         ref={curl}
         className="book-view"
