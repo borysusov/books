@@ -5,7 +5,7 @@ import { hasLocale } from 'next-intl';
 import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getDraft } from '../../../../../books';
-import { ownerLocale, routing } from '../../../../../i18n/routing';
+import { routing } from '../../../../../i18n/routing';
 import { BookScreen } from '../../../books/[slug]/BookScreen';
 import { screenBooks } from '../../../books/[slug]/screen-books';
 import { discardDraft, publishDraft, saveDraftText, signOutOwner } from '../../actions';
@@ -29,11 +29,10 @@ async function EditBook({ params }: Pick<PageProps<'/[locale]/edit/books/[slug]'
   const { draft, etag, differs, shelf } = await getDraft();
   const start = shelf.findIndex((b) => b.slug === slug);
   if (start < 0) notFound();
-  const content = ownerLocale(locale);
 
   return (
     <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>
-      <BookScreen books={await screenBooks(shelf, locale, draft.endNote, true)} start={start} edit={{ bar: <EditBar email={email} signOut={signOutOwner.bind(null, locale)} />, locale: content }} />
+      <BookScreen books={screenBooks(shelf, draft.endNote, true)} start={start} edit={{ bar: <EditBar email={email} signOut={signOutOwner.bind(null, locale)} /> }} />
     </Editor>
   );
 }

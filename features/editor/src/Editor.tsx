@@ -114,13 +114,16 @@ export function Editor(props: {
  * A piece of Owner text, editable where it stands: the element itself becomes `contenteditable="plaintext-only"`,
  * so its font and box stay the same and paste brings in no formatting. Esc or leaving it ends the edit;
  * it saves on leaving and after a second without typing. `texts` is the piece in every Site language; it edits
- * `locale`'s and, while that is empty, shows the fallback faded. Below it, the Site languages with no text
+ * `locale`'s (by default the Site language's) and, while that is empty, shows the fallback faded. Below it, the Site languages with no text
  * (`marker="languages"`), "no translation" when `locale` has none (`"translation"`), or nothing (`"none"`).
  * With `slug` it is that Book's text; `lang` is the element's language when it is not the Site language.
  */
-export function EditableText(props: EditableTextProps) {
+export function EditableText(props: Omit<EditableTextProps, 'locale'> & { locale?: Locale }) {
+  const site = useLocale();
+  // the pseudo-language edits the English
+  const locale = props.locale ?? ((LOCALES as readonly string[]).includes(site) ? (site as Locale) : 'en');
   // a new field for another Site language: its text, fallback and saved state all start over
-  return <Field key={props.locale} {...props} />;
+  return <Field key={locale} {...props} locale={locale} />;
 }
 
 type EditableTextProps = {

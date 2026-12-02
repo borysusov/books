@@ -83,7 +83,7 @@ test('the new Title is announced', async ({ page }) => {
   await expect(titleRows).toContainText('In Belarusian');
 });
 
-test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book', async ({ page }) => {
+test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book, and replaces the entry too', async ({ page }) => {
   await page.goto('/en');
   await page.getByRole('link', { name: titles[0] }).click();
   await expect(counter(page)).toContainText('2 /'); // the Cover Turned by itself (#161)
@@ -94,11 +94,9 @@ test('a Switch replaces the history entry: Back returns to the home screen; the 
   await expect(page).toHaveURL('/pl/books/placeholder-two');
   await expect(heading(page)).toHaveText(titles[1]!);
   await page.goBack();
-  await expect(page).toHaveURL('/en/books/placeholder-two'); // the language change is a navigation of its own
-  await expect(heading(page)).toHaveText(titles[1]!);
-  await expect(counter(page)).toContainText('1 / 4');
-  await page.goBack();
-  await expect(page).toHaveURL('/en');
+  // the language change navigates nowhere (#188): Back is the home screen, in the language picked
+  await expect(page).toHaveURL('/pl');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
 });
 
 test('each Book reopens on its Page for this tab; a fresh visit starts at the Cover', async ({ page }) => {

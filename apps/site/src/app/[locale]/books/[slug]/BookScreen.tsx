@@ -4,13 +4,15 @@ import { DEFAULTS } from '@books/page-curl/config';
 import { fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
-import type { Book, PageImage } from '@books/books';
-import { EditableText, type SaveInput } from '@books/editor';
+import { localizeElement, type Book, type PageImage } from '@books/books';
+import { EditableText } from '@books/editor';
 import { Button, buttonVariants, InfoIcon, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
-import { Link } from '../../../../i18n/navigation';
+import Link from 'next/link';
+import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
+import { ownerLocale } from '../../../../i18n/routing';
 import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useMedia, WIDE, type End } from './BookViewer';
 import { copyUrl } from './face';
 import { endCardColours } from './tone';
@@ -24,11 +26,8 @@ export type ScreenBook = {
   title: string;
   language: 'be' | 'ru';
   layout: 'single' | 'spread';
-  translated: string | undefined;
-  /** `lang` only when the text is not in the Site language (a fallback). */
-  description: { lang: string | undefined; text: string } | undefined;
-  /** Edit mode: the Owner text in every Site language. */
-  texts?: Pick<Book, 'titleTranslation' | 'description'>;
+  /** The Owner text in every Site language: the screen shows the Site language's, and switches it in place (#188). */
+  texts: Pick<Book, 'titleTranslation' | 'description'>;
   /** The Cover as the Shelf shows it: the closed Book (#11). */
   cover: PageImage;
   /** Page images, Cover first, each as its web copies (smallest first), and the blur placeholder of each. */
@@ -51,11 +50,13 @@ type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box:
  * in place, like a cube turning on a spring, and replaces the URL, so Back still returns to the home screen.
  *
  * `edit`: the edit Book screen, inside an `<Editor>`: `bar` (the edit bar) goes in the top bar, the printed Title,
- * Translated title and description are edited in place in Site language `locale`, and every link stays in Edit mode.
+ * Translated title and description are edited in place in the Site language, and every link stays in Edit mode.
  */
-export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start: number; edit?: { bar: ReactNode; locale: SaveInput['locale'] } }) {
+export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start: number; edit?: { bar: ReactNode } }) {
   const t = useTranslations('Book');
   const locale = useLocale();
+  const content = ownerLocale(locale);
+  const { routeLocale } = useLocaleSwitch();
   const reduce = useMedia(REDUCE);
   const wide = useMedia(WIDE);
   /** The Book the screen is on (Title rows, dots, URL). */
@@ -208,18 +209,21 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   const onReady = useCallback(() => setSwitching((s) => (s?.settled ? null : s)), []);
 
   const book = books[index]!;
+  const translated = book.texts.titleTranslation[content];
+  const description = localizeElement(book.texts.description, content, book.language);
   const viewing = books[shown]!;
   const face = (i: number, box: Box, still?: boolean) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />;
   return (
     <ScreenFade>
       <main className="book-screen">
         <header className="book-bar">
-          <Link href={edit ? '/edit' : '/'} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
+          {/* the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider) */}
+          <Link href={`/${routeLocale}${edit ? '/edit' : ''}`} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
             <span aria-hidden className="glyph">‹</span>
           </Link>
           {edit?.bar}
           <div>
-            {(book.description || edit) && (
+            {(description || edit) && (
               <Sheet>
                 <SheetTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
                   <InfoIcon aria-hidden className="size-6" />
@@ -228,9 +232,9 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
                   <SheetHeader>
                     <SheetTitle lang={book.language}>{book.title}</SheetTitle>
                     {edit ? (
-                      <EditableText key={book.slug} as={SheetDescription} slug={book.slug} field="description" locale={edit.locale} texts={book.texts!.description} bookLanguage={book.language} />
+                      <EditableText key={book.slug} as={SheetDescription} slug={book.slug} field="description" locale={content} texts={book.texts.description} bookLanguage={book.language} />
                     ) : (
-                      book.description && <SheetDescription lang={book.description.lang}>{book.description.text}</SheetDescription>
+                      description && <SheetDescription lang={description.lang}>{description.text}</SheetDescription>
                     )}
                   </SheetHeader>
                 </SheetContent>
@@ -245,14 +249,14 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           {edit ? (
             <>
               {/* the printed Title is one for every Site language: nothing is missing, nothing falls back */}
-              <EditableText key={`${book.slug}/title`} as="h1" lang={book.language} slug={book.slug} field="title" locale={edit.locale} texts={{ [edit.locale]: book.title }} marker="none" />
+              <EditableText key={`${book.slug}/title`} as="h1" lang={book.language} slug={book.slug} field="title" locale={content} texts={{ [content]: book.title }} marker="none" />
               {/* only this Site language's: the public screen shows no other language's translation */}
-              <EditableText key={`${book.slug}/translated`} as="p" slug={book.slug} field="titleTranslation" locale={edit.locale} texts={{ [edit.locale]: book.translated }} marker="translation" />
+              <EditableText key={`${book.slug}/translated`} as="p" slug={book.slug} field="titleTranslation" locale={content} texts={{ [content]: translated }} marker="translation" />
             </>
           ) : (
             <>
               <h1 lang={book.language}>{book.title}</h1>
-              {book.translated && <p>{book.translated}</p>}
+              {translated && <p>{translated}</p>}
             </>
           )}
           <p className="secondary">{t('language', { language: book.language })}</p>
@@ -294,7 +298,7 @@ const srgb = (v: number) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055
  * A Page seen through its Sheet, mirrored, as the curl's shader draws it: `mix(page, white, backWhite) × (1 − backShade)`
  * in linear light, here by an SVG filter, which computes in linear light too (an sRGB opacity did not match, #188).
  * Round a Page that does not fill its half, the shader's white through the same mix: `1 − backShade`. The filter's id
- * is its own: Next keeps the Screen of another Site language mounted, hidden, with its own faces.
+ * is its own: Next keeps other Screens mounted, hidden, with their own faces.
  */
 function SeeThrough({ children }: { children: ReactNode }) {
   const id = useId();

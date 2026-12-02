@@ -330,48 +330,33 @@ test('reduced motion: a Turn is an instant change', async ({ page }) => {
   await expect(counter(page)).toContainText('2 / 4');
 });
 
-test('the language switcher keeps the Book at its Page or End card, with no blank frame', async ({ page }) => {
+test('the language switcher changes only the text: the Book, its canvas and its Page or End card stay as they are', async ({ page }) => {
   await open(page, one);
   await next(page).click();
   await expect(counter(page)).toContainText('2 / 4');
-  // every frame from here: what the Visitor sees (the curl once it has drawn, or its stand-in) and the counter
-  await page.evaluate(() => {
-    const w = window as unknown as { seen: string[] };
-    w.seen = [];
-    const shown = (s: string) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
-    const tick = () => {
-      const counter = shown('.book-counter').map((e) => e.textContent).join('|');
-      const standIn = shown('.cube-page').some((e) => e.getBoundingClientRect().width > 0);
-      const view = standIn ? 'stand-in' : shown('canvas').length ? 'curl' : 'nothing';
-      w.seen.push(`${location.pathname} ${view} ${counter}`);
-      requestAnimationFrame(tick);
-    };
-    tick();
-  });
+  // the Screen and the curl's canvas now; a switch that rebuilt them (a navigation, #188) would leave these behind
+  const mark = () => page.evaluate(() => document.querySelectorAll('main, canvas').forEach((e) => Object.assign(e, { kept: true })));
+  const kept = () =>
+    page.evaluate(() => ['main', 'canvas'].map((s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility()).every((e) => 'kept' in e)));
   const switchTo = async (locale: 'pl' | 'en') => {
     await page.getByRole('button', { name: /: / }).click();
     await page.getByRole('menuitem', { name: endonyms[locale], exact: true }).click();
     await expect(page).toHaveURL(`/${locale}/books/placeholder-one`);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
   };
+  await mark();
   await switchTo('pl');
-  await expect(counter(page)).toContainText('2 / 4');
   await expect(page.getByText('Po rosyjsku')).toBeVisible();
+  await expect(counter(page)).toContainText('2 / 4');
+  expect(await kept()).toEqual([true, true]);
   const nextPl = page.getByRole('button', { name: pl.Book.next });
   await nextPl.click();
   await nextPl.click();
-  await expect(counter(page)).toContainText('4 / 4');
-  const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-  const before = (await seen()).length;
-  // back to a language already visited: Next shows its Screen again, kept from before, at Page 2
+  await expect(page.locator('.end-card:visible h2')).toHaveText(pl.Book.endTitle);
   await switchTo('en');
+  await expect(page.locator('.end-card:visible h2')).toHaveText(en.Book.endTitle);
   await expect(counter(page)).toHaveText(`4 / 4${en.Book.endTitle}`);
-  await expect(page.locator('.end-card:visible')).toHaveAttribute('aria-hidden', 'false');
-  await frames(page);
-  const all = await seen();
-  // a blank Book or an empty counter is the blink
-  expect(all.filter((f) => f.includes(' nothing ') || f.endsWith(' '))).toEqual([]);
-  // the End card is never left for another Page
-  expect(all.slice(before).filter((f) => f.startsWith('/en') && !f.includes('4 / 4'))).toEqual([]);
+  expect(await kept()).toEqual([true, true]);
 });
 
 test('ⓘ opens the description in a sheet; a missing language falls back to English, tagged as such', async ({ page }) => {

@@ -2,22 +2,23 @@
 
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
+import { usePathname } from 'next/navigation';
 import { useRef, type ComponentProps } from 'react';
-import { Link, usePathname } from '../i18n/navigation';
+import { useLocaleSwitch, withLocale } from '../i18n/LocaleProvider';
 import { endonyms, switcherLocales } from '../i18n/routing';
 
 /**
  * Changes the Site language and stays on the same Screen. The `@books/ui` dropdown menu of links: Enter or Space
- * opens it, arrow keys move between languages without navigating, Esc closes it. The links navigate client-side, so
- * in-memory state (the current Page) survives, and next-intl's `Link` writes the language cookie. Place it anywhere;
- * the button does not position itself.
+ * opens it, arrow keys move between languages without navigating, Esc closes it. A pick switches in place
+ * (LocaleProvider): nothing navigates, so the Screen, the Book and its Page stay as they are; the links' `href` is
+ * the same Screen in that language, for a new tab. Place it anywhere; the button does not position itself.
  *
- * A pick unmounts the menu at once, skipping its exit animation: with Cache Components, Next hides the Screen being
- * left with its state, which would freeze the menu mid-fade and play the rest when the Visitor comes back (#66).
+ * A pick unmounts the menu at once, skipping its exit animation: the Screen shows the new language at once (#66).
  */
 export function LanguageSwitcher() {
   const locale = useLocale();
   const pathname = usePathname();
+  const { setLocale } = useLocaleSwitch();
   const t = useTranslations('LanguageSwitcher');
   const menu = useRef<NonNullable<ComponentProps<typeof DropdownMenu>['actionsRef']>['current']>(null);
   const locales = switcherLocales(locale);
@@ -39,7 +40,19 @@ export function LanguageSwitcher() {
             key={l}
             closeOnClick
             className="aria-[current=true]:font-semibold"
-            render={<Link href={pathname} locale={l} lang={l} hrefLang={l} aria-current={l === locale ? 'true' : undefined} />}
+            render={
+              <a
+                href={withLocale(pathname, l)}
+                lang={l}
+                hrefLang={l}
+                aria-current={l === locale ? 'true' : undefined}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window: the link's own
+                  e.preventDefault();
+                  setLocale(l);
+                }}
+              />
+            }
           >
             {endonyms[l]}
           </DropdownMenuLinkItem>
