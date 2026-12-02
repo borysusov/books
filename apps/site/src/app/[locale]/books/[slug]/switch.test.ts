@@ -118,6 +118,13 @@ test('a swipe the same way after the last one\'s momentum ended Switches again',
   expect([...first, ...second].filter((s) => s !== 0)).toEqual([1, 1]);
 });
 
+test('a short swipe made while the cube still turns Switches again: its distance counts from its first event', () => {
+  const w = wheelGesture();
+  const first = [30, 30, 30].map((d, i) => wheelSwitch(w, 0, d, i * 16));
+  const second = [30, 30, 30].map((d, i) => wheelSwitch(w, 0, d, 200 + i * 16));
+  expect([...first, ...second].filter((s) => s !== 0)).toEqual([1, 1]);
+});
+
 // [timeStamp ms, deltaY px] as Brave delivered fast flicks to the page in a production build: the owner's own on a
 // MacBook trackpad (`trackpad-`), the rest sent over DevTools; events come merged and at uneven times (#196)
 test.each([

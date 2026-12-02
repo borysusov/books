@@ -23,9 +23,14 @@ export const wheelGesture = (): WheelGesture => ({ acc: 0, t: -Infinity, done: f
 export function wheelStep(w: WheelGesture, d: number, time: number, threshold: number): -1 | 0 | 1 {
   w.recent = w.recent.filter(([t]) => t > time - WINDOW_MS);
   w.recent.push([time, Math.abs(d)]);
-  const a = (w.recent.reduce((s, [, x]) => s + x, 0) * FRAME_MS) / WINDOW_MS;
-  if ((!w.done && time - w.t > WHEEL_IDLE_MS) || d * w.acc < 0 || (w.done && a > 2 * w.low + WHEEL_RISE_PX)) {
+  const dist = w.recent.reduce((s, [, x]) => s + x, 0);
+  const a = (dist * FRAME_MS) / WINDOW_MS;
+  if ((!w.done && time - w.t > WHEEL_IDLE_MS) || d * w.acc < 0) {
     w.acc = 0;
+    w.done = false;
+  } else if (w.done && a > 2 * w.low + WHEEL_RISE_PX) {
+    // the 100 ms speed shows a rise a few events late: the new swipe starts with the distance already in the window
+    w.acc = Math.sign(d) * (dist - Math.abs(d));
     w.done = false;
   }
   w.t = time;
