@@ -93,6 +93,11 @@
     text-align: center;
   }
 
+  /* with the Podcasts link hidden its row goes too, so its gap does not stay above the © line */
+  .home:not(:has(> .podcasts)) {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+
   .home > p {
     justify-self: center;
     max-width: 36rem;
@@ -120,6 +125,10 @@
   /* the © line: small and quiet, always the last row (also without a site title or intro) */
   .home > footer {
     grid-row: -2;
+  }
+
+  /* also in Edit mode, where it sits inside its editable field */
+  .home footer {
     font-size: 0.75rem;
     color: #6e6e73;
   }
