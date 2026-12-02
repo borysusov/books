@@ -25,6 +25,8 @@ export type PageCurlProps = {
   onPageChange?(index: number): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;
+  /** The Board's colour (the hard cover round the Pages), a CSS colour. */
+  board?: string;
   /** Shown under the last Sheet once everything is turned (the End card); placed once the first Page is drawn. */
   end?: ReactNode;
   className?: string;
@@ -37,7 +39,7 @@ export type PageCurlProps = {
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with next/dynamic({ ssr: false }) from a client component.
  */
-export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onVerticalDrag, end, className, style, ref }: PageCurlProps) {
+export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onVerticalDrag, board, end, className, style, ref }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const onChange = useRef(onPageChange);
@@ -88,6 +90,10 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
   useEffect(() => {
     void viewer.current?.setPages(pages, start.current);
   }, [pages]);
+
+  useEffect(() => {
+    if (board) viewer.current?.setBoard(board);
+  }, [board]);
 
   useImperativeHandle(
     ref,

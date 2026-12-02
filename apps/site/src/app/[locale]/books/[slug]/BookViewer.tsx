@@ -138,18 +138,16 @@ function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cov
       const picture = box.firstElementChild as HTMLElement;
       const fit = () => {
         const r = box.getBoundingClientRect();
-        const { h, x, y, pageW } = fitPage(aspect, { w: r.width, h: r.height }, spread);
-        // the right half of a Spread; the Cover keeps its own shape inside the Page ("contain", centred, #67)
-        const w = Math.min(pageW, (h * cover.w) / cover.h);
-        const ch = (w * cover.h) / cover.w;
-        Object.assign(picture.style, { width: `${w}px`, height: `${ch}px`, left: `${x + (spread ? pageW : 0) + (pageW - w) / 2}px`, top: `${y + (h - ch) / 2}px` });
+        const { h, x, y, pageW, board } = fitPage(aspect, { w: r.width, h: r.height }, spread);
+        // the right half of a Spread; the Cover is the front Board: it fills the Board's outline (the curl's "cover" fit)
+        Object.assign(picture.style, { width: `${pageW + board}px`, height: `${h + 2 * board}px`, left: `${x + (spread ? pageW : 0)}px`, top: `${y - board}px` });
       };
       fit();
       const resize = new ResizeObserver(fit);
       resize.observe(box);
       return () => resize.disconnect();
     },
-    [aspect, spread, cover.w, cover.h],
+    [aspect, spread],
   );
   return (
     <div ref={place} className="book-closed" aria-hidden style={hidden ? { visibility: 'hidden' } : undefined}>
@@ -205,7 +203,7 @@ export type End = {
 
 /**
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
- * printed Book's back cover: the board in the Book's tone shows round an endpaper, but not at the spine (#73).
+ * printed Book's back cover: an endpaper in the Book's tone, in the Board the curl draws round every Page (#73, #154).
  */
 export function EndCard({ hidden, tone, note, contactHref, edit }: End & { hidden?: boolean }) {
   const t = useTranslations('Book');
@@ -289,6 +287,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden, on
         params={params}
         onPageChange={onPageChange}
         onVerticalDrag={onVerticalDrag}
+        board={endCardColours(end.tone)['--end-board']}
         style={hidden ? { visibility: 'hidden' } : undefined}
         end={<EndCard hidden={!atEnd} {...end} />}
       />

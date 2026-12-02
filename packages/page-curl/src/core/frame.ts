@@ -31,18 +31,27 @@ export const pagesShown = (turned: number, count: number, spread: boolean) => (s
 /** A box, CSS px. */
 export type Box = { w: number; h: number };
 
+/** The Board (the hard cover) shows this share of a Page's width round the Pages, on the three outer sides, none at the spine (docs/plan.md "Book frame"). */
+export const BOARD = 0.03;
+
 /**
- * The Page of shape `aspect` (w / h), or the Spread of two, as large as fits in `box`, centred: its size `w` × `h`
- * and offset `x`, `y`, all whole CSS px so it sits on the pixel grid; `pageW` is one Page's width (half a Spread's,
- * so possibly half a px) and `pageLong` a Page's long side, which picks the web copy to load.
+ * The Page of shape `aspect` (w / h), or the Spread of two, in its Board, as large as fits in `box`, centred: the
+ * Pages' size `w` × `h` and offset `x`, `y`, and the Board's edge `board`, all whole CSS px so they sit on the pixel
+ * grid; `pageW` is one Page's width (half a Spread's, so possibly half a px) and `pageLong` a Page's long side, which
+ * picks the web copy to load. A single Page's spine is its left edge: its Board is on the top, right and bottom.
  */
 export function fitPage(aspect: number, box: Box, spread: boolean) {
   const bw = Math.floor(box.w);
   const bh = Math.floor(box.h);
+  const sides = spread ? 2 : 1; // Board edges across
   const a = spread ? 2 * aspect : aspect;
-  const fh = Math.min(bh, bw / a);
+  // the Pages' height at which the Book (Pages and Board) fits
+  const fh = Math.min(bh / (1 + 2 * BOARD * aspect), bw / (a + sides * BOARD * aspect));
   const w = Math.floor(fh * a);
   const h = Math.floor(fh);
   const pageW = spread ? w / 2 : w;
-  return { w, h, x: Math.floor((bw - w) / 2), y: Math.floor((bh - h) / 2), pageW, pageLong: Math.max(pageW, h) };
+  const board = Math.floor(BOARD * pageW);
+  const x = Math.floor((bw - w - sides * board) / 2) + (spread ? board : 0);
+  const y = Math.floor((bh - h - 2 * board) / 2) + board;
+  return { w, h, x, y, pageW, board, pageLong: Math.max(pageW, h) };
 }

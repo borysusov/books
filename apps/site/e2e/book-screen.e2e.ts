@@ -139,21 +139,58 @@ for (const [name, path, slug, viewport] of [
     const card = page.locator('.end-card');
     await expect(card).toHaveAttribute('aria-hidden', 'false');
     const colours = endCardColours(toneOf(slug));
-    await expect(card).toHaveCSS('background-color', rgb(colours['--end-board']));
     await expect(card.locator('.end-paper')).toHaveCSS('background-color', rgb(colours['--end-paper']));
     await expect(card.getByRole('link', { name: en.Book.contact })).toHaveCSS('background-color', rgb(colours['--primary']));
     await expect(card).toContainText(en.Book.endBody);
     await expect(card).toContainText('printed as a hardcover'); // the seeded End card note, in English
-
-    // the board shows on the three outer sides, none at the spine
-    const [c, p] = [(await card.boundingBox())!, (await card.locator('.end-paper').boundingBox())!];
-    expect(p.x).toBeCloseTo(c.x, 0);
-    for (const gap of [c.x + c.width - (p.x + p.width), p.y - c.y, c.y + c.height - (p.y + p.height)]) expect(gap).toBeCloseTo(0.03 * c.width, 0);
+    // the endpaper fills the card: the Board round it is the curl's, as round every Page
+    expect(await card.locator('.end-paper').boundingBox()).toEqual(await card.boundingBox());
     // in a Spread it is the right Page: right of the Book's middle
-    const view = (await page.locator('.book-view').boundingBox())!;
+    const [c, view] = [(await card.boundingBox())!, (await page.locator('.book-view').boundingBox())!];
     if (path === two) expect(c.x).toBeGreaterThanOrEqual(view.x + view.width / 2 - 1);
   });
+
+  test(`the Board shows round every Page and the End card, none at the spine, ${name}`, async ({ page }) => {
+    await open(page, path, viewport);
+    const board = endCardColours(toneOf(slug))['--end-board'];
+    for (let i = 0; i < 3; i++) {
+      await turn(page, i + 1, 3);
+      const p = await pageBox(page);
+      const b = Math.floor(0.03 * p.width); // docs/plan.md "Book frame"
+      const left = path === two ? p.x - p.width : p.x; // a Spread's left Page
+      const strips = [
+        { x: p.x + p.width + b * 0.25, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }, // outer side
+        { x: p.x + p.width * 0.25, y: p.y - b * 0.75, width: p.width * 0.5, height: b * 0.5 }, // top
+        { x: p.x + p.width * 0.25, y: p.y + p.height + b * 0.25, width: p.width * 0.5, height: b * 0.5 }, // bottom
+        ...(path === two ? [{ x: left - b * 0.75, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }] : []),
+      ];
+      for (const strip of strips) expect(near(await mean(page, strip), board), `Turn ${i + 1}, ${JSON.stringify(strip)}`).toBe(true);
+      // a single Page's spine is its left edge: the background shows there, not the Board
+      if (path === one) expect(near(await mean(page, { x: p.x - b * 0.75, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }), board)).toBe(false);
+    }
+  });
 }
+
+/** Clicks › to the `n`th of `m` Turns (the last one shows the End card) and waits until it is drawn. */
+const turn = async (page: Page, n: number, m: number) => {
+  await next(page).click();
+  if (n < m) await expect(counter(page)).toContainText(`${n + 1} /`);
+  else await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+  await frames(page);
+};
+
+/** An area's mean colour, linear. */
+const mean = async (page: Page, box: { x: number; y: number; width: number; height: number }) => {
+  const g = await grid(page, box, 4);
+  return [0, 1, 2].map((ch) => g.filter((_, i) => i % 3 === ch).reduce((a, v) => a + v, 0) / (g.length / 3));
+};
+/** Within the Board's faint grain (up to 10% darker) of `hex`. */
+const near = (lin: number[], hex: string) =>
+  [1, 3, 5].every((k, ch) => {
+    const v = parseInt(hex.slice(k, k + 2), 16) / 255;
+    const want = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    return lin[ch]! <= want * 1.01 + 0.005 && lin[ch]! >= want * 0.88 - 0.005;
+  });
 
 test('arrow keys Turn', async ({ page }) => {
   await open(page, one);
@@ -324,6 +361,17 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
       await page.screenshot({ path: `screenshots/book-${locale}-${size}.png` });
     });
   }
+}
+
+// the Book frame (#154) at the Cover, a Page and the End card, for the PR's before/after
+for (const size of ['phone', 'desktop'] as const) {
+  test(`Book frame screenshots: ${size}`, async ({ page }) => {
+    await open(page, size === 'phone' ? one : two, sizes[size]); // both are three Turns long
+    for (const [i, at] of ['cover', 'page', 'page-2', 'end'].entries()) {
+      if (i) await turn(page, i, 3);
+      await page.screenshot({ path: `screenshots/frame-${at}-${size}.png` });
+    }
+  });
 }
 
 /** A Page-sized area's colours on an n×n grid (inset from the edges), in linear light, from a screenshot. */

@@ -12,6 +12,7 @@ import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
 import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useForgotten, useMedia, WIDE, type End } from './BookViewer';
 import { copyUrl } from './face';
+import { endCardColours } from './tone';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, type Wheel } from './switch';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
@@ -285,10 +286,10 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   );
 }
 
-/** A cube face: a static image of what the viewer shows of a Book, at its remembered Page (else the Cover), placed as the curl places it. */
+/** A cube face: a static image of what the viewer shows of a Book, at its remembered Page (else the Cover), placed as the curl places it, in its Board. */
 function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: Box }) {
   const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
-  const { w, h, x, y } = fitPage(book.aspect, box, spread);
+  const { w, h, x, y, board } = fitPage(book.aspect, box, spread);
   const page = (i: number) =>
     i < book.pages.length ? (
       // the exact URL the curl loads, so a prefetched or already seen Page comes from the cache
@@ -297,10 +298,22 @@ function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: B
     ) : (
       <EndCard {...book.end} />
     );
+  // the Board's outline: the right half of a Spread until the Cover is turned (its back is the left half's Board)
+  const from = !spread ? x : left === null ? x + w / 2 : x - board;
+  const outline = { left: from, top: y - board, width: x + w + board - from, height: h + 2 * board };
   return (
-    <div className="cube-page" style={{ width: w, height: h, margin: `${y}px 0 0 ${x}px` }}>
-      {spread && (left === null ? <div /> : seeThrough ? <div className="see-through">{page(left)}</div> : page(left))}
-      {page(right)}
-    </div>
+    <>
+      <div className="face-board" style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties} />
+      <div className="cube-page" style={{ width: w, height: h, margin: `${y}px 0 0 ${x}px` }}>
+        {spread && (left === null ? <div /> : seeThrough ? <div className="see-through">{page(left)}</div> : page(left))}
+        {right === 0 ? (
+          // the Cover is the front Board: it fills the Board's outline
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="face-cover" src={copyUrl(book, 0, spread, box)} alt="" style={{ left: from - x, top: -board, width: outline.width, height: outline.height, backgroundImage: `url(${book.blurs[0]})` }} />
+        ) : (
+          page(right)
+        )}
+      </div>
+    </>
   );
 }
