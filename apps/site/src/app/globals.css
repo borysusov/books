@@ -79,19 +79,42 @@
     right: max(0.5rem, env(safe-area-inset-right));
   }
 
-  /* one window tall, never scrolls: the site title and intro, then the Shelf in all the room left */
+  /*
+   * One window tall, never scrolls: the site title and intro, the Shelf in all the room left, the © line at the bottom.
+   * The title starts below the language switcher's row; the intro sits close under it and wraps to a readable width.
+   */
   .home {
     height: 100dvh;
     overflow: hidden;
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    gap: 0.75rem;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    padding-top: max(3.5rem, env(safe-area-inset-top) + 2.5rem);
     text-align: center;
+  }
+
+  .home > p {
+    justify-self: center;
+    max-width: 36rem;
+  }
+
+  /* the © line: small and quiet, always the last row (also without a site title or intro) */
+  .home > footer {
+    grid-row: -2;
+    font-size: 0.75rem;
+    color: #6e6e73;
+  }
+
+  @media (width >= 40rem) {
+    .home {
+      padding-top: max(4.5rem, env(safe-area-inset-top) + 3.5rem);
+    }
   }
 
   /* Owner text is plain text with paragraphs */
   .home > h1,
   .home > p,
+  .home > footer,
   .editable {
     white-space: pre-wrap;
   }

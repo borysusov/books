@@ -82,6 +82,8 @@ export const storedManifestSchema = z
     intro: l10n.optional(),
     /** Owner text on the End card, the same for every Book: a short note on how the Books were made. */
     endNote: l10n.optional(),
+    /** Owner text at the bottom of the home screen: the publisher and the author. */
+    copyright: l10n.optional(),
     books: z.array(bookSchema),
   })
   .superRefine(({ books }, ctx) => {

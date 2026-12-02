@@ -9,7 +9,7 @@ export const DRAFT_KEY = 'draft.json';
 const json = (m: Manifest) => JSON.stringify(m, null, 2) + '\n';
 
 /** The Owner text Edit mode sets on the site (`setSiteText`) and on a Book (`setBookText`). */
-export const SITE_FIELDS = ['siteTitle', 'intro', 'endNote'] as const;
+export const SITE_FIELDS = ['siteTitle', 'intro', 'endNote', 'copyright'] as const;
 export const BOOK_FIELDS = ['title', 'titleTranslation', 'description'] as const;
 
 /** Read with `storedManifestSchema` to accept a document with no site title yet (the seed does). */
@@ -34,7 +34,7 @@ export async function readDraft(content: Storage, schema: Schema = manifestSchem
 }
 
 /**
- * Sets the site title, intro or End card note in one Site language in the Draft read with `etag` (Edit mode, ADR-0003).
+ * Sets the site title, intro, End card note or © line in one Site language in the Draft read with `etag` (Edit mode, ADR-0003).
  * Plain text, trimmed; an empty value removes that language. The Draft's new ETag, or 'conflict' when
  * it changed since that read; the published document is never touched.
  */
