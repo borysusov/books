@@ -1,7 +1,7 @@
 # A comment containing @claude on an issue or PR starts Claude here (issue #173).
 # Auth: the Owner's Claude subscription (CLAUDE_CODE_OAUTH_TOKEN), not an API key.
 # Model: Opus 5.5, the Owner's choice over the subscription default (Sonnet).
-# Only users with write access can trigger it (the action's default; keep it that way, the repo is public).
+# Only the Owner can trigger it (author_association OWNER below); the action also refuses users without write access.
 # No github_token input: Claude acts as the Claude GitHub App, so its comments are not under the Owner's
 # name and CI runs on its commits. CLAUDE.md -> AGENTS.md is read from the base branch on every run.
 name: Claude
@@ -16,9 +16,10 @@ on:
 
 jobs:
   claude:
+    # only the Owner's own comments start a run; anyone else's does not even start the job
     if: |
-      (github.event_name != 'pull_request_review' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
+      (github.event_name != 'pull_request_review' && contains(github.event.comment.body, '@claude') && github.event.comment.author_association == 'OWNER') ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') && github.event.review.author_association == 'OWNER')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
