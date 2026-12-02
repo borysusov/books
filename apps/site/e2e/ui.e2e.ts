@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { hydrated } from './hydrated';
 
 // The dev-only lab page of `@books/ui` (routed in preview builds, so e2e can reach it).

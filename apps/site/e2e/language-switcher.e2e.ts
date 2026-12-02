@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { endonyms, siteLocales } from '../src/i18n/routing';
 import { hydrated } from './hydrated';
 
