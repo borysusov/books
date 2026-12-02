@@ -145,6 +145,8 @@ Privacy invariant (ADR-0004): `pages.length ≤ previewCount` (single) or `≤ 2
 
 ### Design (design session, 2026-12-01)
 
+A size, shape or colour decision is checked against the real Books (`BOOKS_STORE`, `~/books-private`) before it is written here: "the Cover fills the board outline" missed that real Covers are ~2% wider (#198).
+
 | Topic | Decision |
 |---|---|
 | Screens and routes | Home screen `/[locale]`, Book screen `/[locale]/books/[slug]`. A Switch, and a Site language switch, update the URL with `history.replaceState`, so Back returns to the home screen. No wrap-around: a spring bounce after the last Book; the home screen is reached only through the back control. |
