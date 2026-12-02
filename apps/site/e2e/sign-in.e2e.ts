@@ -15,11 +15,11 @@ test('a forged session cookie gets past the proxy but not the Edit mode screen',
   await expect(page).toHaveURL(/\/en\/sign-in$/);
 });
 
-test('an Owner sees who is signed in, and Sign out clears the session and goes home in the Site language', async ({ page }) => {
+test('an Owner lands in Edit mode, and Sign out clears the session and goes home in the Site language', async ({ page }) => {
   const sealed = await sealData({ email: E2E_OWNER, signedInAt: Date.now() }, { password: E2E_SESSION_SECRET, ttl: 30 * 24 * 60 * 60 });
   await page.context().addCookies([{ name: '__Host-owner', value: sealed, domain: 'localhost', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
   await page.goto('/be/edit');
-  await expect(page.getByText(be.Edit.signedInAs.replace('{email}', E2E_OWNER))).toBeVisible();
+  await expect(page.getByText(be.Edit.title)).toBeVisible();
   await page.getByRole('button', { name: be.Edit.signOut }).click();
   await expect(page).toHaveURL(/\/be$/);
   expect((await page.context().cookies()).map((c) => c.name)).not.toContain('__Host-owner');

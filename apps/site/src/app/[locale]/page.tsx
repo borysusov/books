@@ -1,9 +1,9 @@
 import { localizeElement } from '@books/books';
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
-import { getSiteText } from '../../books';
-import { LanguageSwitcher } from '../../components/LanguageSwitcher';
+import { getShelf, getSiteText } from '../../books';
 import { alternates, pseudoLocale, type Locale } from '../../i18n/routing';
+import { Home } from '../../widgets/Home';
 import { Shelf } from '../../widgets/Shelf';
 
 export async function generateMetadata({ params }: PageProps<'/[locale]'>): Promise<Metadata> {
@@ -16,16 +16,13 @@ export default async function HomeScreen({ params }: PageProps<'/[locale]'>) {
   setRequestLocale(locale as Locale);
   // Owner text has no pseudo-language; it reads the English
   const content = locale === pseudoLocale ? 'en' : locale;
-  const { siteTitle, intro } = await getSiteText();
+  const [{ siteTitle, intro }, books] = await Promise.all([getSiteText(), getShelf()]);
   const [title, introText] = [localizeElement(siteTitle, content), localizeElement(intro, content)];
   return (
-    <main className="screen home">
-      <div className="corner">
-        <LanguageSwitcher />
-      </div>
+    <Home>
       {title && <h1 lang={title.lang}>{title.text}</h1>}
       {introText && <p lang={introText.lang}>{introText.text}</p>}
-      <Shelf locale={locale} />
-    </main>
+      <Shelf locale={locale} books={books} />
+    </Home>
   );
 }

@@ -1,0 +1,31 @@
+{
+  "name": "@books/editor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Edit mode: Owners edit text in place on the real Screens, autosaved to the Draft (ADR-0008).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@books/auth": "workspace:*",
+    "@books/books": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vitest": "5.1.1"
+  }
+}

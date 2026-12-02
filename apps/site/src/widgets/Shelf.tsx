@@ -1,16 +1,15 @@
-import type { PageImage } from '@books/books';
+import type { Book, PageImage } from '@books/books';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
-import { getShelf } from '../books';
 
 // the Cover's thumbnails; a store seeded before them has only the viewer copies
 const shelfCopies = (img: PageImage) => img.thumbs ?? img.variants;
 const srcSet = (img: PageImage, format: 'avif' | 'webp') => shelfCopies(img).map((v) => `${v[format]} ${v.w}w`).join(', ');
 const sizes = 'min(36vw, 11rem)'; // matches `.shelf li` in globals.css
 
-/** The Shelf Widget: every published Book's Cover, in Shelf order, linking to its Book screen. */
-export async function Shelf({ locale }: { locale: string }) {
-  const [books, t] = await Promise.all([getShelf(), getTranslations('Home')]);
+/** The Shelf Widget: each of `books` (the Shelf's, in Shelf order) as its Cover, linking to its Book screen. */
+export async function Shelf({ locale, books }: { locale: string; books: Book[] }) {
+  const t = await getTranslations('Home');
   if (!books.length) return null;
   return (
     <ul className="shelf" aria-label={t('shelf')}>

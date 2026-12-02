@@ -199,6 +199,9 @@ importers:
       '@books/books':
         specifier: workspace:*
         version: link:../../features/books
+      '@books/editor':
+        specifier: workspace:*
+        version: link:../../features/editor
       '@books/page-curl':
         specifier: workspace:*
         version: link:../../packages/page-curl
@@ -292,6 +295,34 @@ importers:
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0))
+
+  features/editor:
+    dependencies:
+      '@books/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@books/books':
+        specifier: workspace:*
+        version: link:../books
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      next:
+        specifier: 16.4.6
+        version: 16.4.6(@babel/core@7.29.13)(@playwright/test@1.65.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0))

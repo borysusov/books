@@ -26,8 +26,10 @@
   },
   "Edit": {
     "title": "Edit mode",
-    "signedInAs": "Signed in as {email}",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "error": "Not saved"
   },
   "Book": {
     "back": "All books",
