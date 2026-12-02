@@ -62,3 +62,10 @@ for (const [locale, messages] of Object.entries({ en, be })) {
     });
   }
 }
+
+test('a production build ignores ?edit=1: no session, no Edit mode (#150)', async ({ page }) => {
+  await page.goto('/en?edit=1');
+  await expect(page).toHaveURL(/\/en\?edit=1$/);
+  await expect(page.getByText(en.Edit.title)).toHaveCount(0);
+  expect(await page.context().cookies()).not.toContainEqual(expect.objectContaining({ name: '__Host-owner' }));
+});
