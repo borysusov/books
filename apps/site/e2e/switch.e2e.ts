@@ -455,7 +455,7 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
           const view = [...document.querySelectorAll('.book-view')].find((v) => v.checkVisibility({ visibilityProperty: true }));
           if (cube.length && !face && view) {
             const p = box(view.querySelector('.end-card')!.parentElement!.getBoundingClientRect());
-            const c = view.querySelector('canvas')!.getBoundingClientRect();
+            const c = view.getBoundingClientRect();
             const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;
             return done({ cube, end, seeThrough, viewer: spread ? [{ ...p, x: p.x - p.w }, p] : [p] });
           }

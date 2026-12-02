@@ -78,7 +78,8 @@ export class Viewer {
   readonly renderer: WebGLRenderer;
   readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
   readonly textures: PageTextures;
-  readonly view = { cssW: 0, cssH: 0, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number] };
+  /** `boxW` × `boxH`: the part of the container the camera frames, the Page (or Spread) centred in it. */
+  readonly view = { cssW: 0, cssH: 0, boxW: 1, boxH: 1, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number] };
   /** Rolling frame statistics while animating. */
   readonly stats = { fps: 0, text: 'idle' };
   /** Ignore user pointer input (e.g. while a recorded gesture replays). */
@@ -120,15 +121,15 @@ export class Viewer {
     this.textures = new PageTextures(this.renderer);
 
     const camera = this.camera;
-    const canvas = this.canvas;
+    const view = this.view;
     this.stage = {
       layout: this.params.layout,
       pageH: this.view.pageH,
       nSheets: 0,
       project(cx, cy, h) {
-        const r = canvas.getBoundingClientRect();
-        const nx = ((cx - r.left) / r.width) * 2 - 1;
-        const ny = 1 - ((cy - r.top) / r.height) * 2;
+        const r = c.getBoundingClientRect();
+        const nx = ((cx - r.left) / view.boxW) * 2 - 1;
+        const ny = 1 - ((cy - r.top) / view.boxH) * 2;
         const tan = Math.tan((camera.fov * Math.PI) / 360);
         const dist = camera.position.z - h;
         return { x: camera.position.x + nx * tan * camera.aspect * dist, y: camera.position.y + ny * tan * dist };
@@ -252,18 +253,27 @@ export class Viewer {
     const m = this.measure();
     if (!m) return;
     const { w, h, x: ox, y: oy, spread, pageW: pageCssW } = m;
-    // The Page (or Spread) is centred in the container; the canvas covers the whole container so a
-    // lifted flap is not clipped at the Page edge. Whole-px offsets keep the Page on the pixel grid.
+    // The camera frames the container with the Page (or Spread) centred in it; whole-px offsets keep the Page on the
+    // pixel grid. The canvas covers the viewport, and shows its part of that view, so a lifted Sheet is drawn over
+    // whatever is round the Book, up to the screen edges (#70); at rest everything outside the Page stays transparent.
     const bw = w + 2 * ox;
     const bh = h + 2 * oy;
-    this.canvas.style.width = `${bw}px`;
-    this.canvas.style.height = `${bh}px`;
+    // Whole-px steps back from the container keep the canvas at its fractional offset, so the Page lands on the same
+    // device pixels as when the canvas was the container's size; the extra px covers the last fraction of the screen.
+    const box = this.opts.container.getBoundingClientRect();
+    const cx = Math.ceil(box.left);
+    const cy = Math.ceil(box.top);
+    const sw = window.innerWidth + 1;
+    const sh = window.innerHeight + 1;
+    Object.assign(this.canvas.style, { left: `${-cx}px`, top: `${-cy}px`, width: `${sw}px`, height: `${sh}px` });
     const v = this.view;
     v.cssW = w;
     v.cssH = h;
+    v.boxW = bw;
+    v.boxH = bh;
     v.dpr = Math.min(window.devicePixelRatio || 1, p.dprCap);
     this.renderer.setPixelRatio(v.dpr);
-    this.renderer.setSize(bw, bh, false);
+    this.renderer.setSize(sw, sh, false);
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
     const changed = Math.abs(H - v.pageH) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
@@ -273,12 +283,11 @@ export class Viewer {
     if (changed) this.rebuildGeometry();
     const cam = this.camera;
     cam.fov = p.fov;
-    cam.aspect = bw / bh;
     const dist = bh / pageCssW / 2 / Math.tan((p.fov * Math.PI) / 360);
     cam.position.set(spread ? 0 : 0.5, H / 2, dist);
     cam.near = dist * 0.05;
     cam.far = dist * 3;
-    cam.updateProjectionMatrix();
+    cam.setViewOffset(bw, bh, -cx, -cy, sw, sh); // sets the aspect and the projection
     this.opts.onLayout?.({ x: spread ? ox + pageCssW : ox, y: oy, w: pageCssW, h });
     this.draw();
     void this.textures.upgrade(m.pageLong).then((changed) => changed && this.draw());
