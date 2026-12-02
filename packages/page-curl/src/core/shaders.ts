@@ -151,9 +151,9 @@ export const sheetFragment = /* glsl */ `
     } else {
       // the back Page lies on the Page's place: round it, the Cover's back is the Board
       vec2 q = vec2(1.0 - vXY.x, vXY.y / uSize.y);
-      bool onPage = inPage(q);
+      vec3 back = texture2D(uBack, q).rgb; // outside the onPage choice, as in underFragment (#187)
       c = uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
-        : onPage ? texture2D(uBack, q).rgb
+        : inPage(q) ? back
         : board();
       float nz = -cos(max(t, 0.5 * PI));
       // a real back page (spread) lying flat at t = π must match the resting page exactly
@@ -201,6 +201,9 @@ export const underFragment = /* glsl */ `
   void main() {
     vec2 q = uCover > 0.5 ? vUv : vec2(vXY.x - uPageX, vXY.y / uSize.y);
     bool onPage = inPage(q);
+    // read before any branch on onPage: where a 2x2 pixel block straddles the Page's edge (the spine), a read only
+    // some of it makes has no mip level to go by, and draws the Page's blurred average as a line (#187)
+    vec3 t = texture2D(uTex, uSeeThrough > 0.5 ? vec2(1.0 - q.x, q.y) : q).rgb;
     if (!onPage && uFrame < 0.5) discard;
     float s = 0.0;
     if (uActive > 0.5) {
@@ -211,9 +214,7 @@ export const underFragment = /* glsl */ `
     if (!onPage) {
       gl_FragColor = vec4(board() * (1.0 - s), 1.0);
     } else if (uHasTex > 0.5) {
-      vec3 c = uSeeThrough > 0.5
-        ? mix(texture2D(uTex, vec2(1.0 - q.x, q.y)).rgb, vec3(1.0), uBackWhite) * (1.0 - uBackShade)
-        : texture2D(uTex, q).rgb;
+      vec3 c = uSeeThrough > 0.5 ? mix(t, vec3(1.0), uBackWhite) * (1.0 - uBackShade) : t;
       gl_FragColor = vec4(c * (1.0 - s), 1.0);
     } else {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s);

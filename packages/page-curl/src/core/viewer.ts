@@ -92,6 +92,11 @@ export class Viewer {
   /** Ignore user pointer input (e.g. while a recorded gesture replays). */
   inputEnabled = true;
 
+  /**
+   * A Page's width / height as the host knows it (the original image's). Without it, the loaded copy's, which is
+   * rounded to whole px and can make `fitPage` round the Book a px apart from the host's own static image (#187).
+   */
+  aspect: number | undefined;
   private readonly opts: ViewerOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: Stage;
@@ -236,7 +241,7 @@ export class Viewer {
   tex(page: number): Texture | null {
     if (page < 0 || page >= this.textures.count) return null;
     const [w, h] = page === 0 ? this.view.coverPx : this.view.pagePx;
-    return this.textures.get(page, w, h, page === 0);
+    return this.textures.get(page, w, h, page === 0, this.view.dpr);
   }
 
   debug(): string {
@@ -273,7 +278,7 @@ export class Viewer {
     if (bw < 1 || bh < 1) return null;
     const spread = p.layout === 'spread';
     const screen = { w: bw, h: bh, x: 0, y: 0, pageW: bw, board: 0, pageLong: Math.max(bw, bh) };
-    return { spread, ...(spread || p.curlArea === 'page' ? fitPage(this.textures.aspect, { w: width, h: height }, spread) : screen) };
+    return { spread, ...(spread || p.curlArea === 'page' ? fitPage(this.aspect ?? this.textures.aspect, { w: width, h: height }, spread) : screen) };
   }
 
   layout(): void {
