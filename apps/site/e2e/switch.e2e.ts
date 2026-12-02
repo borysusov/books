@@ -214,7 +214,7 @@ test('at the first and last Book the cube bounces back and nothing Switches', as
   const seen = (await turns).filter((t) => t !== null);
   expect(Math.min(...seen)).toBeLessThan(-0.02); // ↑ swings towards the (missing) previous Book
   expect(Math.min(...seen)).toBeGreaterThan(-0.3);
-  await expect(page.locator('.cube')).toBeHidden();
+  await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 }); // the Book's WebGL repaint in CI's software room
   await expect(page).toHaveURL(one);
 });
 
@@ -324,7 +324,9 @@ test('pulling past the first Book bounces and nothing Switches', async ({ page }
   const seen = (await turns).filter((t) => t !== null);
   expect(Math.min(...seen)).toBeLessThan(-0.02);
   expect(Math.min(...seen)).toBeGreaterThan(-0.5); // held back, not following the finger all the way
-  await expect(cube(page)).toBeHidden();
+  // the cube goes ~0.4 s after release, but the Book's WebGL repaint under load (CI's software room) can hold the page
+  // so long that only 2 checks run in 5 s
+  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
   await expect(page).toHaveURL(one);
 });
 
