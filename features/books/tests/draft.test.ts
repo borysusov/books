@@ -163,7 +163,8 @@ describe('the Draft for Edit mode', () => {
   });
 
   it('leaves a Book with status draft off the Shelf', async () => {
-    await content.put(PUBLISHED_KEY, JSON.stringify({ ...published, books: [book, { ...book, id: 'b2', slug: 'two', status: 'draft', shelfOrder: 1 }] }));
+    await content.put(PUBLISHED_KEY, JSON.stringify(published));
+    await content.put(DRAFT_KEY, JSON.stringify({ ...published, books: [book, { ...book, id: 'b2', slug: 'two', status: 'draft', shelfOrder: 1 }] }));
     expect((await readDraftShelf(content)).shelf.map((b) => b.slug)).toEqual(['one']);
   });
 });
