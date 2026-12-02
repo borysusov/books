@@ -21,7 +21,6 @@ A modular monolith (ADR-0001): a pnpm workspace orchestrated by Turborepo. Packa
 - `apps/site/`: the Next.js app, a thin shell over the packages. `/lab/viewer` is a dev-only playground.
 - `features/*`: feature packages (books, editor, auth), added from phase 3.
 - `packages/page-curl/`: the page-turn viewer, a separate package inside this repo (not published to npm). `@books/page-curl` is the framework-free core; `@books/page-curl/react` is the `PageCurl` client component.
-- `poc/`: the Vite playground with the tuning panel and comparison tools.
 
 ## Requirements
 
@@ -33,10 +32,6 @@ Node 24 (`nvm use`), pnpm 12.21.0 (pinned via `packageManager`; `corepack enable
 pnpm install --frozen-lockfile
 pnpm turbo run lint typecheck test
 pnpm build
-```
-
-```bash
-pnpm --filter @books/poc dev
 ```
 
 ```bash
