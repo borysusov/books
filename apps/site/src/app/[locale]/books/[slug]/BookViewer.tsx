@@ -42,7 +42,7 @@ const ended = new Set<string>();
  * the Opening lands on the Cover. Reset later, after it is shown, the closed Book would change under the running View
  * Transition, which skips it (#157). One entry per viewer ever mounted in the tab: a few dozen at most.
  */
-const toCover = new Map<string, Set<() => void>>();
+const coverResets = new Map<string, Set<() => void>>();
 /** The Shelf has been on screen in this tab, so the browser has its Cover copies: the closed Book costs no download. */
 let shelfSeen = false;
 
@@ -55,7 +55,7 @@ export function ForgetEndCards() {
     shelfSeen = true;
     for (const slug of ended) {
       remembered.delete(slug);
-      for (const reset of toCover.get(slug) ?? []) reset();
+      for (const reset of coverResets.get(slug) ?? []) reset();
     }
     ended.clear();
   });
@@ -200,13 +200,12 @@ type Props = {
   face(box: Box): ReactNode;
 };
 
-/** A View Transition (the Opening or its reverse) is running; false where the browser cannot tell. */
+/** A View Transition (the Opening or its reverse) is running: by its pseudo-class, or its animations where that is missing. */
 const transitioning = () => {
   try {
-    return document.documentElement.matches(':active-view-transition');
-  } catch {
-    return false;
-  }
+    if (document.documentElement.matches(':active-view-transition')) return true;
+  } catch {} // an older Safari: the animations tell
+  return document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'));
 };
 
 /**
@@ -298,7 +297,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
     setPagesShown(0);
     setCurlKey((k) => k + 1);
   });
-  if (!toCover.get(slug)?.has(reset)) toCover.set(slug, (toCover.get(slug) ?? new Set()).add(reset));
+  // in render, not an effect: a hidden Screen's effects are torn down, and it is a hidden one the Shelf must reach
+  if (!coverResets.get(slug)?.has(reset)) coverResets.set(slug, (coverResets.get(slug) ?? new Set()).add(reset));
   // Next shows a Screen it kept hidden as it was, but the Book may have moved since on another one (the same Book in
   // another Site language): before paint, catch up with the remembered position
   const catchUp = useEffectEvent(() => {
@@ -350,20 +350,23 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
       {shelfSeen && pagesShown === 0 ?
         <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden} />
       : <BookStill slug={slug} face={face} hidden={hidden} />}
-      {afterTransition && <PageCurl
-        key={curlKey}
-        ref={curl}
-        className="book-view"
-        pages={pages}
-        layout={spread ? 'spread' : 'single'}
-        index={turned}
-        params={params}
-        onPageChange={onPageChange}
-        onVerticalDrag={onVerticalDrag}
-        board={endCardColours(end.tone)['--end-board']}
-        style={hidden ? { visibility: 'hidden' } : undefined}
-        end={<EndCard hidden={!atEnd} {...end} />}
-      />}
+      {/* only once no View Transition runs (useAfterTransition) */}
+      {afterTransition && (
+        <PageCurl
+          key={curlKey}
+          ref={curl}
+          className="book-view"
+          pages={pages}
+          layout={spread ? 'spread' : 'single'}
+          index={turned}
+          params={params}
+          onPageChange={onPageChange}
+          onVerticalDrag={onVerticalDrag}
+          board={endCardColours(end.tone)['--end-board']}
+          style={hidden ? { visibility: 'hidden' } : undefined}
+          end={<EndCard hidden={!atEnd} {...end} />}
+        />
+      )}
       {children}
       <div className="book-turns">
         <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={hidden || !ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
