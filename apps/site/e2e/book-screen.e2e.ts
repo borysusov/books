@@ -242,6 +242,12 @@ for (const [row, selector, corner] of [
   });
 }
 
+test('a click on the back link, over the canvas that covers the screen (#70), returns to the home screen', async ({ page }) => {
+  await open(page, one, sizes.phone);
+  await page.getByRole('link', { name: en.Book.back }).click();
+  await expect(page).toHaveURL(/\/en$/);
+});
+
 test('reduced motion: a Turn is an instant change', async ({ page }) => {
   await open(page, one);
   await next(page).click();
