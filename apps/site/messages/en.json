@@ -4,8 +4,6 @@
     "description": "Illustrated children’s books."
   },
   "Home": {
-    "title": "Books",
-    "intro": "Illustrated picture books for children.",
     "shelf": "Shelf"
   },
   "NotFound": {

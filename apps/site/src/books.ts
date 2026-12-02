@@ -1,4 +1,4 @@
-import { folderStorage, shelfBooks } from '@books/books/node';
+import { folderStorage, readPublished, shelfBooks } from '@books/books/node';
 import { cacheTag } from 'next/cache';
 import { resolve } from 'node:path';
 
@@ -17,4 +17,12 @@ export async function getShelf() {
 /** A published Book by slug, or undefined. */
 export async function getBook(slug: string) {
   return (await getShelf()).find((b) => b.slug === slug);
+}
+
+/** The published site title and intro, per Site language. */
+export async function getSiteText() {
+  'use cache';
+  cacheTag('published');
+  const { siteTitle = {}, intro = {} } = await readPublished(content);
+  return { siteTitle, intro };
 }

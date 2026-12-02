@@ -69,7 +69,13 @@ export const bookSchema = bookFields
 export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true });
 
 export const manifestSchema = z
-  .strictObject({ version: z.literal(1), books: z.array(bookSchema) })
+  .strictObject({
+    version: z.literal(1),
+    /** Owner text on the home screen, per Site language; absent until the first seed fills it (ADR-0008). */
+    siteTitle: l10n.optional(),
+    intro: l10n.optional(),
+    books: z.array(bookSchema),
+  })
   .superRefine(({ books }, ctx) => {
     for (const key of ['id', 'slug', 'shelfOrder'] as const) {
       const seen = new Set();
@@ -101,9 +107,16 @@ export function referencedKeys(m: Manifest): Set<string> {
 
 /**
  * Owner text in the Site language, else en, else the Book language, else any language that has it
- * (docs/plan.md "Languages"). `lang` is the language actually shown, for the element's `lang` attribute.
+ * (docs/plan.md "Languages"); text not tied to a Book, such as the site title, has no Book language and
+ * falls back to ru, then be. `lang` is the language actually shown, for the element's `lang` attribute.
  */
-export function localize(text: z.infer<typeof l10n>, locale: string, bookLanguage: (typeof BOOK_LANGUAGES)[number]) {
+export function localize(text: z.infer<typeof l10n>, locale: string, bookLanguage?: (typeof BOOK_LANGUAGES)[number]) {
   const lang = [locale, 'en', bookLanguage, ...LOCALES].find((l): l is (typeof LOCALES)[number] => !!text[l as keyof typeof text]);
   return lang && { lang, text: text[lang]! };
+}
+
+/** `localize` for an element inside a page in Site language `locale`: `lang` only when the fallback shows another language. */
+export function localizeElement(text: z.infer<typeof l10n>, locale: string, bookLanguage?: (typeof BOOK_LANGUAGES)[number]) {
+  const shown = localize(text, locale, bookLanguage);
+  return shown && { text: shown.text, lang: shown.lang === locale ? undefined : shown.lang };
 }
