@@ -121,7 +121,20 @@
   /* on the Book screen it sits in the top bar, after the back control */
   .book-bar .edit-bar {
     position: relative;
+    inset: auto;
     margin-right: auto;
+  }
+
+  /* on a phone it has a line of its own under the back control, ⓘ and the switcher */
+  @media (width < 40rem) {
+    .book-bar:has(.edit-bar) {
+      flex-wrap: wrap;
+    }
+
+    .book-bar .edit-bar {
+      order: 1;
+      width: 100%;
+    }
   }
 
   /* text editable in place: an outline only, never a border or padding, so nothing moves */
