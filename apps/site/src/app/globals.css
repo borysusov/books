@@ -107,10 +107,31 @@
     font-size: 0.875rem;
   }
 
+  /* on a phone the status has a line of its own under the bar, so a long error never runs under the switcher */
+  @media (width < 40rem) {
+    .edit-bar [role='status'] {
+      position: absolute;
+      top: 100%;
+      left: 0.5rem;
+      width: calc(100vw - 2rem);
+    }
+  }
+
   /* text editable in place: an outline only, never a border or padding, so nothing moves */
-  /* an emptied field keeps a line's height, so it can still be tapped (its faded fallback comes with #82) */
+  /* an emptied field shows the fallback faded and keeps at least a line's height, so it can still be tapped */
   .editable:empty {
     min-height: 1lh;
+  }
+
+  .editable:empty::before {
+    content: attr(data-fallback);
+    opacity: 0.4;
+  }
+
+  /* the Site languages with no text, under the field: Edit mode only */
+  .missing {
+    margin-top: -0.5rem;
+    font-size: 0.75rem;
   }
 
   .editable:hover,

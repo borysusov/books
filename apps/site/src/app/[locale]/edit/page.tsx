@@ -39,7 +39,7 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
 
   return (
     <Editor etag={etag} action={saveDraftText}>
-      <EditBar labels={{ title: t('title'), saving: t('saving'), saved: t('saved'), error: t('error') }}>
+      <EditBar>
         {/* until the account menu (#83) */}
         <form action={signOutAction}>
           <Button type="submit" variant="ghost">
@@ -48,8 +48,8 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
         </form>
       </EditBar>
       <Home>
-        <EditableText as="h1" field="siteTitle" locale={content} text={draft.siteTitle?.[content] ?? ''} />
-        <EditableText as="p" field="intro" locale={content} text={draft.intro?.[content] ?? ''} />
+        <EditableText as="h1" field="siteTitle" locale={content} texts={draft.siteTitle ?? {}} />
+        <EditableText as="p" field="intro" locale={content} texts={draft.intro ?? {}} />
         <Shelf locale={locale} books={onShelf(draft)} />
       </Home>
     </Editor>

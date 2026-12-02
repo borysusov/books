@@ -1,11 +1,16 @@
 'use client';
-import { createContext, use, useRef, useState, type ElementType, type ReactNode } from 'react';
+import { BOOK_LANGUAGES, LOCALES, localize } from '@books/books';
+import { Button } from '@books/ui';
+import { useLocale, useTranslations } from 'next-intl';
+import { createContext, use, useId, useRef, useState, type ElementType, type ReactNode } from 'react';
 import type { SaveInput, SaveResult } from './server.ts';
 
-type Status = 'idle' | 'saving' | 'saved' | 'error';
+type Locale = (typeof LOCALES)[number];
+/** The last save's state; an error is the Server Action's code ("Edit mode" in docs/plan.md, Errors). */
+type Status = 'idle' | 'saving' | 'saved' | Extract<SaveResult, { error: string }>['error'];
 /** Queues a save; resolves to whether it reached the Draft. */
 type Save = (field: SaveInput['field'], locale: SaveInput['locale'], value: string) => Promise<boolean>;
-const EditorContext = createContext<{ save: Save; status: Status } | null>(null);
+const EditorContext = createContext<{ save: Save; status: Status; retry: () => void } | null>(null);
 
 function useEditor() {
   const editor = use(EditorContext);
@@ -21,33 +26,63 @@ export function Editor({ etag, action, children }: { etag: string | null; action
   const [status, setStatus] = useState<Status>('idle');
   const latest = useRef(etag);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** Saves the last refused text again, for "Try again". */
+  const failed = useRef(() => {});
 
   const save: Save = (field, locale, value) => {
     setStatus('saving');
     const job: Promise<boolean> = queue.current.then(async () => {
       const result = await action({ field, locale, value, etag: latest.current }).catch((): SaveResult => ({ error: 'failed' }));
       if ('etag' in result) latest.current = result.etag;
-      // the status of the last save only; ponytail: one "error" for every code until the messages ticket (#82)
-      if (queue.current === job) setStatus('etag' in result ? 'saved' : 'error');
+      else failed.current = () => void save(field, locale, value);
+      // the status of the last save only
+      if (queue.current === job) setStatus('etag' in result ? 'saved' : result.error);
       return 'etag' in result;
     });
     queue.current = job;
     return job;
   };
 
-  return <EditorContext value={{ save, status }}>{children}</EditorContext>;
+  return <EditorContext value={{ save, status, retry: () => failed.current() }}>{children}</EditorContext>;
 }
 
 /**
  * A piece of Owner text, editable where it stands: the element itself becomes `contenteditable="plaintext-only"`,
  * so its font and box stay the same and paste brings in no formatting. Esc or leaving it ends the edit;
- * it saves on leaving and after a second without typing.
+ * it saves on leaving and after a second without typing. `texts` is the piece in every Site language; it edits
+ * `locale`'s and, while that is empty, shows the fallback faded. Below it, the Site languages with no text
+ * (`marker="languages"`), "no translation" when `locale` has none (`"translation"`), or nothing (`"none"`).
  */
-export function EditableText({ as: Tag, field, locale, text }: { as: ElementType; field: SaveInput['field']; locale: SaveInput['locale']; text: string }) {
+export function EditableText({
+  as: Tag,
+  field,
+  locale,
+  texts,
+  bookLanguage,
+  marker = 'languages',
+}: {
+  as: ElementType;
+  field: SaveInput['field'];
+  locale: Locale;
+  texts: Partial<Record<Locale, string>>;
+  bookLanguage?: (typeof BOOK_LANGUAGES)[number];
+  marker?: 'languages' | 'translation' | 'none';
+}) {
   const { save } = useEditor();
+  const t = useTranslations('Edit');
+  const markerId = useId();
+  const text = texts[locale] ?? '';
   /** The text in the Draft; null after a failed save, so leaving the field again retries. */
   const saved = useRef<string | null>(text);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [empty, setEmpty] = useState(!text);
+
+  const fallback = localize(Object.fromEntries(Object.entries(texts).filter(([l]) => l !== locale)), locale, bookLanguage)?.text;
+  const missing = LOCALES.filter((l) => (l === locale ? empty : !texts[l]));
+  const note =
+    marker === 'languages' && missing.length ? t('missing', { languages: missing.join(' · ') })
+    : marker === 'translation' && empty ? t('noTranslation')
+    : null;
 
   const commit = (el: HTMLElement) => {
     clearTimeout(idle.current);
@@ -60,31 +95,58 @@ export function EditableText({ as: Tag, field, locale, text }: { as: ElementType
   };
 
   return (
-    <Tag
-      className="editable"
-      contentEditable="plaintext-only"
-      suppressContentEditableWarning
-      onInput={(e: React.FormEvent<HTMLElement>) => {
-        const el = e.currentTarget;
-        clearTimeout(idle.current);
-        idle.current = setTimeout(() => commit(el), 1000);
-      }}
-      onBlur={(e: React.FocusEvent<HTMLElement>) => commit(e.currentTarget)}
-      onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => e.key === 'Escape' && e.currentTarget.blur()}
-    >
-      {text}
-    </Tag>
+    <>
+      <Tag
+        className="editable"
+        contentEditable="plaintext-only"
+        suppressContentEditableWarning
+        data-fallback={fallback}
+        aria-describedby={note ? markerId : undefined}
+        onInput={(e: React.FormEvent<HTMLElement>) => {
+          const el = e.currentTarget;
+          setEmpty(!el.innerText.trim());
+          clearTimeout(idle.current);
+          idle.current = setTimeout(() => commit(el), 1000);
+        }}
+        onBlur={(e: React.FocusEvent<HTMLElement>) => commit(e.currentTarget)}
+        onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => e.key === 'Escape' && e.currentTarget.blur()}
+      >
+        {text}
+      </Tag>
+      {note && (
+        <small id={markerId} className="missing secondary">
+          {note}
+        </small>
+      )}
+    </>
   );
 }
 
-/** The thin bar on every edit Screen: "Edit mode" and the save status; `children` on the right. */
-export function EditBar({ labels, children }: { labels: Record<Exclude<Status, 'idle'> | 'title', string>; children?: ReactNode }) {
-  const { status } = useEditor();
+/** The thin bar on every edit Screen: "Edit mode" and the save status, its errors in the Site language; `children` on the right. */
+export function EditBar({ children }: { children?: ReactNode }) {
+  const { status, retry } = useEditor();
+  const t = useTranslations('Edit');
+  const locale = useLocale();
   return (
     <div className="edit-bar">
-      <span>{labels.title}</span>
+      <span>{t('title')}</span>
       <span role="status" className="secondary">
-        {status !== 'idle' && labels[status]}
+        {status === 'failed' ?
+          <>
+            {t('failed')}{' '}
+            <Button variant="link" onClick={retry}>
+              {t('retry')}
+            </Button>
+          </>
+        : status === 'unauthorized' ?
+          // a new tab, so the typed text stays here; leaving the field after signing in saves it
+          <>
+            {t('unauthorized')}{' '}
+            <a href={`/${locale}/sign-in`} target="_blank">
+              {t('signIn')}
+            </a>
+          </>
+        : status !== 'idle' && t(status)}
       </span>
       {children}
     </div>
