@@ -147,12 +147,15 @@ test('the three Covers on a first load transfer under 150 KB together', async ({
   await ctx.close();
 });
 
-test('the Shelf Covers are fetched early and keep the blur until they load', async ({ page }) => {
+test('the Shelf Covers are fetched early and keep a soft, glass-like blur until they load', async ({ page }) => {
   await page.goto('/en');
   for (const img of await page.getByRole('list', { name: 'Shelf' }).locator('img').all()) {
     await expect(img).toHaveAttribute('fetchpriority', 'high');
     await expect(img).not.toHaveAttribute('loading', 'lazy');
-    expect(await img.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\("data:image\/webp;base64,/);
+    // the tiny placeholder, blurred behind the image rather than stretched into blocks (#153)
+    const blur = await img.evaluate((el) => getComputedStyle(el.parentElement!, '::before'));
+    expect(blur.backgroundImage).toMatch(/^url\("data:image\/webp;base64,/);
+    expect(blur.filter).toMatch(/blur\(/);
   }
 });
 

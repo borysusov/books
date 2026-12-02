@@ -309,7 +309,6 @@
     display: block;
     width: 100%;
     height: auto;
-    background-size: cover;
   }
 
   .shelf span {
@@ -461,7 +460,27 @@
     width: 100%;
     height: 100%;
     object-fit: cover; /* the Cover fills its Board, cropped as the curl crops it */
-    background-size: cover; /* the blur placeholder until the image is in */
+  }
+
+  /*
+   * A Cover's blur placeholder until its image is in (CoverPicture in BookViewer.tsx): the 16 px copy blurred
+   * behind the image, soft like frosted glass rather than stretched into blocks (#153). Scaled up so the
+   * blur's faded edges stay outside the Cover.
+   */
+  .cover-picture {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  .cover-picture::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--blur) center / cover;
+    filter: blur(0.75rem) saturate(1.2);
+    scale: 1.15;
   }
 
   /* a vertical swipe Switches, also from the End card: the browser must not take it for a pan or pull-to-refresh */

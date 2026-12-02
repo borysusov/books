@@ -83,7 +83,8 @@ const sizes = (aspect: number) => {
  */
 export function CoverPicture({ cover, fetchPriority }: { cover: PageImage; fetchPriority?: ComponentProps<'img'>['fetchPriority'] }) {
   return (
-    <picture>
+    // the blur placeholder is drawn behind the image by `.cover-picture::before` (globals.css)
+    <picture className="cover-picture" style={{ '--blur': `url(${cover.blurDataURL})` } as CSSProperties}>
       <source type="image/avif" srcSet={srcSet(cover, 'avif')} sizes={sizes(cover.w / cover.h)} />
       <img
         src={shelfCopies(cover)[0]!.webp}
@@ -93,7 +94,6 @@ export function CoverPicture({ cover, fetchPriority }: { cover: PageImage; fetch
         height={cover.h}
         alt=""
         fetchPriority={fetchPriority}
-        style={{ backgroundImage: `url(${cover.blurDataURL})` }}
       />
     </picture>
   );
