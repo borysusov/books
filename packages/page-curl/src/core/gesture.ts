@@ -46,6 +46,10 @@ type Pointer = {
   fresh: boolean;
   /** pressed inside a tap zone at the outer edges */
   edge: boolean;
+  /** the Page's outer edge was grabbed and eases to the finger once the drag starts (#69) */
+  catchUp: boolean;
+  /** what is left of the catch-up: an offset from the held pose, decaying on a spring, and its time left */
+  lag: { s: Spring; left: number } | null;
 };
 
 export type Stage = {
@@ -59,6 +63,9 @@ export type Stage = {
 const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R → 0
 const EDGE_PX = 20; // no Turn starts this close to the screen's left edge (iOS back swipe)
 const WHEEL_IDLE_MS = 150; // a wheel gap this long ends a gesture (and its momentum)
+// ω·T for the catch-up spring: (1 + ωT)·e^(−ωT) ≈ 0.7 %, so the last step to exact at T is invisible
+const CATCH_UP_OMEGA_T = 7;
+const ORIGIN: Vec2 = { x: 0, y: 0 };
 
 export class TurnController {
   turned: boolean[] = [];
@@ -188,6 +195,9 @@ export class TurnController {
     // a touch in the white margin around the page grabs the nearest point of the page
     const f = { x: Math.min(Math.max(raw.x, left), 1), y: Math.min(Math.max(raw.y, 0), H) };
     const outside = f.x !== raw.x || f.y !== raw.y;
+    const edge = f.x > 1 - p.grabZone || f.x < left + p.grabZone;
+    // away from the outer edge the Page is grabbed by that edge, which then eases to the finger (#69)
+    const catchUp = !edge && !outside && p.catchUp > 0;
     let turn: Turn | null = null;
     let caught = false;
     const frozen = this.turns.find((t) => t.target === null);
@@ -207,7 +217,8 @@ export class TurnController {
           caught = true;
           this.grab(turn, f, existing.dir === 1 || spread ? 1 : 2);
         } else {
-          turn = this.newTurn(j, 1, f, { x: -f.x, y: f.y }, f);
+          const g = catchUp ? { x: 1, y: f.y } : f;
+          turn = this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g);
           turn.corrected = true;
         }
       }
@@ -221,7 +232,9 @@ export class TurnController {
           this.grab(turn, f, spread || existing.dir === 1 ? 1 : 2);
         } else if (spread) {
           // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine.
-          turn = this.newTurn(j, -1, { x: -f.x, y: f.y }, f, f);
+          const g = catchUp ? { x: 1, y: f.y } : { x: -f.x, y: f.y };
+          const gEnd = { x: -g.x, y: g.y };
+          turn = this.newTurn(j, -1, g, gEnd, gEnd);
           turn.corrected = true;
         } else {
           // Single page: the turned page is off-screen. The finger drives the curl itself:
@@ -230,14 +243,33 @@ export class TurnController {
           const gEnd = { x: -1, y: f.y };
           turn = this.newTurn(j, -1, g, gEnd, gEnd);
           this.grab(turn, f, 2);
+          if (catchUp) {
+            // the roll's edge follows the finger 1:1 from where it lies; anchor it so it sits under the finger
+            this.computeAxis(turn);
+            const a = turn.axis;
+            turn.anchorF = { x: a ? a.p0.x + a.r * a.n.x : 0, y: f.y };
+          }
         }
       }
     }
     // from the margin the grabbed page point follows the finger's displacement (no jump to the finger)
     if (turn && outside && !caught) this.grab(turn, raw, turn.corrected ? 1 : turn.scale);
     const fresh = !!turn && !caught;
-    const edge = f.x > 1 - p.grabZone || f.x < left + p.grabZone;
-    this.pointer = { id, state: 'pressed', downX: cx, downY: cy, downT: time, x: cx, y: cy, turn, fresh, edge, samples: [{ t: time, f, cx, cy }] };
+    this.pointer = {
+      id,
+      state: 'pressed',
+      downX: cx,
+      downY: cy,
+      downT: time,
+      x: cx,
+      y: cy,
+      turn,
+      fresh,
+      edge,
+      catchUp: catchUp && fresh,
+      lag: null,
+      samples: [{ t: time, f, cx, cy }],
+    };
   }
 
   move(id: number, cx: number, cy: number, time: number): void {
@@ -252,8 +284,16 @@ export class TurnController {
       const dy = cy - ptr.downY;
       // the axis is decided once, here, and stays locked until release
       if (Math.hypot(dx, dy) > this.params.dragThreshold) {
-        if (Math.abs(dx) >= Math.abs(dy)) ptr.state = 'dragging';
-        else if (!this.onVertical) return this.cancel(id); // vertical and nobody wants it
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          ptr.state = 'dragging';
+          if (ptr.catchUp && ptr.turn) {
+            const t = ptr.turn;
+            const from = t.s.x;
+            this.setHeld(t, cx, cy);
+            ptr.lag = { s: { x: { x: from.x - t.s.x.x, y: from.y - t.s.x.y }, v: { x: 0, y: 0 } }, left: this.params.catchUp };
+            t.s.x = from;
+          }
+        } else if (!this.onVertical) return this.cancel(id); // vertical and nobody wants it
         else {
           if (ptr.turn) this.settleBack(ptr.turn);
           ptr.turn = null;
@@ -327,7 +367,7 @@ export class TurnController {
     if (!t) return;
     const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
     // the pose follows the pointer only once a frame; on slow frames that pose is behind the release point
-    if (ptr.state === 'dragging') this.setHeld(t, cx, cy);
+    if (ptr.state === 'dragging') this.hold(ptr, t, cx, cy);
     const vf = this.velocity(ptr);
     if (tap && ptr.fresh) {
       // taps turn only in the edge zones; elsewhere the page settles back
@@ -460,7 +500,14 @@ export class TurnController {
   tick(dt: number): void {
     const p = this.params;
     const ptr = this.pointer;
-    if (ptr?.turn) {
+    const sdt = dt * p.timeScale;
+    // a caught-up grab keeps the Page flat until the drag starts
+    if (ptr?.turn && !(ptr.catchUp && ptr.state === 'pressed')) {
+      if (ptr.lag) {
+        ptr.lag.left -= sdt;
+        if (ptr.lag.left <= 1e-6) ptr.lag = null; // 1e-6: frame times summing to catchUp end it
+        else stepSpring(ptr.lag.s, ORIGIN, CATCH_UP_OMEGA_T / p.catchUp, 1, sdt);
+      }
       let cx = ptr.x;
       let cy = ptr.y;
       const a = ptr.samples[0]!;
@@ -470,9 +517,8 @@ export class TurnController {
         cx += (b.cx - a.cx) * k;
         cy += (b.cy - a.cy) * k;
       }
-      this.setHeld(ptr.turn, cx, cy);
+      this.hold(ptr, ptr.turn, cx, cy);
     }
-    const sdt = dt * p.timeScale;
     for (const t of [...this.turns]) {
       if (t.target) {
         const goal = t.target === 'turned' ? t.gEnd : t.g;
@@ -496,6 +542,12 @@ export class TurnController {
     if (!a) return { x: 0, y: 0 };
     const k = 2 * (Math.PI / 2 - 1) * a.r;
     return { x: k * a.n.x, y: k * a.n.y };
+  }
+
+  /** Held pose plus what is left of the catch-up. */
+  private hold(ptr: Pointer, t: Turn, cx: number, cy: number): void {
+    this.setHeld(t, cx, cy);
+    if (ptr.lag) t.s.x = { x: t.s.x.x + ptr.lag.s.x.x, y: t.s.x.y + ptr.lag.s.x.y };
   }
 
   /** Held pose from the finger (client px). */

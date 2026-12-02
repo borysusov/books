@@ -198,3 +198,127 @@ describe('TurnController wheel', () => {
     expect(c.index).toBe(0);
   });
 });
+
+describe('TurnController drag catch-up (#69)', () => {
+  // A Spread stage: the Spread is 200 CSS px wide, the spine at client x = 200.
+  const spread = () => {
+    const c = new TurnController(
+      { ...DEFAULTS },
+      { layout: 'spread', pageH: 1.5, nSheets: 3, project: (cx, cy) => ({ x: (cx - 200) / 100, y: (cy - 100) / 100 }) },
+    );
+    c.reset(3, 1);
+    return c;
+  };
+  const frames = Math.round(DEFAULTS.catchUp * 60);
+  /** Press at x0, move to x1 (past the threshold), then hold still for n frames; returns P.x per frame. */
+  const hold = (c: TurnController, x0: number, x1: number, n = frames) => {
+    c.down(1, x0, 150, 0);
+    c.move(1, x1, 150, 10);
+    const xs: number[] = [];
+    for (let i = 0; i < n; i++) {
+      c.tick(1 / 60);
+      xs.push(c.turns[0]!.s.x.x);
+    }
+    return xs;
+  };
+  const decreasing = (xs: number[]) => xs.every((x, i) => i === 0 || x <= xs[i - 1]!);
+
+  it('a middle-of-Page drag starts with the edge at the outer side and reaches the pointer in catchUp, no overshoot', () => {
+    const c = make();
+    const xs = hold(c, 160, 150); // grabbed at 0.6, finger now at 0.5
+    expect(c.turns[0]!.g.x).toBe(1);
+    expect(xs[0]).toBeGreaterThan(0.85);
+    expect(decreasing(xs)).toBe(true);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0.5);
+    expect(xs.at(-1)).toBeCloseTo(0.5, 6);
+    c.move(1, 140, 150, 400);
+    c.tick(1 / 60);
+    expect(c.turns[0]!.s.x.x).toBeCloseTo(0.4, 6); // then it follows exactly
+  });
+
+  it('while catching up the target is the current pointer', () => {
+    const still = make();
+    const moved = make();
+    hold(still, 160, 150, 3);
+    hold(moved, 160, 150, 3);
+    moved.move(1, 130, 150, 60);
+    still.tick(1 / 60);
+    moved.tick(1 / 60);
+    expect(moved.turns[0]!.s.x.x - still.turns[0]!.s.x.x).toBeCloseTo(-0.2, 6);
+  });
+
+  it('an edge-zone drag follows the pointer from the first move (unchanged)', () => {
+    const c = make();
+    const xs = hold(c, 190, 180, 1);
+    expect(c.turns[0]!.g.x).toBeCloseTo(0.9, 6);
+    expect(xs[0]).toBeCloseTo(0.8, 6);
+  });
+
+  it('a release during the catch-up uses the usual rule: the pose and the flick decide', () => {
+    // slow release one frame in: the pose is still near the outer edge, so it settles back
+    let c = make();
+    hold(c, 160, 150, 0);
+    c.move(1, 110, 150, 400);
+    c.tick(1 / 60);
+    c.up(1, 110, 150, 500);
+    settle(c);
+    expect(c.index).toBe(0);
+    // slow release once the edge has reached the finger past the middle: it Turns
+    c = make();
+    hold(c, 160, 150, 0);
+    c.move(1, 110, 150, 400);
+    for (let i = 0; i < frames; i++) c.tick(1 / 60);
+    c.up(1, 110, 150, 500);
+    settle(c);
+    expect(c.index).toBe(1);
+    // a flick one frame in Turns
+    c = make();
+    hold(c, 160, 150, 1);
+    c.move(1, 130, 150, 30);
+    c.up(1, 120, 150, 40);
+    settle(c);
+    expect(c.index).toBe(1);
+  });
+
+  it('a tap in the middle still settles back', () => {
+    const c = make();
+    c.down(1, 160, 150, 0);
+    c.tick(1 / 60);
+    c.up(1, 160, 150, 50);
+    settle(c);
+    expect(c.index).toBe(0);
+  });
+
+  it('Spread: a forward drag from the middle of the right Page catches up the same way', () => {
+    const c = spread();
+    const xs = hold(c, 260, 250); // grabbed at 0.6
+    expect(c.turns[0]!.g.x).toBe(1);
+    expect(xs[0]).toBeGreaterThan(0.85);
+    expect(decreasing(xs)).toBe(true);
+    expect(xs.at(-1)).toBeCloseTo(0.5, 6);
+  });
+
+  it('Spread: a back drag from the middle of the left Page brings its outer edge to the finger', () => {
+    const c = spread();
+    const xs = hold(c, 140, 150); // grabbed at −0.6, finger now at −0.5
+    const t = c.turns[0]!;
+    expect(t.dir).toBe(-1);
+    expect(xs[0]).toBeLessThan(-0.85);
+    expect(decreasing(xs.map((x) => -x))).toBe(true);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(-0.5);
+    expect(xs.at(-1)).toBeCloseTo(-0.5, 6);
+  });
+
+  it('Single page: a back drag from the middle brings the curl edge to the finger', () => {
+    const c = make();
+    c.reset(3, 1);
+    const edge = () => {
+      const a = c.turns[0]!.axis!;
+      return a.p0.x + a.r * a.n.x;
+    };
+    hold(c, 140, 150, 1); // grabbed at 0.4, finger now at 0.5
+    expect(edge()).toBeLessThan(0.2);
+    for (let i = 1; i < frames; i++) c.tick(1 / 60);
+    expect(edge()).toBeCloseTo(0.5, 2);
+  });
+});
