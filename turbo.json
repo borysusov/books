@@ -7,7 +7,7 @@
     "lint": { "dependsOn": ["transit"] },
     "typecheck": { "dependsOn": ["transit"] },
     "test": { "dependsOn": ["transit"] },
-    "e2e": { "dependsOn": ["transit"], "outputs": ["test-results/**", "playwright-report/**"], "passThroughEnv": ["CI", "E2E_PORT", "PLAYWRIGHT_BROWSERS_PATH"] },
+    "e2e": { "dependsOn": ["transit"], "outputs": ["test-results/**", "playwright-report/**", "screenshots/**"], "passThroughEnv": ["CI", "E2E_PORT", "PLAYWRIGHT_BROWSERS_PATH"] },
     "dev": { "cache": false, "persistent": true }
   }
 }

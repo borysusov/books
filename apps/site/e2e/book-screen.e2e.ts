@@ -321,7 +321,7 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   for (const [size, viewport] of Object.entries(sizes)) {
     test(`Book screen screenshot: ${locale}, ${size}`, async ({ page }) => {
       await open(page, `/${locale}/books/placeholder-two`, viewport);
-      await page.screenshot({ path: `test-results/screenshots/book-${locale}-${size}.png` });
+      await page.screenshot({ path: `screenshots/book-${locale}-${size}.png` });
     });
   }
 }

@@ -76,6 +76,9 @@ jobs:
           key: seed-images-${{ hashFiles('features/books/src/**', 'features/books/scripts/**', 'packages/page-curl/scripts/**', 'pnpm-lock.yaml') }}
       # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
       - run: pnpm turbo run e2e $AFFECTED
+      # a new or changed test must pass three times in a row: one lucky pass let a 1-in-4 test onto main (#124)
+      - if: github.event_name == 'pull_request' && steps.need.outputs.browsers == 'true'
+        run: pnpm --filter @books/site exec playwright test --only-changed=origin/${{ github.base_ref }} --repeat-each=3 --pass-with-no-tests
       # a warning, not a failure: a test above half its timeout fails next on a slower runner
       - name: Tests above 50 % of their timeout
         if: always() && hashFiles('apps/site/playwright-report/results.json') != ''
@@ -89,5 +92,7 @@ jobs:
         if: always()
         with:
           name: playwright-results
-          path: apps/site/test-results/
+          path: |
+            apps/site/test-results/
+            apps/site/screenshots/
           if-no-files-found: ignore
