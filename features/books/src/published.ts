@@ -1,9 +1,12 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { z } from 'zod';
 import { manifestSchema, referencedKeys, type Book, type LOCALES, type Manifest } from './manifest.ts';
 import type { Storage } from './storage.ts';
 
 export const PUBLISHED_KEY = 'published.json';
 export const DRAFT_KEY = 'draft.json';
+
+const json = (m: Manifest) => JSON.stringify(m, null, 2) + '\n';
 
 /** Read with `storedManifestSchema` to accept a document with no site title yet (the seed does). */
 type Schema = z.ZodType<Manifest>;
@@ -40,7 +43,23 @@ export async function setSiteText(
   const texts = { ...current[field], [locale]: value.trim() };
   if (!texts[locale]) delete texts[locale];
   const draft = manifestSchema.parse({ ...current, [field]: texts });
-  return content.putIfMatch(DRAFT_KEY, JSON.stringify(draft, null, 2) + '\n', etag);
+  return content.putIfMatch(DRAFT_KEY, json(draft), etag);
+}
+
+/** Whether the Draft differs from the published document: what Publish and Discard act on. */
+export async function draftDiffers(content: Storage): Promise<boolean> {
+  const [draft, published] = await Promise.all([readDraft(content), readPublished(content)]);
+  return !isDeepStrictEqual(draft, published);
+}
+
+/** Publish: the published document becomes a copy of the Draft (Edit mode, ADR-0003). */
+export async function publishDraft(content: Storage): Promise<void> {
+  await content.put(PUBLISHED_KEY, json(await readDraft(content)));
+}
+
+/** Discard changes: the Draft becomes a copy of the published document again. */
+export async function discardDraft(content: Storage): Promise<void> {
+  await content.put(DRAFT_KEY, json(await readPublished(content)));
 }
 
 /** The Books on the Shelf: only published ones, in Shelf order. */

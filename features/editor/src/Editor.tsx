@@ -1,16 +1,26 @@
 'use client';
 import { BOOK_LANGUAGES, LOCALES, localizeElement } from '@books/books';
-import { Button } from '@books/ui';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Button,
+} from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { createContext, use, useId, useRef, useState, type ElementType, type ReactNode } from 'react';
-import type { SaveInput, SaveResult } from './server.ts';
+import type { DoneResult, SaveInput, SaveResult } from './server.ts';
 
 type Locale = (typeof LOCALES)[number];
 /** The last save's state; an error is the Server Action's code ("Edit mode" in docs/plan.md, Errors). */
 type Status = 'idle' | 'saving' | 'saved' | Extract<SaveResult, { error: string }>['error'];
 /** Queues a save; resolves to whether it reached the Draft. */
 type Save = (field: SaveInput['field'], locale: SaveInput['locale'], value: string) => Promise<boolean>;
-const EditorContext = createContext<{ save: Save; status: Status; retry: () => void } | null>(null);
+type Editing = { save: Save; status: Status; retry: () => void; differs: boolean; publish: () => Promise<void>; discard: () => Promise<void> };
+const EditorContext = createContext<Editing | null>(null);
 
 function useEditor() {
   const editor = use(EditorContext);
@@ -20,30 +30,62 @@ function useEditor() {
 
 /**
  * Edit mode on a Screen: saves one at a time, each with the Draft's latest ETag, so an Owner's own saves never
- * conflict with each other. `etag` is the ETag the Draft was read with; `action` is the app's Server Action.
+ * conflict with each other; Publish and Discard wait their turn behind them. `etag` is the ETag the Draft was read with,
+ * `differs` whether it differs from the published document; `action`, `publish` and `discard` are the app's Server Actions.
  */
-export function Editor({ etag, action, children }: { etag: string | null; action: (input: SaveInput) => Promise<SaveResult>; children: ReactNode }) {
+export function Editor(props: {
+  etag: string | null;
+  differs: boolean;
+  action: (input: SaveInput) => Promise<SaveResult>;
+  publish: () => Promise<DoneResult>;
+  discard: () => Promise<DoneResult>;
+  children: ReactNode;
+}) {
+  const { etag, action, children } = props;
   const [status, setStatus] = useState<Status>('idle');
+  // ponytail: any saved change counts as a difference, even text typed back to the published one; a reload recounts
+  const [differs, setDiffers] = useState(props.differs);
   const latest = useRef(etag);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const lastSave = useRef<Promise<boolean>>(undefined);
   /** Saves the last refused text again, for "Try again". */
   const failed = useRef(() => {});
 
-  const save: Save = (field, locale, value) => {
-    setStatus('saving');
-    const job: Promise<boolean> = queue.current.then(async () => {
-      const result = await action({ field, locale, value, etag: latest.current }).catch((): SaveResult => ({ error: 'failed' }));
-      if ('etag' in result) latest.current = result.etag;
-      else failed.current = () => void save(field, locale, value);
-      // the status of the last save only
-      if (queue.current === job) setStatus('etag' in result ? 'saved' : result.error);
-      return 'etag' in result;
-    });
+  const enqueue = <T,>(work: () => Promise<T>) => {
+    const job = queue.current.then(work);
     queue.current = job;
     return job;
   };
 
-  return <EditorContext value={{ save, status, retry: () => failed.current() }}>{children}</EditorContext>;
+  const save: Save = (field, locale, value) => {
+    setStatus('saving');
+    const job: Promise<boolean> = enqueue(async () => {
+      const result = await action({ field, locale, value, etag: latest.current }).catch((): SaveResult => ({ error: 'failed' }));
+      if ('etag' in result) {
+        latest.current = result.etag;
+        setDiffers(true);
+      } else failed.current = () => void save(field, locale, value);
+      // the status of the last save only
+      if (lastSave.current === job) setStatus('etag' in result ? 'saved' : result.error);
+      return 'etag' in result;
+    });
+    lastSave.current = job;
+    return job;
+  };
+
+  /** Runs Publish or Discard after the saves before it; a refusal shows as a save's would, and "Try again" repeats it. */
+  const run = (server: () => Promise<DoneResult>, done: () => void): Promise<void> =>
+    enqueue(async () => {
+      const result = await server().catch(() => 'failed' as const);
+      if (result === 'ok') return done();
+      failed.current = () => void run(server, done);
+      setStatus(result);
+    });
+  const publish = () => run(props.publish, () => setDiffers(false));
+  // a reload brings the published text back into every field, and the Draft's new ETag
+  const discard = () => run(props.discard, () => location.reload());
+
+  return <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard }}>{children}</EditorContext>;
 }
 
 /**
@@ -135,9 +177,12 @@ function Field({
   );
 }
 
-/** The thin bar on every edit Screen: "Edit mode" and the save status, its errors in the Site language; `children` on the right. */
+/**
+ * The thin bar on every edit Screen: "Edit mode" and the save status, its errors in the Site language; "Discard changes"
+ * behind one confirm, and Publish, both inactive while the Draft equals the published document; `children` after them.
+ */
 export function EditBar({ children }: { children?: ReactNode }) {
-  const { status, retry } = useEditor();
+  const { status, retry, differs, publish, discard } = useEditor();
   const t = useTranslations('Edit');
   const locale = useLocale();
   return (
@@ -163,6 +208,21 @@ export function EditBar({ children }: { children?: ReactNode }) {
           })
         : status !== 'idle' && t(status)}
       </span>
+      <AlertDialog>
+        <AlertDialogTrigger render={<Button variant="ghost" disabled={!differs} />}>{t('discard')}</AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogTitle>{t('discardConfirm')}</AlertDialogTitle>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => void discard()}>
+              {t('discard')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <Button disabled={!differs} onClick={() => void publish()}>
+        {t('publish')}
+      </Button>
       {children}
     </div>
   );
