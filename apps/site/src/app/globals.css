@@ -572,18 +572,10 @@
     background-size: cover; /* the blur placeholder until the image is in */
   }
 
-  /*
-   * A Page seen through its Sheet, mirrored, as the curl's shader draws it: the `#see-through` filter (BookScreen.tsx)
-   * mixes it with white and darkens it in linear light. Round a Page that does not fill its half, the white the
-   * shader's texture has there, through the same filter: 0.96 in linear light.
-   */
-  .see-through {
-    background: rgb(250 250 250);
-  }
-
+  /* A Page seen through its Sheet, mirrored, through the curl's mix with white (SeeThrough in BookScreen.tsx). */
   .see-through img {
     scale: -1 1;
-    filter: url(#see-through);
+    filter: var(--see-through);
   }
 
   .book-turns {

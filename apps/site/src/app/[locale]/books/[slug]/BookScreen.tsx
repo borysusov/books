@@ -8,7 +8,7 @@ import type { Book, PageImage } from '@books/books';
 import { EditableText, type SaveInput } from '@books/editor';
 import { Button, buttonVariants, InfoIcon, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
 import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useMedia, WIDE, type End } from './BookViewer';
@@ -213,7 +213,6 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   return (
     <ScreenFade>
       <main className="book-screen">
-        <SeeThroughFilter />
         <header className="book-bar">
           <Link href={edit ? '/edit' : '/'} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
             <span aria-hidden className="glyph">‹</span>
@@ -288,24 +287,33 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   );
 }
 
+/** A linear-light value (0–1) as an sRGB channel (0–255). */
+const srgb = (v: number) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+
 /**
- * The curl's see-through back, `mix(page, white, backWhite) × (1 − backShade)`, as an SVG filter: it computes in linear
- * light, as the shader does, so a still image matches the curl that replaces it (an sRGB opacity did not, #188).
+ * A Page seen through its Sheet, mirrored, as the curl's shader draws it: `mix(page, white, backWhite) × (1 − backShade)`
+ * in linear light, here by an SVG filter, which computes in linear light too (an sRGB opacity did not match, #188).
+ * Round a Page that does not fill its half, the shader's white through the same mix: `1 − backShade`. The filter's id
+ * is its own: Next keeps the Screen of another Site language mounted, hidden, with its own faces.
  */
-function SeeThroughFilter() {
-  const slope = (1 - DEFAULTS.backWhite) * (1 - DEFAULTS.backShade);
-  const intercept = DEFAULTS.backWhite * (1 - DEFAULTS.backShade);
-  const fn = { type: 'linear', slope, intercept } as const;
+function SeeThrough({ children }: { children: ReactNode }) {
+  const id = useId();
+  const { backWhite: white, backShade: shade } = DEFAULTS;
+  const fn = { type: 'linear', slope: (1 - white) * (1 - shade), intercept: white * (1 - shade) } as const;
+  const paper = srgb(1 - shade);
   return (
-    <svg aria-hidden width="0" height="0" className="absolute">
-      <filter id="see-through" colorInterpolationFilters="linearRGB">
-        <feComponentTransfer>
-          <feFuncR {...fn} />
-          <feFuncG {...fn} />
-          <feFuncB {...fn} />
-        </feComponentTransfer>
-      </filter>
-    </svg>
+    <div className="see-through" style={{ background: `rgb(${paper} ${paper} ${paper})`, '--see-through': `url(#${id})` } as CSSProperties}>
+      <svg aria-hidden width="0" height="0" className="absolute">
+        <filter id={id} colorInterpolationFilters="linearRGB">
+          <feComponentTransfer>
+            <feFuncR {...fn} />
+            <feFuncG {...fn} />
+            <feFuncB {...fn} />
+          </feComponentTransfer>
+        </filter>
+      </svg>
+      {children}
+    </div>
   );
 }
 
@@ -330,7 +338,7 @@ function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean;
   return (
     <div className="face-board" style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties}>
       <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>
-        {spread && (left === null ? <div /> : seeThrough ? <div className="see-through">{page(left)}</div> : page(left))}
+        {spread && (left === null ? <div /> : seeThrough ? <SeeThrough>{page(left)}</SeeThrough> : page(left))}
         {right === 0 ? (
           // the Cover is the front Board: it fills the Board's outline
           // eslint-disable-next-line @next/next/no-img-element
