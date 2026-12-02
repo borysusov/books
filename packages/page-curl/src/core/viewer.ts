@@ -127,6 +127,7 @@ export class Viewer {
   private lastIndex = -1;
   private turning = false;
   private readonly off: (() => void)[] = [];
+  private disposed = false;
 
   constructor(opts: ViewerOptions) {
     this.opts = opts;
@@ -190,6 +191,7 @@ export class Viewer {
   /** Load Page images in order (Cover first) and open at `index` Sheets turned. */
   async setPages(pages: PageSource[], index = 0): Promise<void> {
     await this.textures.load(pages, () => this.measure()?.pageLong ?? 0);
+    if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, index);
     this.layout();
     this.emitPage();
@@ -261,6 +263,7 @@ export class Viewer {
   }
 
   dispose(): void {
+    this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.ro.disconnect();
