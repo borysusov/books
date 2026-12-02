@@ -3,7 +3,7 @@
 import { fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
-import type { Book } from '@books/books';
+import type { Book, PageImage } from '@books/books';
 import { EditableText, type SaveInput } from '@books/editor';
 import { Button, buttonVariants, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
@@ -27,7 +27,7 @@ export type ScreenBook = {
   /** Edit mode: the Owner text in every Site language. */
   texts?: Pick<Book, 'titleTranslation' | 'description'>;
   /** The Cover as the Shelf shows it: the closed Book (#11). */
-  cover: Book['cover'];
+  cover: PageImage;
   /** Page images, Cover first, each as its web copies (smallest first), and the blur placeholder of each. */
   pages: ImageVariant[][];
   blurs: string[];

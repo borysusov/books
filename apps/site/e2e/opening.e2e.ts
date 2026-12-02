@@ -34,10 +34,14 @@ const recordTransitions = (page: Page) =>
     };
   });
 const runs = (page: Page) => page.evaluate(() => (window as unknown as { runs: Run[] }).runs);
-const lastRun = async (page: Page) => {
-  await expect.poll(async () => (await runs(page)).at(-1)?.finished).toBe(true);
-  return (await runs(page)).at(-1)!;
+/** The View Transition that `act` starts, once it is over (not one an earlier step started). */
+const transition = async (page: Page, act: () => Promise<void>) => {
+  const n = (await runs(page)).length;
+  await act();
+  await expect.poll(async () => (await runs(page))[n]?.finished).toBe(true);
+  return (await runs(page))[n]!;
 };
+const open = (page: Page, title: string) => transition(page, () => page.getByRole('link', { name: title }).click());
 
 const shelfCover = (page: Page, title: string) => page.getByRole('link', { name: title }).locator('picture');
 
@@ -46,9 +50,8 @@ test('tapping a Cover grows it into the closed Book; the Book waits on the Cover
   await page.goto('/en');
   await hydrated(page);
   const thumb = (await shelfCover(page, one.title).boundingBox())!;
-  await page.getByRole('link', { name: one.title }).click();
-  await page.waitForURL(`/en/books/${one.slug}`);
-  const run = await lastRun(page);
+  const run = await open(page, one.title);
+  await expect(page).toHaveURL(`/en/books/${one.slug}`);
   const morph = run.groups.find((g) => g.name === `cover-${one.slug}`);
   // from the Shelf thumbnail's width to the closed Book's Cover, which is larger
   expect(parseFloat(morph!.from!)).toBeCloseTo(thumb.width, 0);
@@ -67,21 +70,34 @@ test('a direct visit to a Book URL has no Opening', async ({ page }) => {
   await expect(page.locator('.book-closed')).toHaveCount(0); // and no Cover copy but the curl's
 });
 
+const back = (page: Page) => transition(page, () => page.getByRole('link', { name: en.Book.back }).locator('visible=true').click());
+
 test('going back shrinks the closed Book into its thumbnail, the current one after a Switch', async ({ page }) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
-  await page.getByRole('link', { name: one.title }).click();
+  await open(page, one.title);
   await expect(counter(page)).toHaveText(/^1 \/ 3/);
   await page.keyboard.press('ArrowDown'); // Switch to the next Book
   await expect(page.getByRole('heading', { level: 1, name: two.title }).locator('visible=true')).toBeVisible();
   await expect(page.locator('.cube')).toHaveCount(0); // settled, and the viewer has the new Book's pages in
-  await page.getByRole('link', { name: en.Book.back }).locator('visible=true').click();
-  await page.waitForURL('/en');
-  const run = await lastRun(page);
+  const run = await back(page);
+  await expect(page).toHaveURL('/en');
   const morph = run.groups.find((g) => g.name === `cover-${two.slug}`);
   expect(parseFloat(morph!.to!)).toBeCloseTo((await shelfCover(page, two.title).boundingBox())!.width, 0);
   expect(run.groups.map((g) => g.name)).not.toContain(`cover-${one.slug}`);
+});
+
+test('a Book screen Next kept from an earlier visit runs the Opening again', async ({ page }) => {
+  await recordTransitions(page);
+  await page.goto('/en');
+  await hydrated(page);
+  await open(page, one.title);
+  await expect(counter(page)).toHaveText(/^1 \/ 3/);
+  await back(page);
+  const again = await open(page, one.title);
+  expect(again.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
+  await expect(counter(page)).toHaveText(/^1 \/ 3/);
 });
 
 test('reduced motion: the Shelf and the closed Book crossfade, nothing grows', async ({ page }) => {
@@ -89,9 +105,7 @@ test('reduced motion: the Shelf and the closed Book crossfade, nothing grows', a
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
-  await page.getByRole('link', { name: one.title }).click();
-  await page.waitForURL(`/en/books/${one.slug}`);
-  const names = (await lastRun(page)).groups.map((g) => g.name);
+  const names = (await open(page, one.title)).groups.map((g) => g.name);
   expect(names).toContain('root');
   expect(names.filter((n) => n.startsWith('cover-'))).toEqual([]);
   await expect(counter(page)).toHaveText(/^1 \/ 3/);
