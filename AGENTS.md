@@ -12,7 +12,7 @@ Every UI building block (dropdown, dialog, sheet, popover, button, tooltip, …)
 
 ## Privacy
 
-This repository and its issues are public. Never put personal information about the people behind the project, or anything from the real Books (titles, authors, text, illustrations, scans), into code, tests, fixtures, docs, commit messages, issues or PRs. Use placeholders; real content lives only in R2.
+This repository and its issues are public. Never put personal information about the people behind the project, or anything from the real Books (titles, authors, text, illustrations, scans), into code, tests, fixtures, docs, commit messages, issues or PRs. Use placeholders; real content lives only in R2. The same goes for the Owner's personal details: where they live, ID documents, payment and account details, and step-by-step setup of their own accounts (registrar, Google, Cloudflare, Railway); those stay in the private folder outside the repo (`~/books-private`). Naming the domain, the host and the services is fine.
 
 ## Pull requests
 
