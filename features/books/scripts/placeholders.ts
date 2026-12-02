@@ -1,10 +1,10 @@
 // Usage: node scripts/placeholders.ts <placeholder-svg-dir> <originals-dir>
-// Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/`) from the SVGs
+// Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/`), and `site.json`, from the SVGs
 // `page-curl-placeholders` generated (placeholder-00 is the Cover). Placeholders only: real Books
 // never go in this repo.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { bookJsonSchema } from '../src/index.ts';
+import { bookJsonSchema, siteJsonSchema } from '../src/index.ts';
 
 const [svgDir, originalsDir] = process.argv.slice(2);
 if (!svgDir || !originalsDir) throw new Error('usage: placeholders.ts <placeholder-svg-dir> <originals-dir>');
@@ -44,4 +44,6 @@ for (const [i, { cover, ...b }] of BOOKS.entries()) {
     await writeFile(join(dir, 'pages', f), svg);
   }
 }
-console.log(`wrote ${BOOKS.length} placeholder Book folders to ${originalsDir}`);
+// a placeholder Podcasts link URL, so the link shows in development and e2e; the real one is never in this repo (#115)
+await writeFile(join(originalsDir, 'site.json'), JSON.stringify(siteJsonSchema.parse({ podcastsUrl: 'https://example.com/podcasts' }), null, 2) + '\n');
+console.log(`wrote ${BOOKS.length} placeholder Book folders and site.json to ${originalsDir}`);

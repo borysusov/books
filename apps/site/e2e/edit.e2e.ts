@@ -271,6 +271,29 @@ test('Publish: inactive with nothing to publish, active after an edit; the publi
   await publishIntro(published);
 });
 
+// Runs right after the Publish test, which leaves the Draft equal to the published document; publishes the seed text back.
+test('the Podcasts link text is edited in place, and an empty one hides the link on the public home screen', async ({ page }) => {
+  const publish = page.getByRole('button', { name: en.Edit.publish });
+  const field = page.locator('.podcasts .editable');
+  const publishText = async (text: string) => {
+    await page.goto('/en/edit');
+    await field.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+    await publish.click();
+    await expect(publish).toBeDisabled();
+    await page.goto('/en');
+  };
+
+  await publishText('');
+  await expect(page.locator('.podcasts')).toHaveCount(0);
+  await publishText('Podcasts ↗');
+  await expect(page.getByRole('link', { name: 'Podcasts ↗' })).toBeVisible();
+});
+
 test.describe('the edit Book screen', () => {
   test.use({ reducedMotion: 'reduce' });
 

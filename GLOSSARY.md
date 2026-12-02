@@ -89,7 +89,7 @@ Moving from one Book to the next or previous one on the Book screen, in Shelf or
 _Avoid_: flip, swipe, scroll
 
 **Widget**:
-One of the pieces of the home screen in its fixed place: the site title, the intro text, the Shelf and the © line. An Owner edits a Widget's text in Edit mode, not its place.
+One of the pieces of the home screen in its fixed place: the site title, the intro text, the Shelf, the Podcasts link and the © line. An Owner edits a Widget's text in Edit mode, not its place.
 _Avoid_: block, component, control
 
 **Edit mode**:
