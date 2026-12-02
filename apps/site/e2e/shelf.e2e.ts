@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { hydrated } from './hydrated';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, which the web server seeds before building.
 const shelf = [
@@ -33,40 +34,104 @@ test('Titles stay on one line with an ellipsis; the full Title is in aria-label'
   await expect(page.getByRole('link', { name: shelf[2]!.title })).toHaveAttribute('aria-label', shelf[2]!.title);
 });
 
-test('on a phone the Shelf scrolls sideways with snap and 44 pt targets, the page does not', async ({ page }) => {
+test('on a desktop the three Covers sit in one row, each at least half the window tall', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/en');
+  const boxes = await page.getByRole('list', { name: 'Shelf' }).locator('picture').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+  expect(boxes).toHaveLength(shelf.length);
+  for (const b of boxes) {
+    expect(b.height).toBeGreaterThanOrEqual(400);
+    expect(b.right).toBeLessThanOrEqual(1280);
+    expect(Math.abs(b.top + b.height / 2 - (boxes[0]!.top + boxes[0]!.height / 2))).toBeLessThan(b.height / 4);
+  }
+});
+
+test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snaps to a Cover; the page does not scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/en');
   const list = page.getByRole('list', { name: 'Shelf' });
   expect(await list.evaluate((el) => [el.scrollWidth > el.clientWidth, getComputedStyle(el).scrollSnapType])).toEqual([true, 'x mandatory']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const [first, second] = await list.locator('picture').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+  expect(first!.width / 390).toBeGreaterThan(0.7);
+  expect(first!.width / 390).toBeLessThan(0.8);
+  expect(second!.left).toBeLessThan(390 - 16); // peeking in, visibly
+  // a short swipe lands on the next Cover, not between two
+  await list.evaluate((el) => el.scrollBy({ left: 60 }));
+  // snapped: some Cover starts exactly at the scroll padding
+  const snapped = (el: HTMLElement) => {
+    const edge = el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).scrollPaddingLeft);
+    return el.scrollLeft > 0 && [...el.children].some((li) => Math.abs(li.getBoundingClientRect().left - edge) < 2);
+  };
+  await expect.poll(() => list.evaluate(snapped)).toBe(true);
   for (const box of await list.getByRole('link').evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
 });
 
-// A Cover slot is 11rem = 176 CSS px on a desktop (`.shelf li` in globals.css).
-for (const [dpr, fits] of [
-  [1, (w: number) => w < 512],
-  [2, (w: number) => w === 512],
+// The file picked from `sizes` and `srcset` is at least the Cover's device-pixel width, and not much more:
+// the next candidate up is at most ~1.5x (256, 512, then the viewer copies from 768).
+for (const [name, viewport, dpr] of [
+  ['desktop, DPR 1', { width: 1280, height: 800 }, 1],
+  ['desktop, DPR 2', { width: 1280, height: 800 }, 2],
+  ['phone, DPR 2', { width: 390, height: 844 }, 2],
 ] as const)
-  test(`at DPR ${dpr} the Shelf picks a thumbnail-sized Cover copy`, async ({ browser }) => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: dpr });
+  test(`${name}: the loaded Cover copy matches its rendered size`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr });
     const page = await ctx.newPage();
     await page.goto('/en');
     for (const img of await page.getByRole('list', { name: 'Shelf' }).locator('img').all()) {
       await expect(img).toHaveJSProperty('complete', true);
       // the file's own width: `naturalWidth` of a srcset image is divided by the picked density
-      const [src, w] = await img.evaluate(async (el: HTMLImageElement) => {
+      const [src, w, need] = await img.evaluate(async (el: HTMLImageElement, dpr) => {
         const file = new Image();
         file.src = el.currentSrc;
         await file.decode();
-        return [el.currentSrc, file.naturalWidth] as const;
-      });
-      expect(fits(w), `${src} is ${w} px wide`).toBe(true);
+        return [el.currentSrc, file.naturalWidth, el.getBoundingClientRect().width * dpr] as const;
+      }, dpr);
+      expect(w, `${src} for ${need} device px`).toBeGreaterThanOrEqual(need);
+      expect(w, `${src} for ${need} device px`).toBeLessThan(need * 1.6);
     }
     await ctx.close();
   });
 
-test('the three Covers on a first load transfer under 60 KB together', async ({ browser }) => {
+test('the Covers rise in once on the first load and lift on hover and press', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/en');
+  // the entrance may be over by `load`, so this reads the animation the Covers were given, not a running one
+  const rise = () => page.getByRole('list', { name: 'Shelf' }).locator('li').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
+  expect(await rise()).toEqual(shelf.map(() => 'shelf-rise'));
+  await hydrated(page);
+  // dropped once the last Cover is up
+  await expect(page.getByRole('list', { name: 'Shelf' })).not.toHaveAttribute('data-rise');
+  const cover = page.getByRole('link', { name: shelf[0]!.title });
+  const lift = () => cover.locator('picture').evaluate((el) => getComputedStyle(el).translate);
+  await cover.hover();
+  await expect.poll(lift).not.toBe('none');
+  await page.mouse.move(0, 0);
+  await expect.poll(lift).toBe('none');
+  await page.mouse.move(...(await cover.boundingBox().then((b) => [b!.x + b!.width / 2, b!.y + b!.height / 2] as const)));
+  await page.mouse.down();
+  await expect.poll(lift).not.toBe('none');
+  await page.mouse.up();
+  // back on the Shelf from a Book screen: no second entrance
+  await page.getByRole('link', { name: 'All books' }).click();
+  await page.waitForURL('/en');
+  await expect(cover).toBeVisible();
+  expect(await rise()).toEqual(shelf.map(() => 'none'));
+});
+
+test('reduced motion: no entrance and no lift', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/en');
+  const rise = page.getByRole('list', { name: 'Shelf' }).locator('li').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
+  expect(await rise).toEqual(shelf.map(() => 'none'));
+  const cover = page.getByRole('link', { name: shelf[0]!.title });
+  await cover.hover();
+  expect(await cover.locator('picture').evaluate((el) => [getComputedStyle(el).translate, el.getAnimations().length])).toEqual(['none', 0]);
+});
+
+// ~2x the Cover width of #63's 60 KB budget since #65, so ~2.25x the pixels at DPR 2 (768 px copies, not 512)
+test('the three Covers on a first load transfer under 150 KB together', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const sizes = new Map<string, number>();
@@ -78,7 +143,7 @@ test('the three Covers on a first load transfer under 60 KB together', async ({ 
   for (const img of await imgs.all()) await expect(img).toHaveJSProperty('complete', true);
   await expect.poll(() => sizes.size).toBe(shelf.length);
   const total = [...sizes.values()].reduce((a, b) => a + b, 0);
-  expect(total, JSON.stringify(Object.fromEntries(sizes))).toBeLessThan(60_000);
+  expect(total, JSON.stringify(Object.fromEntries(sizes))).toBeLessThan(150_000);
   await ctx.close();
 });
 

@@ -79,10 +79,12 @@
     right: max(0.5rem, env(safe-area-inset-right));
   }
 
+  /* one window tall, never scrolls: the site title and intro, then the Shelf in all the room left */
   .home {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    height: 100dvh;
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
     gap: 0.75rem;
     text-align: center;
   }
@@ -117,23 +119,37 @@
     outline-offset: 0.25rem;
   }
 
-  /* The Shelf: scrolls sideways with snap when the Books don't fit, centred when they do */
+  /*
+   * The Shelf: big Covers, centred in a row when they fit, scrolled sideways with snap when they don't.
+   * A Cover is at most 60% of the window tall and leaves room in the Shelf for its Title and lift;
+   * a third of the row on a wide screen, ~75% of a phone's width with the next one peeking in.
+   * `sizes` in Shelf.tsx follows these widths.
+   */
   .shelf {
+    --tall: min(60dvh, 100cqh - 2.25rem);
+    container-type: size;
+    grid-row: 3; /* the room left, also without a site title or intro */
     display: flex;
-    align-items: end;
+    align-items: center;
     gap: 1rem;
-    margin: 1rem 0 0;
-    padding: 0.5rem 0.75rem 0.75rem; /* room for the drop shadow inside the scroller */
+    margin: 0;
+    padding: 0.75rem 0.75rem 1rem; /* room for the lift and the drop shadow inside the scroller */
     list-style: none;
-    overflow-x: auto;
+    overflow: auto hidden;
     scroll-snap-type: x mandatory;
     scroll-padding-inline: 0.75rem;
   }
 
   .shelf li {
     flex: none;
-    width: min(36vw, 11rem); /* `sizes` in Shelf.tsx; on a phone the next Cover peeks in */
+    width: min(var(--tall) * var(--aspect), (100cqw - 2rem) / 3);
     scroll-snap-align: start;
+  }
+
+  @media (max-width: 40rem) {
+    .shelf li {
+      width: min(var(--tall) * var(--aspect), 75vw);
+    }
   }
 
   .shelf li:first-child {
@@ -152,12 +168,31 @@
     text-decoration: none;
   }
 
+  /* the Cover as an object: hard-cover corners, a spine edge on the left, a soft shadow */
+  .shelf picture {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
+    box-shadow:
+      0 0.125rem 0.25rem rgb(0 0 0 / 0.12),
+      0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+  }
+
+  .shelf picture::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0.375rem;
+    background: linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18) 55%, rgb(0 0 0 / 0.08));
+    pointer-events: none;
+  }
+
   .shelf img {
     display: block;
     width: 100%;
     height: auto;
     background-size: cover;
-    box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.18);
   }
 
   .shelf span {
@@ -165,6 +200,42 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 0.875rem;
+  }
+
+  /* lift on hover or press, rise in once on the first load; with reduced motion nothing moves */
+  @media (prefers-reduced-motion: no-preference) {
+    .shelf picture {
+      transition:
+        translate 0.2s ease-out,
+        box-shadow 0.2s ease-out;
+    }
+
+    .shelf a:active picture {
+      translate: 0 -0.375rem;
+      box-shadow:
+        0 0.25rem 0.5rem rgb(0 0 0 / 0.12),
+        0 1.25rem 2rem -0.25rem rgb(0 0 0 / 0.26);
+    }
+
+    @media (hover: hover) {
+      .shelf a:hover picture {
+        translate: 0 -0.375rem;
+        box-shadow:
+          0 0.25rem 0.5rem rgb(0 0 0 / 0.12),
+          0 1.25rem 2rem -0.25rem rgb(0 0 0 / 0.26);
+      }
+    }
+
+    .shelf[data-rise] li {
+      animation: shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards;
+    }
+  }
+
+  @keyframes shelf-rise {
+    from {
+      opacity: 0;
+      translate: 0 1.5rem;
+    }
   }
 
   /*
