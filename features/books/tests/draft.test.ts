@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Book, Manifest } from '../src/index.ts';
-import { DRAFT_KEY, PUBLISHED_KEY, discardDraft, draftDiffers, folderStorage, publishDraft, readDraft, readDraftForEdit, readPublished, setBookText, setSiteText, type Storage } from '../src/node.ts';
+import { DRAFT_KEY, PUBLISHED_KEY, discardDraft, draftDiffers, folderStorage, publishDraft, readDraft, readDraftForEdit, readDraftShelf, readPublished, setBookText, setSiteText, type Storage } from '../src/node.ts';
 
 const image = { id: 'cover', hash: 'ab', w: 3, h: 4, variants: [{ w: 3, h: 4, avif: '/books/one/ab-1024.avif', webp: '/books/one/ab-1024.webp' }], blurDataURL: 'data:image/webp;base64,AA' };
 const book: Book = {
@@ -128,5 +128,42 @@ describe('editing the Draft', () => {
 
     await setBookText(content, { slug: 'one', field: 'titleTranslation', locale: 'en', value: '' }, etag);
     expect((await readDraftForEdit(content)).draft.books[0]!.titleTranslation).toEqual({});
+  });
+});
+
+describe('the Draft for Edit mode', () => {
+  let dir: string;
+  let content: Storage;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'draft-shelf-'));
+    content = folderStorage(dir);
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  // `content` counting the reads of each key
+  const counting = (store: Storage) => {
+    const reads: Record<string, number> = {};
+    const count = (key: string) => void (reads[key] = (reads[key] ?? 0) + 1);
+    return { reads, store: { ...store, get: (k) => (count(k), store.get(k)), getVersioned: (k) => (count(k), store.getVersioned(k)) } satisfies Storage };
+  };
+
+  it('with no Draft, gives the published Shelf and a null ETag', async () => {
+    await content.put(PUBLISHED_KEY, JSON.stringify(published));
+    expect(await readDraftShelf(content)).toEqual({ draft: published, etag: null, differs: false, shelf: [book] });
+  });
+
+  it('with a Draft, reads each document once for the Shelf, the ETag and whether it differs', async () => {
+    await content.put(PUBLISHED_KEY, JSON.stringify(published));
+    const [first, second] = [{ ...book, shelfOrder: 1 }, { ...book, id: 'b2', slug: 'two', shelfOrder: 0 }];
+    const draft = { ...published, books: [first, second] };
+    const { etag } = (await content.putIfMatch(DRAFT_KEY, JSON.stringify(draft), null)) as { etag: string };
+    const { reads, store } = counting(content);
+    expect(await readDraftShelf(store)).toEqual({ draft, etag, differs: true, shelf: [second, first] });
+    expect(reads).toEqual({ [DRAFT_KEY]: 1, [PUBLISHED_KEY]: 1 });
+  });
+
+  it('leaves a Book with status draft off the Shelf', async () => {
+    await content.put(PUBLISHED_KEY, JSON.stringify({ ...published, books: [book, { ...book, id: 'b2', slug: 'two', status: 'draft', shelfOrder: 1 }] }));
+    expect((await readDraftShelf(content)).shelf.map((b) => b.slug)).toEqual(['one']);
   });
 });

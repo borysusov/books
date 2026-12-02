@@ -2,7 +2,7 @@ import { localizeElement } from '@books/books';
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import { getShelf, getSiteText } from '../../books';
-import { alternates, pseudoLocale, type Locale } from '../../i18n/routing';
+import { alternates, ownerLocale, type Locale } from '../../i18n/routing';
 import { Home } from '../../widgets/Home';
 import { Shelf } from '../../widgets/Shelf';
 
@@ -14,8 +14,7 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
 export default async function HomeScreen({ params }: PageProps<'/[locale]'>) {
   const { locale } = await params;
   setRequestLocale(locale as Locale);
-  // Owner text has no pseudo-language; it reads the English
-  const content = locale === pseudoLocale ? 'en' : locale;
+  const content = ownerLocale(locale as Locale);
   const [{ siteTitle, intro }, books] = await Promise.all([getSiteText(), getShelf()]);
   const [title, introText] = [localizeElement(siteTitle, content), localizeElement(intro, content)];
   return (

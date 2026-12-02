@@ -5,7 +5,7 @@ import en from '../../messages/en.json';
 import pl from '../../messages/pl.json';
 import ru from '../../messages/ru.json';
 import { pseudolocalize } from './pseudo';
-import { negotiate, switcherLocales } from './routing';
+import { negotiate, ownerLocale, pseudoLocale, siteLocales, switcherLocales } from './routing';
 
 type Tree = { [key: string]: string | Tree };
 const dictionaries = { ru, be, pl, en } as Record<string, Tree>;
@@ -57,4 +57,9 @@ test.each([
   ['en-XA', true, ['ru', 'be', 'pl', 'en', 'en-XA']],
 ] as const)('switcherLocales(%s, showDrafts %s) → %j', (current, showDrafts, expected) => {
   expect(switcherLocales(current, showDrafts)).toEqual(expected);
+});
+
+test('Owner text is English in the pseudo-language and in each Site language its own', () => {
+  expect(ownerLocale(pseudoLocale)).toBe('en');
+  for (const l of siteLocales) expect(ownerLocale(l)).toBe(l);
 });

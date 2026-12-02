@@ -18,6 +18,9 @@ export const defaultLocale: SiteLocale = 'en';
 
 export type Locale = SiteLocale | typeof pseudoLocale;
 
+/** The language of the Owner text shown in a Site language: Owner text has no pseudo-language, so it reads the English. */
+export const ownerLocale = (locale: Locale): SiteLocale => (locale === pseudoLocale ? 'en' : locale);
+
 /** The switcher's labels: each language in its own name, no flags. */
 export const endonyms: Record<Locale, string> = { ru: 'Русский', be: 'Беларуская', pl: 'Polski', en: 'English', [pseudoLocale]: '[Énglísh]' };
 

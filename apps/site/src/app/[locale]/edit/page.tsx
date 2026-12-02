@@ -1,12 +1,11 @@
 import { getOwner } from '@books/auth';
-import { onShelf } from '@books/books/node';
 import { EditableText, EditBar, Editor } from '@books/editor';
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
 import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getDraft } from '../../../books';
-import { pseudoLocale, routing } from '../../../i18n/routing';
+import { ownerLocale, routing } from '../../../i18n/routing';
 import { Home } from '../../../widgets/Home';
 import { Shelf } from '../../../widgets/Shelf';
 import { discardDraft, publishDraft, saveDraftText, signOutOwner } from './actions';
@@ -27,9 +26,8 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
   if (!hasLocale(routing.locales, locale)) notFound();
   const email = await getOwner();
   if (!email) redirect(`/${locale}/sign-in`);
-  const { draft, etag, differs } = await getDraft();
-  // Owner text has no pseudo-language: it edits the English
-  const content = locale === pseudoLocale ? 'en' : locale;
+  const { draft, etag, differs, shelf } = await getDraft();
+  const content = ownerLocale(locale);
 
   return (
     <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>
@@ -37,7 +35,7 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
       <Home>
         <EditableText as="h1" field="siteTitle" locale={content} texts={draft.siteTitle ?? {}} />
         <EditableText as="p" field="intro" locale={content} texts={draft.intro ?? {}} />
-        <Shelf locale={locale} books={onShelf(draft)} edit />
+        <Shelf locale={locale} books={shelf} edit />
       </Home>
     </Editor>
   );
