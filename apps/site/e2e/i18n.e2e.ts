@@ -81,7 +81,9 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
       for (const box of await page.getByRole('list').getByRole('link').evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
         expect(box.bottom).toBeLessThanOrEqual(viewport.height);
-      await page.screenshot({ path: `test-results/screenshots/home-${locale}-${size}.png`, fullPage: true, animations: 'disabled' });
+      // no fullPage: the screen fits the window (above), and a full-page capture now and then fails in Chromium
+      // ("Unable to capture screenshot") while other workers render WebGL
+      await page.screenshot({ path: `test-results/screenshots/home-${locale}-${size}.png`, animations: 'disabled' });
     });
   }
 }

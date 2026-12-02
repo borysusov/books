@@ -66,6 +66,14 @@ jobs:
           echo "browsers=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.need.outputs.browsers == 'true'
         run: pnpm --filter @books/site exec playwright install --with-deps chromium
+      # the seed's web copies (AVIF, one thread: minutes from an empty store), keyed on everything that makes them.
+      # content/ is left out, so the seed writes fresh documents; an exact key only, as the seed refuses image files
+      # its fresh documents do not reference.
+      - if: steps.need.outputs.browsers == 'true'
+        uses: actions/cache@v4
+        with:
+          path: features/books/.store/public
+          key: seed-images-${{ hashFiles('features/books/src/**', 'features/books/scripts/**', 'packages/page-curl/scripts/**', 'pnpm-lock.yaml') }}
       # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
       - run: pnpm turbo run e2e $AFFECTED
       # a warning, not a failure: a test above half its timeout fails next on a slower runner
