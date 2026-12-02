@@ -34,6 +34,7 @@ export async function screenBooks(shelf: Book[], locale: Locale, endNote: Manife
       tone: b.tone,
       note,
       contactHref: email ? `mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title: b.title }))}` : undefined,
+      edit: edit ? { texts: endNote, locale: content } : undefined,
     },
   }));
 }

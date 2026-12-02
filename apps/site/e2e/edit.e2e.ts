@@ -324,6 +324,41 @@ test.describe('the edit Book screen', () => {
     await expect(translated).toHaveText(text);
   });
 
+  test('the End card note is edited in place on the End card: "Saved", kept on reload; cleared, it shows the fallback and "en missing"', async ({ page }) => {
+    const toEnd = async () => {
+      await page.goto(one);
+      await hydrated(page);
+      await expect(page.locator('.book-counter')).toContainText('1 /'); // the viewer reports once its pages are in
+      // placeholder-one: the Cover and 2 Pages
+      for (let i = 0; i < 3; i++) await page.getByRole('button', { name: en.Book.next }).click();
+      await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+    };
+    const note = page.locator('.end-card .editable');
+
+    await toEnd();
+    await note.click(); // a press on the note is the caret's, not a Turn back
+    await expect(note).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+    const text = `Placeholder note ${Date.now()}`;
+    await type(page, text);
+    await saved(page);
+    await toEnd();
+    await expect(note).toHaveText(text);
+
+    await note.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await saved(page);
+    await expect(note).toHaveText('');
+    await expect(page.locator('.end-card .missing')).toHaveText(en.Edit.missing.replace('{languages}', 'en'));
+    await expect(note).toHaveAttribute('data-fallback', /.+/);
+    await note.click();
+    await type(page, 'Each Book was drawn and written first, then printed as a hardcover.'); // the seeded note back
+    await saved(page);
+  });
+
   test("Switching stays in Edit mode: the next Book's edit screen, and an edit survives a Switch back", async ({ page }) => {
     await page.goto(one);
     await hydrated(page);

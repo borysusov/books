@@ -72,6 +72,14 @@ describe('editing the Draft', () => {
     expect((await readDraftForEdit(content)).draft.intro).toEqual({ en: 'Placeholder intro' });
   });
 
+  it('the End card note is set per Site language in the Draft only; clearing its last language leaves none', async () => {
+    await setSiteText(content, { field: 'endNote', locale: 'en', value: ' A placeholder note\n' }, null);
+    expect((await readDraftForEdit(content)).draft.endNote).toEqual({ en: 'A placeholder note' });
+    expect((await readPublished(content)).endNote).toBeUndefined();
+    await setSiteText(content, { field: 'endNote', locale: 'en', value: '' }, (await readDraftForEdit(content)).etag);
+    expect((await readDraftForEdit(content)).draft.endNote).toEqual({});
+  });
+
   it('Publish makes the published document equal the Draft; "differs" is true only in between', async () => {
     expect(await draftDiffers(content)).toBe(false);
     await setSiteText(content, { field: 'intro', locale: 'en', value: 'New intro' }, null);

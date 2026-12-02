@@ -17,7 +17,7 @@ export type SaveResult = { etag: string } | { error: 'conflict' | 'unauthorized'
 /** What Publish and Discard return: a code only. */
 export type DoneResult = 'ok' | 'unauthorized' | 'failed';
 
-const SITE_FIELDS = ['siteTitle', 'intro'] as const;
+const SITE_FIELDS = ['siteTitle', 'intro', 'endNote'] as const;
 const BOOK_FIELDS = ['title', 'titleTranslation', 'description'] as const;
 const has = (list: readonly string[], x: unknown) => list.includes(x as string);
 

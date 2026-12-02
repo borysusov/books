@@ -32,6 +32,13 @@ it('an Owner saves to the Draft and gets its new ETag; a stale ETag is a conflic
   expect(await saveText(content, input)).toEqual({ error: 'conflict' });
 });
 
+it('the End card note is a site field, saved without a slug', async () => {
+  owner.email = 'owner@example.com';
+  expect(await saveText(content, { ...input, field: 'endNote', value: 'A placeholder note' })).toHaveProperty('etag');
+  expect((await readDraftForEdit(content)).draft.endNote).toEqual({ en: 'A placeholder note' });
+  expect(await saveText(content, { ...input, field: 'endNote', slug: 'one' })).toEqual({ error: 'failed' });
+});
+
 it('anything but a known field, a Site language and text fails', async () => {
   owner.email = 'owner@example.com';
   for (const bad of [{ field: 'books' }, { locale: 'de' }, { value: 1 }, { etag: 2 }, { slug: 'one' }, { field: 'title' }])
