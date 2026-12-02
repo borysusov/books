@@ -50,10 +50,19 @@ export async function setSiteText(
   return content.putIfMatch(DRAFT_KEY, json(draft), etag);
 }
 
+/**
+ * Edit mode's read: the Draft (the published manifest when there is none yet), the ETag to save it with (null then),
+ * whether it differs from the published document and its Books on the Shelf, from one read of each document.
+ */
+export async function readDraftShelf(content: Storage): Promise<{ draft: Manifest; etag: string | null; differs: boolean; shelf: Book[] }> {
+  const [raw, published] = await Promise.all([content.getVersioned(DRAFT_KEY), readPublished(content)]);
+  const draft = raw ? manifestSchema.parse(JSON.parse(raw.body.toString('utf8'))) : published;
+  return { draft, etag: raw?.etag ?? null, differs: !isDeepStrictEqual(draft, published), shelf: onShelf(draft) };
+}
+
 /** Whether the Draft differs from the published document: what Publish and Discard act on. */
 export async function draftDiffers(content: Storage): Promise<boolean> {
-  const [draft, published] = await Promise.all([readDraft(content), readPublished(content)]);
-  return !isDeepStrictEqual(draft, published);
+  return (await readDraftShelf(content)).differs;
 }
 
 /** Publish: the published document becomes a copy of the Draft (Edit mode, ADR-0003). */

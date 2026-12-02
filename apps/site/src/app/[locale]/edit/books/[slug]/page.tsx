@@ -1,12 +1,11 @@
 import { getOwner } from '@books/auth';
-import { onShelf } from '@books/books/node';
-import { EditBar, Editor, type SaveInput } from '@books/editor';
+import { EditBar, Editor } from '@books/editor';
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
 import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getDraft } from '../../../../../books';
-import { pseudoLocale, routing } from '../../../../../i18n/routing';
+import { ownerLocale, routing } from '../../../../../i18n/routing';
 import { BookScreen } from '../../../books/[slug]/BookScreen';
 import { screenBooks } from '../../../books/[slug]/screen-books';
 import { discardDraft, publishDraft, saveDraftText, signOutOwner } from '../../actions';
@@ -27,12 +26,10 @@ async function EditBook({ params }: Pick<PageProps<'/[locale]/edit/books/[slug]'
   if (!hasLocale(routing.locales, locale)) notFound();
   const email = await getOwner();
   if (!email) redirect(`/${locale}/sign-in`);
-  const { draft, etag, differs } = await getDraft();
-  const shelf = onShelf(draft);
+  const { draft, etag, differs, shelf } = await getDraft();
   const start = shelf.findIndex((b) => b.slug === slug);
   if (start < 0) notFound();
-  // Owner text has no pseudo-language: it edits the English
-  const content: SaveInput['locale'] = locale === pseudoLocale ? 'en' : locale;
+  const content = ownerLocale(locale);
 
   return (
     <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>

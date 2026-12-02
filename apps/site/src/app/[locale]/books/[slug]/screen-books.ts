@@ -1,6 +1,6 @@
-import { localizeElement, type Book, type LOCALES, type Manifest, type PageImage } from '@books/books';
+import { localizeElement, type Book, type Manifest, type PageImage } from '@books/books';
 import { getTranslations } from 'next-intl/server';
-import { pseudoLocale, type Locale } from '../../../../i18n/routing';
+import { ownerLocale, type Locale } from '../../../../i18n/routing';
 import type { ScreenBook } from './BookScreen';
 
 // every web copy: the viewer picks one for the device (docs/plan.md "Textures")
@@ -11,8 +11,7 @@ const copies = (img: PageImage) => img.variants.map(({ w, h, webp }) => ({ w, h,
  * language); `edit`: with the text in every Site language, to edit.
  */
 export async function screenBooks(shelf: Book[], locale: Locale, endNote: Manifest['endNote'] = {}, edit = false): Promise<ScreenBook[]> {
-  // Owner text has no pseudo-language; it reads the English
-  const content = (locale === pseudoLocale ? 'en' : locale) as (typeof LOCALES)[number];
+  const content = ownerLocale(locale);
   const t = await getTranslations({ locale, namespace: 'Book' });
   // read at build time on the public screen (it is static), so a new address needs a redeploy; unset = no button
   const email = process.env.CONTACT_EMAIL;

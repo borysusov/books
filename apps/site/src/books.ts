@@ -1,5 +1,5 @@
 import type { Book, PageImage } from '@books/books';
-import { draftDiffers, openStore, readDraftForEdit, readPublished, shelfBooks } from '@books/books/node';
+import { openStore, readDraftShelf, readPublished, shelfBooks } from '@books/books/node';
 import { cacheTag } from 'next/cache';
 import { resolve } from 'node:path';
 
@@ -36,8 +36,8 @@ export async function getSiteText() {
   return { siteTitle, intro, endNote };
 }
 
-/** Edit mode: the Draft, the ETag it was read with and whether it differs from the published document; never cached. */
+/** Edit mode: the Draft, the ETag it was read with, whether it differs from the published document and its Shelf; never cached. */
 export async function getDraft() {
-  const [draft, differs] = await Promise.all([readDraftForEdit(content), draftDiffers(content)]);
-  return { ...draft, differs };
+  const { shelf, ...draft } = await readDraftShelf(content);
+  return { ...draft, shelf: shelf.map(withFilesUrl) };
 }
