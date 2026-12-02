@@ -13,12 +13,25 @@ const visible = async (dir: string, dirs: boolean) =>
     .map((e) => e.name)
     .sort();
 
+/** The site title and intro a store gets when it has none: the text the dictionaries held before #78. */
+const SITE_TEXT = {
+  siteTitle: { ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' },
+  intro: {
+    ru: 'Иллюстрированные книги для детей.',
+    be: 'Ілюстраваныя кнігі для дзяцей.',
+    pl: 'Ilustrowane książki dla dzieci.',
+    en: 'Illustrated picture books for children.',
+  },
+};
+
 /**
  * `doc` with the imported Books, each keeping the Title, Translated titles and description `doc` already
- * has for its slug: the store owns the text, the seed owns the images and settings (ADR-0008).
+ * has for its slug, and `doc`'s site title and intro (`SITE_TEXT` when it has none): the store owns the
+ * text, the seed owns the images and settings (ADR-0008).
  */
 const withStoreText = (doc: Manifest, books: Book[]): Manifest =>
   manifestSchema.parse({
+    ...SITE_TEXT,
     ...doc,
     books: books.map((b) => {
       const stored = doc.books.find((s) => s.slug === b.slug);

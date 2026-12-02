@@ -4,8 +4,6 @@
     "description": "Ilustrowane książki dla dzieci."
   },
   "Home": {
-    "title": "Książki",
-    "intro": "Ilustrowane książki dla dzieci.",
     "shelf": "Półka"
   },
   "NotFound": {

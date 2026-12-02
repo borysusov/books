@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { localize, manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
+import { localize, localizeElement, manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
 import { PUBLISHED_KEY, folderStorage, processImage, shelfBooks, unreferencedPublicFiles, type Storage } from '../src/node.ts';
 
 const image = (slug: string, hash: string): PageImage => ({
@@ -37,6 +37,13 @@ const manifest = (...books: Book[]): Manifest => ({ version: 1, books });
 describe('manifest schema', () => {
   it('accepts a valid manifest', () => {
     expect(manifestSchema.safeParse(manifest(book())).success).toBe(true);
+  });
+
+  it('accepts the site title and intro per Site language, and rejects an unknown language or key', () => {
+    const site = { siteTitle: { ru: 'Заглушка', en: 'Placeholder' }, intro: { pl: 'Zaślepka' } };
+    expect(manifestSchema.safeParse({ ...manifest(book()), ...site }).success).toBe(true);
+    expect(manifestSchema.safeParse({ ...manifest(book()), siteTitle: { de: 'Platzhalter' } }).success).toBe(false);
+    expect(manifestSchema.safeParse({ ...manifest(book()), siteSubtitle: { en: 'Placeholder' } }).success).toBe(false);
   });
 
   it('rejects unknown keys, such as a private original', () => {
@@ -149,5 +156,19 @@ describe('localize: Site language → en → Book language → any, tagged with 
     [{}, 'en', undefined],
   ] as const)('%j in %s → %j', (text, locale, expected) => {
     expect(localize(text, locale, 'ru')).toEqual(expected);
+  });
+
+  it.each([
+    [{ ru: 'ru', be: 'be', en: 'en' }, 'pl', 'en'],
+    [{ be: 'be', ru: 'ru', pl: 'pl' }, 'en', 'ru'],
+    [{ be: 'be', pl: 'pl' }, 'en', 'be'],
+  ] as const)('text not tied to a Book: Site language → en → ru → be; %j in %s → %s', (text, locale, lang) => {
+    expect(localize(text, locale)?.lang).toBe(lang);
+  });
+
+  it('localizeElement: its own `lang` only when it falls back to another language', () => {
+    expect(localizeElement({ pl: 'Zaślepka', en: 'Placeholder' }, 'pl')).toEqual({ text: 'Zaślepka', lang: undefined });
+    expect(localizeElement({ en: 'Placeholder' }, 'pl')).toEqual({ text: 'Placeholder', lang: 'en' });
+    expect(localizeElement({}, 'pl')).toBeUndefined();
   });
 });

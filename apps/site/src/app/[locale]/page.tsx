@@ -1,27 +1,30 @@
+import { localizeElement } from '@books/books';
 import type { Metadata } from 'next';
-import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
-import { use } from 'react';
+import { getSiteText } from '../../books';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
-import { alternates } from '../../i18n/routing';
+import { alternates, pseudoLocale, type Locale } from '../../i18n/routing';
 import { Shelf } from '../../widgets/Shelf';
 
 export async function generateMetadata({ params }: PageProps<'/[locale]'>): Promise<Metadata> {
   return { alternates: alternates((await params).locale, '') };
 }
 
-/** The home screen. Its Widgets have a fixed placement until Edit mode arranges them. */
-export default function HomeScreen({ params }: PageProps<'/[locale]'>) {
-  const { locale } = use(params);
-  setRequestLocale(locale as Parameters<typeof setRequestLocale>[0]);
-  const t = useTranslations('Home');
+/** The home screen. Its Widgets have a fixed placement (docs/plan.md "Edit mode", Layout). */
+export default async function HomeScreen({ params }: PageProps<'/[locale]'>) {
+  const { locale } = await params;
+  setRequestLocale(locale as Locale);
+  // Owner text has no pseudo-language; it reads the English
+  const content = locale === pseudoLocale ? 'en' : locale;
+  const { siteTitle, intro } = await getSiteText();
+  const [title, introText] = [localizeElement(siteTitle, content), localizeElement(intro, content)];
   return (
     <main className="screen home">
       <div className="corner">
         <LanguageSwitcher />
       </div>
-      <h1>{t('title')}</h1>
-      <p>{t('intro')}</p>
+      {title && <h1 lang={title.lang}>{title.text}</h1>}
+      {introText && <p lang={introText.lang}>{introText.text}</p>}
       <Shelf locale={locale} />
     </main>
   );
