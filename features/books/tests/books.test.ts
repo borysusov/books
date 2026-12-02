@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { localize, localizeElement, manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
+import { LOCALES, localize, localizeElement, manifestSchema, type Book, type Manifest, type PageImage } from '../src/index.ts';
 import { PUBLISHED_KEY, folderStorage, processImage, shelfBooks, unreferencedPublicFiles, type Storage } from '../src/node.ts';
 
 const image = (slug: string, hash: string): PageImage => ({
@@ -32,7 +32,7 @@ const book = (over: Partial<Book> = {}): Book => ({
   ...over,
 });
 
-const manifest = (...books: Book[]): Manifest => ({ version: 1, books });
+const manifest = (...books: Book[]): Manifest => ({ version: 1, siteTitle: { en: 'Placeholder' }, books });
 
 describe('manifest schema', () => {
   it('accepts a valid manifest', () => {
@@ -44,6 +44,20 @@ describe('manifest schema', () => {
     expect(manifestSchema.safeParse({ ...manifest(book()), ...site }).success).toBe(true);
     expect(manifestSchema.safeParse({ ...manifest(book()), siteTitle: { de: 'Platzhalter' } }).success).toBe(false);
     expect(manifestSchema.safeParse({ ...manifest(book()), siteSubtitle: { en: 'Placeholder' } }).success).toBe(false);
+  });
+
+  it('rejects a document with no site title in any Site language, naming the site title', () => {
+    const untitled = { ...manifest(book()), siteTitle: undefined };
+    for (const doc of [untitled, { ...untitled, siteTitle: {} }]) {
+      const parsed = manifestSchema.safeParse(doc);
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues).toEqual([expect.objectContaining({ path: ['siteTitle'], message: expect.stringMatching(/site title/) })]);
+    }
+  });
+
+  it('accepts the site title in one Site language; the fallback fills the others', () => {
+    const doc = manifestSchema.parse({ ...manifest(book()), siteTitle: { be: 'Заглушка' } });
+    for (const locale of LOCALES) expect(localize(doc.siteTitle!, locale)).toEqual({ lang: 'be', text: 'Заглушка' });
   });
 
   it('rejects unknown keys, such as a private original', () => {
@@ -109,13 +123,12 @@ describe('public-files check and storage', () => {
     expect(await unreferencedPublicFiles(content, pub)).toEqual(['books/book-1/a3-1024.webp']);
   });
 
-  it('treats every file as stray when nothing is published', async () => {
-    await pub.put('books/x/a-1024.webp', 'x');
-    expect(await unreferencedPublicFiles(content, pub)).toEqual(['books/x/a-1024.webp']);
+  it('fails, naming the site title, when nothing is published: an unseeded store has no site title', async () => {
+    await expect(shelfBooks(content)).rejects.toThrow(/site title/);
+    await expect(unreferencedPublicFiles(content, pub)).rejects.toThrow(/site title/);
   });
 
-  it('the Shelf: only published Books, in Shelf order; empty when nothing is published', async () => {
-    expect(await shelfBooks(content)).toEqual([]);
+  it('the Shelf: only published Books, in Shelf order', async () => {
     await publish(
       manifest(
         book({ id: 'b1', slug: 'one', shelfOrder: 2 }),

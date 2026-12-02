@@ -1,25 +1,29 @@
+import type { z } from 'zod';
 import { manifestSchema, referencedKeys, type Book, type LOCALES, type Manifest } from './manifest.ts';
 import type { Storage } from './storage.ts';
 
 export const PUBLISHED_KEY = 'published.json';
 export const DRAFT_KEY = 'draft.json';
 
+/** Read with `storedManifestSchema` to accept a document with no site title yet (the seed does). */
+type Schema = z.ZodType<Manifest>;
+
 /** The published manifest; an empty one when nothing has been published yet. */
-export async function readPublished(content: Storage): Promise<Manifest> {
+export async function readPublished(content: Storage, schema: Schema = manifestSchema): Promise<Manifest> {
   const raw = await content.get(PUBLISHED_KEY);
-  return manifestSchema.parse(raw ? JSON.parse(raw.toString('utf8')) : { version: 1, books: [] });
+  return schema.parse(raw ? JSON.parse(raw.toString('utf8')) : { version: 1, books: [] });
 }
 
 /** The Draft and the ETag to save it with; with no Draft yet, the published manifest and `etag` null. */
-export async function readDraftForEdit(content: Storage): Promise<{ draft: Manifest; etag: string | null }> {
+export async function readDraftForEdit(content: Storage, schema: Schema = manifestSchema): Promise<{ draft: Manifest; etag: string | null }> {
   const raw = await content.getVersioned(DRAFT_KEY);
-  if (!raw) return { draft: await readPublished(content), etag: null };
-  return { draft: manifestSchema.parse(JSON.parse(raw.body.toString('utf8'))), etag: raw.etag };
+  if (!raw) return { draft: await readPublished(content, schema), etag: null };
+  return { draft: schema.parse(JSON.parse(raw.body.toString('utf8'))), etag: raw.etag };
 }
 
 /** The Draft; a copy of the published manifest when there is none yet. */
-export async function readDraft(content: Storage): Promise<Manifest> {
-  return (await readDraftForEdit(content)).draft;
+export async function readDraft(content: Storage, schema: Schema = manifestSchema): Promise<Manifest> {
+  return (await readDraftForEdit(content, schema)).draft;
 }
 
 /**

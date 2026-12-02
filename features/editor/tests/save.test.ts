@@ -13,7 +13,7 @@ let content: Storage;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'editor-'));
   content = folderStorage(dir);
-  await content.put(PUBLISHED_KEY, JSON.stringify({ version: 1, intro: { en: 'Placeholder intro' }, books: [] }));
+  await content.put(PUBLISHED_KEY, JSON.stringify({ version: 1, siteTitle: { en: 'Placeholder' }, intro: { en: 'Placeholder intro' }, books: [] }));
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
