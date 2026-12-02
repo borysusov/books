@@ -13,6 +13,7 @@ import {
   type Texture,
 } from 'three';
 import { DEFAULTS, type Params } from './config';
+import { fitPage } from './frame';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, type PageSource } from './textures';
@@ -67,12 +68,6 @@ const uniforms = () => ({
   uSeeThrough: { value: 0 },
 });
 type U = ReturnType<typeof uniforms>;
-
-/** Fit an aspect (w / h) inside a box, in whole CSS px. */
-const fit = (aspect: number, aw: number, ah: number) => {
-  const h = Math.min(ah, aw / aspect);
-  return [Math.floor(h * aspect), Math.floor(h)] as const;
-};
 
 /** Params that change the layout or the textures, not just the shading. */
 const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'curlArea', 'mesh', 'fov', 'dprCap'];
@@ -240,29 +235,25 @@ export class Viewer {
 
   // ---------- layout ----------
 
-  /** The Page (or Spread) size in the container, in CSS px; null while the container has no size. */
+  /** The Page (or Spread) in the container, in CSS px (`fitPage`); null while the container has no size. */
   private measure() {
     const p = this.params;
-    const box = this.opts.container.getBoundingClientRect();
-    const bw0 = Math.floor(box.width);
-    const bh0 = Math.floor(box.height);
-    if (bw0 < 1 || bh0 < 1) return null;
+    const { width, height } = this.opts.container.getBoundingClientRect();
+    const bw = Math.floor(width);
+    const bh = Math.floor(height);
+    if (bw < 1 || bh < 1) return null;
     const spread = p.layout === 'spread';
-    const a = this.textures.aspect;
-    const [w, h] = spread ? fit(2 * a, bw0, bh0) : p.curlArea === 'page' ? fit(a, bw0, bh0) : [bw0, bh0];
-    const pageCssW = spread ? w / 2 : w;
-    return { bw0, bh0, w, h, spread, pageCssW, pageLong: Math.max(pageCssW, h) };
+    const screen = { w: bw, h: bh, x: 0, y: 0, pageW: bw, pageLong: Math.max(bw, bh) };
+    return { spread, ...(spread || p.curlArea === 'page' ? fitPage(this.textures.aspect, { w: width, h: height }, spread) : screen) };
   }
 
   layout(): void {
     const p = this.params;
     const m = this.measure();
     if (!m) return;
-    const { bw0, bh0, w, h, spread, pageCssW } = m;
+    const { w, h, x: ox, y: oy, spread, pageW: pageCssW } = m;
     // The Page (or Spread) is centred in the container; the canvas covers the whole container so a
     // lifted flap is not clipped at the Page edge. Whole-px offsets keep the Page on the pixel grid.
-    const ox = Math.floor((bw0 - w) / 2);
-    const oy = Math.floor((bh0 - h) / 2);
     const bw = w + 2 * ox;
     const bh = h + 2 * oy;
     this.canvas.style.width = `${bw}px`;
