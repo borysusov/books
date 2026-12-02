@@ -1,5 +1,5 @@
-// Every tunable of the viewer. Lengths are in page widths (W = 1) unless noted. Defaults are the
-// plan's starting values, not yet tuned against Apple Books on a device (see poc/NOTES.md).
+// Every tunable of the viewer. Lengths are in page widths (W = 1) unless noted. Defaults are
+// final: the owner settled on them on 2026-12-02.
 
 export const DEFAULTS = {
   layout: 'single' as 'single' | 'spread',

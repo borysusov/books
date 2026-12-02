@@ -34,7 +34,6 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | @base-ui/react | 1.9.0 | The primitives under shadcn/ui (focus, keyboard, Esc, ARIA). Base UI, not Radix: it is the CLI's default (`shadcn init --defaults` = the `base-nova` style), so registry components arrive written for it. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/@base-ui/react) |
 | class-variance-authority / cn / lucide-react / tw-animate-css | 0.7.1 / 0.5.2 / 1.84.0 / 1.4.0 | What the shadcn components import: variants, class merging (shadcn's `cn` replaces clsx + tailwind-merge), icons, enter/exit animations. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/cn) |
 | three + @types/three | 0.187.0 (r187) | `WebGLRenderer` is the recommended path for pure WebGL2; three's minor releases are breaking | [npm](https://registry.npmjs.org/three), [manual](https://threejs.org/manual/en/webgpurenderer) |
-| vite | 8.3.8 | For `poc/` only: the shortest path to a page with three and no Next.js | [npm](https://registry.npmjs.org/vite) |
 | zod | 4.6.7 | Manifest schema (`features/books`), looked up 2026-12-01 | [npm](https://registry.npmjs.org/zod) |
 | sharp | 0.35.5 | Cutting derivatives; prebuilt binaries read TIFF | [sharp](https://sharp.pixelplumbing.com/install/) |
 | eslint / eslint-config-next / typescript-eslint | 10.15.0 / 16.4.6 / 8.73.0 | Flat config; what create-next-app installs | [npm](https://registry.npmjs.org/eslint) |
@@ -280,7 +279,7 @@ P0 = G − D * n;
 
 As R → 0 this becomes a plain flat fold along the perpendicular bisector of G–P, so the grabbed point stays under the finger. The `L < πR` branch was written in ggcrunchy's notation in the note and is brought to one notation here; both branches were re-derived by hand while assembling this plan, and the unit test "the image of G coincides with P in xy" covers them.
 
-**Parameters** (`poc/src/config.ts`, later `packages/page-curl/src/core/config.ts`; all are starting values, tune by eye):
+**Parameters** (`packages/page-curl/src/core/config.ts`; these were the starting values, and the owner settled on the defaults in that file on 2026-12-02):
 
 | Parameter | Start | Range from the notes |
 |---|---|---|
@@ -373,13 +372,13 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ## Open questions
 
-Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of `poc/` (stays as the playground for now; removed later, issue #1); block types (now Widgets, in fixed places). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005. Design session (2026-12-01): home screen, Shelf, Book screen, Opening, Switch, fonts, Apple guidelines, dark mode, sound and haptics; see "Design" under Decisions. Sign-in session (2026-12-01): Google sign-in, Allow-list, sessions, no database; see "Sign-in" under Decisions and ADR-0007. Edit mode session (2026-12-01): after launch, text only, edited in place on draft-backed Screens, autosave and Publish, no grid, no uploads; see "Edit mode" under Decisions and ADR-0008.
+Resolved in the grill-me session (2026-11-23): single/spread (one Page on phones, a Spread on wide screens, per-Book override); what the Preview is (Cover + 2 Pages by default, set per Book); scans (one image per Page); languages (ru, be, pl, en; fallback en); showcase vs shop (showcase now, shop stubs from day one); editor in production (yes, Owners only); EndCard (e-mail button now, buy later); turning back and buttons (gesture + buttons + keys); fate of the PoC (stayed as the playground; removed 2026-12-02, issue #1); block types (now Widgets, in fixed places). Languages session (2026-12-01): routing, Book language vs Site language, fallback, long labels, localised errors; see "Languages" under Decisions and ADR-0005. Design session (2026-12-01): home screen, Shelf, Book screen, Opening, Switch, fonts, Apple guidelines, dark mode, sound and haptics; see "Design" under Decisions. Sign-in session (2026-12-01): Google sign-in, Allow-list, sessions, no database; see "Sign-in" under Decisions and ADR-0007. Edit mode session (2026-12-01): after launch, text only, edited in place on draft-backed Screens, autosave and Publish, no grid, no uploads; see "Edit mode" under Decisions and ADR-0008.
 
 Still open:
 
 | Topic | Decided in |
 |---|---|
-| Shader (A) or CPU (B); cone; final curl parameters; how close to Books | iPhone comparison in `poc/NOTES.md` |
+| ~~Shader (A) or CPU (B); cone; final curl parameters; how close to Books~~ | resolved 2026-12-02: the owner settled on the current defaults, the shader option and the parameters as they are in `packages/page-curl/src/core/config.ts`; the PoC was removed (issue #1) |
 | ~~Auth library, Google, allow-list, sessions; whether a database is needed~~ | resolved 2026-12-01 in the sign-in session: openid-client + iron-session, no database (ADR-0007) |
 | ~~Routing, layouts for labels of any length, localised errors~~ | resolved 2026-12-01 in the languages session |
 | ~~Home screen, Book-to-Book flip, Apple guidelines~~ | resolved 2026-12-01 in the design session |
@@ -395,8 +394,8 @@ Still open:
 |---|---|---|
 | Geometry of Apple's Curl | No primary analysis; the path to the setting in current iOS is unconfirmed | Screen recording of an iPhone, frame-by-frame comparison |
 | Vector form of the cylinder, axis from the pointer, the `L < πR` branch | The researcher's derivation; re-derived by hand while assembling the plan | Unit tests in phase 1 |
-| Spine constraint | Unsourced | Visually in `poc/` |
-| Every value in the parameter table | Heuristics | Tuning panel |
+| Spine constraint | Unsourced | Visually in `/lab/viewer` |
+| Every value in the parameter table | Heuristics; the owner settled on the defaults by eye on 2026-12-02 | Settled |
 | Hong/Card/Chen cone formulas | Via a blog's transcription; status of PARC patents unknown | Not used |
 | three size ≈ 133 kB gzip | The researcher's own measurement | `pnpm build` report |
 | `preventDefault()` in `webglcontextlost`; MSAA on iOS; `createImageBitmap` option support in Safari | Unconfirmed | Context-loss test, a real iPhone |

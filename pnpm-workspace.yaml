@@ -1,5 +1,4 @@
 packages:
-  - poc
   - apps/*
   - features/*
   - packages/*

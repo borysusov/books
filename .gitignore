@@ -4,11 +4,6 @@ dist
 .DS_Store
 *.log
 apps/site/content/originals/
-# PoC: generated placeholders, real scans and screen recordings stay out of git
-poc/public/pages/*
-!poc/public/pages/.gitkeep
-poc/public/reference/*
-!poc/public/reference/.gitkeep
 .claude/
 .turbo
 apps/site/public/lab/pages/
