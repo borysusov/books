@@ -537,6 +537,7 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
     expect(off.length).toBeGreaterThan(5);
     // the last half second of the spring: nothing of the Board stays folded while the rest lies flat
     for (const d of off.slice(-30)) expect(d).toBeLessThan(0.5);
+    expect(off.at(-1)!).toBeLessThan(0.01); // the last drawn frame is flat: the hand-over to the still Page changes nothing
   };
 
   it('‹ on the Cover: its Board strip unrolls with it, not folded until the last frame', () => {
@@ -546,15 +547,18 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
     expectClean(landing(c));
   });
 
-  it('a corner of the Cover bent and let go: the Board corner lands with the rest', () => {
+  it.each([
+    ['a corner bent at an angle (edge grab)', 199, 249, 3],
+    ['grabbed inside the Page (drag catch-up, #69)', 175, 175, 1.5],
+  ])('the Cover let go after %s: the Board lands with the rest', (_, x, y, k) => {
     const c = make();
-    c.down(1, 199, 249, 0);
+    c.down(1, x, y, 0);
     for (let i = 1; i <= 10; i++) {
-      c.move(1, 199 - 3 * i, 249 - 2 * i, i * 10);
+      c.move(1, x - k * i, y - (2 * k * i) / 3, i * 10);
       c.tick(1 / 60);
     }
     for (let i = 0; i < 20; i++) c.tick(1 / 60); // held still: no flick
-    c.up(1, 169, 229, 400);
+    c.up(1, x - 10 * k, y - (20 * k) / 3, 400);
     expect(c.turns[0]!.target).toBe('flat');
     expectClean(landing(c));
   });
