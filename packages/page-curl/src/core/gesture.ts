@@ -84,7 +84,7 @@ export class TurnController {
   lastDir: Vec2 | null = null;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
-  private wheelGesture: WheelGesture = { acc: 0, t: -Infinity, done: false, low: Infinity };
+  private wheelGesture: WheelGesture = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.params = params;
