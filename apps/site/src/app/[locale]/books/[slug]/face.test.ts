@@ -1,12 +1,11 @@
 import { fitPage } from '@books/page-curl/frame';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ScreenBook } from './BookScreen';
 import { copyUrl } from './face';
 
 // a 3:4 Page cut at long side 1024 / 2048 / 4096
 const copies: ImageVariant[] = [1024, 2048, 4096].map((h) => ({ w: (h * 3) / 4, h, url: `p-${h}.webp` }));
-const book = { aspect: 0.75, pages: [copies, copies] } as ScreenBook;
+const book = { aspect: 0.75, pages: [copies, copies] };
 
 beforeEach(() => {
   vi.stubGlobal('window', { devicePixelRatio: 1 });

@@ -139,7 +139,7 @@ export function BookViewer({ slug, layout, pages, end, hidden, onReady, onVertic
   const curl = useRef<PageCurlHandle>(null);
   const [pagesShown, setPagesShown] = useState(() => remembered.get(slug) ?? 0);
   const [ready, setReady] = useState(false);
-  const sheets = openAt(pages.length, pages.length, spread).turned;
+  const sheets = openAt(pages.length, pages.length, spread).turned; // turned at the End card: the Sheet count
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
   // reduced motion: the spring settles within a frame, so a Turn is an instant change
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);

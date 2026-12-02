@@ -37,9 +37,9 @@ export type ScreenBook = {
 /**
  * A Switch in progress: the cube turns from Book `from` to Book `to` (`to === from`: the bounce at the first or last
  * Book). Once `settled`, the incoming face stays in place of the viewer until the viewer has that Book's pages in.
+ * `box`: the Book's box (the viewer's) when the Switch starts; the faces are fitted in it.
  */
-type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; /** The Book's box (the viewer's). */ box: Box };
-
+type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box: Box };
 
 /**
  * The Book screen: top bar, Title rows, the Book, and the Book dots. A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book
