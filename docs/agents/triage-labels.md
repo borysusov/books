@@ -9,6 +9,9 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `ready-for-agent`          | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
+| —                          | `backlog`            | Good idea, not now; parked by the owner  |
+
+`backlog` is this repo's sixth state: the owner wants the idea kept but not worked on yet. `/triage` doesn't list it as needing attention. When the owner picks it up, move it back to `needs-triage`. It is not `wontfix`, which means rejected.
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
