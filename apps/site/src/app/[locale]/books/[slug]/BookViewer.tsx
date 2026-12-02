@@ -42,6 +42,12 @@ export const remembered = new Map<string, number>();
  * Transition, which skips it (#157). One entry per viewer ever mounted in the tab: a few dozen at most.
  */
 const coverResets = new Map<string, Set<() => void>>();
+/**
+ * Puts each Book screen back on its own Book. A Switch moves a screen to another Book in place (`replaceState`), but
+ * Next keeps that screen under its first URL: shown again by a tap on that first Book's Cover, it would show the
+ * other Book (#209). Reset while hidden, like `coverResets`. One entry per Book screen ever mounted in the tab.
+ */
+export const screenResets = new Set<() => void>();
 /** The Shelf has been on screen in this tab, so the browser has its Cover copies: the closed Book costs no download. */
 let shelfSeen = false;
 /**
@@ -60,6 +66,7 @@ export function ForgetPositions() {
     leftShelf = false;
     for (const [slug, n] of remembered) if (n > 0) for (const reset of coverResets.get(slug) ?? []) reset();
     remembered.clear();
+    for (const reset of screenResets) reset();
     // Next hides the home screen it leaves, which runs this cleanup
     return () => {
       leftShelf = true;

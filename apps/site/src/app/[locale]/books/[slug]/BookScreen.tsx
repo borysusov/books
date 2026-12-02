@@ -13,7 +13,7 @@ import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import Link from 'next/link';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { ownerLocale } from '../../../../i18n/routing';
-import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useMedia, WIDE, type End } from './BookViewer';
+import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, screenResets, useMedia, WIDE, type End } from './BookViewer';
 import { copyUrl } from './face';
 import { endCardColours } from './tone';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
@@ -64,6 +64,13 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   /** The Book in the viewer: it changes only once the cube has settled, so the rest of a Book loads after it. */
   const [shown, setShown] = useState(start);
   const [switching, setSwitching] = useState<Switching | null>(null);
+  // back on the Book of its URL whenever the Shelf shows (ForgetPositions); in render, as a hidden Screen has no effects
+  const [reset] = useState(() => () => {
+    setIndex(start);
+    setShown(start);
+    setSwitching(null);
+  });
+  screenResets.add(reset);
   const cube = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const viewBox = (): Box => {
