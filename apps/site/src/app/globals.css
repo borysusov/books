@@ -275,7 +275,9 @@
     margin-right: auto;
   }
 
+  /* block-level flex: the Cover fills its slot before its file loads; inline-flex shrank it to the Title's width (#153) */
   .shelf a {
+    display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 0.5rem;

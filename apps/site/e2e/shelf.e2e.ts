@@ -155,3 +155,22 @@ test('the Shelf Covers are fetched early and keep the blur until they load', asy
     expect(await img.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\("data:image\/webp;base64,/);
   }
 });
+
+test('a Cover has its final size before its image loads and keeps it (#153)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // hold the Cover files, as a slow network would
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/\/books\/.+\.(avif|webp)$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/en', { waitUntil: 'domcontentloaded' });
+  const cover = page.getByRole('list', { name: 'Shelf' }).locator('picture').first();
+  const width = () => cover.evaluate((el) => el.getBoundingClientRect().width);
+  const before = await width();
+  expect(before / 390).toBeGreaterThan(0.7); // ~75% of a phone's width, not the Title's
+  release();
+  await expect(cover.locator('img')).toHaveJSProperty('complete', true);
+  expect(await width()).toBe(before);
+});
