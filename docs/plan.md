@@ -181,7 +181,7 @@ Privacy invariant (ADR-0004): `pages.length ≤ previewCount` (single) or `≤ 2
 | Not on the Allow-list | No cookie is set; a plain "This account can't edit this site" message in the Site language, with a link home. Nothing is logged or stored. |
 | Sign-out | A control in Edit mode; a Server Action clears the cookie and goes to the home screen in the current Site language. |
 | `features/auth` API | `getOwner()` (the Owner's email or `null`, after the Allow-list check) and the sign-in, callback and sign-out handlers. `features/editor` never reads the cookie itself. |
-| Google | Consent screen published "In production" with only `openid email profile`: no verification, no test-user list, so the env var is the only Allow-list. A second OAuth client with a `localhost` redirect for development; no dev bypass flag. Tests seal a session cookie with a test secret. |
+| Google | Consent screen published "In production" with only `openid email profile`: no verification, no test-user list, so the env var is the only Allow-list. A second OAuth client with a `localhost` redirect for development. The one bypass is dev-server only: `?edit=1` seals a session for the first Allow-listed email, `?edit=0` signs out (#150); a production build drops it. Tests seal a session cookie with a test secret. |
 | Audit trail | None; no Owner email is written into `draft.json` or `published.json`. |
 
 ### Edit mode (Edit mode session, 2026-12-01)

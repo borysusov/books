@@ -31,9 +31,9 @@ async function setSealed(res: NextResponse, name: string, data: Session | SignIn
 }
 
 /** The Allow-list is read on every check, so removing an Owner and redeploying locks them out at once. */
+const ownerEmails = () => (process.env.OWNER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase());
 function allowed(email: string) {
-  const list = (process.env.OWNER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase());
-  return email !== '' && list.includes(email);
+  return email !== '' && ownerEmails().includes(email);
 }
 
 let google: Promise<oidc.Configuration> | undefined;
@@ -56,16 +56,16 @@ export async function getOwner(): Promise<string | null> {
   return allowed(session.email) ? session.email : null;
 }
 
-/**
- * Dev server only (#150, `proxy.ts` guards it): `?edit=1` signs `res` in as the first Owner on the Allow-list,
- * as the callback would; `?edit=0` signs out. Lets the Owners try Edit mode without a Google client.
- */
-export async function devSignIn(res: NextResponse, on: boolean) {
-  if (!on) res.cookies.set(SESSION_COOKIE, '', cookieOptions(0));
-  else {
-    const [email = ''] = env('OWNER_EMAILS').split(',');
-    await setSealed(res, SESSION_COOKIE, { email: email.trim().toLowerCase(), signedInAt: Date.now() }, SESSION_TTL);
-  }
+/** Dev server only (#150): signs `res` in as the first Owner on the Allow-list, as the callback would. For `?edit=1` in `proxy.ts`. */
+export async function devSignIn(res: NextResponse) {
+  if (process.env.NODE_ENV !== 'development') throw new Error('devSignIn is for the dev server only');
+  await setSealed(res, SESSION_COOKIE, { email: ownerEmails()[0] ?? '', signedInAt: Date.now() }, SESSION_TTL);
+  return res;
+}
+
+/** Dev server only (#150): signs `res` out. For `?edit=0` in `proxy.ts`. */
+export function devSignOut(res: NextResponse) {
+  res.cookies.set(SESSION_COOKIE, '', cookieOptions(0));
   return res;
 }
 
