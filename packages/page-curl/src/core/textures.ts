@@ -13,8 +13,8 @@ export { pickVariant, type ImageVariant, type PageSource } from './pick';
 
 /**
  * Page textures rasterised at the exact device-pixel size of the page, so a page at rest maps one
- * texel to one pixel (sharp), with mipmaps and anisotropy for the curved part. The image is fitted
- * inside the sheet ("contain") on white, as Books shows a fixed-layout page.
+ * texel to one pixel (sharp), with mipmaps and anisotropy for the curved part. A Page's image is fitted
+ * inside the sheet ("contain") on white, as Books shows a fixed-layout page; the Cover's fills its Board ("cover").
  */
 export class PageTextures {
   private imgs: (HTMLImageElement | null)[] = [];
@@ -89,7 +89,7 @@ export class PageTextures {
     return this.urls.length;
   }
 
-  get(i: number, w: number, h: number): CanvasTexture | null {
+  get(i: number, w: number, h: number, fill = false): CanvasTexture | null {
     const img = this.imgs[i];
     if (!img || w < 1 || h < 1) return null;
     const key = `${w}x${h}`;
@@ -104,7 +104,7 @@ export class PageTextures {
     ctx.fillRect(0, 0, w, h);
     const iw = img.naturalWidth || w;
     const ih = img.naturalHeight || h;
-    const s = Math.min(w / iw, h / ih);
+    const s = (fill ? Math.max : Math.min)(w / iw, h / ih);
     const dw = iw * s;
     const dh = ih * s;
     ctx.imageSmoothingEnabled = true;

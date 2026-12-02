@@ -1,6 +1,7 @@
 // The page-turn viewer: three.js renderer, meshes, layout, on-demand loop and pointer input.
 // Framework-free; the React wrapper and the PoC playground are thin hosts around it.
 import {
+  Color,
   DoubleSide,
   Mesh,
   NoToneMapping,
@@ -66,6 +67,10 @@ const uniforms = () => ({
   uHasTex: { value: 0 },
   uActive: { value: 0 },
   uSeeThrough: { value: 0 },
+  uBoard: { value: new Color() },
+  uCover: { value: 0 },
+  uFrame: { value: 0 },
+  uPageX: { value: 0 },
 });
 type U = ReturnType<typeof uniforms>;
 
@@ -79,7 +84,7 @@ export class Viewer {
   readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
   readonly textures: PageTextures;
   /** `boxW` × `boxH`: the part of the container the camera frames, the Page (or Spread) centred in it. */
-  readonly view = { cssW: 0, cssH: 0, boxW: 1, boxH: 1, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number] };
+  readonly view = { cssW: 0, cssH: 0, boxW: 1, boxH: 1, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number], board: 0, coverPx: [0, 0] as [number, number] };
   /** Rolling frame statistics while animating. */
   readonly stats = { fps: 0, text: 'idle' };
   /** Ignore user pointer input (e.g. while a recorded gesture replays). */
@@ -92,6 +97,10 @@ export class Viewer {
   private readonly underRight: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly underLeft: Mesh<PlaneGeometry, ShaderMaterial>;
   private sheetGeo = new PlaneGeometry(1, 1);
+  /** The Cover's Sheet: the front Board, the Page and the Board's edge round it. */
+  private coverGeo = new PlaneGeometry(1, 1);
+  /** The Board's colour (`setBoard`). */
+  private readonly boardColour = new Color('#6b645d');
   private readonly sheetPool: Mesh<PlaneGeometry, ShaderMaterial>[] = [];
   private readonly ro: ResizeObserver;
   private raf = 0;
@@ -207,15 +216,22 @@ export class Viewer {
     return this.params.layout === 'spread' ? Math.ceil(this.textures.count / 2) : this.textures.count;
   }
 
+  /** The Board's colour, a CSS colour. */
+  setBoard(colour: string): void {
+    this.boardColour.set(colour);
+    this.draw();
+  }
+
   /** Start the on-demand loop (it stops by itself when nothing moves). */
   wake(): void {
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
-  /** Texture of Page i at the current device-pixel size. */
+  /** Texture of Page i at the current device-pixel size; the Cover (0) fills its Board. */
   tex(page: number): Texture | null {
     if (page < 0 || page >= this.textures.count) return null;
-    return this.textures.get(page, this.view.pagePx[0], this.view.pagePx[1]);
+    const [w, h] = page === 0 ? this.view.coverPx : this.view.pagePx;
+    return this.textures.get(page, w, h, page === 0);
   }
 
   debug(): string {
@@ -231,6 +247,7 @@ export class Viewer {
     this.textures.dispose();
     this.view.cssW = 0; // draw() is a no-op from now on, for an image upgrade that lands late
     this.sheetGeo.dispose();
+    this.coverGeo.dispose();
     for (const m of [...this.sheetPool, this.underLeft, this.underRight]) {
       m.geometry.dispose();
       m.material.dispose();
@@ -250,7 +267,7 @@ export class Viewer {
     const bh = Math.floor(height);
     if (bw < 1 || bh < 1) return null;
     const spread = p.layout === 'spread';
-    const screen = { w: bw, h: bh, x: 0, y: 0, pageW: bw, pageLong: Math.max(bw, bh) };
+    const screen = { w: bw, h: bh, x: 0, y: 0, pageW: bw, board: 0, pageLong: Math.max(bw, bh) };
     return { spread, ...(spread || p.curlArea === 'page' ? fitPage(this.textures.aspect, { w: width, h: height }, spread) : screen) };
   }
 
@@ -258,7 +275,7 @@ export class Viewer {
     const p = this.params;
     const m = this.measure();
     if (!m) return;
-    const { w, h, x: ox, y: oy, spread, pageW: pageCssW } = m;
+    const { w, h, x: ox, y: oy, spread, pageW: pageCssW, board } = m;
     // The camera frames the container with the Page (or Spread) centred in it; whole-px offsets keep the Page on the
     // pixel grid. The canvas covers the screen and shows its part of that view, so a lifted Sheet is drawn over
     // whatever is round the Book, up to the screen edges (#70); at rest everything outside the Page stays transparent.
@@ -282,8 +299,11 @@ export class Viewer {
     this.renderer.setSize(screenW, screenH, false);
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
-    const changed = Math.abs(H - v.pageH) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
+    v.coverPx = [Math.round((pageCssW + board) * v.dpr), Math.round((h + 2 * board) * v.dpr)];
+    const B = board / pageCssW;
+    const changed = Math.abs(H - v.pageH) > 1e-9 || Math.abs(B - v.board) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
     v.pageH = H;
+    v.board = B;
     this.stage.pageH = H;
     this.stage.layout = p.layout;
     if (changed) this.rebuildGeometry();
@@ -300,17 +320,19 @@ export class Viewer {
   }
 
   private rebuildGeometry(): void {
-    const H = this.view.pageH;
+    const { pageH: H, board: B } = this.view;
     const sx = Math.max(1, Math.round(this.params.mesh));
     const sy = Math.max(1, Math.round(this.params.mesh * H));
     this.sheetGeo.dispose();
+    this.coverGeo.dispose();
     this.sheetGeo = new PlaneGeometry(1, H, sx, sy).translate(0.5, H / 2, 0);
+    // the Board's edge on the three outer sides, none at the spine (x = 0)
+    this.coverGeo = new PlaneGeometry(1 + B, H + 2 * B, sx, sy).translate((1 + B) / 2, H / 2, 0);
     for (const m of this.sheetPool) m.geometry = this.sheetGeo;
-    for (const [m, x0] of [[this.underRight, 0], [this.underLeft, -1]] as const) {
+    // the Pages underneath lie in the Board, the left one mirrored
+    for (const [m, dir] of [[this.underRight, 1], [this.underLeft, -1]] as const) {
       m.geometry.dispose();
-      m.geometry = new PlaneGeometry(1, H).translate(0.5, H / 2, 0);
-      m.position.x = x0;
-      m.updateMatrixWorld();
+      m.geometry = new PlaneGeometry(1 + B, H + 2 * B).translate((dir * (1 + B)) / 2, H / 2, 0);
     }
   }
 
@@ -335,6 +357,7 @@ export class Viewer {
   private applyShared(u: U, t: Turn | null): void {
     const p = this.params;
     u.uSize.value.set(1, this.view.pageH);
+    u.uBoard.value.copy(this.boardColour);
     u.uTaper.value = p.taper;
     u.uShadow.value = p.shadow;
     u.uShadowSigma.value = p.shadowSigma;
@@ -369,6 +392,9 @@ export class Viewer {
     const rt = right < n ? this.tex(this.frontPage(right)) : null;
     ur.uTex.value = rt;
     ur.uHasTex.value = rt ? 1 : 0;
+    ur.uCover.value = rt && right === 0 ? 1 : 0;
+    ur.uFrame.value = n > 0 ? 1 : 0; // not before the Pages are in: the closed Book's Cover shows under the canvas
+    ur.uPageX.value = 0;
 
     const ul = this.underLeft.material.uniforms as unknown as U;
     this.applyShared(ul, bottomTurn);
@@ -380,6 +406,8 @@ export class Viewer {
     ul.uTex.value = lt;
     ul.uHasTex.value = lt ? 1 : 0;
     ul.uSeeThrough.value = seeThrough ? 1 : 0;
+    ul.uFrame.value = left >= 0 ? 1 : 0; // the Cover's back, once it is turned
+    ul.uPageX.value = -1;
     ul.uBackWhite.value = p.backWhite;
     ul.uBackShade.value = p.backShade;
 
@@ -388,6 +416,7 @@ export class Viewer {
     r.render(this.underScene, this.camera);
     turns.forEach((t, i) => {
       const m = this.sheetMesh(i);
+      m.geometry = t.sheet === 0 ? this.coverGeo : this.sheetGeo;
       const u = m.material.uniforms as unknown as U;
       this.applyShared(u, t);
       u.uFront.value = this.tex(this.frontPage(t.sheet));

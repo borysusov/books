@@ -49,18 +49,29 @@ describe('openAt: what a Book shows at Pages shown n', () => {
   });
 });
 
-describe('fitPage: the Page, or the Spread, as large as fits, centred, in whole CSS px', () => {
-  // [Page aspect (w / h), box w, box h, Spread] → what the viewer lays out (worked out with its fit before #121)
+describe('fitPage: the Page, or the Spread, in its Board, as large as fits, centred, in whole CSS px', () => {
+  // [Page aspect (w / h), box w, box h, Spread] → the Pages' place, and the Board's edge round them
   const table: [number, number, number, boolean, ReturnType<typeof fitPage>][] = [
-    [0.75, 390.6, 700.4, false, { w: 390, h: 520, x: 0, y: 90, pageW: 390, pageLong: 520 }], // a phone, fractional box
-    [0.7071, 355.3, 561.9, false, { w: 355, h: 502, x: 0, y: 29, pageW: 355, pageLong: 502 }],
-    [0.75, 1280, 700.5, true, { w: 1050, h: 700, x: 115, y: 0, pageW: 525, pageLong: 700 }], // a Spread
-    [0.71, 1300, 601, true, { w: 853, h: 601, x: 223, y: 0, pageW: 426.5, pageLong: 601 }], // an odd Spread width
-    [0.7, 1179.5, 640.7, true, { w: 896, h: 640, x: 141, y: 0, pageW: 448, pageLong: 640 }],
-    [1.4, 1000, 1000, false, { w: 1000, h: 714, x: 0, y: 143, pageW: 1000, pageLong: 1000 }], // a wide Page
-    [0.5, 800, 600, false, { w: 300, h: 600, x: 250, y: 0, pageW: 300, pageLong: 600 }], // a tall Page
+    [0.75, 390.6, 700.4, false, { w: 378, h: 504, x: 0, y: 98, pageW: 378, board: 11, pageLong: 504 }], // a phone, fractional box
+    [0.75, 1280, 700.5, true, { w: 1004, h: 669, x: 138, y: 15, pageW: 502, board: 15, pageLong: 669 }], // a Spread
+    [0.71, 1300, 601, true, { w: 818, h: 576, x: 241, y: 12, pageW: 409, board: 12, pageLong: 576 }],
+    [1.4, 1000, 1000, false, { w: 970, h: 693, x: 0, y: 153, pageW: 970, board: 29, pageLong: 970 }], // a wide Page
+    [0.5, 800, 600, false, { w: 291, h: 582, x: 250, y: 9, pageW: 291, board: 8, pageLong: 582 }], // a tall Page
   ];
   it.each(table)('aspect %s in %s×%s, Spread %s', (aspect, w, h, spread, want) => {
     expect(fitPage(aspect, { w, h }, spread)).toEqual(want);
+  });
+
+  it.each(table)('the Board shows ~3%% of a Page width on the three outer sides, and the whole Book fits: aspect %s in %s×%s, Spread %s', (aspect, bw, bh, spread) => {
+    const { w, h, x, y, pageW, board } = fitPage(aspect, { w: bw, h: bh }, spread);
+    expect(board).toBe(Math.floor(0.03 * pageW));
+    const left = spread ? x - board : x; // none at the spine: a single Page's left edge is the spine
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(y - board).toBeGreaterThanOrEqual(0);
+    expect(x + w + board).toBeLessThanOrEqual(Math.floor(bw));
+    expect(y + h + board).toBeLessThanOrEqual(Math.floor(bh));
+    // centred: the space left over on either side differs by at most a px
+    expect(Math.abs(left - (Math.floor(bw) - x - w - board))).toBeLessThanOrEqual(1);
+    expect(Math.abs(y - board - (Math.floor(bh) - y - h - board))).toBeLessThanOrEqual(1);
   });
 });

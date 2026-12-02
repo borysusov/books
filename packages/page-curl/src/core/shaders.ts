@@ -19,6 +19,17 @@ const common = /* glsl */ `
   }
 `;
 
+// fragment shaders only
+const boardColour = /* glsl */ `
+  uniform vec3 uBoard;   // the Board's colour: the hard cover round the Pages
+
+  // the Board with a faint grain, as the End card's in CSS
+  vec3 board() {
+    float n = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+    return uBoard * (1.0 - 0.1 * n);
+  }
+`;
+
 const shadows = /* glsl */ `
   uniform float uShadow;       // strength of the shadow cast by the curl on the page below
   uniform float uShadowSigma;  // softness, × R
@@ -95,6 +106,7 @@ export const sheetVertex = /* glsl */ `
 
 export const sheetFragment = /* glsl */ `
   ${common}
+  ${boardColour}
   ${shadows}
   uniform sampler2D uFront;
   uniform sampler2D uBack;
@@ -119,9 +131,12 @@ export const sheetFragment = /* glsl */ `
       m = 1.0 - uSelfShadow * (1.0 - cos(min(t, 0.5 * PI)));
       if (d <= 0.0) m *= 1.0 - flapShadow(vXY, d, r);
     } else {
-      c = uHasBack > 0.5
-        ? texture2D(uBack, vec2(1.0 - vUv.x, vUv.y)).rgb
-        : mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite);
+      // the back Page lies on the Page's place: round it, the Cover's back is the Board
+      vec2 q = vec2(1.0 - vXY.x, vXY.y / uSize.y);
+      bool onPage = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)));
+      c = uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
+        : onPage ? texture2D(uBack, q).rgb
+        : board();
       float nz = -cos(max(t, 0.5 * PI));
       // a real back page (spread) lying flat at t = π must match the resting page exactly
       float shade = uHasBack > 0.5 ? 0.0 : uBackShade;
@@ -136,9 +151,10 @@ export const sheetFragment = /* glsl */ `
   }
 `;
 
-// Flat page underneath (right stack top, or the left page in spread mode), with the shadows of the
+// Flat page underneath (right stack top, or the left page in spread mode) in its Board, with the shadows of the
 // active turn above it. Without a texture it draws only the shadow, over the DOM end card. A left Sheet
 // with no back Page (uSeeThrough) draws its front see-through, as the turning sheet's back does at rest.
+// The mesh is the Board's size; the Page lies at uPageX; the Cover (uCover) fills the whole Board.
 export const underVertex = /* glsl */ `
   varying vec2 vUv;
   varying vec2 vXY;
@@ -151,6 +167,7 @@ export const underVertex = /* glsl */ `
 
 export const underFragment = /* glsl */ `
   ${common}
+  ${boardColour}
   ${shadows}
   uniform sampler2D uTex;
   uniform float uHasTex;
@@ -158,19 +175,27 @@ export const underFragment = /* glsl */ `
   uniform float uSeeThrough;
   uniform float uBackWhite;
   uniform float uBackShade;
+  uniform float uCover;
+  uniform float uFrame;  // draw the Board round the Page
+  uniform float uPageX;  // the Page's left edge
   varying vec2 vUv;
   varying vec2 vXY;
   void main() {
+    vec2 q = uCover > 0.5 ? vUv : vec2(vXY.x - uPageX, vXY.y / uSize.y);
+    bool onPage = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)));
+    if (!onPage && uFrame < 0.5) discard;
     float s = 0.0;
     if (uActive > 0.5) {
       float d = dot(vXY - uP0, uN);
       float r = localR(vXY);
       s = d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
     }
-    if (uHasTex > 0.5) {
+    if (!onPage) {
+      gl_FragColor = vec4(board() * (1.0 - s), 1.0);
+    } else if (uHasTex > 0.5) {
       vec3 c = uSeeThrough > 0.5
-        ? mix(texture2D(uTex, vec2(1.0 - vUv.x, vUv.y)).rgb, vec3(1.0), uBackWhite) * (1.0 - uBackShade)
-        : texture2D(uTex, vUv).rgb;
+        ? mix(texture2D(uTex, vec2(1.0 - q.x, q.y)).rgb, vec3(1.0), uBackWhite) * (1.0 - uBackShade)
+        : texture2D(uTex, q).rgb;
       gl_FragColor = vec4(c * (1.0 - s), 1.0);
     } else {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s);

@@ -334,6 +334,8 @@
    * ‹ n / m › at the bottom. Under 500 px tall (a phone on its side) the Title rows go and the controls overlay the Book.
    */
   .book-screen {
+    /* the Board's and the endpaper's faint grain; the curl draws its own (shaders.ts) */
+    --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
     box-sizing: border-box;
     height: 100dvh;
     overflow: hidden;
@@ -474,6 +476,7 @@
 
   /* The Page (or Spread): its size and place come inline from page-curl's fitPage, as the curl's (Face in BookScreen.tsx). */
   .cube-page {
+    position: relative;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr); /* equal halves, whatever is in them: the End card's padding must not widen it */
@@ -484,11 +487,22 @@
     height: 100%;
   }
 
+  /* The Board round the Pages and the Cover that fills it, as the curl draws them; placed inline by Face. */
+  .face-board {
+    position: absolute;
+    background: var(--grain), var(--end-board);
+  }
+
+  .cube-page .face-cover {
+    position: absolute;
+    object-fit: cover;
+  }
+
   .cube-page img {
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: contain; /* a Cover a little larger than the Pages, fitted as the viewer fits it */
+    object-fit: contain; /* as the viewer fits a Page */
     background-size: cover; /* the blur placeholder until the image is in */
   }
 
@@ -522,17 +536,12 @@
   }
 
   /*
-   * The End card (#73): the inside of the printed Book's back cover. The board (the Book's tone, deepened) shows 3% of
-   * the card's width on the three outer sides, none at the spine (the left edge); on it lies the endpaper (the tone,
-   * softened toward warm paper), shaded along the spine. Both carry a faint grain drawn here. The colours come from
-   * `endCardColours` (tone.ts) as custom properties.
+   * The End card (#73): the inside of the printed Book's back cover, an endpaper (the Book's tone, softened toward warm
+   * paper) with a faint grain, shaded along the spine. The Board round it is the curl's, as round every Page (#154).
+   * The colours come from `endCardColours` (tone.ts) as custom properties.
    */
   .end-card {
-    --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-    box-sizing: border-box;
     height: 100%;
-    padding: 3% 3% 3% 0; /* % of the card's width on every side */
-    background: var(--grain), var(--end-board);
   }
 
   .end-paper {
