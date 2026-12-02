@@ -118,9 +118,12 @@ test('a swipe the same way after the last one\'s momentum ended Switches again',
   expect([...first, ...second].filter((s) => s !== 0)).toEqual([1, 1]);
 });
 
-// [timeStamp ms, deltaY px] as Brave delivered fast flicks to the page in a production build: while a Switch or a bounce
-// renders, it merges wheel events into one at uneven times (#196)
+// [timeStamp ms, deltaY px] as Brave delivered fast flicks to the page in a production build: the owner's own on a
+// MacBook trackpad (`trackpad-`), the rest sent over DevTools; events come merged and at uneven times (#196)
 test.each([
+  ['trackpad-flick-up-first-1', [-1]], // past the first Book: one bounce
+  ['trackpad-flick-up-first-2', [-1]],
+  ['trackpad-flick-up-first-3', [-1]],
   ['flick-up-first', [-1]], // past the first Book: one bounce
   ['flick-up-second', [-1]],
   ['flick-down-to-last', [1]],
@@ -128,7 +131,7 @@ test.each([
   ['flick-down-last-long', [1]],
   ['slow', [1]],
   ['two-swipes', [1, 1]], // the second during the first one's momentum (#172)
-] as const)('a recorded trackpad %s Switches %j (#196)', (name, expected) => {
+] as const)('a recorded %s Switches %j (#196)', (name, expected) => {
   const w = wheelGesture();
   const steps = recordings[name].map(([t, dy]) => wheelSwitch(w, 0, dy!, t!));
   expect(steps.filter((s) => s !== 0)).toEqual(expected);
