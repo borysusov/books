@@ -267,17 +267,26 @@
    * (`measure` and `layout` in packages/page-curl/src/core/viewer.ts), so the swap to the viewer does not move it.
    */
   .cube-page {
-    --bw: round(down, 100cqw, 1px);
-    --bh: round(down, 100cqh, 1px);
-    --fit: min(var(--bh), var(--bw) / var(--aspect));
-    --w: round(down, var(--fit) * var(--aspect), 1px);
-    --h: round(down, var(--fit), 1px);
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr); /* equal halves, whatever is in them: the End card's padding must not widen it */
-    width: var(--w);
-    height: var(--h);
-    margin: round(down, (var(--bh) - var(--h)) / 2, 1px) 0 0 round(down, (var(--bw) - var(--w)) / 2, 1px);
+    /* without round(): within a px of the curl's */
+    width: min(100cqw, 100cqh * var(--aspect));
+    height: min(100cqh, 100cqw / var(--aspect));
+    margin: auto;
+  }
+
+  @supports (width: round(down, 1px, 1px)) {
+    .cube-page {
+      --bw: round(down, 100cqw, 1px);
+      --bh: round(down, 100cqh, 1px);
+      --fit: min(var(--bh), var(--bw) / var(--aspect));
+      --w: round(down, var(--fit) * var(--aspect), 1px);
+      --h: round(down, var(--fit), 1px);
+      width: var(--w);
+      height: var(--h);
+      margin: round(down, (var(--bh) - var(--h)) / 2, 1px) 0 0 round(down, (var(--bw) - var(--w)) / 2, 1px);
+    }
   }
 
   .cube-page > * {
