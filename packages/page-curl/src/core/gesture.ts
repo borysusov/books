@@ -44,8 +44,12 @@ type Pointer = {
   turn: Turn | null;
   samples: { t: number; f: Vec2; cx: number; cy: number }[];
   fresh: boolean;
-  /** pressed inside a tap zone at the outer edges */
-  edge: boolean;
+  /** pressed beside the Page (a drag from there still grabs it; a click does nothing) */
+  outside: boolean;
+  /** pressed where a click Turns forward (the right Page, or the right half of a single Page) */
+  forward: boolean;
+  /** a Sheet in flight caught by the press: its target and velocity before, restored if the press is a click */
+  was: { target: Target | null; v: Vec2 } | null;
   /** the Page's outer edge was grabbed and eases to the finger once the drag starts (#69) */
   catchUp: boolean;
   /** what is left of the catch-up: an offset from the held pose, decaying on a spring, and its time left */
@@ -81,6 +85,7 @@ export class TurnController {
   private wheelAcc = 0;
   private wheelT = -Infinity;
   private wheelDone = false;
+  private wheelLow = 0;
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.params = params;
@@ -175,7 +180,9 @@ export class TurnController {
     return t;
   }
 
-  private grab(t: Turn, f: Vec2, scale: number): void {
+  /** Hold a Turn under the pointer; returns its target and velocity before. */
+  private grab(t: Turn, f: Vec2, scale: number): { target: Target | null; v: Vec2 } {
+    const was = { target: t.target, v: { ...t.s.v } };
     t.target = null;
     t.corrected = false;
     t.anchorP = { ...t.s.x };
@@ -183,6 +190,7 @@ export class TurnController {
     t.scale = scale;
     t.anchorC = scale === 2 ? this.edgeCorrection(t, t.s.x) : { x: 0, y: 0 };
     t.s.v = { x: 0, y: 0 };
+    return was;
   }
 
   down(id: number, cx: number, cy: number, time: number): void {
@@ -196,26 +204,25 @@ export class TurnController {
     const f = { x: Math.min(Math.max(raw.x, left), 1), y: Math.min(Math.max(raw.y, 0), H) };
     const outside = f.x !== raw.x || f.y !== raw.y;
     const edge = f.x > 1 - p.grabZone || f.x < left + p.grabZone;
+    const forward = f.x >= (spread ? 0 : 0.5);
     // away from the outer edge the Page is grabbed by that edge, which then eases to the finger (#69)
     const catchUp = !edge && !outside && p.catchUp > 0;
     let turn: Turn | null = null;
-    let caught = false;
+    let was: Pointer['was'] = null;
     const frozen = this.turns.find((t) => t.target === null);
     if (cx < EDGE_PX) {
       // leave the left screen edge to the system back swipe
     } else if (frozen) {
       turn = frozen;
-      caught = true;
-      this.grab(turn, f, spread || turn.dir === 1 ? 1 : 2);
-    } else if (f.x >= (spread ? 0 : 0.5)) {
+      was = this.grab(turn, f, spread || turn.dir === 1 ? 1 : 2);
+    } else if (forward) {
       // a drag can start anywhere: right half (right page) turns forward, left half back
       const j = this.firstRight();
       if (j < this.stage.nSheets) {
         const existing = this.turns.find((t) => t.sheet === j);
         if (existing) {
           turn = existing;
-          caught = true;
-          this.grab(turn, f, existing.dir === 1 || spread ? 1 : 2);
+          was = this.grab(turn, f, existing.dir === 1 || spread ? 1 : 2);
         } else {
           const g = catchUp ? { x: 1, y: f.y } : f;
           turn = this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g);
@@ -228,8 +235,7 @@ export class TurnController {
         const existing = this.turns.find((t) => t.sheet === j);
         if (existing) {
           turn = existing;
-          caught = true;
-          this.grab(turn, f, spread || existing.dir === 1 ? 1 : 2);
+          was = this.grab(turn, f, spread || existing.dir === 1 ? 1 : 2);
         } else if (spread) {
           // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine.
           const g = catchUp ? { x: 1, y: f.y } : { x: -f.x, y: f.y };
@@ -253,8 +259,8 @@ export class TurnController {
       }
     }
     // from the margin the grabbed page point follows the finger's displacement (no jump to the finger)
-    if (turn && outside && !caught) this.grab(turn, raw, turn.corrected ? 1 : turn.scale);
-    const fresh = !!turn && !caught;
+    if (turn && outside && !was) this.grab(turn, raw, turn.corrected ? 1 : turn.scale);
+    const fresh = !!turn && !was;
     this.pointer = {
       id,
       state: 'pressed',
@@ -265,7 +271,9 @@ export class TurnController {
       y: cy,
       turn,
       fresh,
-      edge,
+      outside,
+      forward,
+      was,
       catchUp: catchUp && fresh,
       lag: null,
       samples: [{ t: time, f, cx, cy }],
@@ -318,15 +326,20 @@ export class TurnController {
    */
   wheel(dx: number, dy: number, time: number): boolean {
     if (Math.abs(dx) <= Math.abs(dy)) return false;
-    if (time - this.wheelT > WHEEL_IDLE_MS) {
+    const w = Math.abs(dx);
+    // A new gesture: after an idle gap, a reversal, or a clear rise. Momentum only decays, and a swipe made during it
+    // brings no idle gap (#155), so a delta well above the lowest since the Turn is a new swipe.
+    if (time - this.wheelT > WHEEL_IDLE_MS || dx * this.wheelAcc < 0 || (this.wheelDone && w > 2 * this.wheelLow + 2)) {
       this.wheelAcc = 0;
       this.wheelDone = false;
     }
     this.wheelT = time;
+    this.wheelLow = Math.min(this.wheelLow, w);
     if (this.wheelDone) return true;
     this.wheelAcc += dx;
     if (Math.abs(this.wheelAcc) >= this.params.wheelThreshold) {
       this.wheelDone = true;
+      this.wheelLow = w;
       if (this.wheelAcc > 0) this.next();
       else this.prev();
     }
@@ -369,11 +382,17 @@ export class TurnController {
     // the pose follows the pointer only once a frame; on slow frames that pose is behind the release point
     if (ptr.state === 'dragging') this.hold(ptr, t, cx, cy);
     const vf = this.velocity(ptr);
-    if (tap && ptr.fresh) {
-      // taps turn only in the edge zones; elsewhere the page settles back
-      const go: Target = t.dir === 1 ? 'turned' : 'flat';
-      this.settleTo(t, ptr.edge ? go : go === 'turned' ? 'flat' : 'turned');
-      t.s.v = { x: 0, y: 0 };
+    if (tap) {
+      // A click on the Page Turns like ‹ ›: forward on the right, back on the left; beside the Page it does nothing.
+      // A Sheet in flight caught by the press goes on as before, so quick clicks chain instead of stopping it.
+      if (ptr.was) {
+        t.target = ptr.was.target;
+        t.s.v = ptr.was.v;
+      } else if (ptr.outside) this.settleBack(t);
+      if (!ptr.outside) {
+        if (ptr.forward) this.next();
+        else this.prev();
+      }
     } else if (this.params.freeze) {
       t.target = null;
       t.s.v = { x: 0, y: 0 };
@@ -456,9 +475,24 @@ export class TurnController {
   /** Progress of the held/frozen pose, 0..1, for the scrub slider. */
   progress(): number | null {
     const t = this.turns[this.turns.length - 1];
-    if (!t || !t.axis) return t ? 0 : null;
+    return t ? this.turnedPart(t) : null;
+  }
+
+  /** How far a Sheet is over, 0 (flat on the right) to 1 (flat on the left); 0.5 is about upright. */
+  private turnedPart(t: Turn): number {
+    if (!t.axis) return 0;
     const lMax = spineLimit(t.g, t.axis.n, this.spine);
     return lMax > 0 ? Math.min(1, t.axis.l / lMax) : 0;
+  }
+
+  /**
+   * The Sheets in flight, bottom to top. On the right the lower Sheet lies on top, on the left the higher one, and a
+   * Sheet past the spine is over every Sheet still on the right. Ordering by Sheet alone drew a Sheet turned during
+   * another's landing under it (#155).
+   */
+  drawOrder(): Turn[] {
+    const over = (t: Turn) => this.turnedPart(t) >= 0.5;
+    return [...this.turns].sort((a, b) => Number(over(a)) - Number(over(b)) || (over(a) ? a.sheet - b.sheet : b.sheet - a.sheet));
   }
 
   unfreeze(): void {

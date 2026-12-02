@@ -120,6 +120,75 @@ describe('TurnController gestures', () => {
   });
 });
 
+/** A click: press and release 50 ms later, one frame between. */
+const click = (c: TurnController, x: number, y: number, t = 0) => {
+  c.down(1, x, y, t);
+  c.tick(1 / 60);
+  c.up(1, x, y, t + 50);
+};
+
+describe('TurnController clicks (#155)', () => {
+  it('a click anywhere on the right half Turns forward, on the left half back (not only in the edge zones)', () => {
+    const c = make();
+    click(c, 160, 150);
+    expect(c.index).toBe(1);
+    settle(c);
+    click(c, 140, 150);
+    expect(c.index).toBe(0);
+  });
+
+  it('a click outside the Page never Turns', () => {
+    const c = make();
+    c.reset(3, 1);
+    for (const [x, y] of [
+      [210, 150], // right of the Page
+      [60, 150], // left of it
+      [195, 90], // above the outer edge
+      [105, 260], // below the inner edge
+    ] as const) {
+      click(c, x, y);
+      settle(c);
+      expect(c.index).toBe(1);
+    }
+  });
+
+  it('five quick clicks Turn five Sheets in order', () => {
+    const c = make();
+    c.reset(6);
+    for (let i = 0; i < 5; i++) {
+      click(c, 160, 150, i * 100);
+      for (let k = 0; k < 3; k++) c.tick(1 / 60);
+    }
+    expect(c.index).toBe(5);
+    settle(c);
+    expect(c.turned).toEqual([true, true, true, true, true, false]);
+  });
+
+  it('a click during a Turn does not stop that Turn', () => {
+    const c = make();
+    c.reset(3, 1);
+    c.next();
+    for (let k = 0; k < 6; k++) c.tick(1 / 60);
+    const x = c.turns[0]!.s.x.x;
+    click(c, 140, 150); // left half: grabs the Sheet in flight, then Turns it back
+    expect(c.index).toBe(1);
+    c.tick(1 / 60);
+    expect(c.turns[0]!.target).toBe('flat');
+    expect(c.turns[0]!.s.x.x).not.toBe(x);
+  });
+
+  it('a Sheet past the spine is drawn over the Sheet turned before it, even while that one is still landing', () => {
+    const c = make();
+    c.next();
+    for (let k = 0; k < 20; k++) c.tick(1 / 60); // nearly down on the left, still in flight
+    c.next();
+    expect(c.drawOrder().map((t) => t.sheet)).toEqual([1, 0]); // the new one still on the right: under
+    for (let k = 0; k < 8; k++) c.tick(1 / 60);
+    expect(c.turns.length).toBe(2);
+    expect(c.drawOrder().map((t) => t.sheet)).toEqual([0, 1]); // past the spine: over
+  });
+});
+
 describe('TurnController index counts committed Turns', () => {
   it('a click counts at once, before the Sheet lands; quick clicks count one each', () => {
     const c = make();
@@ -187,6 +256,25 @@ describe('TurnController wheel', () => {
     for (let i = 0; i < 30; i++) c.wheel(-20, 0, (t += 16));
     settle(c);
     expect(c.index).toBe(1);
+  });
+
+  it('a second swipe during the first one\'s momentum Turns again, with no idle gap (#155)', () => {
+    const c = make();
+    let t = 0;
+    const swipe = [2, 6, 14, 24, 30, 30, 24];
+    const momentum = [20, 16, 13, 13, 14, 10, 8, 6, 5, 4, 3, 3, 2];
+    for (const d of [...swipe, ...momentum, ...swipe, ...momentum]) c.wheel(d, 0, (t += 16));
+    settle(c);
+    expect(c.index).toBe(2);
+  });
+
+  it('a swipe back during momentum Turns back at once', () => {
+    const c = make();
+    let t = 0;
+    for (const d of [10, 20, 30, 20, 10, -5, -20, -30]) c.wheel(d, 0, (t += 16));
+    settle(c);
+    expect(c.index).toBe(0);
+    expect(c.turned).toEqual([false, false, false]);
   });
 
   it('small or vertical wheel movement does not Turn', () => {
@@ -280,14 +368,6 @@ describe('TurnController drag catch-up (#69)', () => {
     expect(c.index).toBe(1);
   });
 
-  it('a tap in the middle still settles back', () => {
-    const c = make();
-    c.down(1, 160, 150, 0);
-    c.tick(1 / 60);
-    c.up(1, 160, 150, 50);
-    settle(c);
-    expect(c.index).toBe(0);
-  });
 
   it('Spread: a forward drag from the middle of the right Page catches up the same way', () => {
     const c = spread();

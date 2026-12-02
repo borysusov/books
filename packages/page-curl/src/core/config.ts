@@ -12,9 +12,9 @@ export const DEFAULTS = {
   rSoft: 0.1,
   taper: 0,
   mesh: 128, // segments across the page width (rows follow the aspect, square cells)
-  grabZone: 0.2, // tap zone at the outer edges; drags start anywhere on the page
+  grabZone: 0.2, // edge zone: a drag from here follows at once, from elsewhere it catches up (#69); clicks Turn anywhere
   dragThreshold: 8, // CSS px
-  catchUp: 0.2, // s: a drag from outside the tap zone brings the outer edge to the finger in this time (0 = at once)
+  catchUp: 0.2, // s: a drag from outside the edge zone (grabZone) brings the outer edge to the finger in this time (0 = at once)
   wheelThreshold: 40, // CSS px of horizontal wheel / trackpad movement that Turns a Page
   completeAt: 0.5,
   flickVelocity: 0.4, // W/s
