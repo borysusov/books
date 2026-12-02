@@ -26,6 +26,7 @@ export async function screenBooks(shelf: Book[], locale: Locale, endNote: Manife
     translated: b.titleTranslation[content],
     description: localizeElement(b.description, content, b.language),
     texts: edit ? { titleTranslation: b.titleTranslation, description: b.description } : undefined,
+    cover: b.cover,
     pages: [b.cover, ...b.pages].map(copies),
     blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
     // the Pages' shape: the Cover may be a little larger (#67)

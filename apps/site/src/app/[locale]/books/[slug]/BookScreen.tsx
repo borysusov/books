@@ -10,7 +10,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
-import { BookViewer, EndCard, forBook, REDUCE, remembered, useForgotten, useMedia, WIDE, type End } from './BookViewer';
+import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useForgotten, useMedia, WIDE, type End } from './BookViewer';
 import { copyUrl } from './face';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, type Wheel } from './switch';
 
@@ -26,6 +26,8 @@ export type ScreenBook = {
   description: { lang: string | undefined; text: string } | undefined;
   /** Edit mode: the Owner text in every Site language. */
   texts?: Pick<Book, 'titleTranslation' | 'description'>;
+  /** The Cover as the Shelf shows it: the closed Book (#11). */
+  cover: Book['cover'];
   /** Page images, Cover first, each as its web copies (smallest first), and the blur placeholder of each. */
   pages: ImageVariant[][];
   blurs: string[];
@@ -207,77 +209,79 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   const forgotten = useForgotten(viewing.slug);
   const face = (i: number, box: Box) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} />;
   return (
-    <main className="book-screen">
-      <header className="book-bar">
-        <Link href={edit ? '/edit' : '/'} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
-          <span aria-hidden className="glyph">‹</span>
-        </Link>
-        {edit?.bar}
-        <div>
-          {(book.description || edit) && (
-            <Sheet>
-              <SheetTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
-                <span aria-hidden className="glyph">ⓘ</span>
-              </SheetTrigger>
-              <SheetContent side="bottom" closeLabel={t('close')}>
-                <SheetHeader>
-                  <SheetTitle lang={book.language}>{book.title}</SheetTitle>
-                  {edit ? (
-                    <EditableText key={book.slug} as={SheetDescription} slug={book.slug} field="description" locale={edit.locale} texts={book.texts!.description} bookLanguage={book.language} />
-                  ) : (
-                    book.description && <SheetDescription lang={book.description.lang}>{book.description.text}</SheetDescription>
-                  )}
-                </SheetHeader>
-              </SheetContent>
-            </Sheet>
+    <ScreenFade>
+      <main className="book-screen">
+        <header className="book-bar">
+          <Link href={edit ? '/edit' : '/'} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
+            <span aria-hidden className="glyph">‹</span>
+          </Link>
+          {edit?.bar}
+          <div>
+            {(book.description || edit) && (
+              <Sheet>
+                <SheetTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
+                  <span aria-hidden className="glyph">ⓘ</span>
+                </SheetTrigger>
+                <SheetContent side="bottom" closeLabel={t('close')}>
+                  <SheetHeader>
+                    <SheetTitle lang={book.language}>{book.title}</SheetTitle>
+                    {edit ? (
+                      <EditableText key={book.slug} as={SheetDescription} slug={book.slug} field="description" locale={edit.locale} texts={book.texts!.description} bookLanguage={book.language} />
+                    ) : (
+                      book.description && <SheetDescription lang={book.description.lang}>{book.description.text}</SheetDescription>
+                    )}
+                  </SheetHeader>
+                </SheetContent>
+              </Sheet>
+            )}
+            <LanguageSwitcher />
+          </div>
+        </header>
+        {/* live: a Switch announces the new Title */}
+        <div className="book-titles" aria-live="polite">
+          {/* the printed Title stays in the Book language (ADR-0005) */}
+          {edit ? (
+            <>
+              {/* the printed Title is one for every Site language: nothing is missing, nothing falls back */}
+              <EditableText key={`${book.slug}/title`} as="h1" lang={book.language} slug={book.slug} field="title" locale={edit.locale} texts={{ [edit.locale]: book.title }} marker="none" />
+              {/* only this Site language's: the public screen shows no other language's translation */}
+              <EditableText key={`${book.slug}/translated`} as="p" slug={book.slug} field="titleTranslation" locale={edit.locale} texts={{ [edit.locale]: book.translated }} marker="translation" />
+            </>
+          ) : (
+            <>
+              <h1 lang={book.language}>{book.title}</h1>
+              {book.translated && <p>{book.translated}</p>}
+            </>
           )}
-          <LanguageSwitcher />
+          <p className="secondary">{t('language', { language: book.language })}</p>
         </div>
-      </header>
-      {/* live: a Switch announces the new Title */}
-      <div className="book-titles" aria-live="polite">
-        {/* the printed Title stays in the Book language (ADR-0005) */}
-        {edit ? (
-          <>
-            {/* the printed Title is one for every Site language: nothing is missing, nothing falls back */}
-            <EditableText key={`${book.slug}/title`} as="h1" lang={book.language} slug={book.slug} field="title" locale={edit.locale} texts={{ [edit.locale]: book.title }} marker="none" />
-            {/* only this Site language's: the public screen shows no other language's translation */}
-            <EditableText key={`${book.slug}/translated`} as="p" slug={book.slug} field="titleTranslation" locale={edit.locale} texts={{ [edit.locale]: book.translated }} marker="translation" />
-          </>
-        ) : (
-          <>
-            <h1 lang={book.language}>{book.title}</h1>
-            {book.translated && <p>{book.translated}</p>}
-          </>
-        )}
-        <p className="secondary">{t('language', { language: book.language })}</p>
-      </div>
-      <div ref={main} className="book-main">
-        <BookViewer key={`${viewing.slug}/${forgotten}`} slug={viewing.slug} layout={viewing.layout} pages={viewing.pages} end={viewing.end} hidden={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag}>
-          {switching && (
-            <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
-              <div className="cube-body">
-                <div className="cube-face" data-face="from">
-                  {face(switching.from, switching.box)}
-                </div>
-                {switching.to !== switching.from && (
-                  <div className="cube-face" data-face="to">
-                    {face(switching.to, switching.box)}
+        <div ref={main} className="book-main">
+          <BookViewer key={`${viewing.slug}/${forgotten}`} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} hidden={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag}>
+            {switching && (
+              <div ref={cube} className="cube" aria-hidden inert style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
+                <div className="cube-body">
+                  <div className="cube-face" data-face="from">
+                    {face(switching.from, switching.box)}
                   </div>
-                )}
+                  {switching.to !== switching.from && (
+                    <div className="cube-face" data-face="to">
+                      {face(switching.to, switching.box)}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </BookViewer>
-        <nav className="book-dots" aria-label={t('books')}>
-          {books.map((b, i) => (
-            <Button key={b.slug} variant="ghost" size="icon" aria-label={b.title} lang={b.language} aria-current={i === index} onClick={() => switchTo(i)}>
-              <span aria-hidden className="dot" />
-            </Button>
-          ))}
-        </nav>
-      </div>
-    </main>
+            )}
+          </BookViewer>
+          <nav className="book-dots" aria-label={t('books')}>
+            {books.map((b, i) => (
+              <Button key={b.slug} variant="ghost" size="icon" aria-label={b.title} lang={b.language} aria-current={i === index} onClick={() => switchTo(i)}>
+                <span aria-hidden className="dot" />
+              </Button>
+            ))}
+          </nav>
+        </div>
+      </main>
+    </ScreenFade>
   );
 }
 

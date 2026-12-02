@@ -411,6 +411,7 @@ Still open:
 | Date of the web3dsurvey statistics | Not stated | The site |
 | Stripe: fees; message for non-allowed countries; product image display; turning off Adaptive Pricing | Fees were read through a summarised page; the rest was not found | stripe.com/pl/pricing, sandbox |
 | CPU deformation (option B) on phones | Expectation without measurement | FPS counter in the PoC |
+| View Transitions with App Router navigation (#11) | Read in Next 16.4.6's bundled guide (`next/dist/docs/01-app/02-guides/view-transitions.md`, 2026-12-02): React 19.3's `<ViewTransition>` from `react`, no config flag; a navigation is a transition, so a `name` shared by the old and new Screen morphs, but only when the new Screen renders in the navigation's commit (prefetched or static); `default="none"` with an explicit `share` keeps unrelated transitions still; `transitionTypes` on `<Link>` since 16.2, absent on browser Back (the shared morph still runs); no browser support = plain navigation. React waits for `<img>` inside a `<ViewTransition>` (timeout ~0.5 s) before the snapshot. Safari's behaviour not checked | The Opening e2e in Chromium; Safari on a real iPhone |
 | Consuming a workspace package in Next 16.4 (`transpilePackages` or building the package) | Not checked | Next documentation, `pnpm -r build` in phase 2 |
 
 ## Sources

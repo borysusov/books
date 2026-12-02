@@ -412,9 +412,27 @@
   }
 
   .book-view,
-  .cube {
+  .cube,
+  .book-closed {
     grid-area: 1 / 1;
     min-height: 0;
+  }
+
+  /* The closed Book (#11): the Cover under the canvas, placed inline by ClosedBook in BookViewer.tsx. */
+  .book-closed {
+    position: relative;
+    pointer-events: none;
+  }
+
+  .book-closed picture {
+    position: absolute;
+  }
+
+  .book-closed img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background-size: cover; /* the blur placeholder until the image is in */
   }
 
   /* a vertical swipe Switches, also from the End card: the browser must not take it for a pan or pull-to-refresh */
