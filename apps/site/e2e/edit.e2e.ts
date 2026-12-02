@@ -204,7 +204,7 @@ test('edit screen screenshots with markers: every Site language and the pseudo-l
       expect(marker!.y - (field!.y + field!.height)).toBeGreaterThanOrEqual(0);
       expect(marker!.y - (field!.y + field!.height)).toBeLessThan(8);
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers rise in
-      await page.screenshot({ path: `test-results/screenshots/edit-${locale}-${size}.png`, fullPage: true });
+      await page.screenshot({ path: `screenshots/edit-${locale}-${size}.png`, fullPage: true });
     }
   }
 
@@ -461,8 +461,9 @@ test.describe('the edit bar’s account menu', () => {
     await page.getByRole('menuitem', { name: be.Edit.signOut }).click();
     await expect(page).toHaveURL(/\/be$/);
     expect((await page.context().cookies()).map((c) => c.name)).not.toContain('__Host-owner');
-    await page.goto('/be/edit');
-    await expect(page).toHaveURL(/\/be\/sign-in$/);
+    // the redirect, not the sign-in route behind it: e2e has no Google client
+    const res = await page.request.get('/be/edit', { maxRedirects: 0 });
+    expect([res.status(), res.headers().location]).toEqual([307, '/be/sign-in']);
   });
 
   test('at 390×844 the bar is one line, the status is a dot and Discard is in the account menu', async ({ page }) => {
@@ -490,7 +491,7 @@ test.describe('the edit bar’s account menu', () => {
       for (const r of items) expect(Math.abs(middle(r) - middle(items[0]!)), 'one line').toBeLessThan(4);
       const box = (await bar.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(390);
-      await page.screenshot({ path: `test-results/screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-phone.png` });
+      await page.screenshot({ path: `screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-phone.png` });
 
       // Discard from the account menu, behind the same confirm
       await account(page).click();
@@ -514,7 +515,7 @@ test.describe('the edit bar’s account menu', () => {
           if (locale !== 'en-XA') await expect(page.getByRole('menuitem', { name: dictionaries[locale].Edit.signOut })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
           await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-          await page.screenshot({ path: `test-results/screenshots/account-${screen}-${locale}-${size}.png` });
+          await page.screenshot({ path: `screenshots/account-${screen}-${locale}-${size}.png` });
         }
       }
     }

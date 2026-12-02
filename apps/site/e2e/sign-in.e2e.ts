@@ -3,6 +3,11 @@ import be from '../messages/be.json' with { type: 'json' };
 import en from '../messages/en.json' with { type: 'json' };
 import { signInAsOwner } from './owner';
 
+// e2e has no Google client: a page load or a link prefetch of the sign-in route stops here, at its URL
+test.beforeEach(async ({ page }) => {
+  await page.route((url) => url.pathname.endsWith('/sign-in'), (route) => route.fulfill({ body: '' }));
+});
+
 test('Edit mode without a session redirects to the sign-in route', async ({ request }) => {
   const res = await request.get('/be/edit', { maxRedirects: 0 });
   expect([res.status(), res.headers().location]).toEqual([307, '/be/sign-in']);
@@ -39,7 +44,7 @@ for (const [locale, messages] of Object.entries({ en, be })) {
       await expect(page.getByRole('heading')).toHaveText(messages.SignIn.denied);
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
       await expect(page.getByRole('link', { name: messages.SignIn.home })).toHaveAttribute('href', `/${locale}`);
-      await page.screenshot({ path: `test-results/screenshots/sign-in-denied-${locale}-${size}.png`, fullPage: true });
+      await page.screenshot({ path: `screenshots/sign-in-denied-${locale}-${size}.png`, fullPage: true });
     });
   }
 }
