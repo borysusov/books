@@ -30,6 +30,33 @@ export function useMedia(query: string) {
  * a Spread ↔ one-Page change reopens the same Page; a fresh visit starts at the Cover (docs/plan.md "Position memory").
  */
 export const remembered = new Map<string, number>();
+/** The Books whose remembered position is the End card. */
+const ended = new Set<string>();
+/** How many times the Shelf has forgotten each Book's End card. */
+const forgotten = new Map<string, number>();
+
+/** On the home screen: a Book opened from the Shelf after its End card starts at the Cover; any other Page is kept. */
+export function ForgetEndCards() {
+  useEffect(() => {
+    for (const slug of ended) {
+      remembered.delete(slug);
+      forgotten.set(slug, (forgotten.get(slug) ?? 0) + 1);
+    }
+    ended.clear();
+  });
+  return null;
+}
+
+/**
+ * Part of the viewer's key. Next keeps a Book screen it left hidden, with its state, and shows it again when the
+ * Visitor comes back; a Book whose End card the Shelf has forgotten since gets a new viewer, at the Cover.
+ */
+export const useForgotten = (slug: string) =>
+  useSyncExternalStore(
+    () => () => {},
+    () => forgotten.get(slug) ?? 0,
+    () => 0,
+  );
 
 type Props = {
   slug: string;
@@ -94,6 +121,8 @@ export function BookViewer({ slug, layout, pages, contactHref, hidden, onReady, 
     (i: number) => {
       const n = spread ? Math.min(2 * i, pages.length) : i;
       remembered.set(slug, n);
+      if (n === pages.length) ended.add(slug);
+      else ended.delete(slug);
       setPagesShown(n);
       setReady(true);
       onReady?.();

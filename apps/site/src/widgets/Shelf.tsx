@@ -1,6 +1,7 @@
 import type { Book, PageImage } from '@books/books';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
+import { ForgetEndCards } from '../app/[locale]/books/[slug]/BookViewer';
 import type { CSSProperties } from 'react';
 import { ShelfList } from './ShelfList';
 
@@ -18,29 +19,32 @@ export async function Shelf({ locale, books }: { locale: string; books: Book[] }
   const t = await getTranslations('Home');
   if (!books.length) return null;
   return (
-    <ShelfList className="shelf" aria-label={t('shelf')}>
-      {books.map(({ id, slug, title, language, cover }, i) => (
-        <li key={id} style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}>
-          {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
-          <Link href={`/${locale}/books/${slug}`} aria-label={title} lang={language}>
-            <picture>
-              <source type="image/avif" srcSet={srcSet(cover, 'avif')} sizes={sizes(cover.w / cover.h)} />
-              <img
-                src={shelfCopies(cover)[0]!.webp}
-                srcSet={srcSet(cover, 'webp')}
-                sizes={sizes(cover.w / cover.h)}
-                width={cover.w}
-                height={cover.h}
-                alt=""
-                // above the fold on the home screen
-                fetchPriority="high"
-                style={{ backgroundImage: `url(${cover.blurDataURL})` }}
-              />
-            </picture>
-            <span>{title}</span>
-          </Link>
-        </li>
-      ))}
-    </ShelfList>
+    <>
+      <ForgetEndCards />
+      <ShelfList className="shelf" aria-label={t('shelf')}>
+        {books.map(({ id, slug, title, language, cover }, i) => (
+          <li key={id} style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}>
+            {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
+            <Link href={`/${locale}/books/${slug}`} aria-label={title} lang={language}>
+              <picture>
+                <source type="image/avif" srcSet={srcSet(cover, 'avif')} sizes={sizes(cover.w / cover.h)} />
+                <img
+                  src={shelfCopies(cover)[0]!.webp}
+                  srcSet={srcSet(cover, 'webp')}
+                  sizes={sizes(cover.w / cover.h)}
+                  width={cover.w}
+                  height={cover.h}
+                  alt=""
+                  // above the fold on the home screen
+                  fetchPriority="high"
+                  style={{ backgroundImage: `url(${cover.blurDataURL})` }}
+                />
+              </picture>
+              <span>{title}</span>
+            </Link>
+          </li>
+        ))}
+      </ShelfList>
+    </>
   );
 }

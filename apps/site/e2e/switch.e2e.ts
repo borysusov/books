@@ -118,6 +118,52 @@ test('each Book reopens on its Page for this tab; a fresh visit starts at the Co
   await open(page, one);
 });
 
+// #96: the End card is not kept for an opening from the Shelf; every other way back to a Book keeps its place
+const endCard = (page: Page) => page.locator('.end-card:visible');
+const fromShelf = async (page: Page, turns: number) => {
+  await page.goto('/en');
+  await page.getByRole('link', { name: titles[0] }).click();
+  await expect(counter(page)).toContainText('1 / 3');
+  for (let i = 0; i < turns; i++) await page.keyboard.press('ArrowRight');
+};
+
+test('End card → back → the same Book from the Shelf opens at the Cover', async ({ page }) => {
+  await fromShelf(page, 3);
+  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
+  await page.goBack();
+  await expect(page).toHaveURL('/en');
+  await page.getByRole('link', { name: titles[0] }).click();
+  await expect(counter(page)).toContainText('1 / 3');
+});
+
+test('Page 3 → back → the same Book from the Shelf opens on Page 3', async ({ page }) => {
+  await fromShelf(page, 2);
+  await expect(counter(page)).toContainText('3 / 3');
+  await page.goBack();
+  await expect(page).toHaveURL('/en');
+  await page.getByRole('link', { name: titles[0] }).click();
+  await expect(counter(page)).toContainText('3 / 3');
+});
+
+test('End card → Switch → Switch back shows the End card', async ({ page }) => {
+  await fromShelf(page, 3);
+  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
+  await page.keyboard.press('ArrowDown');
+  await expect(heading(page)).toHaveText(titles[1]!);
+  await page.keyboard.press('ArrowUp');
+  await expect(heading(page)).toHaveText(titles[0]!);
+  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
+});
+
+test('End card → language switch stays on the End card', async ({ page }) => {
+  await fromShelf(page, 3);
+  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
+  await page.getByRole('button', { name: /: / }).click();
+  await page.getByRole('menuitem', { name: endonyms.pl, exact: true }).click();
+  await expect(page).toHaveURL('/pl/books/placeholder-one');
+  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
+});
+
 test('the Cover and first Page of the neighbouring Books prefetch; the rest of a Book loads after the Switch', async ({ page }) => {
   const requested = new Map<string, Set<string>>();
   page.on('request', (r) => {
