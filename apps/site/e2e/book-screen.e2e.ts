@@ -396,7 +396,7 @@ test('a Cover wider than its Pages (placeholder-three, #67) keeps its own shape:
 // behind the flat part of its own Sheet. Hidden, the held frame looks like that Sheet lying flat on the right Page;
 // drawn on top, the flap covers a good part of it. The mouse is held through every pose. Mean differences from the
 // flat Sheet before / after the fix, at the tearing poses: right ≤ 0.003 / ≥ 0.038, left ≤ 0.24 / ≥ 0.37.
-for (const [name, start, path, min] of [
+for (const [name, start, path, minDiff] of [
   // the right Page's top corner: down to the spine at half height, then down and away from it
   ['right', { x: 0.98, y: 0.02 }, [{ x: 0.15, y: 0.5 }, { x: 0.3, y: 0.7 }, { x: 0.45, y: 0.9 }], 0.012],
   // the left Page's top corner: down towards the spine, then straight down
@@ -414,7 +414,7 @@ for (const [name, start, path, min] of [
     await page.mouse.down();
     for (const p of path) {
       await page.mouse.move(...at(p), { steps: 8 });
-      await expect.poll(async () => meanDiff(await grid(page, box), flat), { message: `pulled to ${p.x}, ${p.y}` }).toBeGreaterThan(min);
+      await expect.poll(async () => meanDiff(await grid(page, box), flat), { message: `pulled to ${p.x}, ${p.y}` }).toBeGreaterThan(minDiff);
     }
     await page.mouse.up();
   });

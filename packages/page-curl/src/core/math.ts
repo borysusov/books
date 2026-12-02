@@ -112,7 +112,7 @@ export function axisFromPointer(g: Vec2, p: Vec2, rp: RadiusParams, spine: Spine
   // tearing, #75) puts it over the flat part of its own Sheet, where it would lose the depth test: stop the pull
   // π·lift short of the limit so the floor below keeps R ≥ lift. A fold parallel to the spine has no flat part
   // to cover (the end of every Turn), so lift → 0 with the tilt and that frame stays exact.
-  const tilt = Math.abs(dot(sub(spine.b, spine.a), n));
+  const tilt = Math.abs(dot(sub(spine.b, spine.a), n)); // the flat part's width along n at the limit
   const lift = Math.min(minR, tilt, c.lMax / (2 * PI));
   const l = Math.min(c.l, c.lMax - PI * lift);
   let r = clampRadiusToSpine(l, Math.min(radiusFor(l, rp), maxR), c.lMax);

@@ -214,9 +214,10 @@ describe('spine constraint', () => {
       const g = { x: 1, y: top ? H : 0 };
       const p = { x: -1 + 2.5 * rnd(), y: top ? H - 3 * rnd() : 3 * rnd() };
       const a = axisFromPointer(g, p, rp, spine, minR);
-      if (!a || Math.abs(a.n.y) < 0.05) continue; // nearly parallel to the spine: no flat part under the flap
+      if (!a) continue;
       clamped++;
-      expect(2 * a.r).toBeGreaterThan(1e-5);
+      // nearly parallel to the spine the flat part under the flap is a sliver (≤ H·|n.y| wide) and the lift shrinks with it
+      if (Math.abs(a.n.y) >= 0.05) expect(2 * a.r).toBeGreaterThan(1e-5);
       for (let x = 0; x <= 1; x += 0.05) {
         for (let y = 0; y <= H; y += 0.05) {
           const v = { x, y };
