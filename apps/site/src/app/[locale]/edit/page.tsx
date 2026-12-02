@@ -50,7 +50,7 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
       <Home>
         <EditableText as="h1" field="siteTitle" locale={content} texts={draft.siteTitle ?? {}} />
         <EditableText as="p" field="intro" locale={content} texts={draft.intro ?? {}} />
-        <Shelf locale={locale} books={onShelf(draft)} />
+        <Shelf locale={locale} books={onShelf(draft)} edit />
       </Home>
     </Editor>
   );

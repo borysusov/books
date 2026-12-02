@@ -118,6 +118,12 @@
     }
   }
 
+  /* on the Book screen it sits in the top bar, after the back control */
+  .book-bar .edit-bar {
+    position: relative;
+    margin-right: auto;
+  }
+
   /* text editable in place: an outline only, never a border or padding, so nothing moves */
   /* an emptied field shows the fallback faded and keeps at least a line's height, so it can still be tapped */
   .editable:empty {

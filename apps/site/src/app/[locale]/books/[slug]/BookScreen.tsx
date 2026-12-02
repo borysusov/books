@@ -2,9 +2,11 @@
 
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
+import type { Book } from '@books/books';
+import { EditableText, type SaveInput } from '@books/editor';
 import { Button, buttonVariants, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { Link } from '../../../../i18n/navigation';
 import { BookViewer, EndCard, forBook, REDUCE, remembered, useForgotten, useMedia, WIDE, type End } from './BookViewer';
@@ -20,6 +22,8 @@ export type ScreenBook = {
   translated: string | undefined;
   /** `lang` only when the text is not in the Site language (a fallback). */
   description: { lang: string | undefined; text: string } | undefined;
+  /** Edit mode: the Owner text in every Site language. */
+  texts?: Pick<Book, 'titleTranslation' | 'description'>;
   /** Page images, Cover first, each as its web copies (smallest first), and the blur placeholder of each. */
   pages: ImageVariant[][];
   blurs: string[];
@@ -47,8 +51,11 @@ function copyUrl(book: ScreenBook, i: number, spread: boolean, box: Box) {
 /**
  * The Book screen: top bar, Title rows, the Book, and the Book dots. A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book
  * in place, like a cube turning on a spring, and replaces the URL, so Back still returns to the home screen.
+ *
+ * `edit`: the edit Book screen, inside an `<Editor>`: `bar` (the edit bar) goes in the top bar, the printed Title,
+ * Translated title and description are edited in place in Site language `locale`, and every link stays in Edit mode.
  */
-export function BookScreen({ books, start }: { books: ScreenBook[]; start: number }) {
+export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start: number; edit?: { bar: ReactNode; locale: SaveInput['locale'] } }) {
   const t = useTranslations('Book');
   const locale = useLocale();
   const reduce = useMedia(REDUCE);
@@ -97,7 +104,7 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
   /** The screen moves to Book `to`; Next.js keeps its router in step with a direct `replaceState`. */
   const go = (to: number) => {
     setIndex(to);
-    history.replaceState(null, '', `/${locale}/books/${books[to]!.slug}`);
+    history.replaceState(null, '', `/${locale}${edit ? '/edit' : ''}/books/${books[to]!.slug}`);
     document.title = books[to]!.title;
   };
 
@@ -209,11 +216,12 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
   return (
     <main className="book-screen">
       <header className="book-bar">
-        <Link href="/" className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
+        <Link href={edit ? '/edit' : '/'} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
           <span aria-hidden className="glyph">‹</span>
         </Link>
+        {edit?.bar}
         <div>
-          {book.description && (
+          {(book.description || edit) && (
             <Sheet>
               <SheetTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
                 <span aria-hidden className="glyph">ⓘ</span>
@@ -221,7 +229,11 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
               <SheetContent side="bottom" closeLabel={t('close')}>
                 <SheetHeader>
                   <SheetTitle lang={book.language}>{book.title}</SheetTitle>
-                  <SheetDescription lang={book.description.lang}>{book.description.text}</SheetDescription>
+                  {edit ? (
+                    <EditableText key={book.slug} as={SheetDescription} slug={book.slug} field="description" locale={edit.locale} texts={book.texts!.description} bookLanguage={book.language} />
+                  ) : (
+                    book.description && <SheetDescription lang={book.description.lang}>{book.description.text}</SheetDescription>
+                  )}
                 </SheetHeader>
               </SheetContent>
             </Sheet>
@@ -232,8 +244,19 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
       {/* live: a Switch announces the new Title */}
       <div className="book-titles" aria-live="polite">
         {/* the printed Title stays in the Book language (ADR-0005) */}
-        <h1 lang={book.language}>{book.title}</h1>
-        {book.translated && <p>{book.translated}</p>}
+        {edit ? (
+          <>
+            {/* the printed Title is one for every Site language: nothing is missing, nothing falls back */}
+            <EditableText key={`${book.slug}/title`} as="h1" lang={book.language} slug={book.slug} field="title" locale={edit.locale} texts={{ [edit.locale]: book.title }} marker="none" />
+            {/* only this Site language's: the public screen shows no other language's translation */}
+            <EditableText key={`${book.slug}/translated`} as="p" slug={book.slug} field="titleTranslation" locale={edit.locale} texts={{ [edit.locale]: book.translated }} marker="translation" />
+          </>
+        ) : (
+          <>
+            <h1 lang={book.language}>{book.title}</h1>
+            {book.translated && <p>{book.translated}</p>}
+          </>
+        )}
         <p className="secondary">{t('language', { language: book.language })}</p>
       </div>
       <div ref={main} className="book-main">
