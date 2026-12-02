@@ -28,6 +28,11 @@ const boardColour = /* glsl */ `
     float n = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
     return uBoard * (1.0 - 0.1 * n);
   }
+
+  // q in the Page's own coordinates (0..1 both ways) lies on the Page, not on the Board round it
+  bool inPage(vec2 q) {
+    return all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)));
+  }
 `;
 
 const shadows = /* glsl */ `
@@ -133,7 +138,7 @@ export const sheetFragment = /* glsl */ `
     } else {
       // the back Page lies on the Page's place: round it, the Cover's back is the Board
       vec2 q = vec2(1.0 - vXY.x, vXY.y / uSize.y);
-      bool onPage = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)));
+      bool onPage = inPage(q);
       c = uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
         : onPage ? texture2D(uBack, q).rgb
         : board();
@@ -182,7 +187,7 @@ export const underFragment = /* glsl */ `
   varying vec2 vXY;
   void main() {
     vec2 q = uCover > 0.5 ? vUv : vec2(vXY.x - uPageX, vXY.y / uSize.y);
-    bool onPage = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)));
+    bool onPage = inPage(q);
     if (!onPage && uFrame < 0.5) discard;
     float s = 0.0;
     if (uActive > 0.5) {
