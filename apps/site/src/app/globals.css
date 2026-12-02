@@ -402,7 +402,7 @@
     align-items: center;
   }
 
-  /* the ‹ ⓘ › glyphs */
+  /* the ‹ › glyphs (ⓘ is an icon: no system font has the glyph, and the browser searched them all for it, #157) */
   .book-screen .glyph {
     font-size: 1.5rem;
     line-height: 1;
@@ -459,13 +459,15 @@
 
   .book-view,
   .cube,
-  .book-closed {
+  .book-closed,
+  .book-still {
     grid-area: 1 / 1;
     min-height: 0;
   }
 
   /* The closed Book (#11): the Cover under the canvas, placed inline by ClosedBook in BookViewer.tsx. */
-  .book-closed {
+  .book-closed,
+  .book-still {
     position: relative;
     pointer-events: none;
   }
@@ -529,8 +531,6 @@
   }
 
   .cube-face {
-    display: grid;
-    place-items: start; /* the Page is placed by its inline margin (.cube-page) */
     backface-visibility: hidden;
     transform: translateZ(50cqh);
   }
@@ -539,9 +539,9 @@
     transform: rotateX(calc(var(--dir) * -90deg)) translateZ(50cqh);
   }
 
-  /* The Page (or Spread): its size and place come inline from page-curl's fitPage, as the curl's (Face in BookScreen.tsx). */
+  /* The Page (or Spread) in its Board: its size and place come inline from page-curl's fitPage, as the curl's (Face in BookScreen.tsx). */
   .cube-page {
-    position: relative;
+    position: absolute;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr); /* equal halves, whatever is in them: the End card's padding must not widen it */
@@ -606,7 +606,8 @@
    * paper) with a faint grain, shaded along the spine. The Board round it is the curl's, as round every Page (#154).
    * The colours come from `endCardColours` (tone.ts) as custom properties.
    */
-  .end-card {
+  .end-card,
+  .end-still {
     height: 100%;
   }
 
@@ -631,7 +632,8 @@
     justify-self: center;
   }
 
-  .end-card h2 {
+  .end-card h2,
+  .end-still h2 {
     margin: 0;
     font-size: 1.25rem;
     font-weight: 600;

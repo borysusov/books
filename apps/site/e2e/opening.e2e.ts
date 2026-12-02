@@ -9,7 +9,7 @@ const two = { slug: 'placeholder-two', title: 'Кніга-заглушка' };
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
 
-type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean };
+type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; finishedAt?: number };
 
 /** Records every View Transition the page starts: its groups (with their first and last width) once it is ready. */
 const recordTransitions = (page: Page) =>
@@ -29,7 +29,7 @@ const recordTransitions = (page: Page) =>
           if (name) run.groups.push({ name, from: frames[0]?.width as string, to: frames.at(-1)?.width as string });
         }
       });
-      void t.finished.finally(() => (run.finished = true));
+      void t.finished.finally(() => Object.assign(run, { finished: true, finishedAt: performance.now() }));
       return t;
     };
   });
@@ -44,6 +44,7 @@ const transition = async (page: Page, act: () => Promise<void>) => {
 const open = (page: Page, title: string) => transition(page, () => page.getByRole('link', { name: title }).click());
 
 const shelfCover = (page: Page, title: string) => page.getByRole('link', { name: title }).locator('picture');
+const next = (page: Page) => page.getByRole('button', { name: en.Book.next }).locator('visible=true');
 
 test('tapping a Cover grows it into the closed Book; the Book waits on the Cover', { tag: '@smoke' }, async ({ page }) => {
   await recordTransitions(page);
@@ -121,4 +122,86 @@ test('without View Transitions support a Cover is plain navigation', async ({ pa
   await page.waitForURL(`/en/books/${one.slug}`);
   await expect(counter(page)).toHaveText(/^1 \/ 4/);
   await expect(page.locator('.book-closed picture:visible')).toBeVisible(); // the closed Book, under the curl
+});
+
+test('the Opening starts on the click: no request waits, and the curl starts only once it is over (#157)', async ({ page }) => {
+  await recordTransitions(page);
+  // when each WebGL context is made: the curl's set-up is a long task that would freeze the animation
+  await page.addInitScript(() => {
+    const w = window as unknown as { contexts: number[] };
+    w.contexts = [];
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
+      if (String(a[0]).startsWith('webgl')) w.contexts.push(performance.now());
+      return get.apply(this, a);
+    } as typeof get;
+  });
+  await page.goto('/en');
+  await hydrated(page);
+  // the Shelf prefetches each Book screen in full; wait until it has, as a Visitor's tap comes after a look at the Shelf
+  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('_rsc')).length);
+  let before = -1;
+  for (let now = await fetched(); now !== before; now = await fetched()) {
+    before = now;
+    await page.waitForTimeout(300);
+  }
+  const requests: string[] = [];
+  page.on('request', (r) => r.url().includes('_rsc') && r.url().includes(`/books/${one.slug}`) && requests.push(r.url()));
+  const run = await open(page, one.title);
+  expect(requests).toEqual([]);
+  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { contexts: number[] }).contexts.length)).toBeGreaterThan(0);
+  const contexts = await page.evaluate(() => (window as unknown as { contexts: number[] }).contexts);
+  expect(Math.min(...contexts)).toBeGreaterThanOrEqual(run.finishedAt!);
+});
+
+test('the Opening and its reverse play from a later Page and the End card; the End card reopens at the Cover (#157)', async ({ page }) => {
+  await recordTransitions(page);
+  await page.goto('/en');
+  await hydrated(page);
+  const grows = (run: Run) => run.groups.find((g) => g.name === `cover-${one.slug}`);
+  await open(page, one.title);
+  await next(page).click();
+  await next(page).click();
+  await expect(counter(page)).toHaveText(/^3 \/ 4/);
+  // from a later Page: going back shrinks the Book into its thumbnail
+  let run = await back(page);
+  expect(parseFloat(grows(run)!.to!)).toBeCloseTo((await shelfCover(page, one.title).boundingBox())!.width, 0);
+  // and opening it again grows it into that Page
+  run = await open(page, one.title);
+  expect(grows(run)).toBeDefined();
+  await expect(counter(page)).toHaveText(/^3 \/ 4/);
+  await next(page).click();
+  await expect(counter(page)).toHaveText(/^4 \/ 4/);
+  run = await back(page);
+  expect(grows(run)).toBeDefined();
+  // from the End card the Shelf starts the Book again: the Opening runs to its end, onto the Cover
+  run = await open(page, one.title);
+  expect(grows(run)).toBeDefined();
+  expect(run.groups.find((g) => g.name === `cover-${one.slug}`)!.to).toBe(`${(await page.locator('.book-closed picture:visible').boundingBox())!.width}px`);
+  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+});
+
+test('reopening a Book on a remembered Page shows no End card on the way (#157)', async ({ page }) => {
+  await recordTransitions(page);
+  await page.goto('/en');
+  await hydrated(page);
+  await open(page, one.title);
+  await next(page).click();
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await back(page);
+  // every frame of the Opening: is an End card on screen? It lies under the curl, so it shows whenever the curl has not
+  // drawn yet; a curl drawn on the earlier visit and set up again behind the Opening has not
+  await page.evaluate(() => {
+    const w = window as unknown as { endSeen: boolean };
+    w.endSeen = false;
+    const tick = () => {
+      if (document.documentElement.matches(':active-view-transition')) w.endSeen ||= [...document.querySelectorAll('.end-card')].some((e) => e.checkVisibility());
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await open(page, one.title);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  expect(await page.evaluate(() => (window as unknown as { endSeen: boolean }).endSeen)).toBe(false);
 });

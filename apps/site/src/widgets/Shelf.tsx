@@ -16,7 +16,7 @@ export async function Shelf({ locale, books, edit }: { locale: string; books: Bo
         {books.map(({ id, slug, title, language, cover }, i) => (
           <li key={id} style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}>
             {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
-            <Link href={`/${locale}${edit ? '/edit' : ''}/books/${slug}`} aria-label={title} lang={language}>
+            <Link prefetch href={`/${locale}${edit ? '/edit' : ''}/books/${slug}`} aria-label={title} lang={language}>
               <Opening slug={slug}>
                 {/* above the fold on the home screen */}
                 <CoverPicture cover={cover} fetchPriority="high" />

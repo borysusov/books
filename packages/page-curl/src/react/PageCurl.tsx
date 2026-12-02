@@ -72,6 +72,8 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
     return () => {
       v.dispose();
       viewer.current = null;
+      // a hidden <Activity> (Next keeps a Screen it left) keeps the state: the next viewer starts blank again
+      setDrawn(false);
     };
   }, []);
 
