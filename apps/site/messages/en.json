@@ -29,11 +29,9 @@
     "signOut": "Sign out",
     "saving": "Saving…",
     "saved": "Saved",
-    "failed": "Not saved.",
-    "retry": "Try again",
+    "failed": "Not saved. <retry>Try again</retry>",
     "conflict": "Someone else changed this page. Reload to see their changes.",
-    "unauthorized": "You’ve been signed out.",
-    "signIn": "Sign in",
+    "unauthorized": "You’ve been signed out. <link>Sign in</link>",
     "missing": "{languages} missing",
     "noTranslation": "no translation"
   },

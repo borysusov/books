@@ -34,6 +34,8 @@ test('pseudolocalize brackets, lengthens and keeps ICU syntax', () => {
   const out = pseudolocalize('{count, plural, one {# book} other {# books}} left');
   expect(out).toMatch(/^\[\{count, plural, one \{# bóók\} other \{# bóóks\}\} léft ~+\]$/);
   expect(pseudolocalize('Try again').length).toBeGreaterThanOrEqual('Try again'.length * 1.4);
+  // rich-text tags keep their names, so t.rich still finds them
+  expect(pseudolocalize('Not saved. <retry>Try again</retry>')).toMatch(/^\[Nót sávéd\. <retry>Try ágáíñ<\/retry> ~+\]$/);
 });
 
 test.each([
