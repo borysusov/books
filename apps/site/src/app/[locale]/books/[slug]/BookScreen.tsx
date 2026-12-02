@@ -269,7 +269,8 @@ export function BookScreen({ books, start }: { books: ScreenBook[]; start: numbe
 function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: Box }) {
   const n = remembered.get(book.slug) ?? 0; // Pages shown
   const count = book.pages.length;
-  // a Spread shows whole Sheets turned: the left Page is the back of the last one, blank when that back is not public
+  // a Spread shows whole Sheets turned: the left Page is the back of the last one; the last Sheet of an odd count has
+  // no back Page and lies see-through, as the curl draws it
   const m = spread ? Math.min(2 * Math.ceil(n / 2), count) : n;
   const page = (i: number) =>
     i < count ? (
@@ -281,7 +282,7 @@ function Face({ book, spread, box }: { book: ScreenBook; spread: boolean; box: B
     );
   return (
     <div className="cube-page" style={{ '--aspect': spread ? 2 * book.aspect : book.aspect } as CSSProperties}>
-      {spread && (m === 0 || m % 2 ? <div /> : page(m - 1))}
+      {spread && (m === 0 ? <div /> : m % 2 ? <div className="see-through">{page(m - 1)}</div> : page(m - 1))}
       {page(m)}
     </div>
   );
