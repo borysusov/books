@@ -8,7 +8,9 @@ import { E2E_OWNER } from '../playwright.config';
 import { signInAsOwner } from './owner';
 
 // Edit mode writes the Draft of the placeholder store; every run types new text, so a run never depends on the last one.
-// All Edit mode tests stay in this file, so one worker runs them one after another and no two saves race for the Draft.
+// All Edit mode tests stay in this file, so one worker runs them one after another and no two saves race for the Draft
+// (`default` mode opts this file out of `fullyParallel`).
+test.describe.configure({ mode: 'default' });
 
 test.beforeEach(({ page }) => signInAsOwner(page));
 

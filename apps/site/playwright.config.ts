@@ -9,6 +9,8 @@ const port = Number(process.env.E2E_PORT ?? 3100); // override to run worktrees 
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
+  // tests of one file spread over the workers, so the long files are not one worker's queue; edit.e2e.ts opts out
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // CI also writes JSON, for the slow-test report in .github/workflows/ci.yml
   reporter: process.env.CI ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]] : 'list',
