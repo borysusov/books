@@ -170,7 +170,7 @@ type Props = {
   pages: PageSource[];
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
-  hidden?: boolean;
+  switching?: boolean;
   /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
   onReady?(): void;
   /** A vertical drag on the Book (the Switch); the axis locks at the drag threshold. */
@@ -234,7 +234,7 @@ export function EndCard({ hidden, tone, note, contactHref, edit }: End & { hidde
 }
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, cover, aspect, layout, pages, end, hidden: switching, onReady, onVerticalDrag, children, standIn }: Props) {
+export function BookViewer({ slug, cover, aspect, layout, pages, end, switching, onReady, onVerticalDrag, children, standIn }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
