@@ -201,6 +201,41 @@ describe('spine constraint', () => {
     expect(a.p0.x).toBeCloseTo(0, 12);
   });
 
+  // #75: pulled as if tearing, the spine limit squeezed R to 0 and the flap lay at z = 0 over the flat part of its
+  // own Sheet, losing the depth test. A 24-bit depth buffer at this camera resolves ~6e-6 page widths.
+  it('keeps the flap above the flat part when the spine clamps the radius (tearing pulls)', () => {
+    const minR = 1e-4; // gesture.ts MIN_R
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let clamped = 0;
+    for (let i = 0; i < 500; i++) {
+      // a top or bottom corner pulled towards the spine and beyond, down/up and away
+      const top = rnd() < 0.5;
+      const g = { x: 1, y: top ? H : 0 };
+      const p = { x: -1 + 2.5 * rnd(), y: top ? H - 3 * rnd() : 3 * rnd() };
+      const a = axisFromPointer(g, p, rp, spine, minR);
+      if (!a || Math.abs(a.n.y) < 0.05) continue; // nearly parallel to the spine: no flat part under the flap
+      clamped++;
+      expect(2 * a.r).toBeGreaterThan(1e-5);
+      for (let x = 0; x <= 1; x += 0.05) {
+        for (let y = 0; y <= H; y += 0.05) {
+          const v = { x, y };
+          if ((v.x - a.p0.x) * a.n.x + (v.y - a.p0.y) * a.n.y > 1e-9) expect(deformPoint(v, a).z).toBeGreaterThan(0);
+        }
+      }
+    }
+    expect(clamped).toBeGreaterThan(100);
+  });
+
+  it('ends every Turn exactly, from any grab point, with the radius floor on (the #75 lift vanishes there)', () => {
+    for (const g of [{ x: 1, y: 0 }, { x: 1, y: H }, { x: 0.6, y: 1 }, { x: 1, y: 0.3 }]) {
+      const a = axisFromPointer(g, { x: -g.x, y: g.y }, rp, spine, 1e-4);
+      expect(a?.r).toBe(0);
+      expect(a?.p0.x).toBeCloseTo(0, 12);
+      expect(deformPoint(g, a!)).toEqual({ x: -g.x, y: g.y, z: 0, t: Math.PI });
+    }
+  });
+
   it('refuses directions that would tear the page off the spine', () => {
     expect(axisFromPointer({ x: 1, y: 1 }, { x: 1, y: 0.2 }, rp, spine)).toBeNull();
     expect(axisFromPointer({ x: 0.8, y: 1 }, { x: 0.95, y: 1 }, rp, spine)).toBeNull();

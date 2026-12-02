@@ -108,7 +108,13 @@ export function axisFromPointer(g: Vec2, p: Vec2, rp: RadiusParams, spine: Spine
   const n = { x: dx / len, y: dy / len };
   const c = clampToSpine(g, n, len, spine);
   if (!c) return null;
-  const l = c.l;
+  // At the spine limit R is 0 and the flap lies flat at z = 0. A fold tilted to the spine (a corner pulled as if
+  // tearing, #75) puts it over the flat part of its own Sheet, where it would lose the depth test: stop the pull
+  // π·lift short of the limit so the floor below keeps R ≥ lift. A fold parallel to the spine has no flat part
+  // to cover (the end of every Turn), so lift → 0 with the tilt and that frame stays exact.
+  const tilt = Math.abs(dot(sub(spine.b, spine.a), n));
+  const lift = Math.min(minR, tilt, c.lMax / (2 * PI));
+  const l = Math.min(c.l, c.lMax - PI * lift);
   let r = clampRadiusToSpine(l, Math.min(radiusFor(l, rp), maxR), c.lMax);
   // The floor keeps the flap off the page plane, but it must vanish at both ends of a turn (L → 0 and
   // the spine limit) so the last frame is exact: never above L, never above what the spine allows.
