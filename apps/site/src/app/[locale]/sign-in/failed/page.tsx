@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
-import Link from 'next/link';
 import { use } from 'react';
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -14,7 +13,8 @@ export default function FailedScreen({ params }: PageProps<'/[locale]/sign-in/fa
   return (
     <main className="screen message">
       <h1>{t('failed')}</h1>
-      <Link href={`/${locale}/sign-in`}>{t('retry')}</Link>
+      {/* a plain link: a next/link would prefetch the sign-in route, and that starts a Google sign-in */}
+      <a href={`/${locale}/sign-in`}>{t('retry')}</a>
     </main>
   );
 }
