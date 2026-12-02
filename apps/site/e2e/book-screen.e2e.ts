@@ -164,15 +164,15 @@ test('arrow keys Turn', async ({ page }) => {
 });
 
 // An animated Turn lands about 1.1 s after the click (its spring runs in real time, so a slow frame does not shorten it);
-// a committed Turn is reported within a few frames (~70 ms measured), so 500 ms is before the Sheet lands. The first
-// Turn after load is not bounded: its first frame warms up the renderer (256 ms locally, over 500 ms in CI).
+// a committed Turn is reported at the click, not after a frame draws (#142: up to 1.6 s under e2e:stress), so 500 ms is
+// before the Sheet lands even on a loaded runner.
 const beforeLanding = { timeout: 500 };
 
 test('the counter follows each click on ›, before the Sheet lands', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await next(page).click();
-  await expect(counter(page)).toContainText('2 / 3'); // warm-up
+  await expect(counter(page)).toContainText('2 / 3', beforeLanding);
   await next(page).click();
   await expect(counter(page)).toContainText('3 / 3', beforeLanding);
   await prev(page).click();

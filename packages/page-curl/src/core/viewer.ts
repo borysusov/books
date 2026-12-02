@@ -181,11 +181,13 @@ export class Viewer {
 
   next(): void {
     this.ctrl.next();
+    this.committed();
     this.wake();
   }
 
   prev(): void {
     this.ctrl.prev();
+    this.committed();
     this.wake();
   }
 
@@ -433,6 +435,12 @@ export class Viewer {
     }
   }
 
+  /** A Turn counts when committed: report it now, not after the next frame draws (slow in software WebGL). Not
+   *  before the first report, which waits for a drawn frame (#68). */
+  private committed(): void {
+    if (this.lastIndex >= 0) this.emitPage();
+  }
+
   private emitPage(): void {
     const i = this.ctrl.index;
     if (i === this.lastIndex || !this.textures.count) return; // the first report comes once the pages are in
@@ -472,6 +480,7 @@ export class Viewer {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
       this.opts.onPointer?.('up', e);
       this.ctrl.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      this.committed();
       this.wake();
     });
     on('wheel', (e) => {
