@@ -115,5 +115,5 @@ The opening pages of a Book that any visitor can turn through; the pages after i
 _Avoid_: sample, demo, free pages
 
 **End card**:
-What a visitor reaches after the last Preview page: an invitation to get in touch now, and to buy later.
+What a Visitor reaches after the last Preview Page: a short note on how the Books were made and an invitation to get in touch now, and to buy later. It is not a Page: it looks like the inside of the printed Book's hard cover.
 _Avoid_: paywall, outro, end screen
