@@ -12,7 +12,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "dev": "turbo run dev",
-    "start": "pnpm --filter @books/site start"
+    "start": "pnpm --filter @books/site start",
+    "frames": "pnpm --filter @books/site frames"
   },
   "devDependencies": {
     "eslint": "10.15.0",
