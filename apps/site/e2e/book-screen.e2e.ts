@@ -179,6 +179,36 @@ test('the counter follows each click on ›, before the Sheet lands', async ({ p
   await expect(counter(page)).toContainText('2 / 3', beforeLanding);
 });
 
+// #68: the canvas is blank until the first Page is drawn, so an End card placed under it before then shows through
+for (const [kind, title, viewport] of [
+  ['a one-Page Book', 'Книга-заглушка', sizes.phone],
+  ['a Spread Book', 'Кніга-заглушка', sizes.desktop],
+] as const) {
+  test(`opening ${kind} from the Shelf with slow Page images never shows the End card before the counter`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    // every frame until the counter shows "1 /": is an End card on screen?
+    await page.addInitScript(() => {
+      const w = window as unknown as { endBeforeReady: boolean };
+      w.endBeforeReady = false;
+      const check = () => {
+        if (document.querySelector('.book-counter:not(:empty)')?.textContent?.includes('/')) return;
+        if ([...document.querySelectorAll('.end-card')].some((e) => e.checkVisibility())) w.endBeforeReady = true;
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+    await page.goto('/en');
+    await hydrated(page);
+    await page.route(/\/books\/placeholder-(one|two)\/[0-9a-f]+-\d+\.(webp|avif)$/, async (route) => {
+      await new Promise((r) => setTimeout(r, 1000));
+      await route.continue();
+    });
+    await page.getByRole('link', { name: title, exact: true }).click();
+    await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
+    expect(await page.evaluate(() => (window as unknown as { endBeforeReady: boolean }).endBeforeReady)).toBe(false);
+  });
+}
+
 test('turning onto the last Sheet disables › and shows the End card before it lands; turning back re-enables ›', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
