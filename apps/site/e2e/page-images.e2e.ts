@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 
 // placeholder-one: copies at long side 1024 / 2048, and 4096 for the Cover only (`features/books/scripts/seed.ts`)
 const one = '/en/books/placeholder-one';

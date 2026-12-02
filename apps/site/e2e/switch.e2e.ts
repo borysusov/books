@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';

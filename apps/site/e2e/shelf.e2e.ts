@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { hydrated } from './hydrated';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, which the web server seeds before building.

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 test('the sitemap lists the home screen and each Book screen in all four Site languages', async ({ request }) => {
   const xml = await (await request.get('/sitemap.xml')).text();
