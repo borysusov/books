@@ -200,6 +200,7 @@ Privacy invariant (ADR-0004): `pages.length ≤ previewCount` (single) or `≤ 2
 | Sign-out | As in "Sign-in": a Server Action clears the cookie and goes to the public home screen in the current Site language; no warning, everything is autosaved. |
 | Errors | Codes only (`conflict`, `unauthorized`, `failed`), mapped to messages in the Site language. A failed save keeps the text and shows "Try again" in the status; an expired session shows "You've been signed out" with a sign-in link. Nothing on screen is lost. |
 | Site title and intro | Move from the dictionaries into the content documents, per Site language, with the same fallback as other Owner text. |
+| End card note (#112, 2026-12-02) | Edited in place on the End card itself, on the edit Book screen (Turn to the end in Edit mode), with `EditableText` like the other pieces; one note for every Book, so an edit on any Book's End card shows on all of them. A cleared language shows the fallback faded and the missing markers in Edit mode; a note with no language left hides the line on the End card, as an empty `endNote` always did. |
 
 ### Image pipeline
 

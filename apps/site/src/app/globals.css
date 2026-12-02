@@ -500,7 +500,8 @@
     box-shadow: inset 6px 0 10px -6px rgb(0 0 0 / 0.35);
   }
 
-  .end-paper .secondary {
+  .end-paper .secondary,
+  .end-paper .editable-field {
     color: var(--end-secondary);
     max-width: 30ch;
     justify-self: center;

@@ -30,13 +30,13 @@ export async function readDraft(content: Storage, schema: Schema = manifestSchem
 }
 
 /**
- * Sets the site title or intro in one Site language in the Draft read with `etag` (Edit mode, ADR-0003).
+ * Sets the site title, intro or End card note in one Site language in the Draft read with `etag` (Edit mode, ADR-0003).
  * Plain text, trimmed; an empty value removes that language. The Draft's new ETag, or 'conflict' when
  * it changed since that read; the published document is never touched.
  */
 export async function setSiteText(
   content: Storage,
-  { field, locale, value }: { field: 'siteTitle' | 'intro'; locale: (typeof LOCALES)[number]; value: string },
+  { field, locale, value }: { field: 'siteTitle' | 'intro' | 'endNote'; locale: (typeof LOCALES)[number]; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
   const { draft: current } = await readDraftForEdit(content);

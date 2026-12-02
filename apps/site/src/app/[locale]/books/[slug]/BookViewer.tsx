@@ -1,5 +1,6 @@
 'use client';
 
+import { EditableText, type SaveInput } from '@books/editor';
 import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useTranslations } from 'next-intl';
@@ -94,13 +95,15 @@ export type End = {
   note: { text: string; lang: string | undefined } | undefined;
   /** The `mailto:` link; without one the End card has no e-mail button. */
   contactHref: string | undefined;
+  /** On the edit Book screen: the note in every Site language, edited in place in `locale`. */
+  edit?: { texts: Partial<Record<SaveInput['locale'], string>>; locale: SaveInput['locale'] };
 };
 
 /**
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
  * printed Book's back cover: the board in the Book's tone shows round an endpaper, but not at the spine (#73).
  */
-export function EndCard({ hidden, tone, note, contactHref }: End & { hidden?: boolean }) {
+export function EndCard({ hidden, tone, note, contactHref, edit }: End & { hidden?: boolean }) {
   const t = useTranslations('Book');
   return (
     // inert: out of the Tab order while it is under the Pages
@@ -108,11 +111,14 @@ export function EndCard({ hidden, tone, note, contactHref }: End & { hidden?: bo
       <div className="end-paper">
         <h2>{t('endTitle')}</h2>
         <p className="secondary">{t('endBody')}</p>
-        {note && (
-          <p className="secondary" lang={note.lang}>
-            {note.text}
-          </p>
-        )}
+        {edit ?
+          <EditableText as="p" field="endNote" locale={edit.locale} texts={edit.texts} />
+        : note && (
+            <p className="secondary" lang={note.lang}>
+              {note.text}
+            </p>
+          )
+        }
         {contactHref && (
           <a href={contactHref} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
             {t('contact')}
