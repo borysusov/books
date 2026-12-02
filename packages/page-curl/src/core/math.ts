@@ -203,8 +203,14 @@ export function anchorAtEdge(g: Vec2, axis: Axis, pageW: number, pageH: number, 
 /**
  * The Cover Turns as a stiff board (#161): a flat rotation about the spine, no curl. Its angle at turn progress u
  * (0 flat on the right, 1 flat on the left) puts its outer edge where a curled Page's edge lies, cos θ = 1 − 2u, so a
- * drag holds the edge under the finger as it does a Page's.
+ * drag holds the edge under the finger as it does a Page's. Within BOARD_END of either end the angle is linear in u:
+ * acos(1 − 2u) ≈ 2√u there, so on the spring's tail the board stood a little up for a second after the Turn had all
+ * but ended, then snapped flat (#186). Linear, it lands with the spring; the edge strays from the finger by < 0.01 W.
  */
+const BOARD_END = 0.02;
 export function boardAngle(u: number): number {
-  return Math.acos(Math.min(1, Math.max(-1, 1 - 2 * u)));
+  const a = (v: number) => Math.acos(Math.min(1, Math.max(-1, 1 - 2 * v)));
+  if (u < BOARD_END) return (a(BOARD_END) * Math.max(0, u)) / BOARD_END;
+  if (u > 1 - BOARD_END) return Math.PI - ((Math.PI - a(1 - BOARD_END)) * Math.max(0, 1 - u)) / BOARD_END;
+  return a(u);
 }
