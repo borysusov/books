@@ -253,7 +253,7 @@
 
   .cube-face {
     display: grid;
-    place-items: center;
+    place-items: start; /* the Page is placed by its margin, below */
     backface-visibility: hidden;
     transform: translateZ(50cqh);
   }
@@ -262,23 +262,50 @@
     transform: rotateX(calc(var(--dir) * -90deg)) translateZ(50cqh);
   }
 
-  /* the Page (or Spread) as large as fits, centred like the curl's */
+  /*
+   * The Page (or Spread) as large as fits, centred: in whole px, rounded down exactly as the curl lays it out
+   * (`measure` and `layout` in packages/page-curl/src/core/viewer.ts), so the swap to the viewer does not move it.
+   */
   .cube-page {
-    display: flex;
-    width: min(100cqw, 100cqh * var(--aspect));
-    height: min(100cqh, 100cqw / var(--aspect));
+    --bw: round(down, 100cqw, 1px);
+    --bh: round(down, 100cqh, 1px);
+    --fit: min(var(--bh), var(--bw) / var(--aspect));
+    --w: round(down, var(--fit) * var(--aspect), 1px);
+    --h: round(down, var(--fit), 1px);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr); /* equal halves, whatever is in them: the End card's padding must not widen it */
+    width: var(--w);
+    height: var(--h);
+    margin: round(down, (var(--bh) - var(--h)) / 2, 1px) 0 0 round(down, (var(--bw) - var(--w)) / 2, 1px);
   }
 
   .cube-page > * {
-    flex: 1;
-    min-width: 0;
+    width: 100%;
     height: 100%;
   }
 
   .cube-page img {
     display: block;
+    width: 100%;
+    height: 100%;
     object-fit: contain; /* a Cover a little larger than the Pages, fitted as the viewer fits it */
     background-size: cover; /* the blur placeholder until the image is in */
+  }
+
+  /*
+   * A Page seen through its Sheet, mirrored, as the curl's shader draws it: backWhite (0.8) of the way to white and
+   * darkened by backShade (0.04) (packages/page-curl/src/core/config.ts). The shader mixes in linear light; in CSS's
+   * sRGB that is about 0.1 opacity and 0.98 brightness, measured on screenshots of both.
+   */
+  .see-through {
+    background: #fff;
+    filter: brightness(0.98);
+  }
+
+  .see-through img {
+    scale: -1 1;
+    opacity: 0.1;
   }
 
   .book-turns {

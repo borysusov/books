@@ -382,3 +382,103 @@ test('reduced motion: a swipe is an instant change, the cube never follows the f
   expect((await turns).filter((t) => t !== null && t !== 0 && t !== 1)).toEqual([]);
   await expect(page).toHaveURL('/en/books/placeholder-two');
 });
+
+type Box = { x: number; y: number; w: number; h: number };
+/**
+ * Runs `act` (a Switch) and returns what the swap looks like: each Page box (or blank half, or End card) on the
+ * incoming cube face in its last frame, and the same boxes in the viewer's first frame after it (the Page box the
+ * viewer places its End card on, and the left half beside it in a Spread). `end`: the face showed the End card;
+ * `seeThrough`: its left half was the last Page seen through its Sheet.
+ */
+const swap = async (page: Page, act: () => Promise<unknown>) => {
+  const sampled = page.evaluate(
+    () =>
+      new Promise<{ cube: Box[]; end: boolean; seeThrough: boolean; viewer: Box[] }>((done, fail) => {
+        const box = (r: DOMRect) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
+        let cube: Box[] = [];
+        let end = false;
+        let seeThrough = false;
+        const t0 = performance.now();
+        const frame = () => {
+          const face = document.querySelector('.cube [data-face=to] .cube-page');
+          if (face) {
+            cube = [...face.children].map((c) => box(c.getBoundingClientRect()));
+            end = !!face.querySelector('.end-card');
+            seeThrough = !!face.querySelector('.see-through img');
+          }
+          const view = [...document.querySelectorAll('.book-view')].find((v) => v.checkVisibility({ visibilityProperty: true }));
+          if (cube.length && !face && view) {
+            const p = box(view.querySelector('.end-card')!.parentElement!.getBoundingClientRect());
+            const c = view.querySelector('canvas')!.getBoundingClientRect();
+            const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;
+            return done({ cube, end, seeThrough, viewer: spread ? [{ ...p, x: p.x - p.w }, p] : [p] });
+          }
+          if (performance.now() - t0 > 20_000) return fail(new Error('no swap'));
+          requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+  );
+  await act();
+  return sampled;
+};
+
+/** Each box within 1 px of the other's. */
+const sameBoxes = (a: Box[], b: Box[]) => {
+  expect(a.length).toBe(b.length);
+  a.forEach((r, i) => {
+    for (const k of ['x', 'y', 'w', 'h'] as const) expect(Math.abs(r[k] - b[i]![k]), `box ${i} ${k}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`).toBeLessThanOrEqual(1);
+  });
+};
+
+for (const [width, height] of [
+  [390, 844],
+  [1280, 800],
+] as const) {
+  test(`at ${width}×${height} the cube's last frame lays out the Book exactly as the viewer's first: Page, Spread, End card; wheel, swipe and dots`, async ({ page }) => {
+    test.slow(); // animated Switches in CI's software WebGL
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const two = '/en/books/placeholder-two';
+    await open(page, two);
+    const wide = width > height; // Spreads on a wide screen, Pages on a phone
+    const sheets = wide ? 3 : 5;
+    // one at a time: a key during a Turn is dropped
+    for (let i = 2; i <= sheets; i++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(counter(page)).toContainText(`${i} / ${sheets}`, { timeout: 20_000 });
+    }
+    await page.keyboard.press('ArrowRight');
+    const atEnd = () => expect(page.locator('.book-counter')).toHaveText(en.Book.endTitle, { timeout: 20_000 });
+    await atEnd();
+    await page.keyboard.press('ArrowDown');
+    await expect(counter(page)).toContainText('1 / 4', { timeout: 20_000 });
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+
+    // onto the End card, by wheel
+    let s = await swap(page, () => trackpad(page, -30));
+    expect(s.end).toBe(true);
+    expect(s.seeThrough).toBe(wide); // an odd Page count: the last Sheet has no back Page
+    sameBoxes(s.cube, s.viewer);
+    await atEnd();
+    // onto a Page, by swipe
+    s = await swap(page, () => swipe(page, 0.8, 0.3));
+    expect(s.end).toBe(false);
+    sameBoxes(s.cube, s.viewer);
+    await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+    // onto the End card, by Book dot
+    s = await swap(page, () => dots(page).nth(1).click());
+    expect(s.end).toBe(true);
+    sameBoxes(s.cube, s.viewer);
+    await atEnd();
+    // onto a Spread (a Page on a phone) in the middle of the Book
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toContainText(`${sheets} / ${sheets}`, { timeout: 20_000 });
+    await page.keyboard.press('ArrowDown');
+    await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+    s = await swap(page, () => trackpad(page, -30));
+    expect(s.end).toBe(false);
+    sameBoxes(s.cube, s.viewer);
+  });
+}
