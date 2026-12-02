@@ -268,6 +268,15 @@ describe('TurnController wheel', () => {
     expect(c.index).toBe(2);
   });
 
+  it('a long, jittery momentum tail Turns only once', () => {
+    const c = make();
+    let t = 0;
+    const tail = Array.from({ length: 150 }, (_, i) => Math.max(0, Math.round(30 * Math.exp(-i / 25)) + ((i % 3) - 1)));
+    for (const d of [2, 6, 14, 24, 30, ...tail]) c.wheel(d, 0, (t += 16));
+    settle(c);
+    expect(c.index).toBe(1);
+  });
+
   it('a swipe back during momentum Turns back at once', () => {
     const c = make();
     let t = 0;
