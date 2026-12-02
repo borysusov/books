@@ -3,10 +3,10 @@
 import { EditableText, type SaveInput } from '@books/editor';
 import { localizeElement, type PageImage } from '@books/books';
 import { coverWidth, fitPage, openAt, pagesShown as shownAt, type Box } from '@books/page-curl/frame';
-import type { PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
+import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { createElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { ownerLocale } from '../../../../i18n/routing';
 import { endCardColours } from './tone';
 
@@ -15,16 +15,21 @@ let curl: typeof import('@books/page-curl/react') | undefined;
 const loadCurl = () => import('@books/page-curl/react').then((m) => (curl = m));
 
 /**
- * The curl component once its code is in. Not `next/dynamic` or `lazy`: those suspend on their first render even
- * when the code is in, and React holds a Suspense reveal back ~300 ms, so the Cover sat still that long after the
- * Opening before it Turned (#209).
+ * True once the curl's code is in. Not `next/dynamic` or `lazy`: those suspend on their first render even when the
+ * code is in, and React holds a Suspense reveal back ~300 ms, so the Cover sat still that long after the Opening
+ * before it Turned (#209).
  */
-function useCurl() {
-  const [m, setM] = useState(curl);
+function useCurlLoaded() {
+  const [loaded, setLoaded] = useState(!!curl);
   useEffect(() => {
-    if (!m) void loadCurl().then(setM);
-  }, [m]);
-  return m?.PageCurl;
+    if (!loaded) void loadCurl().then(() => setLoaded(true));
+  }, [loaded]);
+  return loaded;
+}
+
+/** The curl, rendered only once `useCurlLoaded` is true. */
+function PageCurl(props: ComponentProps<typeof PageCurlType>) {
+  return curl ? createElement(curl.PageCurl, props) : null;
 }
 
 /** A Spread needs a landscape screen that is not a phone on its side (those are under 500 px tall). */
@@ -324,7 +329,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   const hidden = switching;
   const stillHidden = hidden || turning;
   const afterTransition = useAfterTransition();
-  const PageCurl = useCurl();
+  const curlLoaded = useCurlLoaded();
   // a new curl, at the remembered position
   const [curlKey, setCurlKey] = useState(0);
   const [reset] = useState(() => () => {
@@ -398,7 +403,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
         <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={stillHidden} />
       : <BookStill slug={slug} face={face} hidden={stillHidden} />}
       {/* only once no View Transition runs (useAfterTransition) */}
-      {afterTransition && PageCurl && (
+      {afterTransition && curlLoaded && (
         <PageCurl
           key={curlKey}
           ref={curl}
