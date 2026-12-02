@@ -38,6 +38,10 @@ _Avoid_: double page, two-page view
 The back of a Book; it is the last Page and never part of the Preview.
 _Avoid_: rear cover, back page
 
+**Board**:
+The hard cover of a Book as the site draws it: it shows as a thin edge around every Page and the End card, and the Cover is its front.
+_Avoid_: frame, border
+
 **Print PDF**:
 The file a Book was printed from; every Page and Illustration of the Book is taken from it.
 _Avoid_: source file, master, InDesign file
