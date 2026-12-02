@@ -403,6 +403,7 @@ for (const [name, start, path, minDiff] of [
   ['left', { x: -0.98, y: 0.02 }, [{ x: -0.15, y: 0.5 }, { x: -0.15, y: 0.9 }, { x: -0.15, y: 1.1 }, { x: -0.15, y: 1.3 }], 0.3],
 ] as const) {
   test(`the ${name} Page's corner pulled as if tearing stays above its Sheet (#75)`, async ({ page }) => {
+    test.slow(); // a screenshot per pose in CI's software WebGL: a frame can take seconds to catch up with the mouse
     await open(page, two);
     const box = await pageBox(page);
     const coverFlat = await grid(page, box); // the Sheet the left drag lifts (the Cover's), lying flat on the right
@@ -414,7 +415,7 @@ for (const [name, start, path, minDiff] of [
     await page.mouse.down();
     for (const p of path) {
       await page.mouse.move(...at(p), { steps: 8 });
-      await expect.poll(async () => meanDiff(await grid(page, box), flat), { message: `pulled to ${p.x}, ${p.y}` }).toBeGreaterThan(minDiff);
+      await expect.poll(async () => meanDiff(await grid(page, box), flat), { message: `pulled to ${p.x}, ${p.y}`, timeout: 15_000 }).toBeGreaterThan(minDiff);
     }
     await page.mouse.up();
   });
