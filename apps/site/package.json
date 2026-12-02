@@ -16,6 +16,7 @@
   "dependencies": {
     "@books/auth": "workspace:*",
     "@books/books": "workspace:*",
+    "@books/editor": "workspace:*",
     "@books/page-curl": "workspace:*",
     "@books/ui": "workspace:*",
     "next": "16.4.6",

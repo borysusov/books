@@ -1,15 +1,21 @@
 import { getOwner, signOut } from '@books/auth';
+import { onShelf } from '@books/books/node';
+import { EditableText, EditBar, Editor } from '@books/editor';
 import { Button } from '@books/ui';
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { routing } from '../../../i18n/routing';
+import { getDraft } from '../../../books';
+import { pseudoLocale, routing } from '../../../i18n/routing';
+import { Home } from '../../../widgets/Home';
+import { Shelf } from '../../../widgets/Shelf';
+import { saveDraftText } from './actions';
 
 export const metadata: Metadata = { robots: { index: false } };
 
-/** Placeholder Edit mode: who is signed in, and Sign out. The real Edit mode comes after its own grill session. */
+/** The edit home screen: the home screen rendered from the Draft, its site title and intro editable in place. */
 export default function EditScreen({ params }: PageProps<'/[locale]/edit'>) {
   return (
     <Suspense>
@@ -21,9 +27,10 @@ export default function EditScreen({ params }: PageProps<'/[locale]/edit'>) {
 async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
-  const owner = await getOwner();
-  if (!owner) redirect(`/${locale}/sign-in`);
-  const t = await getTranslations({ locale, namespace: 'Edit' });
+  if (!(await getOwner())) redirect(`/${locale}/sign-in`);
+  const [{ draft, etag }, t] = await Promise.all([getDraft(), getTranslations({ locale, namespace: 'Edit' })]);
+  // Owner text has no pseudo-language: it edits the English
+  const content = locale === pseudoLocale ? 'en' : locale;
 
   async function signOutAction() {
     'use server';
@@ -31,14 +38,20 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
   }
 
   return (
-    <main className="screen message">
-      <h1>{t('title')}</h1>
-      <p className="secondary">{t('signedInAs', { email: owner })}</p>
-      <form action={signOutAction}>
-        <Button type="submit" variant="secondary">
-          {t('signOut')}
-        </Button>
-      </form>
-    </main>
+    <Editor etag={etag} action={saveDraftText}>
+      <EditBar labels={{ title: t('title'), saving: t('saving'), saved: t('saved'), error: t('error') }}>
+        {/* until the account menu (#83) */}
+        <form action={signOutAction}>
+          <Button type="submit" variant="ghost">
+            {t('signOut')}
+          </Button>
+        </form>
+      </EditBar>
+      <Home>
+        <EditableText as="h1" field="siteTitle" locale={content} text={draft.siteTitle?.[content] ?? ''} />
+        <EditableText as="p" field="intro" locale={content} text={draft.intro?.[content] ?? ''} />
+        <Shelf locale={locale} books={onShelf(draft)} />
+      </Home>
+    </Editor>
   );
 }

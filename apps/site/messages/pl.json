@@ -27,8 +27,10 @@
   },
   "Edit": {
     "title": "Tryb edycji",
-    "signedInAs": "Zalogowano jako {email}",
-    "signOut": "Wyloguj się"
+    "signOut": "Wyloguj się",
+    "saving": "Zapisywanie…",
+    "saved": "Zapisano",
+    "error": "Nie zapisano"
   },
   "Book": {
     "back": "Wszystkie książki",

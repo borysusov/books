@@ -87,6 +87,31 @@
     text-align: center;
   }
 
+  /* Owner text is plain text with paragraphs */
+  .home > h1,
+  .home > p {
+    white-space: pre-wrap;
+  }
+
+  /* Edit mode: the thin bar, top left inside the safe area (the language switcher holds the top right) */
+  .edit-bar {
+    position: fixed;
+    top: max(0.5rem, env(safe-area-inset-top));
+    left: max(0.5rem, env(safe-area-inset-left));
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-left: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  /* text editable in place: an outline only, never a border or padding, so nothing moves */
+  .editable:hover,
+  .editable:focus {
+    outline: 1px dashed #8e8e93;
+    outline-offset: 0.25rem;
+  }
+
   /* The Shelf: scrolls sideways with snap when the Books don't fit, centred when they do */
   .shelf {
     display: flex;
