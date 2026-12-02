@@ -89,3 +89,29 @@ test('one fast flick, still speeding up past the threshold, Switches once (#187)
     expect(steps.filter((s) => s !== 0)).toEqual([1]);
   }
 });
+
+test('one fast flick with long momentum Switches once while Chromium merges events on a busy main thread (#196)', () => {
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
+  // a trackpad flick at 120 Hz, then ~2 s of momentum
+  const events = [3, 10, 25, 50, 80, 100, 110, ...Array.from({ length: 240 }, (_, i) => 110 * 0.98 ** i)].map((d, i) => ({ d, t: i * 8 }));
+  // while a Switch renders, Chromium hands the page one event per frame it gets, its delta the sum of the merged ones
+  const merge = (from: number, to: number) => {
+    const m = events.slice(from, to);
+    events.splice(from, to - from, { d: m.reduce((s, e) => s + e.d, 0), t: m.at(-1)!.t });
+  };
+  merge(150, 180); // a 240 ms stall, longer than the idle gap
+  merge(60, 64);
+  merge(20, 26);
+  const steps = events.map((e) => wheelSwitch(w, 0, e.d, e.t));
+  expect(steps.filter((s) => s !== 0)).toEqual([1]);
+});
+
+test('a swipe the same way after the last one\'s momentum ended Switches again', () => {
+  const w = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
+  let t = 0;
+  const swipe = [2, 6, 14, 24, 30, 30, 24, 16, 10, 6, 3, 1];
+  const first = swipe.map((d) => wheelSwitch(w, 0, d, (t += 16)));
+  t += 1000; // the wheel went idle
+  const second = swipe.map((d) => wheelSwitch(w, 0, d, (t += 16)));
+  expect([...first, ...second].filter((s) => s !== 0)).toEqual([1, 1]);
+});
