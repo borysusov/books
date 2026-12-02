@@ -58,7 +58,7 @@ export function ForgetPositions() {
   useEffect(() => {
     shelfSeen = true;
     leftShelf = false;
-    for (const slug of remembered.keys()) for (const reset of coverResets.get(slug) ?? []) reset();
+    for (const [slug, n] of remembered) if (n > 0) for (const reset of coverResets.get(slug) ?? []) reset();
     remembered.clear();
     // Next hides the home screen it leaves, which runs this cleanup
     return () => {
@@ -300,6 +300,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   // a Sheet in flight: the still image under the canvas would show through where none lies yet (#195)
   const [turning, setTurning] = useState(false);
   const hidden = switching;
+  const stillHidden = hidden || turning;
   const afterTransition = useAfterTransition();
   // a new curl, at the remembered position
   const [curlKey, setCurlKey] = useState(0);
@@ -371,8 +372,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
       {/* On the Cover after the Shelf, the Shelf's own Cover copy: the Opening waits for no download. Anywhere else
           (a direct visit loads no Cover copy but the curl's) the still image of the open Page. */}
       {shelfSeen && pagesShown === 0 ?
-        <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={hidden || turning} />
-      : <BookStill slug={slug} face={face} hidden={hidden || turning} />}
+        <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={stillHidden} />
+      : <BookStill slug={slug} face={face} hidden={stillHidden} />}
       {/* only once no View Transition runs (useAfterTransition) */}
       {afterTransition && (
         <PageCurl
