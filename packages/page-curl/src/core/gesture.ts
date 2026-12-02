@@ -415,9 +415,9 @@ export class TurnController {
   }
 
   /** Sheet j's width from the spine and how far it reaches past the Page above and below: the Cover is the front Board. */
-  private extent(j: number): [w: number, board: number] {
+  private extent(j: number): { w: number; board: number } {
     const board = this.stage.board ?? 0;
-    return j === 0 ? [this.stage.coverW ?? 1 + board, board] : [1, 0];
+    return j === 0 ? { w: this.stage.coverW ?? 1 + board, board } : { w: 1, board: 0 };
   }
 
   next(y = 0.5): void {
@@ -427,7 +427,7 @@ export class TurnController {
     if (t) t.target = 'turned';
     else {
       // by the Sheet's outer edge: anything beyond the grab point would stay folded until the last frame (#186)
-      const g = { x: this.extent(j)[0], y: y * this.stage.pageH };
+      const g = { x: this.extent(j).w, y: y * this.stage.pageH };
       this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g).target = 'turned';
     }
   }
@@ -438,7 +438,7 @@ export class TurnController {
     const t = this.turns.find((x) => x.sheet === j);
     if (t) this.settleTo(t, 'flat');
     else {
-      const g = { x: this.extent(j)[0], y: y * this.stage.pageH };
+      const g = { x: this.extent(j).w, y: y * this.stage.pageH };
       const gEnd = { x: -g.x, y: g.y };
       this.newTurn(j, -1, g, gEnd, gEnd).target = 'flat';
     }
@@ -507,7 +507,7 @@ export class TurnController {
     const { n } = t.axis;
     const vn = t.s.v.x * n.x + t.s.v.y * n.y;
     t.s.v = { x: vn * n.x, y: vn * n.y };
-    const [w, board] = this.extent(t.sheet);
+    const { w, board } = this.extent(t.sheet);
     const re = anchorAtEdge(t.g, t.axis, w, this.stage.pageH, board);
     if (!re) return;
     t.rCap = t.axis.r;
