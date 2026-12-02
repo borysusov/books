@@ -220,14 +220,37 @@ for (const [name, path, viewport, past] of [
   });
 }
 
+// #70: the canvas covers the screen, so a lifted Sheet is drawn over the Title rows and the ‹ › row, not cut off at
+// the Book's box. On a phone the Page fills the box's width and the Sheet cannot get past it: paper does not stretch,
+// so a corner stays within a Page's diagonal of the spine.
+for (const [row, selector, corner] of [
+  ['the Title rows', '.book-titles', 0.05],
+  ['the ‹ › row', '.book-turns', 0.95],
+] as const) {
+  test(`a corner dragged over ${row} is drawn there`, async ({ page }) => {
+    await open(page, one);
+    const box = await pageBox(page);
+    const over = (await page.locator(`${selector}:visible`).boundingBox())!;
+    const before = await grid(page, over);
+    const y = box.y + box.height * corner;
+    await page.mouse.move(box.x + box.width * 0.95, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 }); // a Turn, not a Switch: the axis locks horizontal
+    await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 8 });
+    await frames(page);
+    expect(meanDiff(await grid(page, over), before)).toBeGreaterThan(0.02);
+    await page.mouse.up();
+  });
+}
+
 test('reduced motion: a Turn is an instant change', async ({ page }) => {
   await open(page, one);
   await next(page).click();
   await page.waitForTimeout(100);
-  const canvas = page.locator('.book-view canvas');
-  const a = await canvas.screenshot();
+  const clip = await pageBox(page); // the canvas covers the screen, the ‹ › row and its transitions too (#70)
+  const a = await page.screenshot({ clip });
   await page.waitForTimeout(100);
-  expect((await canvas.screenshot()).equals(a)).toBe(true); // nothing moves any more
+  expect((await page.screenshot({ clip })).equals(a)).toBe(true); // nothing moves any more
   await expect(counter(page)).toContainText('2 / 3');
 });
 
