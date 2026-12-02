@@ -168,7 +168,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   }, [switching]);
 
   // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
-  const wheel = useRef<Wheel>({ acc: 0, t: -Infinity, done: false });
+  const wheel = useRef<Wheel>({ acc: 0, t: -Infinity, done: false, low: Infinity });
   const onWheel = useEffectEvent((e: WheelEvent) => {
     if (!forBook(e)) return;
     const k = e.deltaMode === 1 ? 16 : 1; // lines → px

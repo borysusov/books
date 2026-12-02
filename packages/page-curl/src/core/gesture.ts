@@ -4,6 +4,7 @@
 import type { Params } from './config';
 import { anchorAtEdge, axisFromPointer, deformPoint, spineLimit, type Axis, type Spine, type Vec2 } from './math';
 import { isSettled, stepSpring, type Spring } from './spring';
+import { wheelStep, type WheelGesture } from './wheel';
 
 export type Target = 'turned' | 'flat';
 
@@ -66,9 +67,6 @@ export type Stage = {
 
 const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R → 0
 const EDGE_PX = 20; // no Turn starts this close to the screen's left edge (iOS back swipe)
-const WHEEL_IDLE_MS = 150; // a wheel gap this long ends a gesture (and its momentum)
-// during momentum a |deltaX| over twice the lowest since the Turn plus this many px is a new swipe (tail jitter is ~1 px)
-const WHEEL_RISE_PX = 4;
 // ω·T for the catch-up spring: (1 + ωT)·e^(−ωT) ≈ 0.7 %, so the last step to exact at T is invisible
 const CATCH_UP_OMEGA_T = 7;
 const ORIGIN: Vec2 = { x: 0, y: 0 };
@@ -84,11 +82,7 @@ export class TurnController {
   lastDir: Vec2 | null = null;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
-  private wheelAcc = 0;
-  private wheelT = -Infinity;
-  private wheelDone = false;
-  /** the lowest |deltaX| since the last wheel Turn */
-  private wheelLow = Infinity;
+  private wheelGesture: WheelGesture = { acc: 0, t: -Infinity, done: false, low: Infinity };
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.params = params;
@@ -324,28 +318,14 @@ export class TurnController {
 
   /**
    * Horizontal wheel / trackpad swipe (CSS px, ms): one Turn per gesture once |ΣdeltaX| passes the
-   * threshold; later events, momentum included, are ignored until the wheel goes idle.
+   * threshold; later events, momentum included, are ignored until a new swipe (`wheelStep`).
    * Returns whether the event was horizontal (the host should preventDefault it).
    */
   wheel(dx: number, dy: number, time: number): boolean {
     if (Math.abs(dx) <= Math.abs(dy)) return false;
-    const w = Math.abs(dx);
-    // A new gesture: after an idle gap, a reversal, or a clear rise. Momentum only decays, and a swipe made during it
-    // brings no idle gap (#155), so a delta well above the lowest since the Turn is a new swipe.
-    if (time - this.wheelT > WHEEL_IDLE_MS || dx * this.wheelAcc < 0 || (this.wheelDone && w > 2 * this.wheelLow + WHEEL_RISE_PX)) {
-      this.wheelAcc = 0;
-      this.wheelDone = false;
-    }
-    this.wheelT = time;
-    this.wheelLow = Math.min(this.wheelLow, w);
-    if (this.wheelDone) return true;
-    this.wheelAcc += dx;
-    if (Math.abs(this.wheelAcc) >= this.params.wheelThreshold) {
-      this.wheelDone = true;
-      this.wheelLow = w;
-      if (this.wheelAcc > 0) this.next();
-      else this.prev();
-    }
+    const step = wheelStep(this.wheelGesture, dx, time, this.params.wheelThreshold);
+    if (step > 0) this.next();
+    else if (step < 0) this.prev();
     return true;
   }
 
