@@ -25,7 +25,7 @@ export type PageCurlProps = {
   onPageChange?(index: number): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;
-  /** Shown under the last Sheet once everything is turned (the End card). */
+  /** Shown under the last Sheet once everything is turned (the End card); placed once the first Page is drawn. */
   end?: ReactNode;
   className?: string;
   style?: CSSProperties;
@@ -45,6 +45,8 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
   const start = useRef(index);
   const hasVertical = !!onVerticalDrag;
   const [endRect, setEndRect] = useState<Rect | null>(null);
+  // the canvas is blank (transparent) until the first Page is drawn; the first report comes once it is (#68)
+  const [drawn, setDrawn] = useState(false);
 
   // before the effects below, so a layout change and its new index arrive together
   useEffect(() => {
@@ -58,7 +60,10 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
       container: box.current!,
       params: { ...DEFAULTS },
       onLayout: setEndRect,
-      onPageChange: (i) => onChange.current?.(i),
+      onPageChange: (i) => {
+        setDrawn(true);
+        onChange.current?.(i);
+      },
     });
     viewer.current = v;
     return () => {
@@ -96,7 +101,7 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
 
   return (
     <div ref={box} className={className} style={{ position: 'relative', width: '100%', height: '100%', ...style }}>
-      {end && endRect && (
+      {end && endRect && drawn && (
         <div style={{ position: 'absolute', zIndex: 0, left: endRect.x, top: endRect.y, width: endRect.w, height: endRect.h }}>{end}</div>
       )}
     </div>
