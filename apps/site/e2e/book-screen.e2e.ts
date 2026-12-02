@@ -453,6 +453,12 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   await frames(page); // the frame that draws the press
   expect(meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.02);
   await page.mouse.up();
+  // the Book's still image under the curl, what a language switch shows until the new curl draws, matches it: no blink
+  // (#188; the old sRGB opacity stand-in was 0.0045 off on these light placeholder Pages, more on darker ones)
+  const curl = await grid(page, left);
+  await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
+  await frames(page);
+  expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.002);
 });
 
 test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover fills its Board (#154)', async ({ page }) => {
