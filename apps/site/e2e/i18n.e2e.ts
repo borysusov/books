@@ -66,7 +66,7 @@ test('the home screen and its tab title show the site title and intro from the p
   }
 });
 
-const sizes = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
+const sizes = { phone: { width: 390, height: 844 }, 'phone-landscape': { width: 844, height: 390 }, desktop: { width: 1280, height: 800 } };
 
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   for (const [size, viewport] of Object.entries(sizes)) {
@@ -77,7 +77,11 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
       if (locale === 'en-XA') await expect(page.getByRole('list')).toHaveAccessibleName(/^\[.+~+\]$/);
       // long labels must wrap, never push the page sideways
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-      await page.screenshot({ path: `test-results/screenshots/home-${locale}-${size}.png`, fullPage: true });
+      // the home screen never scrolls vertically: everything fits in the window, nothing is cut off at the bottom
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+      for (const box of await page.getByRole('list').getByRole('link').evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
+        expect(box.bottom).toBeLessThanOrEqual(viewport.height);
+      await page.screenshot({ path: `test-results/screenshots/home-${locale}-${size}.png`, fullPage: true, animations: 'disabled' });
     });
   }
 }
