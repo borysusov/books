@@ -50,6 +50,10 @@ _Avoid_: graphic, artwork, picture
 The full-resolution, private copy of a Page or Illustration; only web copies of the Cover and the Preview are ever public.
 _Avoid_: master, source, full-res
 
+**Web copy**:
+A resized, public image of a Cover or Preview Page, made from its Original and safe for any Visitor to load.
+_Avoid_: thumbnail, derivative, asset
+
 **Title**:
 A Book's name as printed on its Cover, always in the Book language.
 _Avoid_: name, heading

@@ -212,7 +212,7 @@ Privacy invariant (ADR-0004): `pages.length ≤ previewCount` (single) or `≤ 2
 | Names | `<hash>-<w>.<ext>` (thumbnails `<hash>-<w>w.<ext>`), hash of the original's content; in production `Cache-Control: public, max-age=31536000, immutable` |
 | Blur | 16 px WebP, base64 in the manifest |
 | Test stage | originals in `content/originals/<slug>/` (git-ignored) → `public/books/<slug>/` (in git) |
-| Production (phase 6) | R2 `books-originals` (private) → R2 `books-public` (custom domain) |
+| Production | R2 `books-private` (originals, `published.json`, `draft.json`) → R2 `books-public` (Web copies only, on `files.<domain>`); see "Deploy" |
 
 Sketch from the notes; the sharp API details were not checked against its documentation:
 
@@ -225,6 +225,21 @@ for (const s of [1024, 2048, 4096]) {
   await r.clone().webp({ quality: 88 }).toFile(...);  // starting value
 }
 ```
+
+### Deploy (deploy session, 2026-12-02)
+
+| Topic | Decision |
+|---|---|
+| Buckets | `books-private`: `published.json`, `draft.json`, `originals/<slug>/…`. `books-public`: only `books/<slug>/<hash>-<w>.<ext>`, on the custom domain `files.<domain>`. |
+| Image URLs | The manifest keeps paths (`/books/<slug>/…`). The site prefixes them with `PUBLIC_FILES_URL` when it renders, so browsers load Web copies straight from R2 through Cloudflare's cache and the host serves no images. Unset (development) = the site's own `/books/[...key]` route. |
+| Store switch | One env var, `BOOKS_STORE`, for the site, the seeding command and `check-public`: a folder path = a local store; `r2` = the two buckets, with `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. R2 is reached over its S3 API with `aws4fetch`, not `@aws-sdk/client-s3`. |
+| New Books before Publish | Book screens are built ahead of time, so the build reads `published.json` from R2 (the build needs the R2 env vars). Until Publish (phase 4) a seeded Book appears after a redeploy. |
+| Domain | `gotopole.by`, bought by the Owner from Netim (about €18/year, register = renew), auto-renew on (.by has no grace period: a lapsed name goes to auction). DNS delegated to Cloudflare. Cloudflare Registrar does not sell .by. |
+| Address | `https://gotopole.by` (no `www`); `www.gotopole.by` redirects there permanently, keeping the path. `SITE_URL` and the Google callback use the bare domain. A QR code printed in a Book points at this domain: its URL (any scheme, with or without `www`, same path) must keep working; restoring the podcast link behind it is later work, most likely one Cloudflare redirect rule. |
+| Cloudflare proxy | `gotopole.by` and `www` are proxied (orange cloud), SSL mode Full (strict): Cloudflare caches JS, CSS and fonts (less Railway egress) and runs the redirect rules. Railway issues its own certificate; if that fails behind the proxy, the proxy goes off for that record. `files.gotopole.by` is the public bucket's R2 custom domain. |
+| Budget | Hosting at most $5/month; the domain and R2 (free tier, 10 GB) are on top. A cold start of a few seconds after a quiet spell is acceptable; about a minute is not. |
+| Host | Railway Hobby ($5 flat, includes $5 of usage), one always-on service in EU West, serverless sleep off. Cloudflare Workers was checked locally on 2026-12-02 and rejected: the OpenNext build fits, but every page hung under Cache Components and sharp is pulled into the runtime; worth a recheck once OpenNext supports Cache Components. |
+| Sitemap, robots | The sitemap lists the home screen and every published Book screen in all four Site languages, with `hreflang` alternates. robots allows everything but `/*/edit`, `/*/sign-in`, `/api`, `/lab`, and names the sitemap. `/lab` stays until issue #1. |
 
 ### Viewer
 
@@ -369,7 +384,7 @@ Still open:
 | ~~Home screen, Book-to-Book flip, Apple guidelines~~ | resolved 2026-12-01 in the design session |
 | ~~Graph-paper look of Edit mode; Widget types, grid and snapping, undo depth~~ | resolved 2026-12-01 in the Edit mode session: no graph paper, fixed home layout, no grid, no app-wide undo |
 | Page aspect ratios of the three Books | taken from the scans when they arrive |
-| Domain name | before deployment in phase 3 |
+| ~~Domain name~~ | resolved 2026-12-02 in the deploy session: `gotopole.by` (see "Deploy") |
 | ~~Sound and haptics~~ | resolved 2026-12-01: none |
 | ~~Package name and licence for `page-curl`~~ | resolved 2026-12-01: MIT for the whole repo; `page-curl` stays a workspace package and is not published to npm |
 
