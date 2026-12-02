@@ -4,7 +4,7 @@
 import type { Params } from './config';
 import { anchorAtEdge, axisFromPointer, deformPoint, spineLimit, type Axis, type Spine, type Vec2 } from './math';
 import { isSettled, stepSpring, type Spring } from './spring';
-import { wheelStep, type WheelGesture } from './wheel';
+import { wheelGesture, wheelStep } from './wheel';
 
 export type Target = 'turned' | 'flat';
 
@@ -84,7 +84,7 @@ export class TurnController {
   lastDir: Vec2 | null = null;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
-  private wheelGesture: WheelGesture = { acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 };
+  private wheelGesture = wheelGesture();
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.params = params;

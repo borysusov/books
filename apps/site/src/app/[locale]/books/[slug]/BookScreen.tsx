@@ -17,7 +17,7 @@ import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, useMedia,
 import { copyUrl } from './face';
 import { endCardColours } from './tone';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
-import type { WheelGesture } from '@books/page-curl/wheel';
+import { wheelGesture } from '@books/page-curl/wheel';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
 export type ScreenBook = {
@@ -177,7 +177,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   }, [switching]);
 
   // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
-  const wheel = useRef<WheelGesture>({ acc: 0, t: -Infinity, done: false, low: Infinity, last: 0 });
+  const wheel = useRef(wheelGesture());
   const onWheel = useEffectEvent((e: WheelEvent) => {
     if (!forBook(e)) return;
     const k = e.deltaMode === 1 ? 16 : 1; // lines → px
