@@ -308,7 +308,7 @@ test('arrow keys Turn', async ({ page }) => {
 });
 
 // An animated Turn lands about 1.1 s after the click (its spring runs in real time, so a slow frame does not shorten it);
-// a committed Turn is reported at the click, not after a frame draws (#142: up to 1.6 s under e2e:stress), so 500 ms is
+// a committed Turn is reported at the click, not after a frame draws (#142: up to 1.6 s on a loaded machine), so 500 ms is
 // before the Sheet lands even on a loaded runner.
 const beforeLanding = { timeout: 500 };
 
