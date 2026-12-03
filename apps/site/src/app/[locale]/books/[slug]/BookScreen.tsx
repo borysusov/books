@@ -78,8 +78,10 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   screenResets.add(reset);
   const cube = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
+  // the canvas, else the cube in its place: the frame a Switch settles the viewer of its Book has no canvas yet, and a
+  // Switch queued behind it starts then (#291)
   const viewBox = (): Box => {
-    const r = main.current?.querySelector('.book-view')?.getBoundingClientRect();
+    const r = main.current?.querySelector('.book-view, .cube')?.getBoundingClientRect();
     return { w: r?.width ?? 0, h: r?.height ?? 0 };
   };
   const raf = useRef(0);
