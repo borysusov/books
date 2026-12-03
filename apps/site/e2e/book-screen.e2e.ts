@@ -35,6 +35,18 @@ const open = async (page: Page, path: string, viewport = sizes.desktop) => {
   await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
 };
 
+/** The open Book info: a box in the middle of the viewport, clear of its edges, over the blurred Book screen. */
+const expectCentredOverBlur = async (page: Page, viewport: { width: number; height: number }) => {
+  const box = (await page.getByRole('dialog').boundingBox())!;
+  expect(box.width).toBeLessThan(viewport.width);
+  expect(box.height).toBeLessThan(viewport.height);
+  expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThanOrEqual(1);
+  // the Book screen behind it is blurred
+  const blur = await page.locator('main:visible').evaluate((e) => getComputedStyle(e).filter);
+  expect(blur).toMatch(/blur\(/);
+};
+
 const drag = async (page: Page, from: number, to: number) => {
   const box = await pageBox(page);
   const y = box.y + box.height / 2;
@@ -489,7 +501,7 @@ test('ⓘ opens the Book info; a missing language falls back to English, tagged 
   await expect(info).toBeHidden();
 });
 
-test('the Book info covers the Screen: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({ page }) => {
+test('the Book info is a box in the middle of the Screen over a blur of the Book: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({ page }) => {
   await page.setViewportSize(sizes.desktop);
   await page.goto('/en');
   const intro = await page.locator('main > p').evaluate((p) => parseFloat(getComputedStyle(p).maxWidth));
@@ -498,7 +510,7 @@ test('the Book info covers the Screen: the printed Title, Translated title, Book
   await infoButton.click();
   const info = page.getByRole('dialog', { name: 'Книга-заглушка' });
   await expect(info).toBeVisible();
-  expect(await info.boundingBox()).toEqual({ x: 0, y: 0, ...sizes.desktop });
+  await expectCentredOverBlur(page, sizes.desktop);
   const rows = ['Книга-заглушка', 'Placeholder Book 1', 'In Russian', 'A placeholder Book for development.'].map((t) => info.getByText(t, { exact: true }));
   const boxes = await Promise.all(rows.map(async (r) => (await r.boundingBox())!));
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
