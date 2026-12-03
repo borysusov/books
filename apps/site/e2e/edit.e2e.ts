@@ -412,6 +412,7 @@ test.describe('the edit Book screen', () => {
   });
 
   test('Book info screenshots on the edit Book screen', { tag: '@screenshots' }, async ({ page }) => {
+    test.setTimeout(120_000); // ten Screens
     for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
       for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1280, height: 800 }]] as const) {
         await page.setViewportSize(viewport);
@@ -419,6 +420,7 @@ test.describe('the edit Book screen', () => {
         await hydrated(page);
         await page.locator('[data-slot=dialog-trigger]').click();
         await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1'); // its fade-in is over
         await page.screenshot({ path: `screenshots/book-info-edit-${locale}-${size}.png` });
       }
     }
