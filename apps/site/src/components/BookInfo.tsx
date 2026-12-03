@@ -12,7 +12,15 @@ import { ownerLocale } from '../i18n/routing';
  * as the intro. `edit`: the description is edited in place; the Titles show the Owner's latest edit. Without a
  * description to show, and outside Edit mode, there is no ⓘ.
  */
-export function BookInfo({ book, edit }: { book: Pick<Book, 'slug' | 'title' | 'language' | 'titleTranslation' | 'description'>; edit?: boolean }) {
+export function BookInfo({
+  book,
+  edit,
+  className,
+}: {
+  book: Pick<Book, 'slug' | 'title' | 'language' | 'titleTranslation' | 'description'>;
+  edit?: boolean;
+  className?: string;
+}) {
   const t = useTranslations('Book');
   const content = ownerLocale(useLocale());
   const latest = useLatestText();
@@ -23,7 +31,7 @@ export function BookInfo({ book, edit }: { book: Pick<Book, 'slug' | 'title' | '
   const translated = latest({ slug, field: 'titleTranslation', locale: content }, book.titleTranslation[content] ?? '');
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
+      <DialogTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} className={className} />}>
         <InfoIcon aria-hidden className="size-6" />
       </DialogTrigger>
       <DialogContent closeLabel={t('close')}>
