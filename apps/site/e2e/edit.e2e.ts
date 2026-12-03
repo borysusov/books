@@ -275,10 +275,12 @@ test('public Screens stay static: prerendered, never reading the session', async
   }
 });
 
-test('Discard changes, after the confirm, brings back the published text', { tag: '@publish' }, async ({ page }) => {
+test('Discard changes, after the confirm, brings back the published text in place, with no reload', { tag: '@publish' }, async ({ page }) => {
   await page.goto('/en');
   const published = (await page.locator('main > p').textContent())!;
   await page.goto('/en/edit');
+  await hydrated(page);
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
   const intro = page.locator('p.editable');
   await intro.click();
   await page.keyboard.press('ControlOrMeta+a');
@@ -289,8 +291,25 @@ test('Discard changes, after the confirm, brings back the published text', { tag
   await page.getByRole('button', { name: en.Edit.discard }).click();
   const dialog = page.getByRole('alertdialog', { name: en.Edit.discardConfirm });
   await dialog.getByRole('button', { name: en.Edit.discard }).click();
+  await expect(dialog).toBeHidden();
   await expect(intro).toHaveText(published);
   await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
+  expect(await page.evaluate(() => 'notReloaded' in window)).toBe(true);
+
+  // the field saves again, with the Draft's new ETag: no conflict
+  const text = `Kept placeholder ${Date.now()}`;
+  await intro.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(text);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+  await page.getByRole('button', { name: en.Edit.discard }).click();
+  await dialog.getByRole('button', { name: en.Edit.discard }).click();
+  await expect(intro).toHaveText(published);
+
+  // the Discard happened on the server
+  await page.reload();
+  await expect(intro).toHaveText(published);
 });
 
 // Publish changes the placeholder store's published intro: it only appends to it, so the seed text the i18n test
@@ -556,7 +575,7 @@ test.describe('the edit Book screen', () => {
     if (await publish.isEnabled()) {
       await page.getByRole('button', { name: en.Edit.discard }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: en.Edit.discard }).click();
-      await expect(publish).toBeDisabled(); // after the reload Discard does
+      await expect(publish).toBeDisabled();
     }
 
     const publishDescription = async (text: string) => {
@@ -801,3 +820,28 @@ test.describe('neighbouring fields (#260)', () => {
     });
   }
 });
+
+// #294's before/after: the home screen right after a Discard, at both sizes (on a phone Discard is in the account menu)
+for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
+  test(`after a Discard screenshot: ${size}`, { tag: '@screenshots' }, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/en');
+    const published = (await page.locator('main > p').textContent())!;
+    await page.goto('/en/edit');
+    await hydrated(page);
+    const intro = page.locator('p.editable');
+    await intro.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(`Discarded placeholder ${Date.now()}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+    if (size === 'phone') {
+      await page.getByRole('button', { name: en.Edit.account }).click();
+      await page.getByRole('menuitem', { name: en.Edit.discard }).click();
+    } else await page.getByRole('button', { name: en.Edit.discard }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: en.Edit.discard }).click();
+    await expect(intro).toHaveText(published);
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await page.screenshot({ path: `screenshots/discard-${size}.png` });
+  });
+}

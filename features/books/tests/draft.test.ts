@@ -93,7 +93,8 @@ describe('editing the Draft', () => {
   it('Discard makes the Draft equal the published document again', async () => {
     const { etag } = await readDraftForEdit(content);
     await setSiteText(content, { field: 'siteTitle', locale: 'en', value: 'Draft title' }, etag);
-    await discardDraft(content);
+    const discarded = await discardDraft(content);
+    expect(discarded).toEqual({ draft: published, etag: (await readDraftForEdit(content)).etag });
     expect(await readDraft(content)).toEqual(published);
     expect(await readPublished(content)).toEqual(published);
     expect(await draftDiffers(content)).toBe(false);
