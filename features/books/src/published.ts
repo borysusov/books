@@ -70,9 +70,11 @@ export async function publishDraft(content: Storage): Promise<void> {
   await content.put(PUBLISHED_KEY, json(await readDraft(content)));
 }
 
-/** Discard changes: the Draft becomes a copy of the published document again. */
-export async function discardDraft(content: Storage): Promise<void> {
-  await content.put(DRAFT_KEY, json(await readPublished(content)));
+/** Discard changes: the Draft becomes a copy of the published document again; that Draft and its new ETag. */
+export async function discardDraft(content: Storage): Promise<{ draft: Manifest; etag: string }> {
+  const draft = await readPublished(content);
+  await content.put(DRAFT_KEY, json(draft));
+  return { draft, etag: (await content.getVersioned(DRAFT_KEY))!.etag };
 }
 
 /**

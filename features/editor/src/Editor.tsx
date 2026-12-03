@@ -19,7 +19,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { usePathname } from 'next/navigation';
 import { createContext, use, useId, useRef, useState, type ElementType, type ReactNode } from 'react';
-import type { DoneResult, SaveInput, SaveResult } from './server.ts';
+import type { DiscardResult, DoneResult, PublishedTexts, Refused, SaveInput, SaveResult } from './server.ts';
 
 type Locale = (typeof LOCALES)[number];
 /** The last save's state; an error is the Server Action's code ("Edit mode" in docs/plan.md, Errors). */
@@ -29,7 +29,8 @@ type Text = Omit<SaveInput, 'etag'>;
 type Save = (text: Text) => Promise<boolean>;
 /**
  * `texts`: what the Owner last left in each field, by `key`, so a field that mounts again (a Switch back, the Book info
- * reopened) shows it rather than the text the Screen was rendered with.
+ * reopened) shows it rather than the text the Screen was rendered with; after a Discard, the published text of every
+ * field. `discards` counts the Discards: every field mounts again with that text.
  */
 type Editing = {
   save: Save;
@@ -39,10 +40,27 @@ type Editing = {
   publish: () => Promise<void>;
   discard: () => Promise<void>;
   texts: Map<string, string>;
+  discards: number;
 };
 // the printed Title is one for every Site language
 const key = ({ slug, field, locale }: Omit<Text, 'value'>) => `${slug ?? ''}/${field}/${field === 'title' ? '' : locale}`;
 const EditorContext = createContext<Editing | null>(null);
+
+const refused = (result: unknown): result is Refused => result === 'unauthorized' || result === 'failed';
+
+/** The published text of every field in every Site language, by `key`; '' where it has none. */
+function byKey({ books, ...site }: PublishedTexts) {
+  const texts = new Map<string, string>();
+  const add = (slug: string | undefined, field: Text['field'], values: Partial<Record<Locale, string>> = {}) =>
+    LOCALES.forEach((locale) => texts.set(key({ slug, field, locale }), values[locale] ?? ''));
+  for (const [field, values] of Object.entries(site)) add(undefined, field as Text['field'], values);
+  for (const { slug, title, titleTranslation, description } of books) {
+    texts.set(key({ slug, field: 'title', locale: 'en' }), title);
+    add(slug, 'titleTranslation', titleTranslation);
+    add(slug, 'description', description);
+  }
+  return texts;
+}
 
 function useEditor() {
   const editor = use(EditorContext);
@@ -69,7 +87,7 @@ export function Editor(props: {
   differs: boolean;
   action: (input: SaveInput) => Promise<SaveResult>;
   publish: () => Promise<DoneResult>;
-  discard: () => Promise<DoneResult>;
+  discard: () => Promise<DiscardResult>;
   children: ReactNode;
 }) {
   const { etag, action, children } = props;
@@ -82,6 +100,7 @@ export function Editor(props: {
   /** Saves the last refused text again, for "Try again". */
   const failed = useRef(() => {});
   const [texts] = useState(() => new Map<string, string>());
+  const [discards, setDiscards] = useState(0);
 
   const enqueue = <T,>(work: () => Promise<T>) => {
     const job = queue.current.then(work);
@@ -106,18 +125,28 @@ export function Editor(props: {
   };
 
   /** Runs Publish or Discard after the saves before it; a refusal shows as a save's would, and "Try again" repeats it. */
-  const run = (server: () => Promise<DoneResult>, done: () => void): Promise<void> =>
+  const run = <T,>(server: () => Promise<T | Refused>, done: (result: T) => void): Promise<void> =>
     enqueue(async () => {
       const result = await server().catch(() => 'failed' as const);
-      if (result === 'ok') return done();
+      if (!refused(result)) return done(result as T);
       failed.current = () => void run(server, done);
       setStatus(result);
     });
   const publish = () => run(props.publish, () => setDiffers(false));
-  // a reload brings the published text back into every field, and the Draft's new ETag
-  const discard = () => run(props.discard, () => location.reload());
+  // the published text into every field and the Draft's new ETag, in place: the page keeps its scroll, focus and Book
+  const discard = () =>
+    run(props.discard, (result: Exclude<DiscardResult, Refused>) => {
+      latest.current = result.etag;
+      texts.clear();
+      byKey(result.texts).forEach((value, k) => texts.set(k, value));
+      setDiffers(false);
+      setStatus('idle');
+      setDiscards((n) => n + 1);
+    });
 
-  return <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard, texts }}>{children}</EditorContext>;
+  return (
+    <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard, texts, discards }}>{children}</EditorContext>
+  );
 }
 
 /**
@@ -130,10 +159,11 @@ export function Editor(props: {
  */
 export function EditableText(props: Omit<EditableTextProps, 'locale'> & { locale?: Locale }) {
   const site = useLocale();
+  const { discards } = useEditor();
   // the pseudo-language edits the English
   const locale = props.locale ?? ((LOCALES as readonly string[]).includes(site) ? (site as Locale) : 'en');
-  // a new field for another Site language: its text, fallback and saved state all start over
-  return <Field key={locale} {...props} locale={locale} />;
+  // a new field for another Site language or after a Discard: its text, fallback and saved state all start over
+  return <Field key={`${locale}/${discards}`} {...props} locale={locale} />;
 }
 
 type EditableTextProps = {
@@ -276,7 +306,13 @@ export function EditBar({ email, signOut, back, children }: { email: string; sig
             <AlertDialogTitle>{t('discardConfirm')}</AlertDialogTitle>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => void discard()}>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => {
+                  setConfirming(false);
+                  void discard();
+                }}
+              >
                 {t('discard')}
               </AlertDialogAction>
             </AlertDialogFooter>
