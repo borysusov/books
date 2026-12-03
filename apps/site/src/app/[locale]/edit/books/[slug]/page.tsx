@@ -1,5 +1,5 @@
 import { getOwner } from '@books/auth';
-import { EditBar, Editor } from '@books/editor';
+import { Editor } from '@books/editor';
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
 import { notFound, redirect } from 'next/navigation';
@@ -32,7 +32,7 @@ async function EditBook({ params }: Pick<PageProps<'/[locale]/edit/books/[slug]'
 
   return (
     <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>
-      <BookScreen books={screenBooks(shelf, draft.endNote, true)} start={start} edit={{ bar: <EditBar email={email} signOut={signOutOwner.bind(null, locale)} /> }} />
+      <BookScreen books={screenBooks(shelf, draft.endNote, true)} start={start} edit={{ email, signOut: signOutOwner.bind(null, locale) }} />
     </Editor>
   );
 }

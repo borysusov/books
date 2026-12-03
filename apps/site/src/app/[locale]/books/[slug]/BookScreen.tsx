@@ -5,7 +5,7 @@ import { coverWidth, fillsPage, fitPage, openAt, type Box } from '@books/page-cu
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import type { Book, PageImage } from '@books/books';
-import { EditableText, useLatestText } from '@books/editor';
+import { EditableText, EditBar, useLatestText } from '@books/editor';
 import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -51,10 +51,11 @@ type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box:
  * (globals.css, #211). A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book in place, like a cube
  * turning on a spring, and replaces the URL, so Back still returns to the home screen.
  *
- * `edit`: the edit Book screen, inside an `<Editor>`: `bar` (the edit bar) goes in the top bar, the printed Title,
- * Translated title and description are edited in place in the Site language, and every link stays in Edit mode.
+ * `edit`: the edit Book screen, inside an `<Editor>`: the top bar is the edit bar (with the Owner's `email` and
+ * `signOut`), the printed Title, Translated title and description are edited in place in the Site language, and every
+ * link stays in Edit mode.
  */
-export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start: number; edit?: { bar: ReactNode } }) {
+export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start: number; edit?: { email: string; signOut: () => Promise<void> } }) {
   const t = useTranslations('Book');
   const locale = useLocale();
   const content = ownerLocale(locale);
@@ -229,20 +230,32 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   const translated = book.texts.titleTranslation[content];
   const viewing = books[shown]!;
   const face = (i: number, box: Box, still?: boolean) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />;
+  // the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider)
+  const back = (
+    <Link href={`/${routeLocale}${edit ? '/edit' : ''}`} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
+      <span aria-hidden className="glyph">‹</span>
+    </Link>
+  );
+  // ⓘ and the language switcher, on the right
+  const end = (
+    <>
+      <BookInfo book={{ ...book, ...book.texts }} edit={!!edit} />
+      <LanguageSwitcher />
+    </>
+  );
   return (
     <ScreenFade>
       <main className="book-screen" data-edit={edit ? '' : undefined}>
-        <header className="book-bar">
-          {/* the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider) */}
-          <Link href={`/${routeLocale}${edit ? '/edit' : ''}`} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
-            <span aria-hidden className="glyph">‹</span>
-          </Link>
-          {edit?.bar}
-          <div>
-            <BookInfo book={{ ...book, ...book.texts }} edit={!!edit} />
-            <LanguageSwitcher />
-          </div>
-        </header>
+        {edit ? (
+          <EditBar email={edit.email} signOut={edit.signOut} back={back}>
+            {end}
+          </EditBar>
+        ) : (
+          <header className="book-bar">
+            {back}
+            <div>{end}</div>
+          </header>
+        )}
         {/* live: a Switch announces the new Title */}
         <div className="book-titles" aria-live="polite">
           {/* the printed Title stays in the Book language (ADR-0005) */}

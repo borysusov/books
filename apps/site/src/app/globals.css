@@ -161,16 +161,57 @@
     white-space: pre-wrap;
   }
 
-  /* Edit mode: the thin bar, top left inside the safe area (the language switcher holds the top right) */
+  /*
+   * Edit mode: one strip across the top of both edit Screens, the first row of their grid, as wide as the window
+   * (neither Screen scrolls). Left: the back control, "Edit mode" and the save status; right, pinned to the edge, the
+   * rest. A status of another length changes only the gap between the two; labels too long for one row wrap it.
+   */
   .edit-bar {
-    position: fixed;
-    top: max(0.5rem, env(safe-area-inset-top));
-    left: max(0.5rem, env(safe-area-inset-left));
+    position: relative; /* the phone's error line hangs under it */
+    z-index: 3; /* that line goes over the Screen below */
+    box-sizing: border-box;
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
-    padding-left: 0.5rem;
+    column-gap: 0.5rem;
+    min-height: 2.75rem;
+    padding-inline: max(0.25rem, env(safe-area-inset-left)) max(0.25rem, env(safe-area-inset-right));
+    border-bottom: 1px solid #d2d2d7;
+    background: #fff;
     font-size: 0.875rem;
+    text-align: start;
+  }
+
+  .edit-bar > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .edit-bar > div:last-child {
+    margin-inline-start: auto;
+  }
+
+  /* with no back control (the home screen), "Edit mode" or the status keeps off the edge */
+  .edit-bar > div:first-child:not(:has(> a)) {
+    padding-inline-start: 0.75rem;
+  }
+
+  /* the edit home screen: the strip is its first row and the site title starts below it */
+  .home:has(> .edit-bar) {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .home > .edit-bar {
+    margin-bottom: 1rem;
+  }
+
+  .home:has(> .edit-bar) > .shelf {
+    grid-row: 4;
   }
 
   /* the account menu's button: the Owner's initial in a circle */
@@ -185,18 +226,21 @@
   }
 
   /*
-   * On a phone the bar stays one line: the status is a dot (its text is still read out), and an error, which carries
-   * an action, has a line of its own under the bar, so it never runs under the switcher.
+   * On a phone the strip stays one row: no "Edit mode", the status a dot (its text is still read out), and an error,
+   * which carries an action, on a line of its own under the strip.
    */
+  .language-code {
+    display: none;
+  }
+
   @media (width < 40rem) {
-    /* on the edit home screen a line of its own under the language switcher, and the Screen starts below it */
-    .edit-bar:has(+ .home) {
-      top: calc(max(0.5rem, env(safe-area-inset-top)) + 2.75rem);
-      right: max(0.5rem, env(safe-area-inset-right));
+    /* the language switcher shows the short code (RU), so a long name does not wrap the strip */
+    .edit-bar :is(.edit-title, .language-name) {
+      display: none;
     }
 
-    .edit-bar + .home {
-      padding-top: calc(max(1rem, env(safe-area-inset-top)) + 5.5rem);
+    .edit-bar .language-code {
+      display: inline;
     }
 
     .edit-bar [role='status']:not([data-status='idle'])::before {
@@ -227,29 +271,12 @@
 
     .edit-bar :is([data-status='failed'], [data-status='conflict'], [data-status='unauthorized']) > span {
       position: absolute;
-      top: 100%;
-      left: 0.5rem;
-      width: calc(100vw - 2rem);
+      top: calc(100% + 1px); /* under the strip's line */
+      inset-inline: 0;
+      padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) 0.25rem max(0.5rem, env(safe-area-inset-left));
+      border-bottom: 1px solid #d2d2d7;
+      background: #fff;
       color: #6e6e73;
-    }
-  }
-
-  /* on the Book screen it sits in the top bar, after the back control */
-  .book-bar .edit-bar {
-    position: relative;
-    inset: auto;
-    margin-right: auto;
-  }
-
-  /* on a phone it has a line of its own under the back control, ⓘ and the switcher */
-  @media (width < 40rem) {
-    .book-bar:has(.edit-bar) {
-      flex-wrap: wrap;
-    }
-
-    .book-bar .edit-bar {
-      order: 1;
-      width: 100%;
     }
   }
 
@@ -767,7 +794,7 @@
   }
 }
 
-/* Discard is in the edit bar; on a phone it moves into the account menu. Unlayered, so it beats the components' utilities. */
+/* Discard is in the edit bar; on a phone it moves into the account menu. Unlayered, so these beat the components' utilities. */
 .edit-discard-item {
   display: none;
 }
@@ -779,5 +806,10 @@
 
   .edit-discard-item {
     display: flex;
+  }
+
+  /* the language switcher with its short code (RU): less padding, so the strip keeps one row */
+  .edit-bar button:has(> .language-code) {
+    padding-inline: 0.75rem;
   }
 }

@@ -225,12 +225,14 @@ function Field({
 }
 
 /**
- * The thin bar on every edit Screen: "Edit mode" and the save status, its errors in the Site language; "Discard changes"
- * behind one confirm, and Publish, both inactive while the Draft equals the published document; then the account menu:
- * the Owner's `email`, "View site" (the public version of the current Screen) and "Sign out" (`signOut`, a Server Action).
+ * The strip across the top of every edit Screen. Left: `back` (the Book screen's back control), "Edit mode" and the save
+ * status, last, its errors in the Site language; right: "Discard changes" behind one confirm and Publish, both inactive
+ * while the Draft equals the published document, then `children` (ⓘ, the language switcher) and the account menu: the
+ * Owner's `email`, "View site" (the public version of the current Screen) and "Sign out" (`signOut`, a Server Action).
+ * The gap between the two groups takes up a change in the status's width, so no button moves while saving.
  * On a phone the status is a dot and Discard is in the account menu (`.edit-bar` in the app's globals.css).
  */
-export function EditBar({ email, signOut }: { email: string; signOut: () => Promise<void> }) {
+export function EditBar({ email, signOut, back, children }: { email: string; signOut: () => Promise<void>; back?: ReactNode; children?: ReactNode }) {
   const { status, retry, differs, publish, discard } = useEditor();
   const t = useTranslations('Edit');
   const locale = useLocale();
@@ -238,66 +240,72 @@ export function EditBar({ email, signOut }: { email: string; signOut: () => Prom
   // follows the Book screen's Switch too: Next syncs history.replaceState into it
   const publicPath = usePathname().replace(/\/edit(?=\/|$)/, '');
   return (
-    <div className="edit-bar">
-      <span>{t('title')}</span>
-      <span role="status" className="secondary" data-status={status}>
-        <span>
-          {status === 'failed' ?
-            t.rich('failed', {
-              retry: (label) => (
-                <Button variant="link" onClick={retry}>
-                  {label}
-                </Button>
-              ),
-            })
-          : status === 'unauthorized' ?
-            // a new tab, so the typed text stays here; leaving the field after signing in saves it
-            t.rich('unauthorized', {
-              link: (label) => (
-                <a href={`/${locale}/sign-in`} target="_blank">
-                  {label}
-                </a>
-              ),
-            })
-          : status !== 'idle' && t(status)}
-        </span>
-      </span>
-      <Button variant="ghost" className="edit-discard" disabled={!differs} onClick={() => setConfirming(true)}>
-        {t('discard')}
-      </Button>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogTitle>{t('discardConfirm')}</AlertDialogTitle>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void discard()}>
-              {t('discard')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <Button disabled={!differs} onClick={() => void publish()}>
-        {t('publish')}
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />} aria-label={t('account')}>
-          <span aria-hidden className="avatar">
-            {email[0]?.toUpperCase()}
+    <header className="edit-bar">
+      <div>
+        {back}
+        <span className="edit-title">{t('title')}</span>
+        <span role="status" className="secondary" data-status={status}>
+          <span>
+            {status === 'failed' ?
+              t.rich('failed', {
+                retry: (label) => (
+                  <Button variant="link" onClick={retry}>
+                    {label}
+                  </Button>
+                ),
+              })
+            : status === 'unauthorized' ?
+              // a new tab, so the typed text stays here; leaving the field after signing in saves it
+              t.rich('unauthorized', {
+                link: (label) => (
+                  <a href={`/${locale}/sign-in`} target="_blank">
+                    {label}
+                  </a>
+                ),
+              })
+            : status !== 'idle' && t(status)}
           </span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{email}</DropdownMenuLabel>
-            <DropdownMenuLinkItem closeOnClick render={<a href={publicPath} />}>
-              {t('viewSite')}
-            </DropdownMenuLinkItem>
-            <DropdownMenuItem className="edit-discard-item" disabled={!differs} onClick={() => setConfirming(true)}>
-              {t('discard')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void signOut()}>{t('signOut')}</DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+        </span>
+      </div>
+      <div>
+        <Button variant="ghost" className="edit-discard" disabled={!differs} onClick={() => setConfirming(true)}>
+          {t('discard')}
+        </Button>
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent>
+            <AlertDialogTitle>{t('discardConfirm')}</AlertDialogTitle>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={() => void discard()}>
+                {t('discard')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <Button disabled={!differs} onClick={() => void publish()}>
+          {t('publish')}
+        </Button>
+        {children}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />} aria-label={t('account')}>
+            <span aria-hidden className="avatar">
+              {email[0]?.toUpperCase()}
+            </span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{email}</DropdownMenuLabel>
+              <DropdownMenuLinkItem closeOnClick render={<a href={publicPath} />}>
+                {t('viewSite')}
+              </DropdownMenuLinkItem>
+              <DropdownMenuItem className="edit-discard-item" disabled={!differs} onClick={() => setConfirming(true)}>
+                {t('discard')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void signOut()}>{t('signOut')}</DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
   );
 }
