@@ -34,6 +34,10 @@ _Avoid_: leaf, page
 Two facing Pages seen together, as in an open printed book.
 _Avoid_: double page, two-page view
 
+**Page size**:
+The width and height of a Book's Pages as printed; Books differ in it, and the site draws each Book in its own.
+_Avoid_: format, aspect, trim
+
 **Back cover**:
 The back of a Book; it is the last Page and never part of the Preview.
 _Avoid_: rear cover, back page

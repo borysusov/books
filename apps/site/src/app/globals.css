@@ -264,6 +264,8 @@
 
   /*
    * The Shelf: big Covers, centred in a row when they fit, scrolled sideways with snap when they don't.
+   * The Covers stand on one bottom line, so their Titles line up whatever each Cover's height (#245):
+   * one grid row as tall as the tallest, centred in the Shelf, each Cover at its bottom.
    * A Cover is at most 60% of the window tall and leaves room in the Shelf for its Title and lift;
    * a third of the row on a wide screen, ~75% of a phone's width with the next one peeking in.
    * `sizes` in Shelf.tsx follows these widths.
@@ -272,8 +274,11 @@
     --tall: min(60dvh, 100cqh - 2.25rem);
     container-type: size;
     grid-row: 3; /* the room left, also without a site title or intro */
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-auto-flow: column;
+    align-content: center;
+    align-items: end;
+    justify-content: safe center; /* safe: an overflowing row starts at the left edge, scrollable */
     gap: 1rem;
     margin: 0;
     padding: 0.75rem 0.75rem 1rem; /* room for the lift and the drop shadow inside the scroller */
@@ -284,7 +289,6 @@
   }
 
   .shelf li {
-    flex: none;
     width: min(var(--tall) * var(--aspect), (100cqw - 2rem) / 3);
     scroll-snap-align: start;
   }
@@ -293,14 +297,6 @@
     .shelf li {
       width: min(var(--tall) * var(--aspect), 75vw);
     }
-  }
-
-  .shelf li:first-child {
-    margin-left: auto;
-  }
-
-  .shelf li:last-child {
-    margin-right: auto;
   }
 
   /* block-level flex: the Cover fills its slot before its file loads; inline-flex shrank it to the Title's width (#153) */
