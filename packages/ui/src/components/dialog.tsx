@@ -1,8 +1,9 @@
 "use client"
 
-// Restyled ("Design", the Book info): over the whole Screen, its content inside the safe area and scrolled when it is
-// taller; a 44 px ✕ at the top right with a label the caller translates; it rises a little as it fades in, and under
-// reduced motion only fades. No overlay, header or footer: nothing shows through or uses them.
+// Restyled ("Design", the Book info, owner 2026-12-03): a box in the middle of the Screen over a light veil (the
+// app blurs its Screen behind it: a backdrop blur over WebGL stalls, #258); as wide as a reading column at most, 1rem clear of the edges and the safe area, its content
+// scrolled when it is taller. A 44 px ✕ at the top right with a label the caller translates. It rises a little as
+// it fades in, and under reduced motion only fades. No header or footer: nothing uses them.
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
@@ -33,11 +34,15 @@ function DialogContent({
 }) {
   return (
     <DialogPrimitive.Portal data-slot="dialog-portal">
+      <DialogPrimitive.Backdrop
+        data-slot="dialog-overlay"
+        className="fixed inset-0 z-50 bg-white/30"
+      />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-background text-base text-foreground outline-none",
-          "pt-[max(3.5rem,env(safe-area-inset-top)+3rem)] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]",
+          // centred by margins, not a transform, so the rise below has `translate` to itself
+          "fixed inset-0 z-50 m-auto h-fit w-[min(40rem,calc(100%_-_2rem_-_env(safe-area-inset-left)_-_env(safe-area-inset-right)))] max-h-[calc(100dvh_-_2rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain rounded-2xl bg-popover px-6 pt-12 pb-8 text-base text-popover-foreground shadow-xl ring-1 ring-foreground/10 outline-none",
           "transition duration-200 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:translate-y-6 motion-safe:data-starting-style:translate-y-6",
           className
         )}
@@ -46,13 +51,7 @@ function DialogContent({
         {children}
         <DialogPrimitive.Close
           data-slot="dialog-close"
-          render={
-            <Button
-              variant="ghost"
-              size="icon"
-              className="fixed top-[max(0.25rem,env(safe-area-inset-top))] right-[max(0.25rem,env(safe-area-inset-right))]"
-            />
-          }
+          render={<Button variant="ghost" size="icon" className="absolute top-1 right-1" />}
         >
           <XIcon />
           <span className="sr-only">{closeLabel}</span>

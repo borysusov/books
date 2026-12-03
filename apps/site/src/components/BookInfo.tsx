@@ -7,7 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { ownerLocale } from '../i18n/routing';
 
 /**
- * ⓘ and the Book info it opens over the whole Screen: the printed Title (in the Book language, ADR-0005), the Translated
+ * ⓘ and the Book info it opens in the middle of the Screen, over a blur of the Book: the printed Title (in the Book language, ADR-0005), the Translated
  * title for the Site language, the Book language, and the description with its fallback, in a centred column as wide
  * as the intro. `edit`: the description is edited in place; the Titles show the Owner's latest edit. Without a
  * description to show, and outside Edit mode, there is no ⓘ.

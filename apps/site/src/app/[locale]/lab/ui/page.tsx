@@ -69,7 +69,7 @@ export default function LabUiScreen() {
 
       <Section title="Dialog">
         <Dialog>
-          <DialogTrigger render={<Button variant="secondary" />}>Dialog over the whole Screen</DialogTrigger>
+          <DialogTrigger render={<Button variant="secondary" />}>Dialog over a blur</DialogTrigger>
           <DialogContent closeLabel="Close">
             <div className="mx-auto grid max-w-[36rem] gap-2 text-center">
               <DialogTitle>About this Book</DialogTitle>

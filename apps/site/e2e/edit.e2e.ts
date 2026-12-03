@@ -371,7 +371,11 @@ test.describe('the edit Book screen', () => {
     await hydrated(page);
     const info = page.getByRole('button', { name: en.Book.info });
     await info.click();
-    expect(await page.getByRole('dialog').boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    // a box in the middle of the phone, 1rem clear of its sides
+    const box = (await page.getByRole('dialog').boundingBox())!;
+    expect(box.x).toBe(16);
+    expect(box.width).toBe(390 - 32);
+    expect(Math.abs(box.y + box.height / 2 - 844 / 2)).toBeLessThanOrEqual(1);
     const description = page.getByRole('dialog').locator('[contenteditable]');
     await description.click();
     const text = `Placeholder description ${Date.now()}`;
