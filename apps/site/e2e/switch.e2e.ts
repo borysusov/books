@@ -283,6 +283,43 @@ test('after a Switch the End card e-mail names the new Book', async ({ page }) =
   await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
 });
 
+/** Every animation frame while the cube turns: is a control of the viewer's End card (under the hidden canvas) visible? */
+const endControlsDuringSwitch = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean[]>((done) => {
+        const seen: boolean[] = [];
+        const t0 = performance.now();
+        const frame = () => {
+          if (document.querySelector('.cube')) {
+            const controls = [...document.querySelectorAll('.book-view .end-card :is(a, button)')];
+            seen.push(controls.some((c) => c.checkVisibility({ visibilityProperty: true })));
+          }
+          if (performance.now() - t0 < 1500) requestAnimationFrame(frame);
+          else done(seen);
+        };
+        frame();
+      }),
+  );
+
+test('no End card control shows while the cube turns, either way (#226); on the End card its button shows', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, one);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    const seen = endControlsDuringSwitch(page);
+    await page.keyboard.press(key);
+    expect((await seen).length).toBeGreaterThan(0);
+    expect(await seen).not.toContain(true);
+    await landed(page);
+  }
+  for (const n of [2, 3, 4]) {
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toContainText(`${n} / 4`);
+  }
+  await expect(page.locator('.book-view').getByRole('link', { name: en.Book.contact })).toBeVisible();
+});
+
 const cube = (page: Page) => page.locator('.cube');
 /** The cube's turn now (quarter turns), or null while there is no cube. */
 const turnNow = (page: Page) =>
