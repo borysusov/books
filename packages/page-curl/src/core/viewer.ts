@@ -251,18 +251,7 @@ export class Viewer {
     await this.textures.load(pages, () => this.measure()?.pageLong ?? 0, near, () => this.opening || this.draw());
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, index);
-    // those Pages' textures, drawn off the main thread, then uploaded one a frame: made on it, or in one task, they
-    // would cost a host's animation (the Opening, which the viewer starts under, #239, #254) frames
-    const first: number[] = [];
-    for (let i = Math.max(0, at - 1); i < Math.min(this.textures.count, at + 3); i++) first.push(i);
-    await Promise.all(first.map((i) => this.prepare(i)));
-    if (this.disposed) return this.textures.dispose(); // the ones that came in after it closed
-    for (const i of first) {
-      const t = this.tex(i);
-      if (t) this.renderer.initTexture(t);
-      await new Promise(requestAnimationFrame);
-      if (this.disposed) return;
-    }
+    if (!(await this.ahead(at - 1, at + 3))) return;
     this.opening = false;
     this.layout();
     this.emitPage();
@@ -323,6 +312,29 @@ export class Viewer {
   /** Start the on-demand loop (it stops by itself when nothing moves). */
   wake(): void {
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /**
+   * Pages `from` to `to` (not included): their textures drawn off the main thread, then uploaded one a frame while
+   * no Turn moves. Made on it, or in one task, they would cost a host's animation (the Opening, which the viewer starts
+   * under, #239, #254) or a Turn (#285) frames. False when the viewer closed meanwhile.
+   */
+  private async ahead(from: number, to: number): Promise<boolean> {
+    const pages: number[] = [];
+    for (let i = Math.max(0, from); i < Math.min(this.textures.count, to); i++) pages.push(i);
+    await Promise.all(pages.map((i) => this.prepare(i)));
+    if (this.disposed) {
+      this.textures.dispose(); // the ones that came in after it closed
+      return false;
+    }
+    for (const i of pages) {
+      while (this.ctrl.animating && !this.disposed) await new Promise(requestAnimationFrame);
+      if (this.disposed) return false;
+      const t = this.tex(i);
+      if (t) this.renderer.initTexture(t);
+      await new Promise(requestAnimationFrame);
+    }
+    return !this.disposed;
   }
 
   /** Makes `tex(page)` off the main thread. */
@@ -615,6 +627,9 @@ export class Viewer {
     if (i === this.lastIndex || !this.textures.count) return; // the first report comes once the pages are in
     this.lastIndex = i;
     this.opts.onPageChange?.(i);
+    // the Pages the next Turn either way shows: a Turn that met them here would draw and upload them in its frames
+    const at = this.frontPage(i);
+    if (!this.opening) void this.ahead(at - 3, at + 3);
   }
 
   // ---------- input ----------

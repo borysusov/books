@@ -132,8 +132,35 @@ describe('Viewer.setPages (#254)', () => {
 
     await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4']);
 
-    expect(prepare.mock.calls.map(([i]) => i)).toEqual([0, 1, 2]); // the Cover and the next Turn's Pages
+    expect(new Set(prepare.mock.calls.map(([i]) => i))).toEqual(new Set([0, 1, 2])); // the Cover and the next Turn's Pages
     expect(drawnBefore).toEqual([]); // `get` would draw a Page not prepared on the main thread
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    v.dispose();
+  });
+});
+
+describe('Viewer: a Turn (#285)', () => {
+  it("has the next Turn's Pages drawn off the main thread, and uploads them only once the Turn has settled", async () => {
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+    const v = new Viewer({ container: container() });
+    v.layout();
+    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
+      v.textures.urls = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+    });
+    const prepare = vi.spyOn(v.textures, 'prepare').mockResolvedValue();
+    vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
+    const ctrl = v['ctrl'] as unknown as { animating: boolean };
+    const uploads: boolean[] = []; // whether a Turn was moving at each upload
+    vi.spyOn(v['renderer'], 'initTexture').mockImplementation(() => void uploads.push(ctrl.animating));
+    await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+    await vi.waitFor(() => expect(uploads).toHaveLength(6)); // the Opening's, then the same again once it reports
+    prepare.mockClear();
+    uploads.length = 0;
+
+    v.next(); // a committed Turn reports its Page at once
+    expect(prepare.mock.calls.map(([i]) => i)).toEqual([0, 1, 2, 3]); // Page 1 shown: back to 0, on to 2 and 3
+    await vi.waitFor(() => expect(uploads).toHaveLength(4), { timeout: 3000 });
+    expect(uploads).not.toContain(true);
     vi.stubGlobal('requestAnimationFrame', () => 1);
     v.dispose();
   });
