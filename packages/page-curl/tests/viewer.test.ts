@@ -4,7 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('three', async (actual) => ({
   ...(await actual<typeof import('three')>()),
   WebGLRenderer: class {
+    static made = 0;
     lost = false;
+    domElement = { style: {}, remove: () => {} };
+    constructor() {
+      (this.constructor as unknown as { made: number }).made++;
+    }
+    getContext() {
+      return { isContextLost: () => this.lost };
+    }
+    compileAsync() {
+      return Promise.resolve();
+    }
     capabilities = { maxTextureSize: 4096 };
     setClearColor() {}
     setPixelRatio() {}
@@ -22,7 +33,8 @@ vi.mock('three', async (actual) => ({
   },
 }));
 
-const { Viewer } = await import('../src/core/viewer');
+const { Viewer, warmUp } = await import('../src/core/viewer');
+const { WebGLRenderer } = (await import('three')) as unknown as { WebGLRenderer: { made: number } };
 
 const noop = () => {};
 const container = () =>
@@ -56,5 +68,17 @@ describe('Viewer.setPages (#210)', () => {
 
     await expect(opening).resolves.toBeUndefined();
     expect(onPageChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('warmUp (#239)', () => {
+  it('makes the renderer ahead, and the next viewer takes it instead of making its own', () => {
+    warmUp();
+    const made = WebGLRenderer.made;
+    warmUp(); // the Shelf shown again keeps the one it has
+    new Viewer({ container: container() });
+    expect(WebGLRenderer.made).toBe(made);
+    new Viewer({ container: container() }); // no spare left: a viewer still gets one
+    expect(WebGLRenderer.made).toBe(made + 1);
   });
 });
