@@ -33,6 +33,8 @@ export type PageCurlProps = {
   coverAspect?: number;
   /** The Board's colour (the hard cover round the Pages), a CSS colour. */
   board?: string;
+  /** The band along the Cover's spine, which the Board takes at the spine (`Viewer.setBoard`). */
+  spine?: { colour: string; width: number };
   /** Shown under the last Sheet once everything is turned (the End card); placed once the first Page is drawn. */
   end?: ReactNode;
   className?: string;
@@ -45,7 +47,7 @@ export type PageCurlProps = {
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with next/dynamic({ ssr: false }) from a client component.
  */
-export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onTurning, onVerticalDrag, aspect, coverAspect, board, end, className, style, ref }: PageCurlProps) {
+export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onTurning, onVerticalDrag, aspect, coverAspect, board, spine, end, className, style, ref }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const onChange = useRef(onPageChange);
@@ -108,8 +110,8 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
   }, [pages, aspect, coverAspect]);
 
   useEffect(() => {
-    if (board) viewer.current?.setBoard(board);
-  }, [board]);
+    if (board) viewer.current?.setBoard(board, spine);
+  }, [board, spine]);
 
   useImperativeHandle(
     ref,

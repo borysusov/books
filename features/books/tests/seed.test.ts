@@ -100,6 +100,20 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     expect(await tone()).toBe(first);
   });
 
+  it("takes the colour and width of a band along the Cover's spine; a Cover without one has none (#208)", async () => {
+    const band = { width: 45, height: 400, channels: 3, background: { r: 27, g: 31, b: 94 } } as const;
+    const banded = await sharp({ create: { width: 300, height: 400, channels: 3, background: { r: 200, g: 232, b: 216 } } })
+      .composite([{ input: { create: band }, left: 0, top: 0 }])
+      .png()
+      .toBuffer();
+    await bookFolder('book-one', details(), { '001.png': banded, '002.png': await png(20) });
+    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '001.png': await png(10), '002.png': await png(20) });
+    await seed(originals, store);
+    const [one, two] = (await readPublished(folderStorage(join(store, 'content')))).books;
+    expect(one!.spine).toEqual({ colour: '#1b1f5e', width: 0.15 });
+    expect(two!.spine).toBeUndefined();
+  });
+
   it('rejects an invalid book.json with a message naming the file', async () => {
     await bookFolder('book-one', { ...details(), cover: 'x' }, { '001.png': await png(10) });
     await expect(seed(originals, store)).rejects.toThrow(/book-one\/book\.json/);

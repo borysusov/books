@@ -57,6 +57,8 @@ const bookFields = z.strictObject({
   updatedAt: z.iso.datetime(),
   /** The Cover's main colour, `#rrggbb`, set by the seed (the End card's board and endpaper); absent in a store seeded before it. */
   tone: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
+  /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
+  spine: z.object({ colour: z.string().regex(/^#[0-9a-f]{6}$/), width: z.number().gt(0).max(0.5) }).optional(),
   buyUrl: z.url().optional(),
 });
 
@@ -67,8 +69,8 @@ export const bookSchema = bookFields
     path: ['pages'],
   });
 
-/** A Book folder's `book.json`: the Book's details without its images and tone, which seed fills in. */
-export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true, tone: true });
+/** A Book folder's `book.json`: the Book's details without its images and colours, which seed fills in. */
+export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true, tone: true, spine: true });
 
 /** `site.json` next to the Book folders, optional: the site-wide settings the seed copies into both documents. */
 export const siteJsonSchema = z.strictObject({

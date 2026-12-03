@@ -24,6 +24,7 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     aspect: (b.pages[0] ?? b.cover).w / (b.pages[0] ?? b.cover).h,
     end: {
       tone: b.tone,
+      spine: b.spine,
       notes: endNote,
       contact: email ? { email, title: b.title } : undefined,
       edit,

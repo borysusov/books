@@ -29,12 +29,25 @@ function toward(from: string, to: string, start: number, ok: (c: string) => bool
   return to;
 }
 
-/** The End card's custom properties for a Book's tone; `--primary` makes the e-mail button the deep tone. */
+/**
+ * The End card's custom properties for a Book's tone; `--primary` makes the e-mail button the deep tone. The board is
+ * the Cover's exact colour, as round every Page (#208).
+ */
 export function endCardColours(cover = FALLBACK_TONE) {
   const tone = mix(cover, FALLBACK_TONE, 0.2); // muted, so a loud Cover does not make a loud card
-  // the board and the button: the tone deepened, further where the button's white label needs it
+  // the button: the tone deepened, further where its white label needs it
   const deep = toward(tone, DARK, 0.2, (c) => contrast('#ffffff', c) >= 4.5);
   // the endpaper: the tone softened toward warm paper, further where the text needs it
   const paper = toward(tone, PAPER, 0.78, (c) => contrast(SECONDARY, c) >= 4.5);
-  return { '--end-board': deep, '--end-paper': paper, '--end-ink': INK, '--end-secondary': SECONDARY, '--primary': deep };
+  return { '--end-board': cover, '--end-paper': framed(paper, cover), '--end-ink': INK, '--end-secondary': SECONDARY, '--primary': deep };
+}
+
+/**
+ * `paper`, lightened as little as needed to stand off the board as a frame, or where no white is light enough (a light
+ * board), darkened; its text still readable. Lightened first: a grey endpaper looks dull.
+ */
+function framed(paper: string, board: string) {
+  const ok = (c: string) => contrast(board, c) >= 1.25 && contrast(SECONDARY, c) >= 4.5;
+  for (const to of ['#ffffff', DARK]) for (let t = 0; t <= 1; t += 0.05) if (ok(mix(paper, to, t))) return mix(paper, to, t);
+  return paper;
 }

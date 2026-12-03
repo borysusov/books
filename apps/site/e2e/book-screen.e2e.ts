@@ -141,11 +141,12 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
   await expect(mail).toHaveAttribute('data-clicked');
 });
 
-/** A Book's tone as the seed stored it (`features/books/.store`, filled by the web server's seed). */
-const toneOf = (slug: string) =>
-  (JSON.parse(readFileSync('../../features/books/.store/content/published.json', 'utf8')).books as { slug: string; tone: string }[]).find(
+/** A Book as the seed stored it (`features/books/.store`, filled by the web server's seed). */
+const stored = (slug: string) =>
+  (JSON.parse(readFileSync('../../features/books/.store/content/published.json', 'utf8')).books as { slug: string; tone: string; spine?: { colour: string } }[]).find(
     (b) => b.slug === slug,
-  )!.tone;
+  )!;
+const toneOf = (slug: string) => stored(slug).tone;
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
 
 for (const [name, path, slug, viewport] of [
@@ -185,6 +186,14 @@ for (const [name, path, slug, viewport] of [
         ...(path === two ? [{ x: left - b * 0.75, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }] : []),
       ];
       for (const strip of strips) expect(near(await mean(page, strip), board), `Turn ${i + 1}, ${JSON.stringify(strip)}`).toBe(true);
+      // both Covers have a band along their spine, 14% of their width: the Board takes its colour by the spine, top and
+      // bottom, either side of it in a Spread (#208)
+      {
+        const spineColour = stored(slug).spine!.colour;
+        for (const x of [p.x + p.width * 0.02, ...(path === two ? [p.x - p.width * 0.1] : [])])
+          for (const y of [p.y - b * 0.75, p.y + p.height + b * 0.25])
+            expect(near(await mean(page, { x, y, width: p.width * 0.08, height: b * 0.5 }), spineColour), `Turn ${i + 1}, spine band at ${x}, ${y}`).toBe(true);
+      }
       // a single Page's spine is its left edge: the background shows there, not the Board
       // (on a phone the Page fills the screen's width, #211: only the side gutter is left of it)
       const spine = Math.max(0, p.x - b * 0.75);
