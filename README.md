@@ -1,5 +1,9 @@
 # books
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/borysusov/books/pr-assets/readme/hero-2x.gif" alt="A placeholder Book opens from the Shelf, its Cover turns, then its Pages turn" width="720">
+</p>
+
 A presentation site for a small children's-book publisher: three illustrated Books, each opening in a page-curl reader like Apple Books.
 
 ## How it was made
