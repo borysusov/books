@@ -28,8 +28,8 @@ type Status = 'idle' | 'saving' | 'saved' | Extract<SaveResult, { error: string 
 type Text = Omit<SaveInput, 'etag'>;
 type Save = (text: Text) => Promise<boolean>;
 /**
- * `texts`: what the Owner last left in each field, by `key`, so a field that mounts again (a Switch back, the ⓘ
- * sheet reopened) shows it rather than the text the Screen was rendered with.
+ * `texts`: what the Owner last left in each field, by `key`, so a field that mounts again (a Switch back, the Book info
+ * reopened) shows it rather than the text the Screen was rendered with.
  */
 type Editing = {
   save: Save;
@@ -40,13 +40,23 @@ type Editing = {
   discard: () => Promise<void>;
   texts: Map<string, string>;
 };
-const key = ({ slug, field, locale }: Omit<Text, 'value'>) => `${slug ?? ''}/${field}/${locale}`;
+// the printed Title is one for every Site language
+const key = ({ slug, field, locale }: Omit<Text, 'value'>) => `${slug ?? ''}/${field}/${field === 'title' ? '' : locale}`;
 const EditorContext = createContext<Editing | null>(null);
 
 function useEditor() {
   const editor = use(EditorContext);
   if (!editor) throw new Error('EditableText and EditBar go inside <Editor>');
   return editor;
+}
+
+/**
+ * The text the Owner last left in a field, else `initial`; outside Edit mode always `initial`. The caller re-renders
+ * on every save, so a Title edited on the Book screen shows in the Book info and the Book dots with no reload.
+ */
+export function useLatestText() {
+  const editor = use(EditorContext);
+  return (target: Omit<Text, 'value'>, initial: string) => editor?.texts.get(key(target)) ?? initial;
 }
 
 /**
@@ -198,7 +208,7 @@ function Field({
         onBlur={(e: React.FocusEvent<HTMLElement>) => commit(e.currentTarget)}
         onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
           if (e.key !== 'Escape') return;
-          // the first Esc only ends the edit; inside a sheet a second one, with no field focused, closes it
+          // the first Esc only ends the edit; inside the Book info a second one, with no field focused, closes it
           e.stopPropagation();
           e.currentTarget.blur();
         }}

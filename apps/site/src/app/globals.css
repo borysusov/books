@@ -431,6 +431,21 @@
     font-weight: 600;
   }
 
+  /* the Book info (BookInfo.tsx): the Title rows centred, the description below them, in a column as wide as the intro */
+  .book-info {
+    display: grid;
+    gap: 0.25rem;
+    max-width: 36rem;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .book-info > :last-child {
+    margin-top: 1rem;
+    text-align: start;
+    white-space: pre-wrap;
+  }
+
   .book-stage {
     position: relative;
     min-height: 0;

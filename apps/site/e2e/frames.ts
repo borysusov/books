@@ -43,6 +43,9 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   await cdp.detach();
 
   const end = Math.max(t0, frames.at(-1)!.t);
+  // the longest time the screen stood still during the motion: a dropped frame shows as a gap over ~17 ms
+  const times = [t0, ...frames.map((f) => f.t).filter((t) => t > t0)];
+  const gap = Math.round(Math.max(0, ...times.slice(1).map((t, i) => t - times[i]!)));
   const picks = Array.from({ length: SPACED }, (_, i) => {
     const at = t0 + ((end - t0) * i) / (SPACED - 1);
     // the first strip frame is the first painted after the input; the others, what was on screen at their time
@@ -55,7 +58,7 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   const sheet = await page.context().newPage();
   await sheet.setViewportSize({ width: 1984, height: 800 });
   await sheet.setContent(`<body style="margin:0;padding:10px;font:16px system-ui;background:#fff">
-    <h1 style="font-size:20px;margin:0 0 8px">${name}: ${frames.length} frames painted in ${Math.round(end - t0)} ms</h1>
+    <h1 style="font-size:20px;margin:0 0 8px">${name}: ${frames.length} frames painted in ${Math.round(end - t0)} ms, longest gap ${gap} ms</h1>
     <div style="display:grid;grid-template-columns:repeat(4,480px);gap:4px">
       ${picks.map((p) => `<figure style="margin:0"><img src="${p.src}" style="width:480px;display:block;outline:1px solid #ccc"><figcaption>${p.label}</figcaption></figure>`).join('')}
     </div></body>`);
@@ -63,7 +66,7 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   await sheet.close();
 }
 
-test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turns, a Switch and both bounces', async ({ page }) => {
+test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turns, a Switch, both bounces and the Book info opening and closing', async ({ page }) => {
   if (LATENCY) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.enable');
@@ -90,4 +93,7 @@ test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turn
   await strip(page, 'bounce-last', () => page.keyboard.press('ArrowDown'));
   // to placeholder-two, whose Title rows have a Translated title, placeholder-three's none (#253)
   await strip(page, 'switch-title-rows', () => page.keyboard.press('ArrowUp'));
+
+  await strip(page, 'book-info-open', () => page.getByRole('button', { name: 'About this book' }).click());
+  await strip(page, 'book-info-close', () => page.keyboard.press('Escape'));
 });

@@ -347,7 +347,7 @@ test.describe('the edit Book screen', () => {
   test.use({ reducedMotion: 'reduce' });
 
   const one = '/en/edit/books/placeholder-one';
-  // includeHidden: an open sheet makes the rest of the page aria-hidden
+  // includeHidden: an open Book info makes the rest of the page aria-hidden
   const saved = (page: Page) => expect(page.getByRole('status', { includeHidden: true })).toHaveText(en.Edit.saved);
 
   /** Replaces the text of the focused field and leaves it with Esc. */
@@ -365,12 +365,14 @@ test.describe('the edit Book screen', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
-  test('the description is edited in the ⓘ sheet: "Saved", and it is there after a reload', async ({ page }) => {
+  test('the description is edited in the Book info: "Saved", missing languages marked, and it is there after a reload', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(one);
     await hydrated(page);
     const info = page.getByRole('button', { name: en.Book.info });
     await info.click();
-    const description = page.getByRole('dialog').locator('[data-slot="sheet-description"]');
+    expect(await page.getByRole('dialog').boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    const description = page.getByRole('dialog').locator('[contenteditable]');
     await description.click();
     const text = `Placeholder description ${Date.now()}`;
     await type(page, text);
@@ -378,12 +380,48 @@ test.describe('the edit Book screen', () => {
     await expect(page.getByRole('dialog')).toBeVisible(); // the first Esc only ended the edit
     await expect(description).toHaveText(text);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toBeHidden(); // the second one closes the sheet
+    await expect(page.getByRole('dialog')).toBeHidden(); // the second one closes the Book info
 
     await page.reload();
     await hydrated(page);
     await info.click();
     await expect(description).toHaveText(text);
+    // placeholder-one has no Polish or Belarusian description
+    await expect(page.getByRole('dialog').getByText(en.Edit.missing.replace('{languages}', 'be · pl'))).toBeVisible();
+  });
+
+  test('a printed Title edited on the Book screen shows in the Book info and on its Book dot with no reload', async ({ page }) => {
+    await page.goto(one);
+    await hydrated(page);
+    const title = page.getByRole('heading', { level: 1 });
+    const dot = page.getByRole('navigation', { name: en.Book.books }).getByRole('button').first();
+    const text = `Книга ${Date.now() % 1000}`;
+    await title.click();
+    await type(page, text);
+    await saved(page);
+    await expect(dot).toHaveAccessibleName(text);
+    await page.getByRole('button', { name: en.Book.info }).click();
+    await expect(page.getByRole('dialog', { name: text })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    await title.click();
+    await type(page, 'Книга-заглушка'); // the seeded Title back
+    await saved(page);
+    await expect(dot).toHaveAccessibleName('Книга-заглушка');
+  });
+
+  test('Book info screenshots on the edit Book screen', { tag: '@screenshots' }, async ({ page }) => {
+    for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
+      for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1280, height: 800 }]] as const) {
+        await page.setViewportSize(viewport);
+        await page.goto(`/${locale}/edit/books/placeholder-one`);
+        await hydrated(page);
+        await page.locator('[data-slot=dialog-trigger]').click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.screenshot({ path: `screenshots/book-info-edit-${locale}-${size}.png` });
+      }
+    }
   });
 
   test('the Translated title is edited in place without layout shift; arrow keys in it do not Switch', async ({ page }) => {
@@ -445,7 +483,7 @@ test.describe('the edit Book screen', () => {
   test("Switching stays in Edit mode: the next Book's edit screen, and an edit survives a Switch back", async ({ page }) => {
     await page.goto(one);
     await hydrated(page);
-    const description = page.getByRole('dialog').locator('[data-slot="sheet-description"]');
+    const description = page.getByRole('dialog').locator('[contenteditable]');
     const text = `Placeholder ${Date.now() % 1000}`;
     const translated = page.locator('.book-titles p').first();
     await translated.click();
@@ -459,7 +497,7 @@ test.describe('the edit Book screen', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('contenteditable', 'plaintext-only');
     await page.getByRole('button', { name: en.Book.info }).click();
     await expect(description).toHaveAttribute('contenteditable', 'plaintext-only');
-    await expect(description).toBeFocused(); // the sheet opens with the description focused, so the first Esc only blurs it
+    await expect(description).toBeFocused(); // the Book info opens with the description focused, so the first Esc only blurs it
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -473,7 +511,7 @@ test.describe('the edit Book screen', () => {
   // placeholder-three's English description, which no other test reads, and publishes the seed text back at the end.
   test('after Publish the public Book screen shows the new description', async ({ page }) => {
     const three = '/en/edit/books/placeholder-three';
-    const description = page.getByRole('dialog').locator('[data-slot="sheet-description"]');
+    const description = page.getByRole('dialog').locator('[contenteditable]');
     const publish = page.getByRole('button', { name: en.Edit.publish });
 
     await page.goto(three);
@@ -491,7 +529,7 @@ test.describe('the edit Book screen', () => {
       await description.click();
       await type(page, text);
       await saved(page);
-      await page.keyboard.press('Escape'); // closes the sheet
+      await page.keyboard.press('Escape'); // closes the Book info
       await publish.click();
       await expect(publish).toBeDisabled();
       await page.goto('/en/books/placeholder-three');

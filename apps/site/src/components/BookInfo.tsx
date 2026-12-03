@@ -1,0 +1,43 @@
+'use client';
+
+import { localizeElement, type Book } from '@books/books';
+import { EditableText, useLatestText } from '@books/editor';
+import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger, InfoIcon } from '@books/ui';
+import { useLocale, useTranslations } from 'next-intl';
+import { ownerLocale } from '../i18n/routing';
+
+/**
+ * ⓘ and the Book info it opens over the whole Screen: the printed Title (in the Book language, ADR-0005), the Translated
+ * title for the Site language, the Book language, and the description with its fallback, in a centred column as wide
+ * as the intro. `edit`: the description is edited in place; the Titles show the Owner's latest edit. Without a
+ * description to show, and outside Edit mode, there is no ⓘ.
+ */
+export function BookInfo({ book, edit }: { book: Pick<Book, 'slug' | 'title' | 'language' | 'titleTranslation' | 'description'>; edit?: boolean }) {
+  const t = useTranslations('Book');
+  const content = ownerLocale(useLocale());
+  const latest = useLatestText();
+  const { slug, language } = book;
+  const description = localizeElement(book.description, content, language);
+  if (!description && !edit) return null;
+  const title = latest({ slug, field: 'title', locale: content }, book.title);
+  const translated = latest({ slug, field: 'titleTranslation', locale: content }, book.titleTranslation[content] ?? '');
+  return (
+    <Dialog>
+      <DialogTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
+        <InfoIcon aria-hidden className="size-6" />
+      </DialogTrigger>
+      <DialogContent closeLabel={t('close')}>
+        <div className="book-info">
+          <DialogTitle lang={language}>{title}</DialogTitle>
+          {translated && <p>{translated}</p>}
+          <p className="secondary">{t('language', { language })}</p>
+          {edit ? (
+            <EditableText key={slug} as="p" slug={slug} field="description" locale={content} texts={book.description} bookLanguage={language} />
+          ) : (
+            description && <p lang={description.lang}>{description.text}</p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
