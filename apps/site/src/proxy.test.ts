@@ -3,7 +3,8 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import proxy from './proxy';
 
-const get = (path: string, cookie?: string) => proxy(new NextRequest(`http://localhost${path}`, { headers: cookie ? { cookie } : {} }));
+const get = (path: string, cookie?: string, acceptLanguage?: string) =>
+  proxy(new NextRequest(`http://localhost${path}`, { headers: { ...(cookie && { cookie }), ...(acceptLanguage && { 'accept-language': acceptLanguage }) } }));
 
 test.each(['/pl/edit', '/pl/edit/books/x'])('%s without a session cookie → the sign-in route', async (path) => {
   const res = await get(path);
@@ -13,6 +14,19 @@ test.each(['/pl/edit', '/pl/edit/books/x'])('%s without a session cookie → the
 
 test('with a session cookie, Edit mode goes through (the screen itself calls getOwner())', async () => {
   expect((await get('/pl/edit', `${SESSION_COOKIE}=sealed`)).headers.get('location')).toBeNull();
+});
+
+test.each([
+  ['uk,pl;q=0.8', undefined, '/pl'],
+  ['uk', undefined, '/en'],
+  ['ru', 'NEXT_LOCALE=be', '/be'], // the language cookie beats Accept-Language
+])('bare / with Accept-Language %s, cookie %s → 307 to %s', async (acceptLanguage, cookie, to) => {
+  const res = await get('/', cookie, acceptLanguage);
+  expect([res.status, res.headers.get('location')]).toEqual([307, `http://localhost${to}`]);
+});
+
+test('a prefixed URL is never redirected', async () => {
+  expect((await get('/pl', 'NEXT_LOCALE=be', 'ru')).headers.get('location')).toBeNull();
 });
 
 test('public Screens are not guarded', async () => {

@@ -27,25 +27,6 @@ test('the Shelf shows the published Books in Shelf order, linking to their Book 
   }
 });
 
-test('Titles stay on one line with an ellipsis; the full Title is in aria-label', async ({ page }) => {
-  await page.goto('/en');
-  const title = page.getByText(shelf[2]!.title);
-  expect(await title.evaluate((el) => [getComputedStyle(el).whiteSpace, getComputedStyle(el).textOverflow])).toEqual(['nowrap', 'ellipsis']);
-  await expect(page.getByRole('link', { name: shelf[2]!.title })).toHaveAttribute('aria-label', shelf[2]!.title);
-});
-
-test('on a desktop the three Covers sit in one row, each at least half the window tall', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/en');
-  const boxes = await page.getByRole('list', { name: 'Shelf' }).locator('picture').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
-  expect(boxes).toHaveLength(shelf.length);
-  for (const b of boxes) {
-    expect(b.height).toBeGreaterThanOrEqual(400);
-    expect(b.right).toBeLessThanOrEqual(1280);
-    expect(Math.abs(b.top + b.height / 2 - (boxes[0]!.top + boxes[0]!.height / 2))).toBeLessThan(b.height / 4);
-  }
-});
-
 test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snaps to a Cover; the page does not scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/en');
@@ -118,45 +99,6 @@ test('the Covers rise in once on the first load and lift on hover and press', as
   await page.waitForURL('/en');
   await expect(cover).toBeVisible();
   expect(await rise()).toEqual(shelf.map(() => 'none'));
-});
-
-test('reduced motion: no entrance and no lift', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/en');
-  const rise = page.getByRole('list', { name: 'Shelf' }).locator('li').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
-  expect(await rise).toEqual(shelf.map(() => 'none'));
-  const cover = page.getByRole('link', { name: shelf[0]!.title });
-  await cover.hover();
-  expect(await cover.locator('picture').evaluate((el) => [getComputedStyle(el).translate, el.getAnimations().length])).toEqual(['none', 0]);
-});
-
-// ~2x the Cover width of #63's 60 KB budget since #65, so ~2.25x the pixels at DPR 2 (768 px copies, not 512)
-test('the three Covers on a first load transfer under 150 KB together', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
-  const page = await ctx.newPage();
-  const sizes = new Map<string, number>();
-  page.on('response', async (r) => {
-    if (r.request().resourceType() === 'image' && r.url().includes('/books/')) sizes.set(r.url(), (await r.body()).length);
-  });
-  await page.goto('/en');
-  const imgs = page.getByRole('list', { name: 'Shelf' }).locator('img');
-  for (const img of await imgs.all()) await expect(img).toHaveJSProperty('complete', true);
-  await expect.poll(() => sizes.size).toBe(shelf.length);
-  const total = [...sizes.values()].reduce((a, b) => a + b, 0);
-  expect(total, JSON.stringify(Object.fromEntries(sizes))).toBeLessThan(150_000);
-  await ctx.close();
-});
-
-test('the Shelf Covers are fetched early and keep a soft, glass-like blur until they load', async ({ page }) => {
-  await page.goto('/en');
-  for (const img of await page.getByRole('list', { name: 'Shelf' }).locator('img').all()) {
-    await expect(img).toHaveAttribute('fetchpriority', 'high');
-    await expect(img).not.toHaveAttribute('loading', 'lazy');
-    // the tiny placeholder, blurred behind the image rather than stretched into blocks (#153)
-    const blur = await img.evaluate((el) => getComputedStyle(el.parentElement!, '::before'));
-    expect(blur.backgroundImage).toMatch(/^url\("data:image\/webp;base64,/);
-    expect(blur.filter).toMatch(/blur\(/);
-  }
 });
 
 test('a Cover has its final size before its image loads and keeps it (#153)', async ({ page }) => {

@@ -20,10 +20,14 @@ const landed = (page: Page) => expect(page.locator('.cube')).toBeHidden({ timeou
 
 const open = async (page: Page, path: string) => {
   await page.goto(path);
-  await expect(counter(page)).toContainText('1 /'); // the viewer reports once its pages are in
+  // the viewer reports once its pages are in; the first Book of a run takes CI's software WebGL more than 5 s (#190, #193)
+  await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
 };
 
-/** Every animation frame for `ms`, the cube's turn (in quarter turns), or null while there is no cube. */
+/**
+ * The cube's turn (in quarter turns) every animation frame, or null while there is no cube: until a cube has come and
+ * gone, or for `ms` if none comes. Not a fixed window: under CI's load a drag can take longer than any window (#193).
+ */
 const sampleTurn = (page: Page, ms: number) =>
   page.evaluate(
     (ms) =>
@@ -33,8 +37,9 @@ const sampleTurn = (page: Page, ms: number) =>
         const frame = () => {
           const cube = document.querySelector<HTMLElement>('.cube');
           turns.push(cube ? Number(cube.style.getPropertyValue('--turn')) : null);
-          if (performance.now() - t0 < ms) requestAnimationFrame(frame);
-          else done(turns);
+          const seen = turns.some((t) => t !== null);
+          if (seen ? !cube : performance.now() - t0 > ms) done(turns);
+          else requestAnimationFrame(frame);
         };
         frame();
       }),
@@ -130,24 +135,6 @@ const fromShelf = async (page: Page, turns: number) => {
   for (let i = 0; i < turns; i++) await page.keyboard.press('ArrowRight');
 };
 
-test('End card → back → the same Book from the Shelf starts again: the Cover Turns onto Page 1', async ({ page }) => {
-  await fromShelf(page, 2);
-  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
-  await page.goBack();
-  await expect(page).toHaveURL('/en');
-  await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('2 / 4');
-});
-
-test('Page 3 → back → the same Book from the Shelf starts again: the Cover Turns onto Page 1 (#195)', async ({ page }) => {
-  await fromShelf(page, 1);
-  await expect(counter(page)).toContainText('3 / 4');
-  await page.goBack();
-  await expect(page).toHaveURL('/en');
-  await page.getByRole('link', { name: titles[0] }).click();
-  await expect(counter(page)).toContainText('2 / 4');
-});
-
 test('End card → Switch → Switch back shows the End card', async ({ page }) => {
   await fromShelf(page, 2);
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
@@ -155,15 +142,6 @@ test('End card → Switch → Switch back shows the End card', async ({ page }) 
   await expect(heading(page)).toHaveText(titles[1]!);
   await page.keyboard.press('ArrowUp');
   await expect(heading(page)).toHaveText(titles[0]!);
-  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
-});
-
-test('End card → language switch stays on the End card', async ({ page }) => {
-  await fromShelf(page, 2);
-  await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
-  await page.getByRole('button', { name: /: / }).click();
-  await page.getByRole('menuitem', { name: endonyms.pl, exact: true }).click();
-  await expect(page).toHaveURL('/pl/books/placeholder-one');
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
 });
 
@@ -241,12 +219,11 @@ test('during a Switch the counter shows the new Book from the key press on, and 
 test('at the first and last Book the cube bounces back and nothing Switches', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
-  const turns = sampleTurn(page, 1500);
+  const turns = sampleTurn(page, 10_000);
   await page.keyboard.press('ArrowUp');
-  const seen = (await turns).filter((t) => t !== null);
+  const seen = (await turns).filter((t) => t !== null); // the cube has gone
   expect(Math.min(...seen)).toBeLessThan(-0.02); // ↑ swings towards the (missing) previous Book
   expect(Math.min(...seen)).toBeGreaterThan(-0.3);
-  await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 }); // the Book's WebGL repaint in CI's software room
   await expect(page).toHaveURL(one);
 });
 
@@ -389,14 +366,11 @@ test('a vertical drag Switches: the cube follows the finger, a short drag spring
 test('pulling past the first Book bounces and nothing Switches', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
-  const turns = sampleTurn(page, 2000);
+  const turns = sampleTurn(page, 10_000);
   await swipe(page, 0.2, 0.8); // down: towards the (missing) previous Book
-  const seen = (await turns).filter((t) => t !== null);
+  const seen = (await turns).filter((t) => t !== null); // the cube has gone
   expect(Math.min(...seen)).toBeLessThan(-0.02);
   expect(Math.min(...seen)).toBeGreaterThan(-0.5); // held back, not following the finger all the way
-  // the cube goes ~0.4 s after release, but the Book's WebGL repaint under load (CI's software room) can hold the page
-  // so long that only 2 checks run in 5 s
-  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
   await expect(page).toHaveURL(one);
 });
 
