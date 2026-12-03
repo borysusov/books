@@ -8,7 +8,7 @@ const shelf = [
   { slug: 'placeholder-three', title: 'Ещё одна заглушка', lang: 'ru' },
 ];
 
-test('the Shelf shows the published Books in Shelf order, linking to their Book screens', { tag: '@smoke' }, async ({ page }) => {
+test('the Shelf shows the published Books in Shelf order, linking to their Book screens', async ({ page }) => {
   await page.goto('/pl');
   const covers = page.getByRole('list', { name: 'Półka' }).getByRole('link');
   await expect(covers).toHaveCount(shelf.length);

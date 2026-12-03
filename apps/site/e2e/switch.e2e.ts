@@ -65,7 +65,7 @@ test('Book dots: one button per Book in Shelf order, named with its Title, at le
   await expect(dots(page).nth(0)).toHaveAttribute('aria-current', 'false');
 });
 
-test('↓/↑ Switch to the next and previous Book, with no wrap-around', { tag: '@smoke' }, async ({ page }) => {
+test('↓/↑ Switch to the next and previous Book, with no wrap-around', async ({ page }) => {
   await open(page, one);
   await page.keyboard.press('ArrowUp');
   await expect(page).toHaveURL(one);

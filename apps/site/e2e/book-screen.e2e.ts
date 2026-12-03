@@ -100,7 +100,7 @@ test('one Page on phones, a Spread on wide screens; a `single` Book is always on
   await expect(counter(page)).toHaveText(/^1 \/ 4/);
 });
 
-test('the Turn buttons count Pages and the End card, announce them and stop at the End card', { tag: '@smoke' }, async ({ page }) => {
+test('the Turn buttons count Pages and the End card, announce them and stop at the End card', async ({ page }) => {
   await open(page, one);
   await expect(prev(page)).toBeDisabled();
   await expect(counter(page)).toHaveAttribute('aria-live', 'polite');
