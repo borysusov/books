@@ -276,7 +276,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           <p className="secondary">{t('language', { language: book.language })}</p>
         </div>
         <div ref={main} className="book-main">
-          <BookViewer key={viewing.slug} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} onReady={onReady} onVerticalDrag={onVerticalDrag} face={(box) => face(shown, box, true)}>
+          <BookViewer key={viewing.slug} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} counterBook={switching ? { slug: book.slug, pages: book.pages.length, layout: book.layout } : undefined} onReady={onReady} onVerticalDrag={onVerticalDrag} face={(box) => face(shown, box, true)}>
             {switching && (
               <div ref={cube} className="cube" aria-hidden inert data-rest={switching.settled ? 'to' : undefined} style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
                 <div className="cube-body">

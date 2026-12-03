@@ -15,6 +15,9 @@ const counter = (page: Page) => page.locator('.book-counter:visible');
 const dots = (page: Page) => page.getByRole('navigation', { name: en.Book.books }).getByRole('button');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 }).locator('visible=true');
 
+/** The viewer has the Book a Switch went to: the cube is gone. The counter shows the new Book before that (#220). */
+const landed = (page: Page) => expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
+
 const open = async (page: Page, path: string) => {
   await page.goto(path);
   await expect(counter(page)).toContainText('1 /'); // the viewer reports once its pages are in
@@ -105,6 +108,7 @@ test('each Book reopens on its Page for this tab; a fresh visit starts at the Co
   await expect(counter(page)).toContainText('2 / 4');
   await page.keyboard.press('ArrowDown');
   await expect(counter(page)).toContainText('1 / 4');
+  await landed(page);
   await page.keyboard.press('ArrowRight');
   await expect(counter(page)).toContainText('2 / 4');
   await page.keyboard.press('ArrowUp');
@@ -206,6 +210,34 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
 });
 
+test('during a Switch the counter shows the new Book from the key press on, and never blanks (#220)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no counter (#211)
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+  // every frame from the key press until the curl has taken over from the cube: the visible counter's numbers
+  const seen = page.evaluate(
+    () =>
+      new Promise<string[]>((done) => {
+        const texts: string[] = [];
+        let cubeSeen = false;
+        const frame = () => {
+          const shown = [...document.querySelectorAll('.book-counter')].find((c) => c.checkVisibility());
+          texts.push(shown?.querySelector('[aria-hidden]')?.textContent ?? '');
+          cubeSeen ||= !!document.querySelector('.cube');
+          if (cubeSeen && !document.querySelector('.cube')) done(texts);
+          else requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+  );
+  await page.keyboard.press('ArrowDown');
+  const texts = await seen;
+  expect(texts.at(-1)).toMatch(/^1 \/ /);
+  expect([...new Set(texts.slice(1))]).toEqual([texts.at(-1)]); // the first frame may be before the key lands
+});
+
 test('at the first and last Book the cube bounces back and nothing Switches', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
@@ -245,6 +277,7 @@ test('after a Switch the End card e-mail names the new Book', async ({ page }) =
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(counter(page)).toContainText('1 / 5');
+  await landed(page);
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', titles[2]!));
   await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
@@ -503,7 +536,8 @@ for (const [width, height] of [
     const atEnd = () => expect(page.locator('.book-counter')).toHaveText(`${sheets + 1} / ${sheets + 1}${en.Book.endTitle}`, { timeout: 20_000 });
     await atEnd();
     await page.keyboard.press('ArrowDown');
-    await expect(counter(page)).toContainText('1 / 5', { timeout: 20_000 });
+    await landed(page);
+    await expect(counter(page)).toContainText('1 / 5');
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
 
@@ -522,7 +556,8 @@ for (const [width, height] of [
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toContainText(`${sheets} / ${sheets + 1}`, { timeout: 20_000 });
     await page.keyboard.press('ArrowDown');
-    await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
+    await landed(page);
+    await expect(counter(page)).toContainText('2 / 5');
     await expectSeamlessSwap(page, () => trackpad(page, -30), false);
   });
 }
