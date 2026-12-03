@@ -14,6 +14,8 @@ Every UI building block (dropdown, dialog, sheet, popover, button, tooltip, …)
 
 This repository and its issues are public. Never put personal information about the people behind the project, or anything from the real Books (titles, authors, text, illustrations, scans), into code, tests, fixtures, docs, commit messages, issues or PRs. Use placeholders; real content lives only in R2. The same goes for the Owner's personal details: where they live, ID documents, payment and account details, and step-by-step setup of their own accounts (registrar, Google, Cloudflare, Railway); those stay in the private folder outside the repo (`~/books-private`). Naming the domain, the host and the services is fine.
 
+A pre-push hook (`.githooks/pre-push`, installed by `pnpm install`) blocks a push whose commits contain a term from the private denylist `~/books-private/denylist.txt`, one term per line. The list never enters the repo; without it the hook passes.
+
 ## Pull requests
 
 Every ticket ships as its own PR, and the owner reviews and merges it. Only docs from grill sessions go to `main` directly. This replaces `/implement`'s "commit to the current branch" and `/implement-spec`'s single integration branch.
