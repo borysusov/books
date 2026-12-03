@@ -112,6 +112,16 @@ const rich = (message: string) => ({ text: message.replace(/<\/?\w+>/g, ''), tag
 const missing = (messages: typeof en, languages: string) => messages.Edit.missing.replace('{languages}', languages);
 
 /** The strip's visible items sit in one row: their vertical middles within a few px. */
+/** The strip's buttons keep 4 px off its top and bottom edges, so none fills it from edge to edge (#293). */
+async function expectButtonsInset(bar: Locator) {
+  const box = (await bar.boundingBox())!;
+  for (const button of await bar.getByRole('button').filter({ visible: true }).all()) {
+    const b = (await button.boundingBox())!;
+    expect(b.y - box.y, 'space above').toBeGreaterThanOrEqual(4);
+    expect(box.y + box.height - (b.y + b.height), 'space below').toBeGreaterThanOrEqual(4);
+  }
+}
+
 async function expectOneRow(bar: Locator) {
   const items = await bar.locator(':scope > * > *:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
   const middle = (r: DOMRect) => r.top + r.height / 2;
@@ -645,11 +655,13 @@ test.describe('the edit bar’s account menu', () => {
       const box = (await bar.boundingBox())!;
       expect([box.x, box.y, box.width]).toEqual([0, 0, 1280]);
       await expectOneRow(bar);
+      await page.screenshot({ path: `screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-desktop.png` });
       expect(await bar.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderBottomWidth, getComputedStyle(el).boxShadow])).toEqual([
         'rgb(255, 255, 255)',
-        '1px',
+        '0px',
         'none',
       ]);
+      await expectButtonsInset(bar);
       const right = [
         bar.getByRole('button', { name: en.Edit.discard }),
         bar.getByRole('button', { name: en.Edit.publish }),
@@ -708,6 +720,7 @@ test.describe('the edit bar’s account menu', () => {
       await expectOneRow(bar);
       const box = (await bar.boundingBox())!;
       expect([box.x, box.width]).toEqual([0, 390]);
+      await expectButtonsInset(bar);
       // the field's dashed outline (0.25rem + 1 px outside it) stays at least 8 px under the strip
       const field = (await editable.boundingBox())!;
       expect(field.y - 5 - (box.y + box.height)).toBeGreaterThanOrEqual(8);
@@ -732,6 +745,7 @@ test.describe('the edit bar’s account menu', () => {
       await expect(switcher).toHaveText(/^RU/, { useInnerText: true }); // the code shows, the name is still read out
       await page.screenshot({ path: `screenshots/edit-bar-${screen}-ru-phone.png` });
       await expectOneRow(bar);
+      await expectButtonsInset(bar);
       const box = (await bar.boundingBox())!;
       expect([box.x, box.width]).toEqual([0, 390]);
     }
