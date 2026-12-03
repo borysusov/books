@@ -1,4 +1,4 @@
-import { expect, frameBudget, test, type Page } from './test';
+import { expect, frameBudget, test, type Page, type Request } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { hydrated } from './hydrated';
 
@@ -308,9 +308,26 @@ test('on a slow connection, after the Shelf has been idle a moment, the Cover st
   // the Shelf idle a moment: its Covers (AVIF) are in, and the first Pages' web copies (WebP), when it preloads them
   const webp: string[] = [];
   page.on('requestfinished', (r) => r.url().includes(`/books/${one.slug}/`) && r.url().endsWith('.webp') && webp.push(r.url()));
+  const data = new Set<string>(); // the Book's prefetched segments, by URL
+  page.on('requestfinished', (r) => r.url().includes(`/books/${one.slug}?_rsc`) && data.add(r.url()));
+  // ms since the last request other than a prefetch started or ended; 0 while one is on its way
+  let inFlight = 0;
+  let changed = Date.now();
+  const other = (r: Request) => !r.url().includes('?_rsc');
+  page.on('request', (r) => other(r) && (inFlight++, (changed = Date.now())));
+  const done = (r: Request) => other(r) && (inFlight--, (changed = Date.now()));
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  const quiet = () => (inFlight > 0 ? 0 : Date.now() - changed);
   await page.goto('/en');
   await hydrated(page);
   await expect.poll(() => webp.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+  // and the Shelf's prefetch of the Book is in: its data, then the route's code, so the click waits for no request (#239).
+  // e2e serves all from one HTTP/1.1 localhost, 6 connections at a time, so the prefetch queues behind those Pages; in
+  // production the Pages come from the files host (docs/plan.md "Image URLs") and do not hold it up. Next leaves a
+  // repeat of a prefetch open, so "idle" is: the Book's data in, and no other request for a moment.
+  await expect.poll(() => data.size, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => quiet(), { timeout: 10_000 }).toBeGreaterThanOrEqual(500);
   const run = await open(page, one.title);
   await expect(counter(page)).toHaveText(/^2 \/ 5/);
   const turnAt = await turnStart(page);
