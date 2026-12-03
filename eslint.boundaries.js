@@ -50,13 +50,6 @@ export default {
   rules: {
     'boundaries/no-relative-cross-package': 'error',
     'boundaries/ui-from-books-ui': 'error',
-    'no-restricted-imports': [
-      'error',
-      {
-        patterns: [
-          { group: ['@books/*/src', '@books/*/src/**', '@books/*/scripts/**'], message: 'Import a package through its public entry point (see its package.json "exports").' },
-        ],
-      },
-    ],
+    // deep imports (@books/*/src/**) need no rule: package.json "exports" + moduleResolution "bundler" make tsc reject them
   },
 };
