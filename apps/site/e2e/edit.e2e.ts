@@ -244,7 +244,7 @@ test('public Screens stay static: prerendered, never reading the session', async
   }
 });
 
-test('Discard changes, after the confirm, brings back the published text', async ({ page }) => {
+test('Discard changes, after the confirm, brings back the published text', { tag: '@publish' }, async ({ page }) => {
   await page.goto('/en');
   const published = (await page.locator('main > p').textContent())!;
   await page.goto('/en/edit');
@@ -265,7 +265,7 @@ test('Discard changes, after the confirm, brings back the published text', async
 // Publish changes the placeholder store's published intro: it only appends to it, so the seed text the i18n test
 // looks for stays on the page, and publishes it back at the end. Publish copies the whole Draft, so it runs right
 // after the Discard test, which leaves the Draft equal to the published document (tests in a file run in order).
-test('Publish: inactive with nothing to publish, active after an edit; the public home screen shows the new text', async ({ page }) => {
+test('Publish: inactive with nothing to publish, active after an edit; the public home screen shows the new text', { tag: '@publish' }, async ({ page }) => {
   await page.goto('/en');
   const published = (await page.locator('main > p').textContent())!;
   const publish = page.getByRole('button', { name: en.Edit.publish });
@@ -293,7 +293,7 @@ test('Publish: inactive with nothing to publish, active after an edit; the publi
 
 // Runs right after the Publish test, which leaves the Draft equal to the published document; publishes the seed text back.
 // An empty language falls back to another one, as the © line does, so only no text in any Site language hides the link.
-test('the Podcasts link text is edited in place, and with no text in any Site language the link is hidden', async ({ page }) => {
+test('the Podcasts link text is edited in place, and with no text in any Site language the link is hidden', { tag: '@publish' }, async ({ page }) => {
   const publish = page.getByRole('button', { name: en.Edit.publish });
   const field = page.locator('.podcasts .editable');
   const seeded = { ru: 'Подкасты ↗', be: 'Падкасты ↗', pl: 'Podcasty ↗', en: 'Podcasts ↗' };
