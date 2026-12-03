@@ -718,3 +718,64 @@ test.describe('the edit bar’s account menu', () => {
     }
   });
 });
+
+test.describe('neighbouring fields (#260)', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  /** The fields in `scope` that are closer than 8 px to a neighbour, so their outlines (0.25rem outside) would touch. */
+  const crowded = (page: Page, scope: string) =>
+    page.locator(scope).first().evaluate((root) => {
+      const boxes = [...root.querySelectorAll('.editable')].map((el) => [el.className, el.getBoundingClientRect()] as const);
+      const close: string[] = [];
+      for (const [i, [, a]] of boxes.entries())
+        for (const [, b] of boxes.slice(i + 1)) {
+          const gap = Math.max(Math.max(a.left, b.left) - Math.min(a.right, b.right), Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
+          if (gap < 8) close.push(`${Math.round(gap * 10) / 10} px: ${a.top}–${a.bottom} / ${b.top}–${b.bottom}`);
+        }
+      return close;
+    });
+
+  /** The boxes of the fields in `scope`, to check that a hovered or focused field moves nothing. */
+  const boxes = (page: Page, scope: string) =>
+    page.locator(`${scope} .editable`).evaluateAll((els) => els.map((el) => JSON.stringify(el.getBoundingClientRect())));
+
+  for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
+    test(`at ${size} size no two neighbouring fields are closer than 8 px, in every edit form, and focus moves nothing`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const check = async (scope: string, name: string) => {
+        const fields = page.locator(`${scope} .editable`);
+        const before = await boxes(page, scope);
+        expect(before.length).toBeGreaterThan(0);
+        expect.soft(await crowded(page, scope), name).toEqual([]);
+        await fields.first().hover();
+        await page.screenshot({ path: `screenshots/edit-fields-${name}-${size}.png` });
+        for (const field of await fields.all()) {
+          await field.focus();
+          expect(await boxes(page, scope), `${name}: focus moves nothing`).toEqual(before);
+        }
+        await page.locator(':focus').blur();
+      };
+
+      await page.goto('/en/edit');
+      await hydrated(page);
+      await check('main', 'home');
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+
+      await page.goto('/en/edit/books/placeholder-one');
+      await hydrated(page);
+      await check('.book-titles', 'titles');
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+
+      await page.getByRole('button', { name: en.Book.info }).click();
+      await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
+      await check('[role=dialog]', 'book-info');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden();
+
+      await expect(page.locator('.book-counter')).toContainText('1 /');
+      for (let i = 0; i < 3; i++) await page.getByRole('button', { name: en.Book.next }).click();
+      await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+      await check('.end-card', 'end-card');
+    });
+  }
+});
