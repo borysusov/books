@@ -86,3 +86,69 @@ describe('PageTextures.load (#241)', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('PageTextures.prepare (#254)', () => {
+  it('draws a Page in a Worker, so `get` only uploads it; where the Worker fails, `get` draws it itself', async () => {
+    let fail = false;
+    const posted: { url: string; w: number; h: number; r: number[] }[] = [];
+    class FakeBitmap {
+      closed = false;
+      close() {
+        this.closed = true;
+      }
+    }
+    vi.stubGlobal('ImageBitmap', FakeBitmap);
+    vi.stubGlobal('OffscreenCanvas', class {});
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:raster' }));
+    vi.stubGlobal(
+      'Worker',
+      class {
+        private on?: (e: { data: unknown }) => void;
+        addEventListener(type: string, f: (e: { data: unknown }) => void) {
+          if (type === 'message') this.on = f;
+        }
+        postMessage(m: { id: number; url: string; w: number; h: number; r: number[] }) {
+          posted.push(m);
+          setTimeout(() => this.on?.({ data: fail ? { id: m.id } : { id: m.id, bm: new FakeBitmap() } }));
+        }
+      },
+    );
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+        naturalWidth = 300;
+        naturalHeight = 400;
+        decode = () => Promise.resolve();
+      },
+    );
+    const canvases: unknown[] = [];
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const c = { width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage() {} }) };
+        canvases.push(c);
+        return c;
+      },
+    });
+    vi.stubGlobal('screen', { width: 1280, height: 800 });
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const t = new PageTextures({ capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } } as never);
+    await t.load(['https://books.test/p0.webp', 'https://books.test/p1.webp'], () => 600);
+
+    await t.prepare(0, 450, 600, true);
+    expect(posted).toEqual([{ id: expect.any(Number), url: 'https://books.test/p0.webp', w: 450, h: 600, r: [0, 0, 450, 600] }]);
+    const tex = t.get(0, 450, 600, true)!;
+    expect(tex.image).toBeInstanceOf(FakeBitmap);
+    expect(tex.flipY).toBe(false); // the Worker drew it upside down
+    expect(canvases).toEqual([]); // nothing drawn on the main thread
+
+    fail = true;
+    await t.prepare(1, 450, 600);
+    expect(t.get(1, 450, 600)).not.toBeNull();
+    expect(canvases).toHaveLength(1);
+
+    t.dispose();
+    expect((tex.image as FakeBitmap).closed).toBe(true);
+    vi.unstubAllGlobals();
+  });
+});

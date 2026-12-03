@@ -1,4 +1,4 @@
-import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, type WebGLRenderer } from 'three';
+import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Texture, type WebGLRenderer } from 'three';
 import { fillsPage } from './frame';
 import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
@@ -13,6 +13,80 @@ async function loadImage(url: string, priority: 'high' | 'low' | 'auto' = 'auto'
 
 export { pickVariant, type ImageVariant, type PageSource } from './pick';
 
+type Rect = [x: number, y: number, w: number, h: number];
+
+/**
+ * Where a Page's `iw`×`ih` image goes on its `w`×`h` px texture: fitted inside on white ("contain"), stretched when it
+ * has the Page's shape (`fillsPage`), or filling it (`fill`, the Cover's "cover"); on whole CSS px, where the browser
+ * puts an <img> drawn by object-fit: the Switch's static face (#187).
+ */
+function place(iw: number, ih: number, w: number, h: number, fill: boolean, dpr: number): Rect {
+  const s = (fill ? Math.max : Math.min)(w / iw, h / ih);
+  const [dw, dh] = !fill && fillsPage(iw / ih, w / h) ? [w, h] : [iw * s, ih * s];
+  const snap = (v: number) => Math.round(v / dpr) * dpr;
+  const x = snap((w - dw) / 2);
+  const y = snap((h - dh) / 2);
+  return [x, y, snap((w + dw) / 2) - x, snap((h + dh) / 2) - y];
+}
+
+// A Worker that fetches a Page's copy (from the HTTP cache: it is in already) and draws its texture as `get` does,
+// upside down, as WebGL wants it (an ImageBitmap ignores `flipY`). Inline, so no bundler has to find a worker file.
+const RASTER = `onmessage = async ({ data: { id, url, w, h, r } }) => {
+  try {
+    const img = await createImageBitmap(await (await fetch(url)).blob());
+    const c = new OffscreenCanvas(w, h);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.translate(0, h);
+    ctx.scale(1, -1);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, r[0], r[1], r[2], r[3]);
+    img.close();
+    const bm = c.transferToImageBitmap();
+    postMessage({ id, bm }, [bm]);
+  } catch {
+    postMessage({ id });
+  }
+};`;
+let worker: Worker | null | undefined;
+const waiting = new Map<number, (bm: ImageBitmap | null) => void>();
+let lastId = 0;
+const stop = () => {
+  worker = null;
+  for (const done of waiting.values()) done(null);
+  waiting.clear();
+};
+
+/** Page `url` drawn on a `w`×`h` texture at `r`, made in the Worker; null where there is none, or it failed. */
+function raster(url: string, w: number, h: number, r: Rect): Promise<ImageBitmap | null> {
+  if (worker === undefined) {
+    try {
+      worker = typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' ? null : new Worker(URL.createObjectURL(new Blob([RASTER], { type: 'text/javascript' })));
+    } catch {
+      worker = null; // a Content Security Policy without blob: workers
+    }
+    worker?.addEventListener('message', ({ data }: MessageEvent<{ id: number; bm?: ImageBitmap }>) => {
+      waiting.get(data.id)?.(data.bm ?? null);
+      waiting.delete(data.id);
+    });
+    worker?.addEventListener('error', stop);
+  }
+  if (!worker) return Promise.resolve(null);
+  const id = ++lastId;
+  const w0 = worker;
+  return new Promise((done) => {
+    waiting.set(id, done);
+    w0.postMessage({ id, url, w, h, r });
+  });
+}
+
+const drop = (tex: Texture) => {
+  tex.dispose();
+  if (typeof ImageBitmap !== 'undefined' && tex.image instanceof ImageBitmap) tex.image.close();
+};
+
 /**
  * Page textures rasterised at the exact device-pixel size of the page, so a page at rest maps one
  * texel to one pixel (sharp), with mipmaps and anisotropy for the curved part. A Page's image is fitted
@@ -21,7 +95,7 @@ export { pickVariant, type ImageVariant, type PageSource } from './pick';
  */
 export class PageTextures {
   private imgs: (HTMLImageElement | null)[] = [];
-  private cache = new Map<number, { key: string; tex: CanvasTexture }>();
+  private cache = new Map<number, { key: string; tex: Texture }>();
   private renderer: WebGLRenderer;
   private sources: ImageVariant[][] = [];
   /** The copy each Page shows, or is loading. */
@@ -88,7 +162,8 @@ export class PageTextures {
           return false;
         }
         this.imgs[i] = img;
-        this.cache.get(i)?.tex.dispose();
+        const hit = this.cache.get(i);
+        if (hit) drop(hit.tex);
         this.cache.delete(i);
         return true;
       }),
@@ -111,42 +186,59 @@ export class PageTextures {
     return this.urls.length;
   }
 
-  get(i: number, w: number, h: number, fill = false, dpr = 1): CanvasTexture | null {
+  /**
+   * Page i's texture for a `w`×`h` px Page, made off the main thread (fetched, decoded and drawn in a Worker), so `get`
+   * only uploads it: drawn on the main thread, each costs a host's animation a frame (the Opening's grow, #254).
+   * Where there is no Worker or OffscreenCanvas, or it fails, `get` draws it as before.
+   */
+  async prepare(i: number, w: number, h: number, fill = false, dpr = 1): Promise<void> {
+    const img = this.imgs[i];
+    const key = `${w}x${h}`;
+    if (!img || w < 1 || h < 1 || this.cache.get(i)?.key === key) return;
+    const bm = await raster(img.src, w, h, place(img.naturalWidth || w, img.naturalHeight || h, w, h, fill, dpr));
+    if (!bm) return;
+    // a later load or upgrade took over, or `get` drew it meanwhile
+    if (this.imgs[i] !== img || this.cache.get(i)?.key === key) return bm.close();
+    const hit = this.cache.get(i);
+    if (hit) drop(hit.tex);
+    const tex = this.texture(new Texture(bm));
+    tex.flipY = false; // drawn upside down already
+    tex.needsUpdate = true;
+    this.cache.set(i, { key, tex });
+  }
+
+  get(i: number, w: number, h: number, fill = false, dpr = 1): Texture | null {
     const img = this.imgs[i];
     if (!img || w < 1 || h < 1) return null;
     const key = `${w}x${h}`;
     const hit = this.cache.get(i);
     if (hit?.key === key) return hit.tex;
-    hit?.tex.dispose();
+    if (hit) drop(hit.tex);
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, w, h);
-    const iw = img.naturalWidth || w;
-    const ih = img.naturalHeight || h;
-    const s = (fill ? Math.max : Math.min)(w / iw, h / ih);
-    const [dw, dh] = !fill && fillsPage(iw / ih, w / h) ? [w, h] : [iw * s, ih * s];
-    // on whole CSS px, where the browser puts an <img> drawn by object-fit: the Switch's static face (#187)
-    const snap = (v: number) => Math.round(v / dpr) * dpr;
-    const x = snap((w - dw) / 2);
-    const y = snap((h - dh) / 2);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, x, y, snap((w + dw) / 2) - x, snap((h + dh) / 2) - y);
-    const tex = new CanvasTexture(canvas);
+    ctx.drawImage(img, ...place(img.naturalWidth || w, img.naturalHeight || h, w, h, fill, dpr));
+    const tex = this.texture(new CanvasTexture(canvas));
+    this.cache.set(i, { key, tex });
+    return tex;
+  }
+
+  private texture(tex: Texture): Texture {
     tex.colorSpace = SRGBColorSpace;
     tex.generateMipmaps = true;
     tex.minFilter = LinearMipmapLinearFilter;
     tex.magFilter = LinearFilter;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    this.cache.set(i, { key, tex });
     return tex;
   }
 
   dispose(): void {
-    for (const { tex } of this.cache.values()) tex.dispose();
+    for (const { tex } of this.cache.values()) drop(tex);
     this.cache.clear();
   }
 }

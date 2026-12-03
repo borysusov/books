@@ -16,12 +16,29 @@ vi.mock('three', async (actual) => ({
     compileAsync() {
       return Promise.resolve();
     }
-    capabilities = { maxTextureSize: 4096 };
+    capabilities = { maxTextureSize: 4096, getMaxAnisotropy: () => ((this.queries++), 16) };
+    queries = 0;
+    resized = 0;
+    ratio = 1;
+    size = [0, 0];
     setClearColor() {}
-    setPixelRatio() {}
-    setSize() {
-      if (this.lost) throw new Error('drawn on a released WebGL context');
+    getPixelRatio() {
+      return this.ratio;
     }
+    setPixelRatio(r: number) {
+      this.ratio = r;
+      this.resized++;
+    }
+    getSize(t: { set: (x: number, y: number) => unknown }) {
+      return t.set(this.size[0]!, this.size[1]!);
+    }
+    setSize(w: number, h: number) {
+      if (this.lost) throw new Error('drawn on a released WebGL context');
+      this.size = [w, h];
+      this.resized++;
+    }
+    initTexture() {}
+    clearDepth() {}
     render() {
       if (this.lost) throw new Error('drawn on a released WebGL context');
     }
@@ -80,5 +97,44 @@ describe('warmUp (#239)', () => {
     expect(WebGLRenderer.made).toBe(made);
     new Viewer({ container: container() }); // no spare left: a viewer still gets one
     expect(WebGLRenderer.made).toBe(made + 1);
+  });
+
+  it('also makes the GPU query and the screen-sized drawing buffer, so the first layout and texture wait on neither (#254)', () => {
+    warmUp();
+    const v = new Viewer({ container: container() });
+    const r = v['renderer'] as unknown as { queries: number; resized: number };
+    expect(r.queries).toBe(1);
+    const resized = r.resized;
+    v.layout();
+    v.layout();
+    expect(r.resized).toBe(resized);
+  });
+});
+
+describe('Viewer.setPages (#254)', () => {
+  it('has the first Pages drawn off the main thread, and only then uploads each, one a frame', async () => {
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+    const v = new Viewer({ container: container() });
+    v.layout();
+    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
+      v.textures.urls = ['p0', 'p1', 'p2', 'p3', 'p4'];
+    });
+    const ready = new Set<number>();
+    const prepare = vi.spyOn(v.textures, 'prepare').mockImplementation(async (i) => {
+      await new Promise((r) => setTimeout(r, 5));
+      ready.add(i);
+    });
+    const drawnBefore: number[] = [];
+    vi.spyOn(v.textures, 'get').mockImplementation((i) => {
+      if (!ready.has(i)) drawnBefore.push(i);
+      return null;
+    });
+
+    await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4']);
+
+    expect(prepare.mock.calls.map(([i]) => i)).toEqual([0, 1, 2]); // the Cover and the next Turn's Pages
+    expect(drawnBefore).toEqual([]); // `get` would draw a Page not prepared on the main thread
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    v.dispose();
   });
 });

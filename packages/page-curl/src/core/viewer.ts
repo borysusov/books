@@ -125,9 +125,15 @@ export function warmUp(dprCap = DEFAULTS.dprCap): void {
   const aa = antialias(dprCap);
   if (usable(aa)) return;
   release(spare?.renderer);
-  spare = { renderer: makeRenderer(aa), aa };
+  const r = makeRenderer(aa);
+  spare = { renderer: r, aa };
+  // and what the first Page texture and layout would do inside that animation: a GPU query that waits for the GPU
+  // (~20 ms while a View Transition runs, #254), and the drawing buffer, as large as the screen (`layout`)
+  r.capabilities.getMaxAnisotropy();
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+  r.setSize(window.innerWidth + 1, window.innerHeight + 1, false);
   // in parallel where the GPU driver can (KHR_parallel_shader_compile), so the page keeps its frames meanwhile
-  void spare.renderer.compileAsync(new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1))), new PerspectiveCamera()).catch(() => {});
+  void r.compileAsync(new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1))), new PerspectiveCamera()).catch(() => {});
 }
 
 function takeRenderer(dprCap: number): WebGLRenderer {
@@ -245,9 +251,13 @@ export class Viewer {
     await this.textures.load(pages, () => this.measure()?.pageLong ?? 0, near, () => this.opening || this.draw());
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, index);
-    // those Pages' textures, one a frame: made in one task they would cost a host's animation (the Opening,
-    // which the viewer starts under, #239) several frames at once
-    for (let i = Math.max(0, at - 1); i < Math.min(this.textures.count, at + 3); i++) {
+    // those Pages' textures, drawn off the main thread, then uploaded one a frame: made on it, or in one task, they
+    // would cost a host's animation (the Opening, which the viewer starts under, #239, #254) frames
+    const first: number[] = [];
+    for (let i = Math.max(0, at - 1); i < Math.min(this.textures.count, at + 3); i++) first.push(i);
+    await Promise.all(first.map((i) => this.prepare(i)));
+    if (this.disposed) return this.textures.dispose(); // the ones that came in after it closed
+    for (const i of first) {
       const t = this.tex(i);
       if (t) this.renderer.initTexture(t);
       await new Promise(requestAnimationFrame);
@@ -313,6 +323,12 @@ export class Viewer {
   /** Start the on-demand loop (it stops by itself when nothing moves). */
   wake(): void {
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /** Makes `tex(page)` off the main thread. */
+  private prepare(page: number): Promise<void> {
+    const [w, h] = page === 0 ? this.view.coverPx : this.view.pagePx;
+    return this.textures.prepare(page, w, h, page === 0, this.view.dpr);
   }
 
   /** Texture of Page i at the current device-pixel size; the Cover (0) fills its Board. */
@@ -385,8 +401,12 @@ export class Viewer {
     v.boxW = bw;
     v.boxH = bh;
     v.dpr = Math.min(window.devicePixelRatio || 1, p.dprCap);
-    this.renderer.setPixelRatio(v.dpr);
-    this.renderer.setSize(screenW, screenH, false);
+    // only when they change: each call makes the canvas a new drawing buffer (~10 ms for a screen, #254)
+    const size = this.renderer.getSize(new Vector2());
+    if (this.renderer.getPixelRatio() !== v.dpr || size.x !== screenW || size.y !== screenH) {
+      this.renderer.setPixelRatio(v.dpr);
+      this.renderer.setSize(screenW, screenH, false);
+    }
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
     const coverCssW = this.coverAspect ? coverWidth(h, board, this.coverAspect) : pageCssW + board;
