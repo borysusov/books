@@ -344,7 +344,8 @@ const pressAt = async (page: Page, x: number, y: number) => {
   const at = (x: number, y: number) => [b.x + b.width * x, b.y + b.height * y] as const;
   await page.mouse.move(...at(x, y));
   await page.mouse.down();
-  return (x: number, y: number, steps = 12) => page.mouse.move(...at(x, y), { steps });
+  // few steps: each waits for a frame, ~1 s in CI's software WebGL (#276)
+  return (x: number, y: number, steps = 3) => page.mouse.move(...at(x, y), { steps });
 };
 
 /** A vertical drag on the Book from height `from` to `to` (fractions of its box), held still before release: no flick. */
