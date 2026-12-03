@@ -357,8 +357,9 @@ function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean;
     ) : (
       <EndCard {...book.end} still={still} />
     );
-  // the Board's outline: the right half of a Spread until the Cover is turned (its back is the left half's Board)
-  const from = !spread ? x : left === null ? x + w / 2 : x + pageW - coverW;
+  // the Board's outline: the right half of a Spread until the Cover is turned (its back is the left half's Board, as
+  // wide as the right one, #207)
+  const from = !spread ? x : left === null ? x + w / 2 : x - board;
   const outline = { left: from, top: y - board, width: x + w + board - from, height: h + 2 * board };
   return (
     <div className="face-board" data-spread={(spread && left !== null) || undefined} style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties}>

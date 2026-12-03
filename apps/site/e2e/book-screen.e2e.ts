@@ -6,6 +6,7 @@ import { endonyms } from '../src/i18n/routing';
 import { DEFAULTS } from '@books/page-curl';
 import { BOARD } from '@books/page-curl/frame';
 import { readFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { hydrated } from './hydrated';
 
@@ -189,6 +190,105 @@ for (const [name, path, slug, viewport] of [
       const spine = Math.max(0, p.x - b * 0.75);
       if (path === one) expect(near(await mean(page, { x: spine, y: p.y + p.height * 0.25, width: Math.min(b * 0.5, p.x - spine), height: p.height * 0.5 }), board)).toBe(false);
     }
+  });
+}
+
+/** A screenshot of `box` in device px, as linear RGB rows: `px[y][x] = [r, g, b]`. */
+const pixels = async (page: Page, box: { x: number; y: number; width: number; height: number }) => {
+  const png = (await page.screenshot({ clip: box })).toString('base64');
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
+    c.drawImage(img, 0, 0);
+    const d = c.getImageData(0, 0, img.width, img.height).data;
+    const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return Array.from({ length: img.height }, (_, y) => Array.from({ length: img.width }, (_, x) => [0, 1, 2].map((ch) => lin(d[4 * (y * img.width + x) + ch]!))));
+  }, png);
+};
+
+/** A PNG of `w` × `h` px in one colour. */
+const plainPng = (w: number, h: number, rgb: readonly [number, number, number]) => {
+  const chunk = (type: string, data: Buffer) => {
+    const c = Buffer.alloc(12 + data.length);
+    c.writeUInt32BE(data.length);
+    c.write(type, 4);
+    data.copy(c, 8);
+    c.writeUInt32BE(crc32(c.subarray(4, 8 + data.length)), 8 + data.length);
+    return c;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2], 8); // 8-bit RGB
+  const row = Buffer.from([0, ...Array.from({ length: 3 * w }, (_, i) => rgb[i % 3]!)]);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([signature, chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array<Buffer>(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+};
+
+/**
+ * #207, in a Spread: the Board's width left and right of the Pages (device px, along a row across the Book at
+ * mid-height), and how far the columns along the spine (2 CSS px either side) are from those 5 to 8 px away, down the
+ * middle half of the Pages (linear light). With plain Pages any difference there is the spine's line.
+ */
+const spreadEdges = async (page: Page, hex: string) => {
+  const p = await pageBox(page);
+  const b = Math.floor(BOARD * p.width);
+  const row = (await pixels(page, { x: p.x - p.width - 3 * b, y: p.y + p.height / 2, width: 2 * p.width + 6 * b, height: 1 }))[0]!;
+  const board = row.map((c) => near(c, hex));
+  const run = (from: number, step: number) => {
+    let i = from;
+    while (!board[i]) i += step; // the background outside the Book
+    const start = i;
+    while (board[i]) i += step;
+    return Math.abs(i - start);
+  };
+  const spine = await pixels(page, { x: p.x - 8, y: p.y + p.height * 0.25, width: 16, height: p.height * 0.5 });
+  const dpr = spine[0]!.length / 16;
+  const cols = spine[0]!.map((_, x) => spine.reduce((s, r) => s + r[x]!.reduce((a, v) => a + v, 0), 0) / spine.length / 3);
+  const at = (css: number) => cols[Math.floor((8 + css) * dpr)]!;
+  const around = [-8, -7, -6, -5, 5, 6, 7].map(at);
+  const base = around.reduce((a, v) => a + v, 0) / around.length;
+  const seam = Math.max(...[-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5].map((css) => Math.abs(at(css) - base)));
+  return { left: run(0, 1), right: run(row.length - 1, -1), seam };
+};
+
+// 1.25: a zoomed page or a scaled screen puts the spine across a device pixel, where the line showed (#207)
+for (const dpr of [1, 1.25, 2]) {
+  test(`a Spread's Board is as wide on the left as on the right, and nothing marks the spine, at rest and after a Turn, DPR ${dpr} (#207)`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: sizes.desktop, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    // plain Pages (the placeholders' own border would draw a line at the spine): the Pages' shape, at the copy's size
+    await page.route(/\/books\/placeholder-two\/[0-9a-f]+-(\d+)\.(webp|avif)$/, (route) => {
+      const long = Number(/-(\d+)\.\w+$/.exec(route.request().url())![1]);
+      return route.fulfill({ contentType: 'image/png', body: plainPng(Math.round(long * 0.75), long, [232, 228, 220]) });
+    });
+    await open(page, two, sizes.desktop);
+    const hex = endCardColours(toneOf('placeholder-two'))['--end-board'];
+    const check = async (at: string, spine = true) => {
+      const e = await spreadEdges(page, hex);
+      expect(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
+      if (spine) expect(e.seam, `${at}: ${JSON.stringify(e)}`).toBeLessThan(0.01);
+    };
+    for (let i = 1; i <= 3; i++) {
+      await turn(page, i, 3); // two Spreads, then the End card (a Page against the card: an edge of its own)
+      if (i === 1) {
+        // the spine and the Board round it, for the PR's before/after
+        const p = await pageBox(page);
+        await page.screenshot({ path: `screenshots/spine-dpr${dpr}.png`, clip: { x: p.x - 24, y: p.y - 24, width: 48, height: 72 } });
+      }
+      await check(`Turn ${i}`, i < 3);
+    }
+    // an animated Turn back, once it has landed: the still image is shown again under the canvas
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await prev(page).click();
+    await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true'); // the Turn is counted
+    await expect(async () => {
+      await expect(page.locator('.book-still')).toBeVisible(); // landed: the still image is under the canvas again
+      await check('after an animated Turn');
+    }).toPass();
+    await context.close();
   });
 }
 

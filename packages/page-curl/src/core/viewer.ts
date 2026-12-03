@@ -78,6 +78,7 @@ const uniforms = () => ({
   uBoard: { value: new Color() },
   uCorner: { value: new Vector2() },
   uRect: { value: new Vector3() },
+  uCoverW: { value: 1 },
   uSpine: { value: 0 },
   uFrame: { value: 0 },
   uPageX: { value: 0 },
@@ -362,10 +363,10 @@ export class Viewer {
     // the front Board: as tall as the Board's outline, its own shape across, from the spine (x = 0)
     this.coverGeo = new PlaneGeometry(C, H + 2 * B, sx, sy).translate(C / 2, H / 2, 0);
     for (const m of this.sheetPool) m.geometry = this.sheetGeo;
-    // the Pages underneath lie in the Board, the left one mirrored in the Cover's back
-    for (const [m, w, dir] of [[this.underRight, 1 + B, 1], [this.underLeft, C, -1]] as const) {
+    // the Pages underneath lie in the Board, the left one mirrored: the Cover's back is as wide as the right Board (#207)
+    for (const [m, dir] of [[this.underRight, 1], [this.underLeft, -1]] as const) {
       m.geometry.dispose();
-      m.geometry = new PlaneGeometry(w, H + 2 * B).translate((dir * w) / 2, H / 2, 0);
+      m.geometry = new PlaneGeometry(1 + B, H + 2 * B).translate((dir * (1 + B)) / 2, H / 2, 0);
     }
   }
 
@@ -393,9 +394,10 @@ export class Viewer {
     const p = this.params;
     const { pageH: H, board: B, coverW: C, corner } = this.view;
     u.uSize.value.set(1, H);
-    // the Board's outline with its rounded corners; the Cover's own, as on the Shelf (#198)
+    // the Board's outline with its rounded corners; the Cover's front its own, as on the Shelf (#198)
     const cover = sheet === 0;
-    u.uRect.value.set(cover ? C : 1 + B, -B, H + B);
+    u.uRect.value.set(1 + B, -B, H + B);
+    u.uCoverW.value = C;
     u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
     u.uSpine.value = cover ? this.view.spine : 0;
     u.uBoard.value.copy(this.boardColour);
@@ -452,7 +454,6 @@ export class Viewer {
     ul.uHasTex.value = lt ? 1 : 0;
     ul.uSeeThrough.value = seeThrough ? 1 : 0;
     ul.uFrame.value = left >= 0 ? 1 : 0; // the Cover's back, once it is turned
-    ul.uRect.value.x = this.view.coverW;
     ul.uPageX.value = -1;
     ul.uBackWhite.value = p.backWhite;
     ul.uBackShade.value = p.backShade;
