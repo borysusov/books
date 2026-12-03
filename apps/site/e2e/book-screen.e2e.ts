@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
-import { E2E_CONTACT } from '../playwright.config';
+import { E2E_CONTACT, E2E_GPU } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { DEFAULTS } from '@books/page-curl';
 import { BOARD } from '@books/page-curl/frame';
@@ -254,6 +254,8 @@ const spreadEdges = async (page: Page, hex: string) => {
 // 1.25: a zoomed page or a scaled screen puts the spine across a device pixel, where the line showed (#207)
 for (const dpr of [1, 1.25, 2]) {
   test(`a Spread's Board is as wide on the left as on the right, and nothing marks the spine, at rest and after a Turn, DPR ${dpr} (#207)`, async ({ browser }) => {
+    // on a real GPU at 1.25 a faint line shows at the spine after a Turn (#279); software WebGL draws none
+    test.fail(E2E_GPU && dpr === 1.25, 'the spine line on real GPUs (#279)');
     const context = await browser.newContext({ viewport: sizes.desktop, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
     const page = await context.newPage();
     // plain Pages (the placeholders' own border would draw a line at the spine): the Pages' shape, at the copy's size
