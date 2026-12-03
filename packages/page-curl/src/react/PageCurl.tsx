@@ -93,6 +93,14 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
     if (v) v.ctrl.onVertical = hasVertical ? (d) => onVertical.current?.(d) : undefined;
   }, [hasVertical]);
 
+  // before the first layout, which builds the Sheets' geometry to the Page's shape: not twice on a mount (#254)
+  useEffect(() => {
+    const v = viewer.current;
+    if (!v) return;
+    v.aspect = aspect;
+    v.coverAspect = coverAspect;
+  }, [aspect, coverAspect]);
+
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
@@ -104,8 +112,6 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
-    v.aspect = aspect;
-    v.coverAspect = coverAspect;
     void v.setPages(pages, start.current);
   }, [pages, aspect, coverAspect]);
 
