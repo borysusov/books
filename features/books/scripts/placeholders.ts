@@ -26,7 +26,8 @@ for (const [i, book] of BOOKS.entries()) {
     id: `b${i + 1}`,
     ...b,
     status: 'published',
-    titleTranslation: { en: `Placeholder Book ${i + 1}` },
+    // placeholder-three has no Translated title, so its Title rows differ from placeholder-two's (#253)
+    titleTranslation: b.slug === 'placeholder-three' ? {} : { en: `Placeholder Book ${i + 1}` },
     description: { en: 'A placeholder Book for development.', ru: 'Книга-заглушка для разработки.' },
     shelfOrder: i,
   });
