@@ -11,7 +11,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "frames": "playwright test -c playwright.frames.config.ts"
+    "e2e:real": "E2E_REAL=1 playwright test",
+    "frames": "playwright test -c playwright.frames.config.ts",
+    "frames:check": "node scripts/frames-check.mjs"
   },
   "dependencies": {
     "@books/auth": "workspace:*",

@@ -1,4 +1,6 @@
-import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page, type PageScreenshotOptions } from '@playwright/test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export * from '@playwright/test';
 
@@ -7,7 +9,23 @@ export * from '@playwright/test';
  * (#210): a test passes while the page throws otherwise. It watches the test's own context and any context the test
  * opens with `browser.newContext`. Every e2e file imports `test` and `expect` from here.
  */
-export const test = base.extend<{ pageErrors: void }>({
+export const test = base.extend<{ pageErrors: void }, { realScreenshots: void }>({
+  // `pnpm e2e:real` (#273): a screenshot a test saves goes to the temp folder, never to `screenshots/` in the repo
+  realScreenshots: [
+    async ({ browser }, use) => {
+      if (process.env.E2E_REAL) {
+        const page = await browser.newPage();
+        const proto = Object.getPrototypeOf(page) as Page;
+        const shot = proto.screenshot;
+        proto.screenshot = function (this: Page, o?: PageScreenshotOptions) {
+          return shot.call(this, o?.path ? { ...o, path: join(tmpdir(), 'books-e2e-real-results', o.path) } : o);
+        };
+        await page.close();
+      }
+      await use();
+    },
+    { scope: 'worker', auto: true },
+  ],
   pageErrors: [
     async ({ context, browser }, use) => {
       const errors: string[] = [];
