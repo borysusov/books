@@ -148,9 +148,9 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
   await expect(mail).toHaveAttribute('data-clicked');
 });
 
-/** A Book as the seed stored it (`features/books/.store`, filled by the web server's seed). */
+/** A Book as the seed stored it (`features/books/placeholder-store`, copied for the web server). */
 const stored = (slug: string) =>
-  (JSON.parse(readFileSync('../../features/books/.store/content/published.json', 'utf8')).books as { slug: string; tone: string; spine?: { colour: string } }[]).find(
+  (JSON.parse(readFileSync('../../features/books/placeholder-store/content/published.json', 'utf8')).books as { slug: string; tone: string; spine?: { colour: string } }[]).find(
     (b) => b.slug === slug,
   )!;
 const toneOf = (slug: string) => stored(slug).tone;

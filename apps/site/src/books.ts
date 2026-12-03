@@ -4,7 +4,7 @@ import { cacheTag } from 'next/cache';
 import { resolve } from 'node:path';
 
 // `r2` in production (docs/plan.md, "Deploy"); in development a local folder, by default the placeholder store
-// filled by `pnpm --filter @books/books seed`. Production writes nothing to disk (Railway's is ephemeral).
+// copied by `pnpm --filter @books/books seed`. Production writes nothing to disk (Railway's is ephemeral).
 const spec = process.env.BOOKS_STORE ?? '../../features/books/.store';
 export const { content, publicStore } = openStore(spec === 'r2' ? spec : resolve(/*turbopackIgnore: true*/ spec));
 

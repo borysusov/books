@@ -1,10 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export const E2E_SESSION_SECRET = 'e2e-only-secret-e2e-only-secret-e2e-only';
 export const E2E_OWNER = 'owner@example.com';
 export const E2E_CONTACT = 'contact@example.com';
 
 const port = Number(process.env.E2E_PORT ?? 3100); // override to run worktrees side by side
+// a fresh copy of the committed placeholder store per run, as Edit mode tests write its Draft and Publish
+const store = join(tmpdir(), `books-e2e-store-${port}`);
 
 export default defineConfig({
   testDir: 'e2e',
@@ -24,8 +28,9 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]] : 'list',
   use: { baseURL: `http://localhost:${port}`, ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
   webServer: {
-    // placeholder Books in the local store, then a production build with the pseudo-language switched on
-    command: `pnpm --filter @books/books seed && next build && next start -p ${port}`,
+    // a fresh copy of the placeholder Books (`pnpm --filter @books/books placeholders` regenerates them), then a
+    // production build with the pseudo-language switched on
+    command: `rm -rf ${store} && cp -R ../../features/books/placeholder-store ${store} && next build && next start -p ${port}`,
     // a throwaway session secret and a placeholder Allow-list, so e2e can seal its own session; no Google client;
     // a placeholder contact address (the End card without one is checked by hand: it is baked into the static build);
     // always the placeholder store, even when .env.local points BOOKS_STORE at the Owner's private Books
@@ -34,10 +39,10 @@ export default defineConfig({
       SESSION_SECRET: E2E_SESSION_SECRET,
       OWNER_EMAILS: E2E_OWNER,
       CONTACT_EMAIL: E2E_CONTACT,
-      BOOKS_STORE: '../../features/books/.store',
+      BOOKS_STORE: store,
     },
     url: `http://localhost:${port}/en`,
     reuseExistingServer: !process.env.CI,
-    timeout: 300_000, // seed (AVIF up to 4096 px, one thread) + a production build: ~3 min on a CI runner
+    timeout: 300_000, // a production build, on a loaded machine
   },
 });
