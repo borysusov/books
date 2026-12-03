@@ -223,6 +223,11 @@ type Props = {
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
+  /**
+   * While the cube stands in: the Book the screen is on, as the Titles and dots show it. The counter shows its
+   * remembered position, not this viewer's: the viewer changes Book only once the cube settles (#220).
+   */
+  counterBook?: { slug: string; pages: number; layout: 'single' | 'spread' };
   /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
   onReady?(): void;
   /** A vertical drag on the Book (the Switch); the axis locks at the drag threshold. */
@@ -315,8 +320,17 @@ export function EndCard({ hidden, still, tone, notes, contact, edit }: End & { h
   );
 }
 
+/**
+ * The counter's "n / m" for a Book of `pages` faces with `pagesShown` shown: its steps are every Sheet turned and the
+ * Cover before them; the End card is the last (docs/plan.md "Counter").
+ */
+const counterAt = (pagesShown: number, pages: number, spread: boolean) => {
+  const { turned, end } = openAt(pagesShown, pages, spread);
+  return { n: turned + 1, m: openAt(pages, pages, spread).turned + 1, end, spread };
+};
+
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, cover, aspect, layout, pages, end, switching = false, onReady, onVerticalDrag, children, face }: Props) {
+export function BookViewer({ slug, cover, aspect, layout, pages, end, switching = false, counterBook, onReady, onVerticalDrag, children, face }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -348,9 +362,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
   useLayoutEffect(() => catchUp(), []);
-  // the steps of the counter: every Sheet turned, and the Cover before them; the End card is the last (docs/plan.md "Counter")
-  const steps = openAt(pages.length, pages.length, spread).turned + 1;
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
+  const counter = counterBook ? counterAt(remembered.get(counterBook.slug) ?? 0, counterBook.pages, counterBook.layout === 'spread' && wide) : counterAt(pagesShown, pages.length, spread);
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself as soon as the curl is in (#161).
   // Taken once no View Transition runs: the curl starts then (useAfterTransition)
   const openCover = useRef(false);
@@ -429,13 +442,13 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
         </Button>
         <p className="book-counter secondary" aria-live="polite">
           {/* from the first frame on a remembered position, under its still image (the Opening, #157) */}
-          {(ready || remembered.has(slug)) && (
+          {(ready || remembered.has(slug) || counterBook) && (
             <>
               <span aria-hidden>
-                {turned + 1} / {steps}
+                {counter.n} / {counter.m}
               </span>
               {/* on the End card screen readers hear its title, not "Page 5 of 5" */}
-              <span className="sr-only">{atEnd ? t('endTitle') : t(spread ? 'spread' : 'page', { n: turned + 1, m: steps })}</span>
+              <span className="sr-only">{counter.end ? t('endTitle') : t(counter.spread ? 'spread' : 'page', { n: counter.n, m: counter.m })}</span>
             </>
           )}
         </p>
