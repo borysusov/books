@@ -88,6 +88,9 @@ test('frame strips of the Opening, the Cover Turn, Page Turns, a Switch, both bo
   await strip(page, 'switch', () => page.keyboard.press('ArrowDown'));
 
   await visit(page, '/en/books/placeholder-three');
+  // a second Switch asked for while the first cube turns runs once it settles (#291)
+  await strip(page, 'switch-twice', () => page.keyboard.press('ArrowUp').then(() => page.keyboard.press('ArrowUp')));
+  await visit(page, '/en/books/placeholder-three');
   await strip(page, 'bounce-last', () => page.keyboard.press('ArrowDown'));
   await strip(page, 'book-info-open', () => page.getByRole('button', { name: 'About this book' }).click());
   await strip(page, 'book-info-close', () => page.keyboard.press('Escape'));
