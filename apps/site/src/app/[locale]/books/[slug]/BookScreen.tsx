@@ -69,11 +69,14 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   /** The Book in the viewer: it changes only once the cube has settled, so the rest of a Book loads after it. */
   const [shown, setShown] = useState(start);
   const [switching, setSwitching] = useState<Switching | null>(null);
+  /** The last Switch left an open Book: the Book it landed on opens as it arrives, if it is closed (#238). */
+  const [opens, setOpens] = useState(false);
   // back on the Book of its URL whenever the Shelf shows (ForgetPositions); in render, as a hidden Screen has no effects
   const [reset] = useState(() => () => {
     setIndex(start);
     setShown(start);
     setSwitching(null);
+    setOpens(false);
   });
   screenResets.add(reset);
   const cube = useRef<HTMLDivElement>(null);
@@ -100,6 +103,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
       if (target.current === 0) return setSwitching(null);
       setSwitching({ ...sw, settled: true });
       setShown(sw.to);
+      setOpens((remembered.get(books[sw.from]!.slug) ?? 0) > 0);
     };
     if (reduce) return settle();
     setSwitching({ ...sw, settled: false });
@@ -280,7 +284,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           {!edit && !translated && <p aria-hidden>{'\u00a0'}</p>}
         </div>
         <div ref={main} className="book-main">
-          <BookViewer key={viewing.slug} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} counterBook={switching ? { slug: book.slug, pages: book.pages.length, layout: book.layout } : undefined} onReady={onReady} onVerticalDrag={onVerticalDrag} face={(box) => face(shown, box, true)}>
+          <BookViewer key={viewing.slug} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} opens={opens} counterBook={switching ? { slug: book.slug, pages: book.pages.length, layout: book.layout } : undefined} onReady={onReady} onVerticalDrag={onVerticalDrag} face={(box) => face(shown, box, true)}>
             {switching && (
               <div ref={cube} className="cube" aria-hidden inert data-rest={switching.settled ? 'to' : undefined} style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
                 <div className="cube-body">
