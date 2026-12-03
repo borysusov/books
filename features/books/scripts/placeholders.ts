@@ -1,7 +1,8 @@
 // Usage: node scripts/placeholders.ts <placeholder-svg-dir> <originals-dir>
 // Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/`), and `site.json`, from the SVGs
-// `page-curl-placeholders` generated (placeholder-00 is the Cover). Placeholders only: real Books
-// never go in this repo.
+// `page-curl-placeholders` generated (placeholder-00 is the Cover), in the shapes of the real Books from `shapes.json`
+// (scripts/shapes.ts, #272): Page and Cover size, empty text fields, Paper tint. Placeholders only: real Books never go
+// in this repo.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { bookJsonSchema, siteJsonSchema } from '../src/index.ts';
@@ -9,41 +10,56 @@ import { bookJsonSchema, siteJsonSchema } from '../src/index.ts';
 const [svgDir, originalsDir] = process.argv.slice(2);
 if (!svgDir || !originalsDir) throw new Error('usage: placeholders.ts <placeholder-svg-dir> <originals-dir>');
 const svgs = (await readdir(svgDir)).filter((f) => /^placeholder-\d+\.svg$/.test(f));
-
+type Shape = {
+  layout: 'single' | 'spread';
+  previewCount: number;
+  pages: number;
+  cover: [number, number];
+  page: [number, number];
+  noTitleTranslation: boolean;
+  noDescription: boolean;
+  paperTint?: string;
+};
+const shapes: Shape[] = JSON.parse(await readFile(new URL('../shapes.json', import.meta.url), 'utf8'));
+// One placeholder per shape, in Shelf order: the real Books are final (#272).
 // `cover`: the Cover's background, so each Book gets its own tone (#73): a dark, a mid and a light one; `spine`: a band
-// along the Cover's spine, 14% of its width, which the Board takes at the spine (#208); the light one has none
+// along the Cover's spine, 14% of its width, which the Board takes at the spine (#208); the light one has none.
 const BOOKS = [
-  { slug: 'placeholder-one', language: 'ru', layout: 'single', previewCount: 2, title: 'Книга-заглушка', cover: '#1f5f8b', spine: '#d9a441' },
-  { slug: 'placeholder-two', language: 'be', layout: 'spread', previewCount: 2, title: 'Кніга-заглушка', cover: '#6b8e4e', spine: '#c4572a' },
-  { slug: 'placeholder-three', language: 'ru', layout: 'single', previewCount: 3, title: 'Ещё одна заглушка', cover: '#ead9a0' },
+  { slug: 'placeholder-one', language: 'ru', title: 'Книга-заглушка', cover: '#1f5f8b', spine: '#d9a441' },
+  { slug: 'placeholder-two', language: 'be', title: 'Кніга-заглушка', cover: '#6b8e4e', spine: '#c4572a' },
+  { slug: 'placeholder-three', language: 'ru', title: 'Ещё одна заглушка', cover: '#ead9a0' },
 ] as const;
 
 for (const [i, book] of BOOKS.entries()) {
   const { cover, spine, ...b }: typeof book & { spine?: string } = book;
+  const shape = shapes[i]!;
   const dir = join(originalsDir, b.slug);
   await mkdir(join(dir, 'pages'), { recursive: true });
   const details = bookJsonSchema.parse({
     id: `b${i + 1}`,
     ...b,
     status: 'published',
-    // placeholder-three has no Translated title, so its Title rows differ from placeholder-two's (#253)
-    titleTranslation: b.slug === 'placeholder-three' ? {} : { en: `Placeholder Book ${i + 1}` },
-    description: { en: 'A placeholder Book for development.', ru: 'Книга-заглушка для разработки.' },
+    layout: shape.layout,
+    previewCount: shape.previewCount,
+    titleTranslation: shape.noTitleTranslation ? {} : { en: `Placeholder Book ${i + 1}` },
+    description: shape.noDescription ? {} : { en: 'A placeholder Book for development.', ru: 'Книга-заглушка для разработки.' },
+    ...(shape.paperTint && { paperTint: shape.paperTint }),
     shelfOrder: i,
   });
   await writeFile(join(dir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
-  for (const [n, f] of svgs.sort().entries()) {
+  // the real sizes scaled so the Pages' long side is 2048 px, the largest Web copy most Pages get
+  const fit = 2048 / Math.max(...shape.page);
+  for (const [n, f] of svgs.sort().slice(0, 1 + shape.pages).entries()) {
     // placeholder-one's Cover original is declared at twice the size (the drawing is vector), so it alone also gets
-    // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048. placeholder-three's Cover is 4%
-    // wider than its Pages, as a Print PDF Cover with art past the trim comes out of the import (#67).
-    const scale = n === 0 && b.slug === 'placeholder-one' ? 2 : 1;
-    const wider = n === 0 && b.slug === 'placeholder-three' ? 1.04 : 1;
+    // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048.
+    const scale = fit * (n === 0 && b.slug === 'placeholder-one' ? 2 : 1);
+    const [w, h] = n === 0 ? shape.cover : shape.page;
     const drawn = await readFile(join(svgDir, f), 'utf8');
     const coloured = drawn.replace('#1f5f8b', cover).replace('</svg>', spine ? `<rect width="14%" height="100%" fill="${spine}"/>\n</svg>` : '</svg>');
+    // stretched to the shape: the drawing is 3:4, a landscape Page is not
     const svg = (n === 0 ? coloured : drawn).replace(
-      /width="(\d+)" height="(\d+)"/,
-      (_, w: string, h: string) =>
-        `width="${Math.round(scale * wider * Number(w))}" height="${scale * Number(h)}"${wider === 1 ? '' : ' preserveAspectRatio="none"'}`,
+      /width="\d+" height="\d+"/,
+      `width="${Math.round(scale * w)}" height="${Math.round(scale * h)}" preserveAspectRatio="none"`,
     );
     await writeFile(join(dir, 'pages', f), svg);
   }

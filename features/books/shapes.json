@@ -1,0 +1,48 @@
+[
+  {
+    "layout": "spread",
+    "previewCount": 3,
+    "pages": 6,
+    "cover": [
+      4630,
+      5811
+    ],
+    "page": [
+      4488,
+      5669
+    ],
+    "noTitleTranslation": true,
+    "noDescription": true
+  },
+  {
+    "layout": "spread",
+    "previewCount": 3,
+    "pages": 6,
+    "cover": [
+      4488,
+      5669
+    ],
+    "page": [
+      4488,
+      5669
+    ],
+    "noTitleTranslation": true,
+    "noDescription": true
+  },
+  {
+    "layout": "spread",
+    "previewCount": 3,
+    "pages": 6,
+    "cover": [
+      6723,
+      5504
+    ],
+    "page": [
+      6189,
+      4819
+    ],
+    "noTitleTranslation": false,
+    "noDescription": false,
+    "paperTint": "#f4eee2"
+  }
+]

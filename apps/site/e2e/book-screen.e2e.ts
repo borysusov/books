@@ -10,10 +10,13 @@ import { crc32, deflateSync } from 'node:zlib';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { hydrated } from './hydrated';
 
-// The placeholder Books from `features/books/scripts/seed.ts`:
-// placeholder-one: `single`, ru, Cover + 2 Pages; placeholder-two: `spread`, be, Cover + 4 Pages.
+// The placeholder Books from `features/books/scripts/seed.ts`, in the real Books' shapes (`features/books/shapes.json`, #272):
+// all Spreads of Cover + 6 Pages, so 5 steps on desktop (the Cover, 3 Spreads, the End card) and 8 on a phone.
+// placeholder-one: ru, portrait, its Cover a little larger than its Pages; placeholder-two: be, portrait; both with no
+// Translated title or description. placeholder-three: ru, landscape Pages, a Paper tint, a Translated title.
 const one = '/en/books/placeholder-one';
 const two = '/en/books/placeholder-two';
+const three = '/en/books/placeholder-three';
 // Turns are instant (reduced motion) unless a test is about the animation: CI renders WebGL in software, where an
 // animated Turn can outlast an assertion's timeout.
 test.use({ reducedMotion: 'reduce' });
@@ -59,12 +62,12 @@ const drag = async (page: Page, from: number, to: number) => {
 };
 
 test('the top bar, the Title rows and the Book; nothing scrolls, every control is at least 44×44', async ({ page }) => {
-  await open(page, one);
-  await expect(page).toHaveTitle('Книга-заглушка');
+  await open(page, three);
+  await expect(page).toHaveTitle('Ещё одна заглушка');
   await expect(page.getByRole('link', { name: en.Book.back })).toHaveAttribute('href', '/en');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Книга-заглушка');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ещё одна заглушка');
   await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('lang', 'ru');
-  await expect(page.getByText('Placeholder Book 1')).toBeVisible();
+  await expect(page.getByText('Placeholder Book 3')).toBeVisible();
   await expect(page.getByText('In Russian')).toBeVisible();
   for (const control of await page.locator('header :is(a, button):visible, .book-turns button').all()) {
     const box = (await control.boundingBox())!;
@@ -102,13 +105,11 @@ for (const size of ['phone', 'landscape'] as const) {
   });
 }
 
-test('one Page on phones, a Spread on wide screens; a `single` Book is always one Page', async ({ page }) => {
+test('one Page on phones, a Spread on wide screens', async ({ page }) => {
   await open(page, two, sizes.phone);
-  await expect(counter(page)).toHaveText(/^1 \/ 6/);
+  await expect(counter(page)).toHaveText(/^1 \/ 8Page 1 of 8$/);
   await open(page, two);
-  await expect(counter(page)).toHaveText(/^1 \/ 4Spread 1 of 4$/);
-  await open(page, one);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  await expect(counter(page)).toHaveText(/^1 \/ 5Spread 1 of 5$/);
 });
 
 test('the Turn buttons count Pages and the End card, announce them and stop at the End card', async ({ page }) => {
@@ -116,25 +117,24 @@ test('the Turn buttons count Pages and the End card, announce them and stop at t
   await expect(prev(page)).toBeDisabled();
   await expect(counter(page)).toHaveAttribute('aria-live', 'polite');
   await next(page).click();
-  await expect(counter(page)).toHaveText('2 / 4Page 2 of 4');
-  await next(page).click();
-  await next(page).click();
-  // the End card is the last step; screen readers hear its title instead of "Page 4 of 4"
-  await expect(counter(page)).toHaveText(`4 / 4${en.Book.endTitle}`);
+  await expect(counter(page)).toHaveText('2 / 5Spread 2 of 5');
+  for (let i = 0; i < 3; i++) await next(page).click();
+  // the End card is the last step; screen readers hear its title instead of "Spread 5 of 5"
+  await expect(counter(page)).toHaveText(`5 / 5${en.Book.endTitle}`);
   await expect(prev(page)).toBeEnabled();
   await expect(next(page)).toBeDisabled();
   await expect(next(page)).toBeFocused(); // still focusable, so keyboard users are not dropped out of the controls
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
   await expect(page.locator('.end-card')).toContainText(en.Book.endBody);
   await prev(page).click();
-  await expect(counter(page)).toContainText('3 / 4');
+  await expect(counter(page)).toContainText('4 / 5');
 });
 
 test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by keyboard', async ({ page }) => {
   await open(page, one);
   const mail = page.getByRole('link', { name: en.Book.contact });
   await expect(mail).toHaveCount(0); // hidden under the Pages until the end
-  for (let i = 0; i < 3; i++) await next(page).click();
+  for (let i = 0; i < 4; i++) await next(page).click();
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', 'Книга-заглушка'));
   await expect(mail).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
   const box = (await mail.boundingBox())!;
@@ -149,21 +149,22 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
 });
 
 /** A Book as the seed stored it (`features/books/placeholder-store`, copied for the web server). */
+type Size = { w: number; h: number };
 const stored = (slug: string) =>
-  (JSON.parse(readFileSync('../../features/books/placeholder-store/content/published.json', 'utf8')).books as { slug: string; tone: string; spine?: { colour: string } }[]).find(
+  (JSON.parse(readFileSync('../../features/books/placeholder-store/content/published.json', 'utf8')).books as { slug: string; tone: string; spine?: { colour: string }; cover: Size; pages: Size[] }[]).find(
     (b) => b.slug === slug,
   )!;
 const toneOf = (slug: string) => stored(slug).tone;
 
-for (const [name, path, slug, viewport] of [
-  ['in a Spread, as the right Page', two, 'placeholder-two', sizes.desktop],
-  ['on a phone, as the one Page', one, 'placeholder-one', sizes.phone],
+for (const [name, path, slug, viewport, turns] of [
+  ['in a Spread, as the right Page', two, 'placeholder-two', sizes.desktop, 4],
+  ['on a phone, as the one Page', one, 'placeholder-one', sizes.phone, 7],
 ] as const) {
   test(`the Board shows round every Page and the End card, none at the spine, ${name}`, async ({ page }) => {
     await open(page, path, viewport);
     const board = endCardColours(toneOf(slug))['--end-board'];
-    for (let i = 0; i < 3; i++) {
-      await turn(page, i + 1, 3);
+    for (let i = 0; i < turns; i++) {
+      await turn(page, i + 1, turns);
       const p = await pageBox(page);
       const b = Math.floor(BOARD * p.width); // docs/plan.md "Book frame"
       const left = path === two ? p.x - p.width : p.x; // a Spread's left Page
@@ -182,7 +183,7 @@ for (const [name, path, slug, viewport] of [
           for (const y of [p.y - b * 0.75, p.y + p.height + b * 0.25])
             expect(near(await mean(page, { x, y, width: p.width * 0.08, height: b * 0.5 }), spineColour), `Turn ${i + 1}, spine band at ${x}, ${y}`).toBe(true);
       }
-      // a single Page's spine is its left edge: the background shows there, not the Board
+      // one Page's spine is its left edge: the background shows there, not the Board
       // (on a phone the Page fills the screen's width, #211: only the side gutter is left of it)
       const spine = Math.max(0, p.x - b * 0.75);
       if (path === one) expect(near(await mean(page, { x: spine, y: p.y + p.height * 0.25, width: Math.min(b * 0.5, p.x - spine), height: p.height * 0.5 }), board)).toBe(false);
@@ -261,7 +262,8 @@ for (const dpr of [1, 1.25, 2]) {
     // plain Pages (the placeholders' own border would draw a line at the spine): the Pages' shape, at the copy's size
     await page.route(/\/books\/placeholder-two\/[0-9a-f]+-(\d+)\.(webp|avif)$/, (route) => {
       const long = Number(/-(\d+)\.\w+$/.exec(route.request().url())![1]);
-      return route.fulfill({ contentType: 'image/png', body: plainPng(Math.round(long * 0.75), long, [232, 228, 220]) });
+      const { w, h } = stored('placeholder-two').pages[0]!;
+      return route.fulfill({ contentType: 'image/png', body: plainPng(Math.round((long * w) / h), long, [232, 228, 220]) });
     });
     await open(page, two, sizes.desktop);
     const hex = endCardColours(toneOf('placeholder-two'))['--end-board'];
@@ -270,14 +272,14 @@ for (const dpr of [1, 1.25, 2]) {
       expect(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
       if (spine) expect(e.seam, `${at}: ${JSON.stringify(e)}`).toBeLessThan(0.01);
     };
-    for (let i = 1; i <= 3; i++) {
-      await turn(page, i, 3); // two Spreads, then the End card (a Page against the card: an edge of its own)
+    for (let i = 1; i <= 4; i++) {
+      await turn(page, i, 4); // three Spreads, then the End card (a Page against the card: an edge of its own)
       if (i === 1) {
         // the spine and the Board round it, for the PR's before/after
         const p = await pageBox(page);
         await page.screenshot({ path: `screenshots/spine-dpr${dpr}.png`, clip: { x: p.x - 24, y: p.y - 24, width: 48, height: 72 } });
       }
-      await check(`Turn ${i}`, i < 3);
+      await check(`Turn ${i}`, i < 4);
     }
     // an animated Turn back, once it has landed: the still image is shown again under the canvas
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -315,9 +317,9 @@ const near = (lin: number[], hex: string) =>
 test('arrow keys Turn', async ({ page }) => {
   await open(page, one);
   await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText('2 / 4');
+  await expect(counter(page)).toContainText('2 / 5');
   await page.keyboard.press('ArrowLeft');
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('1 / 5');
 });
 
 // An animated Turn lands about 1.1 s after the click (its spring runs in real time, so a slow frame does not shorten it);
@@ -329,11 +331,11 @@ test('the counter follows each click on ›, before the Sheet lands', async ({ p
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await next(page).click();
-  await expect(counter(page)).toContainText('2 / 4', beforeLanding);
+  await expect(counter(page)).toContainText('2 / 5', beforeLanding);
   await next(page).click();
-  await expect(counter(page)).toContainText('3 / 4', beforeLanding);
+  await expect(counter(page)).toContainText('3 / 5', beforeLanding);
   await prev(page).click();
-  await expect(counter(page)).toContainText('2 / 4', beforeLanding);
+  await expect(counter(page)).toContainText('2 / 5', beforeLanding);
 });
 
 // #195: the canvas is see-through where no Sheet lies yet (the left of a Spread while the Cover Turns), so the still
@@ -362,8 +364,8 @@ test('while a Sheet is in flight the still image under the canvas is hidden, fro
 
 // #68: the canvas is blank until the first Page is drawn, so an End card placed under it before then shows through
 for (const [kind, title, viewport] of [
-  ['a one-Page Book', 'Книга-заглушка', sizes.phone],
-  ['a Spread Book', 'Кніга-заглушка', sizes.desktop],
+  ['a Book on a phone', 'Книга-заглушка', sizes.phone],
+  ['a Book on a desktop', 'Кніга-заглушка', sizes.desktop],
 ] as const) {
   test(`opening ${kind} from the Shelf with slow Page images never shows the End card before the counter`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -394,9 +396,8 @@ for (const [kind, title, viewport] of [
 test('turning onto the last Sheet disables › and shows the End card before it lands; turning back re-enables ›', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
-  await next(page).click();
-  await next(page).click();
-  await expect(counter(page)).toContainText('3 / 4');
+  for (let i = 0; i < 3; i++) await next(page).click();
+  await expect(counter(page)).toContainText('4 / 5');
   await next(page).click();
   await expect(next(page)).toBeDisabled(beforeLanding);
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', beforeLanding);
@@ -406,18 +407,18 @@ test('turning onto the last Sheet disables › and shows the End card before it 
 
 // #69: from the middle the Page's outer edge eases to the finger; the release rule is unchanged.
 // A Turn counts at release, so the counter shows each decision without waiting for the Sheet to land.
-for (const [name, path, viewport, past] of [
-  ['single', one, sizes.phone, 0.1],
-  ['spread', two, sizes.desktop, -0.4], // past the spine, over the left Page
+for (const [name, path, viewport, past, second] of [
+  ['phone', one, sizes.phone, 0.1, '2 / 8'],
+  ['desktop', two, sizes.desktop, -0.4, '2 / 5'], // past the spine, over the left Page
 ] as const) {
   test(`${name}: a drag from the middle of the Page past the middle Turns, a short one springs back`, async ({ page }) => {
     test.slow(); // two animated drags in CI's software WebGL
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, path, viewport);
     await drag(page, 0.6, past);
-    await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
+    await expect(counter(page)).toContainText(second, { timeout: 20_000 });
     await drag(page, 0.6, 0.55);
-    await expect(counter(page)).toContainText('2 / 4');
+    await expect(counter(page)).toContainText(second);
   });
 }
 
@@ -426,8 +427,12 @@ for (const [name, path, viewport, past] of [
 test('a corner dragged over the Title rows is drawn there', async ({ page }) => {
   test.slow(); // an animated drag in CI's software WebGL: 22–27 s of the default 30 s
   await open(page, one);
+  await next(page).click(); // the Book open on a Spread: the right Page's corner Turns
+  await expect(counter(page)).toContainText('2 / 5');
   const box = await pageBox(page);
-  const over = (await page.locator('.book-titles:visible').boundingBox())!;
+  // the Title rows above the Spread
+  const rows = (await page.locator('.book-titles:visible').boundingBox())!;
+  const over = { ...rows, x: box.x - box.width, width: 2 * box.width };
   const before = await grid(page, over);
   const y = box.y + box.height * 0.05;
   await page.mouse.move(box.x + box.width * 0.95, y);
@@ -453,13 +458,13 @@ test('reduced motion: a Turn is an instant change', async ({ page }) => {
   const a = await page.screenshot({ clip });
   await page.waitForTimeout(100);
   expect((await page.screenshot({ clip })).equals(a)).toBe(true); // nothing moves any more
-  await expect(counter(page)).toContainText('2 / 4');
+  await expect(counter(page)).toContainText('2 / 5');
 });
 
 test('the language switcher changes only the text: the Book, its canvas and its Page or End card stay as they are', async ({ page }) => {
   await open(page, one);
   await next(page).click();
-  await expect(counter(page)).toContainText('2 / 4');
+  await expect(counter(page)).toContainText('2 / 5');
   // the Screen and the curl's canvas now; a switch that rebuilt them (a navigation, #188) would leave these behind
   const mark = () => page.evaluate(() => document.querySelectorAll('main, canvas').forEach((e) => Object.assign(e, { kept: true })));
   const kept = () =>
@@ -473,22 +478,21 @@ test('the language switcher changes only the text: the Book, its canvas and its 
   await mark();
   await switchTo('pl');
   await expect(page.getByText('Po rosyjsku')).toBeVisible();
-  await expect(counter(page)).toContainText('2 / 4');
+  await expect(counter(page)).toContainText('2 / 5');
   expect(await kept()).toEqual([true, true]);
   const nextPl = page.getByRole('button', { name: pl.Book.next });
-  await nextPl.click();
-  await nextPl.click();
+  for (let i = 0; i < 3; i++) await nextPl.click();
   await expect(page.locator('.end-card:visible h2')).toHaveText(pl.Book.endTitle);
   await switchTo('en');
   await expect(page.locator('.end-card:visible h2')).toHaveText(en.Book.endTitle);
-  await expect(counter(page)).toHaveText(`4 / 4${en.Book.endTitle}`);
+  await expect(counter(page)).toHaveText(`5 / 5${en.Book.endTitle}`);
   expect(await kept()).toEqual([true, true]);
 });
 
 test('ⓘ opens the Book info; a missing language falls back to English, tagged as such', async ({ page }) => {
-  await open(page, '/pl/books/placeholder-one');
+  await open(page, '/pl/books/placeholder-three');
   await page.getByRole('button', { name: pl.Book.info }).click();
-  const info = page.getByRole('dialog', { name: 'Книга-заглушка' });
+  const info = page.getByRole('dialog', { name: 'Ещё одна заглушка' });
   await expect(info).toBeVisible();
   await expect(info.getByText('A placeholder Book for development.')).toHaveAttribute('lang', 'en');
   // keys while the Book info is open do not Turn, wherever focus is (it moves in a frame after it opens)
@@ -497,7 +501,7 @@ test('ⓘ opens the Book info; a missing language falls back to English, tagged 
   await page.keyboard.press('ArrowRight');
   // a Turn would show within a few frames (reduced motion)
   await page.evaluate(() => new Promise((r) => { let n = 5; const f = () => (--n ? requestAnimationFrame(f) : setTimeout(r)); requestAnimationFrame(f); }));
-  await expect(counter(page)).toContainText('1 / 4');
+  await expect(counter(page)).toContainText('1 / 5');
   await page.keyboard.press('Escape');
   await expect(info).toBeHidden();
 });
@@ -506,13 +510,13 @@ test('the Book info is a box in the middle of the Screen over a white veil: the 
   await page.setViewportSize(sizes.desktop);
   await page.goto('/en');
   const intro = await page.locator('main > p').evaluate((p) => parseFloat(getComputedStyle(p).maxWidth));
-  await open(page, one);
+  await open(page, three);
   const infoButton = page.getByRole('button', { name: en.Book.info });
   await infoButton.click();
-  const info = page.getByRole('dialog', { name: 'Книга-заглушка' });
+  const info = page.getByRole('dialog', { name: 'Ещё одна заглушка' });
   await expect(info).toBeVisible();
   await expectCentredOverVeil(page, sizes.desktop);
-  const rows = ['Книга-заглушка', 'Placeholder Book 1', 'In Russian', 'A placeholder Book for development.'].map((t) => info.getByText(t, { exact: true }));
+  const rows = ['Ещё одна заглушка', 'Placeholder Book 3', 'In Russian', 'A placeholder Book for development.'].map((t) => info.getByText(t, { exact: true }));
   const boxes = await Promise.all(rows.map(async (r) => (await r.boundingBox())!));
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
   for (const b of boxes) expect(b.width).toBeLessThanOrEqual(intro);
@@ -529,8 +533,8 @@ test('the Book info is a box in the middle of the Screen over a white veil: the 
 });
 
 test('the Book info follows the Site language with no reload', async ({ page }) => {
-  await open(page, one);
-  const info = page.getByRole('dialog', { name: 'Книга-заглушка' });
+  await open(page, three);
+  const info = page.getByRole('dialog', { name: 'Ещё одна заглушка' });
   await page.getByRole('button', { name: en.Book.info }).click();
   await expect(info.getByText('In Russian')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -539,14 +543,14 @@ test('the Book info follows the Site language with no reload', async ({ page }) 
   await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
   await page.getByRole('button', { name: pl.Book.info }).click();
   await expect(info.getByText('Po rosyjsku')).toBeVisible();
-  await expect(info.getByText('Placeholder Book 1')).toBeHidden(); // no Polish Translated title
+  await expect(info.getByText('Placeholder Book 3')).toBeHidden(); // no Polish Translated title
 });
 
 // the Book info (and the Book screen behind it) in every Site language, for the PR's before/after
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   for (const size of ['phone', 'desktop'] as const) {
     test(`Book info screenshot: ${locale}, ${size}`, { tag: '@screenshots' }, async ({ page }) => {
-      await open(page, `/${locale}/books/placeholder-one`, sizes[size]);
+      await open(page, `/${locale}/books/placeholder-three`, sizes[size]);
       const infoButton = page.locator('[data-slot=dialog-trigger]');
       // the phone's public Book screen hides ⓘ visually (#211): it is still pressed from the keyboard
       await infoButton.focus();
@@ -575,9 +579,11 @@ for (const size of ['phone', 'desktop'] as const) {
     await page.goto('/en');
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers' rise
     await page.screenshot({ path: `screenshots/frame-shelf-${size}.png` });
-    await open(page, size === 'phone' ? one : two, sizes[size]); // both are three Turns long
-    for (const [i, at] of ['cover', 'page', 'page-2', 'end'].entries()) {
-      if (i) await turn(page, i, 3);
+    await open(page, size === 'phone' ? one : two, sizes[size]);
+    const turns = size === 'phone' ? 7 : 4; // to the End card
+    let done = 0;
+    for (const [at, n] of Object.entries({ cover: 0, page: 1, 'page-2': 2, end: turns })) {
+      while (done < n) await turn(page, ++done, turns);
       await page.screenshot({ path: `screenshots/frame-${at}-${size}.png` });
     }
   });
@@ -607,10 +613,9 @@ const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAni
 const meanDiff = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]!), 0) / a.length;
 
 test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({ page }) => {
-  await open(page, two); // Cover + 4 Pages: the last Sheet has a front only
-  await next(page).click();
-  await next(page).click();
-  await expect(counter(page)).toContainText('3 / 4');
+  await open(page, two); // Cover + 6 Pages: the last Sheet has a front only
+  for (let i = 0; i < 3; i++) await next(page).click();
+  await expect(counter(page)).toContainText('4 / 5');
   const right = await pageBox(page);
   const last = await grid(page, right); // the last Page, flat on the right
   await next(page).click();
@@ -633,17 +638,19 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.002);
 });
 
-test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the whole Cover shows (#154, #198)', async ({ page }) => {
-  const three = '/en/books/placeholder-three';
-  const pageAspect = 1536 / 2048; // the placeholder Pages; the Cover is 4% wider
-  await open(page, three);
+test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the whole Cover shows (#154, #198)', async ({ page }) => {
+  // landscape Pages and a squarer Cover, as a Print PDF Cover with a turn-in comes out of the import
+  const { cover, pages } = stored('placeholder-three');
+  const pageAspect = pages[0]!.w / pages[0]!.h;
+  // on a phone, one Page: on desktop the closed Book's box is the whole Spread
+  await open(page, three, sizes.phone);
   const box = await pageBox(page);
   expect(box.width / box.height).toBeCloseTo(pageAspect, 2);
 
   // the cube's static face of that Cover, half way into a Switch from placeholder-two: the Pages keep their shape, the
   // Cover is as tall as the Board round them and keeps its own shape, nothing cropped, as the curl draws it (#198)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, two);
+  await open(page, two, sizes.phone);
   const view = (await page.locator('.book-view:visible').boundingBox())!;
   await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.8);
   await page.mouse.down();
@@ -657,7 +664,7 @@ test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the 
   expect(w / h).toBeCloseTo(pageAspect, 2);
   const board = Math.floor(BOARD * w);
   expect(ch).toBe(h + 2 * board);
-  expect(cw / ch).toBeCloseTo(pageAspect * 1.04, 2);
+  expect(cw / ch).toBeCloseTo(cover.w / cover.h, 2);
   await page.mouse.up();
 });
 
@@ -699,10 +706,10 @@ test('a drag on the back of the Cover closes the Book: nothing on the left', asy
   const closed = await grid(page, left);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await next(page).click();
-  await expect(counter(page)).toContainText('2 / 4');
+  await expect(counter(page)).toContainText('2 / 5');
   await expect.poll(async () => meanDiff(await grid(page, left), closed), { timeout: 15_000 }).toBeGreaterThan(0.02); // the Cover lies there
   await drag(page, -0.5, 0.9);
-  await expect(counter(page)).toContainText('1 / 4', { timeout: 20_000 });
+  await expect(counter(page)).toContainText('1 / 5', { timeout: 20_000 });
   await expect.poll(async () => meanDiff(await grid(page, left), closed), { timeout: 15_000 }).toBeLessThan(0.005);
   await page.waitForTimeout(1000);
   expect(meanDiff(await grid(page, left), closed)).toBeLessThan(0.005); // and stays so once the Sheet lands

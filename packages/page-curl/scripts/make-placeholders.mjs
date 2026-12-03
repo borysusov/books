@@ -11,7 +11,7 @@ mkdirSync(out, { recursive: true });
 
 const W = 1536; // a 3:4 portrait picture-book page
 const H = 2048;
-const PAGES = 5;
+const PAGES = 6; // a Preview of 3 Spreads, as every real Book has (#272)
 
 const ru = 'Жили-были дед да баба. Была у них курочка Ряба.';
 const en = 'The quick brown fox jumps over the lazy dog. 0123456789';

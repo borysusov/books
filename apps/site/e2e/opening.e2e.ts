@@ -2,7 +2,8 @@ import { expect, frameBudget, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { hydrated } from './hydrated';
 
-// The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order: placeholder-one (Cover + 2 Pages), placeholder-two.
+// The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes (#272): Spreads of
+// Cover + 6 Pages, 5 steps on desktop.
 const one = { slug: 'placeholder-one', title: 'Книга-заглушка' };
 const two = { slug: 'placeholder-two', title: 'Кніга-заглушка' };
 
@@ -86,13 +87,13 @@ test('tapping a Cover grows it into the closed Book, then the Cover Turns once b
   expect(run.closed!.w / run.closed!.h).toBeCloseTo(thumb.width / thumb.height, 2);
   expect(run.closed!.radius).toBe('6px');
   // once the transition is over, the Cover Turns once by itself onto the first Page
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
 });
 
 test('a direct visit to a Book URL has no Opening', async ({ page }) => {
   await recordTransitions(page);
   await page.goto(`/en/books/${one.slug}`);
-  await expect(counter(page)).toHaveText(/^1 \/ 4/);
+  await expect(counter(page)).toHaveText(/^1 \/ 5/);
   expect(await runs(page)).toEqual([]);
   await expect(page.locator('.book-closed')).toHaveCount(0); // and no Cover copy but the curl's
 });
@@ -104,7 +105,7 @@ test('going back shrinks the closed Book into its thumbnail, the current one aft
   await page.goto('/en');
   await hydrated(page);
   await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
   await page.keyboard.press('ArrowDown'); // Switch to the next Book
   await expect(page.getByRole('heading', { level: 1, name: two.title }).locator('visible=true')).toBeVisible();
   await landed(page); // settled, and the viewer has the new Book's pages in
@@ -124,7 +125,7 @@ test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, an
   const names = (await open(page, one.title)).groups.map((g) => g.name);
   expect(names).toContain('root');
   expect(names.filter((n) => n.startsWith('cover-'))).toEqual([]);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
 });
 
 test('without View Transitions support a Cover is plain navigation', async ({ page }) => {
@@ -133,7 +134,7 @@ test('without View Transitions support a Cover is plain navigation', async ({ pa
   await hydrated(page);
   await page.getByRole('link', { name: one.title }).click();
   await page.waitForURL(`/en/books/${one.slug}`);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
 });
 
 test('the Opening starts on the click, no WebGL set-up runs during it (#157), and the Cover Turns as it lands (#239)', async ({ page }) => {
@@ -158,7 +159,7 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
   const run = await open(page, one.title);
   // the Shelf prefetched it in full: the click waits for no request
   expect(requests).toEqual([]);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
   const contexts = await page.evaluate(() => (window as unknown as { contexts: number[] }).contexts);
   const turnAt = await turnStart(page);
   expect(contexts.filter((t) => t >= run.startedAt && t <= run.finishedAt!)).toEqual([]);
@@ -174,26 +175,25 @@ test('the reverse Opening plays from a later Page and the End card; the Shelf al
   await hydrated(page);
   const grows = (run: Run) => run.groups.find((g) => g.name === `cover-${one.slug}`);
   await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
   await next(page).click();
-  await expect(counter(page)).toHaveText(/^3 \/ 4/);
+  await expect(counter(page)).toHaveText(/^3 \/ 5/);
   // from a later Page: going back shrinks the Book into its thumbnail
   let run = await back(page);
   expect(parseFloat(grows(run)!.to!)).toBeCloseTo((await shelfCover(page, one.title).boundingBox())!.width, 0);
   // opening it again starts over: the Opening grows the closed Book, whose Cover Turns onto the first Page
   run = await open(page, one.title);
   expect(grows(run)!.to).toBe(`${run.closedW}px`);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
-  await next(page).click();
-  await next(page).click();
-  await expect(counter(page)).toHaveText(/^4 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
+  for (let i = 0; i < 3; i++) await next(page).click();
+  await expect(counter(page)).toHaveText(/^5 \/ 5/);
   run = await back(page);
   expect(grows(run)).toBeDefined();
   // from the End card the Shelf starts the Book again: the Opening runs to its end, onto the Cover, which then Turns
   run = await open(page, one.title);
   expect(grows(run)).toBeDefined();
   expect(grows(run)!.to).toBe(`${run.closedW}px`);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
 });
 
 test('reopening a Book from the Shelf shows no End card on the way (#157)', async ({ page }) => {
@@ -201,7 +201,7 @@ test('reopening a Book from the Shelf shows no End card on the way (#157)', asyn
   await page.goto('/en');
   await hydrated(page);
   await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
   await back(page);
   // every frame of the Opening: is an End card on screen? It lies under the curl, so it shows whenever the curl has not
   // drawn yet; a curl drawn on the earlier visit and set up again behind the Opening has not. The curl set up during
@@ -216,7 +216,7 @@ test('reopening a Book from the Shelf shows no End card on the way (#157)', asyn
     tick();
   });
   await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
   expect(await page.evaluate(() => (window as unknown as { endSeen: boolean }).endSeen)).toBe(false);
 });
 
@@ -234,7 +234,7 @@ test('a tap on Cover N opens Book N: after load, after returning from a Book, an
   }
   // a Switch replaces the URL in place: Next still keeps Book one's Screen, now showing Book two, for its next visit
   await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
   await page.keyboard.press('ArrowDown');
   await expect(heading(page, two.title)).toBeVisible();
   await landed(page);
@@ -243,7 +243,7 @@ test('a tap on Cover N opens Book N: after load, after returning from a Book, an
   await expect(page).toHaveURL(`/en/books/${one.slug}`);
   await expect(heading(page, one.title)).toBeVisible();
   expect(run.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
 });
 
 test('on a phone, a tap on each Cover opens its Book, also after the Shelf is scrolled (#209)', async ({ page }) => {
@@ -291,8 +291,11 @@ for (const size of [
     onShelf = false;
     await page.getByRole('link', { name: one.title }).click();
     await expect(counter(page)).toHaveText(/^2 \//, { timeout: 15_000 });
+    // the Pages past those load once the Book is open; a preloaded Page is never asked for again at another size
     const preloaded = new Set(pageImages(one.slug).map((a) => a.url));
-    expect(asked.filter((a) => !a.onShelf && !preloaded.has(a.url)).map((a) => a.url)).toEqual([]);
+    const hash = (url: string) => url.split('/').pop()!.split('-')[0];
+    const hashes = new Set([...preloaded].map(hash));
+    expect(asked.filter((a) => !a.onShelf && hashes.has(hash(a.url)) && !preloaded.has(a.url)).map((a) => a.url)).toEqual([]);
   });
 }
 
@@ -309,7 +312,7 @@ test('on a slow connection, after the Shelf has been idle a moment, the Cover st
   await hydrated(page);
   await expect.poll(() => webp.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
   const run = await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
   const turnAt = await turnStart(page);
   // as on a fast connection (#239): without the Shelf's preload the Turn waits ~600 ms more for the Pages
   expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
