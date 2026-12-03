@@ -10,6 +10,10 @@ Before changing any of these, read "Pitfalls for the coding agent" in `docs/plan
 
 Every UI building block (dropdown, dialog, sheet, popover, button, tooltip, …) comes from `packages/ui` and is imported as `@books/ui` (ADR-0006). If one is missing, add it there with the shadcn CLI (`pnpm dlx shadcn@<pinned version> add <component> -c packages/ui`, version in `docs/plan.md`; `packages/ui/components.json` sends it to `src/components/`), export it from `src/index.ts`, then restyle it to the Design decisions in the plan. Never hand-roll one inside a feature or the app.
 
+## Local servers
+
+The owner's Mac has 16 GB: run one production server at a time, and stop it when its step is done.
+
 ## Privacy
 
 This repository and its issues are public. Never put personal information about the people behind the project, or anything from the real Books (titles, authors, text, illustrations, scans), into code, tests, fixtures, docs, commit messages, issues or PRs. Use placeholders; real content lives only in R2. The same goes for the Owner's personal details: where they live, ID documents, payment and account details, and step-by-step setup of their own accounts (registrar, Google, Cloudflare, Railway); those stay in the private folder outside the repo (`~/books-private`). Naming the domain, the host and the services is fine.
@@ -24,7 +28,8 @@ Every ticket ships as its own PR, and the owner reviews and merges it. Only docs
 4. Evidence starts with a table of every acceptance criterion in the ticket and the test that covers it (file and test name), or "not covered" with the reason. Then, for a visible change, before and after screenshots at phone (390×844) and desktop (1280×800) size (the e2e screenshot tests save them to `apps/site/screenshots/`, which Playwright keeps between runs; take the "before" ones in a `main` worktree and copy them out before removing it). For a change to a motion (the Opening, a Turn, a Switch, a bounce), also the frame strips before and after: `pnpm frames` at the repo root saves one per motion to `apps/site/screenshots/frames/`, from a production build; otherwise the failing and passing test runs. Screenshots go on the `pr-assets` branch, never on `main`: `git worktree add /tmp/pr-assets-<n> origin/pr-assets`, add PNGs under `<n>/`, commit, `git push origin HEAD:pr-assets`, remove the worktree, then embed `https://raw.githubusercontent.com/borysusov/books/pr-assets/<n>/<file>.png`. Placeholder content only (see Privacy).
 5. When the owner asks for a change on an open PR, the body keeps its history: never replace its Evidence or screenshots. Append an **Update <k>** section at the end: what the owner asked, what changed, the tests for it, and new before and after screenshots under `<n>/update-<k>/` on `pr-assets` (before = the PR as it was, after = with the change). Not a PR comment (step 3).
 6. To bring a PR branch up to date with `main`, rebase it onto `origin/main` and `git push --force-with-lease`, also when an Auto-fix message asks for a merge. Never merge `main` into a PR branch: PRs land with "Rebase and merge", which drops merge commits and replays the original commits, so a conflict resolved in a merge commit comes back.
-7. Report "ready to merge" (PR number and head SHA) only after `gh pr checks <n> --watch --fail-fast`, run in the background, exits green on that SHA. Auto-fix wakes a session on failures only, never on a pass.
+7. Report "ready to merge" (PR number and head SHA) to the session that started you, or to the owner when none did, only after `gh pr checks <n> --watch --fail-fast`, run in the background, exits green on that SHA. Auto-fix wakes a session on failures only, never on a pass.
+   Only the starting session tells the owner a PR is ready to merge; a chat that checks another session's work sends its result to that session's starting session.
 8. Never merge your own PR.
 
 A ticket session works only on its ticket. Anything else it finds (a flaky test, a refactor, a follow-up) goes to the owner as a question; the owner decides whether it becomes a ticket or a session.
@@ -34,6 +39,7 @@ A ticket session works only on its ticket. Anything else it finds (a flaky test,
 The owner reads chat, not PR bodies, so a question goes where it gets an answer, before the PR is opened:
 
 - **The answer changes the code** (which behaviour, which approach): send one short message to the session that started you, or ask the owner in chat if none did, and wait for the answer. Write it for the owner, not an engineer: start with what the Visitor sees, show each option as a screenshot, and put first the option that removes the cause over one that hides it.
+- **A performance option** is measured before it is built or offered, and its question shows the numbers.
 - **Anything else** (a follow-up, a wording choice, an "is this fine?"): decide by `docs/plan.md` and the ADRs, carry on, and list the decision under "Decisions I made without you" (step 3). A follow-up also goes to the starting session or the owner in chat, never only into the PR.
 - A session that starts ticket sessions passes their questions on to the owner in chat as they arrive, and its briefs point here instead of inventing their own rule.
 
