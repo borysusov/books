@@ -237,6 +237,26 @@ test('edit screen screenshots with markers: every Site language and the pseudo-l
   await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
 });
 
+test('the Podcasts field spans the row like the © line’s, with no padding, clear of the © line; the public link keeps its touch target (#244)', async ({ page }) => {
+  const podcasts = page.locator('.podcasts .editable');
+  const copyright = page.locator('footer.editable');
+  for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
+    await page.setViewportSize(viewport);
+    await page.goto('/en/edit');
+    await podcasts.hover();
+    await page.screenshot({ path: `screenshots/edit-podcasts-${size}.png` });
+    const [field, line] = [(await podcasts.boundingBox())!, (await copyright.boundingBox())!];
+    expect([field.x, field.width]).toEqual([line.x, line.width]);
+    // the outlines sit 0.25rem outside each box
+    expect(line.y - 4).toBeGreaterThanOrEqual(field.y + field.height + 4);
+    expect(await podcasts.evaluate((el) => getComputedStyle(el).padding)).toBe('0px');
+    expect(field.height).toBeLessThan(44); // one line of text, not the public link's touch target
+
+    await page.goto('/en');
+    expect((await page.locator('.podcasts a').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test('public Screens stay static: prerendered, never reading the session', async ({ request }) => {
   for (const path of ['/en', '/en/books/placeholder-one']) {
     const res = await request.get(path);

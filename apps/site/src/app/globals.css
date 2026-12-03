@@ -110,12 +110,25 @@
   }
 
   .podcasts a {
-    display: inline-block;
-    padding: 0.75rem 1rem;
-    margin-block: -0.5rem;
     font-size: 0.875rem;
     color: #6e6e73;
     text-decoration: none;
+  }
+
+  .podcasts a[href] {
+    display: inline-block;
+    padding: 0.75rem 1rem;
+    margin-block: -0.5rem;
+  }
+
+  /* Edit mode: the link's text (no href while edited) spans the row like the © line's field, outline only (#244) */
+  .home > .podcasts:has(.editable) {
+    justify-self: stretch;
+  }
+
+  .podcasts .editable {
+    display: block;
+    min-height: 0;
   }
 
   .podcasts a[href]:hover {
