@@ -96,6 +96,10 @@ _Avoid_: intro, zoom
 Moving from one Book to the next or previous one on the Book screen, in Shelf order.
 _Avoid_: flip, swipe, scroll
 
+**Book info**:
+A Book's printed Title, Translated title, Book language and description, laid over the whole Screen when ⓘ is pressed on the Book screen or beside a Book on the Shelf. It isn't a Screen of its own.
+_Avoid_: sheet (a Sheet is a leaf of the Book), modal, About
+
 **Widget**:
 One of the pieces of the home screen in its fixed place: the site title, the intro text, the Shelf, the Podcasts link and the © line. An Owner edits a Widget's text in Edit mode, not its place.
 _Avoid_: block, component, control
