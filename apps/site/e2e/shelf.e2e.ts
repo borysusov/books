@@ -164,6 +164,28 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
     }
   });
 
+// #292: the Title and its ⓘ icon, together, centred under the Cover: from the Title's first letter to the icon's right edge
+for (const [size, viewport] of Object.entries({ desktop, phone }))
+  test(`${size}: each Title row is centred under its Cover`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/en');
+    for (const li of await page.getByRole('list', { name: 'Shelf' }).getByRole('listitem').all()) {
+      const [cover, title, icon] = await li.evaluate((el) =>
+        ['picture', '.shelf-title a', '.shelf-title svg'].map((s) => el.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect),
+      );
+      expect(Math.abs((title!.left + icon!.right) / 2 - (cover!.left + cover!.right) / 2)).toBeLessThanOrEqual(1);
+    }
+  });
+
+for (const [size, viewport] of Object.entries({ phone, desktop }))
+  test(`Shelf screenshot: ${size}`, { tag: '@screenshots' }, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/en');
+    await hydrated(page);
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers' rise
+    await page.screenshot({ path: `screenshots/shelf-${size}.png` });
+  });
+
 test('a click on a Title opens its Book screen', async ({ page }) => {
   await page.goto('/en');
   await hydrated(page);
