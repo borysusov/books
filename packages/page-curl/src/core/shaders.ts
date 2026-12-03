@@ -31,15 +31,18 @@ const boardColour = /* glsl */ `
   }
 
   uniform vec2 uCorner;  // the outline's corner radii at the spine and outside (page widths); 0: square
-  uniform vec3 uRect;    // the outline: its outer edge's distance from the spine, its bottom and top
+  uniform vec3 uRect;    // the Board's outline: its outer edge's distance from the spine, its bottom and top
+  uniform float uCoverW; // the Cover's front Board: its own shape, a little wider than the Board's outline (#198)
 
-  // how much of the pixel at p lies in the outline with its rounded hardcover corners, as on the Shelf (#198); the left
-  // half's outline is mirrored at the spine. Call it before any branch: it takes a derivative.
-  float inOutline(vec2 p) {
+  // how much of the pixel at p lies in an outline w wide with rounded hardcover corners, as on the Shelf (#198); the
+  // left half's outline is mirrored at the spine. Square at the spine (corner.x 0, the Board's) it has no edge there, so
+  // the two halves meet without a seam at any pixel ratio (#207). Call it before any branch: it takes a derivative.
+  float inOutline(vec2 p, float w, vec2 corner) {
     vec2 a = vec2(abs(p.x), p.y);
-    float r = a.x < 0.5 * uRect.x ? uCorner.x : uCorner.y;
-    vec2 halfSize = 0.5 * vec2(uRect.x, uRect.z - uRect.y);
-    vec2 q = abs(a - vec2(halfSize.x, uRect.y + halfSize.y)) - halfSize + r;
+    float r = a.x < 0.5 * w ? corner.x : corner.y;
+    float lo = corner.x > 0.0 ? 0.0 : -w;
+    vec2 halfSize = 0.5 * vec2(w - lo, uRect.z - uRect.y);
+    vec2 q = abs(a - vec2(lo + halfSize.x, uRect.y + halfSize.y)) - halfSize + r;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; // signed: < 0 inside
     return clamp(0.5 - d / max(fwidth(d), 1e-6), 0.0, 1.0);
   }
@@ -98,9 +101,8 @@ const shadows = /* glsl */ `
 
   // Shadow from the Cover turning as a stiff board (uStiff) at x: it falls off from the board's footprint on the page
   // plane, between the spine and its outer edge, softer the higher the board stands.
-  // ponytail: the edge is at the Page's width, not the Board's (~3% short); hidden under the board but at a low angle
   float boardShadow(float x) {
-    float edge = cos(uStiff);
+    float edge = cos(uStiff) * (uStiff < 0.5 * PI ? uCoverW : uRect.x); // the Cover's front, then its back (#207)
     float dist = max(max(min(0.0, edge) - x, x - max(0.0, edge)), 0.0);
     float sigma = 0.15 * uShadowSigma * sin(uStiff) + 0.004;
     return uShadow * uLift * exp(-dist / sigma);
@@ -164,7 +166,9 @@ export const sheetFragment = /* glsl */ `
   }
 
   void main() {
-    float a = inOutline(vXY);
+    // the Cover's front has its own shape (#198); its back, as every Page, the Board's: as wide as the right one (#207)
+    bool coverFront = gl_FrontFacing && uSpine > 0.0;
+    float a = inOutline(vXY, coverFront ? uCoverW : uRect.x, coverFront ? uCorner : vec2(0.0, uCorner.y));
     float d = dot(vXY - uP0, uN);
     float r = localR(vXY);
     float t = uStiff >= 0.0 ? uStiff : d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
@@ -176,7 +180,7 @@ export const sheetFragment = /* glsl */ `
       if (d <= 0.0 && uStiff < 0.0) m *= 1.0 - flapShadow(vXY, d, r);
     } else {
       // the back Page lies on the Page's place: round it, the Cover's back is the Board
-      vec2 q = vec2(1.0 - vXY.x, vXY.y / uSize.y);
+      vec2 q = vec2(1.0 - max(vXY.x, 0.0), vXY.y / uSize.y); // the spine is never off the Page (underFragment, #207)
       vec3 back = texture2D(uBack, q).rgb; // outside the onPage choice, as in underFragment (#187)
       c = uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
         : inPage(q) ? back
@@ -224,8 +228,10 @@ export const underFragment = /* glsl */ `
   varying vec2 vUv;
   varying vec2 vXY;
   void main() {
-    vec2 q = vec2(vXY.x - uPageX, vXY.y / uSize.y);
-    float a = inOutline(vXY);
+    // with MSAA a pixel the spine crosses is shaded at its centre, which can lie a hair across the spine, off this
+    // half: the spine side is never off the Page, or that pixel draws the Board and shows as a line (#207)
+    vec2 q = vec2((uPageX < 0.0 ? min(vXY.x, 0.0) : max(vXY.x, 0.0)) - uPageX, vXY.y / uSize.y);
+    float a = inOutline(vXY, uRect.x, uCorner);
     bool onPage = inPage(q);
     // read before any branch on onPage: where a 2x2 pixel block straddles the Page's edge (the spine), a read only
     // some of it makes has no mip level to go by, and draws the Page's blurred average as a line (#187)
