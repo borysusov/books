@@ -111,6 +111,13 @@ const rich = (message: string) => ({ text: message.replace(/<\/?\w+>/g, ''), tag
 
 const missing = (messages: typeof en, languages: string) => messages.Edit.missing.replace('{languages}', languages);
 
+/** The strip's visible items sit in one row: their vertical middles within a few px. */
+async function expectOneRow(bar: Locator) {
+  const items = await bar.locator(':scope > * > *:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  const middle = (r: DOMRect) => r.top + r.height / 2;
+  for (const r of items) expect(Math.abs(middle(r) - middle(items[0]!)), 'one row').toBeLessThan(4);
+}
+
 test('markers list the Site languages with no text and update as one gets text', async ({ page }) => {
   await page.goto('/pl/edit');
   const intro = page.locator('p.editable');
@@ -187,6 +194,10 @@ test('a failed save shows "Try again", and trying again saves', async ({ page })
   const status = page.getByRole('status');
   await expect(status).toHaveText(rich(en.Edit.failed).text);
   await expect(intro).toHaveText(text);
+  // on a phone the error's text is on a line under the strip, and "Try again" works there
+  await page.setViewportSize({ width: 390, height: 844 });
+  const bar = (await page.locator('.edit-bar').boundingBox())!;
+  expect((await status.locator(':scope > span').boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 
   await page.unroute('**/en/edit');
   await status.getByRole('button', { name: rich(en.Edit.failed).tag }).click();
@@ -586,7 +597,54 @@ test.describe('the edit bar’s account menu', () => {
     expect([res.status(), res.headers().location]).toEqual([307, '/be/sign-in']);
   });
 
-  test('at 390×844 the bar is one line, the status is a dot and Discard is in the account menu', async ({ page }) => {
+  test('at 1280×800 the strip spans the window in one row, and nothing on its right moves while saving', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const path of ['/en/edit', '/en/edit/books/placeholder-one']) {
+      await page.goto(path);
+      await hydrated(page);
+      const bar = page.locator('.edit-bar');
+      const box = (await bar.boundingBox())!;
+      expect([box.x, box.y, box.width]).toEqual([0, 0, 1280]);
+      await expectOneRow(bar);
+      expect(await bar.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderBottomWidth, getComputedStyle(el).boxShadow])).toEqual([
+        'rgb(255, 255, 255)',
+        '1px',
+        'none',
+      ]);
+      const right = [
+        bar.getByRole('button', { name: en.Edit.discard }),
+        bar.getByRole('button', { name: en.Edit.publish }),
+        bar.getByRole('button', { name: new RegExp(`^${en.LanguageSwitcher.label}`) }),
+        account(page),
+      ];
+      // pinned to the right edge, the account menu last
+      expect((await right[3]!.boundingBox())!.x + 44).toBeGreaterThan(1280 - 16);
+      if (path === '/en/edit') {
+        // the site title starts below the strip
+        expect((await page.locator('h1.editable').boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+      }
+
+      // the Server Action posts to the Screen's own URL: hold the save, so "Saving…" stays
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(`**${path}`, async (route) => {
+        if (route.request().method() === 'POST') await held;
+        await route.continue();
+      });
+      const boxes = () => Promise.all(right.map((button) => button.boundingBox()));
+      const before = await boxes();
+      const status = page.getByRole('status');
+      await retype(page, page.locator('h1.editable'), `Placeholder title ${Date.now()}`);
+      await expect(status).toHaveText(en.Edit.saving);
+      expect(await boxes()).toEqual(before);
+      release();
+      await expect(status).toHaveText(en.Edit.saved);
+      expect(await boxes()).toEqual(before);
+      await page.unroute(`**${path}`);
+    }
+  });
+
+  test('at 390×844 the strip is one row, the status is a dot and Discard is in the account menu', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ['/en/edit', '/en/edit/books/placeholder-one']) {
       await page.goto(path);
@@ -606,11 +664,11 @@ test.describe('the edit bar’s account menu', () => {
       await expect(status).toHaveText(en.Edit.saved); // still read out
       const dot = await status.boundingBox();
       expect(dot!.width).toBeLessThan(16); // a dot, not the word
-      const items = await bar.locator(':scope > *:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
-      const middle = (r: DOMRect) => r.top + r.height / 2;
-      for (const r of items) expect(Math.abs(middle(r) - middle(items[0]!)), 'one line').toBeLessThan(4);
+      await expect(bar.getByText(en.Edit.title)).toBeHidden();
+      // one row: on the Book screen too, the back control and ⓘ share it, with no second line for the edit controls
+      await expectOneRow(bar);
       const box = (await bar.boundingBox())!;
-      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect([box.x, box.width]).toEqual([0, 390]);
       await page.screenshot({ path: `screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-phone.png` });
 
       // Discard from the account menu, behind the same confirm
@@ -618,6 +676,21 @@ test.describe('the edit bar’s account menu', () => {
       await page.getByRole('menuitem', { name: en.Edit.discard }).click();
       await page.getByRole('alertdialog', { name: en.Edit.discardConfirm }).getByRole('button', { name: en.Edit.discard }).click();
       await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
+    }
+  });
+
+  test('at 390×844 in Russian the strip is still one row: the language switcher shows the short code', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [screen, path] of Object.entries({ home: '/ru/edit', book: '/ru/edit/books/placeholder-one' })) {
+      await page.goto(path);
+      await hydrated(page);
+      const bar = page.locator('.edit-bar');
+      const switcher = bar.getByRole('button', { name: `${ru.LanguageSwitcher.label}: Русский` });
+      await expect(switcher).toHaveText(/^RU/, { useInnerText: true }); // the code shows, the name is still read out
+      await page.screenshot({ path: `screenshots/edit-bar-${screen}-ru-phone.png` });
+      await expectOneRow(bar);
+      const box = (await bar.boundingBox())!;
+      expect([box.x, box.width]).toEqual([0, 390]);
     }
   });
 
@@ -630,7 +703,7 @@ test.describe('the edit bar’s account menu', () => {
         for (const [screen, path] of Object.entries({ home: `/${locale}/edit`, book: `/${locale}/edit/books/placeholder-one` })) {
           await page.goto(path);
           await hydrated(page);
-          await page.locator('.edit-bar [aria-haspopup="menu"]').click();
+          await page.locator('.edit-bar [aria-haspopup="menu"]:has(.avatar)').click();
           await expect(page.getByRole('menu')).toContainText(E2E_OWNER);
           if (locale !== 'en-XA') await expect(page.getByRole('menuitem', { name: dictionaries[locale].Edit.signOut })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);

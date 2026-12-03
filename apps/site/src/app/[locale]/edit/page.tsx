@@ -5,6 +5,7 @@ import { hasLocale } from 'next-intl';
 import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getDraft } from '../../../books';
+import { LanguageSwitcher } from '../../../components/LanguageSwitcher';
 import { routing } from '../../../i18n/routing';
 import { Home } from '../../../widgets/Home';
 import { Shelf } from '../../../widgets/Shelf';
@@ -30,8 +31,13 @@ async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
 
   return (
     <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>
-      <EditBar email={email} signOut={signOutOwner.bind(null, locale)} />
-      <Home>
+      <Home
+        bar={
+          <EditBar email={email} signOut={signOutOwner.bind(null, locale)}>
+            <LanguageSwitcher />
+          </EditBar>
+        }
+      >
         <EditableText as="h1" field="siteTitle" texts={draft.siteTitle ?? {}} />
         <EditableText as="p" field="intro" texts={draft.intro ?? {}} />
         <Shelf locale={locale} books={shelf} edit />
