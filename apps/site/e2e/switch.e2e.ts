@@ -475,6 +475,48 @@ test('a wheel gesture while the cube turns is kept and Switches once the cube se
   await expect(counter(page)).toContainText('1 / 5');
 });
 
+// #291: the second Switch starts the frame the first settles, before the viewer of the Book in between has its canvas
+for (const [how, twice] of [
+  ['wheel', async (page: Page) => {
+    await trackpad(page, -30, 3, Date.now() / 1000 - 0.2);
+    await expect(cube(page)).toBeVisible();
+    await trackpad(page, -30, 3);
+  }],
+  ['↑ keys', async (page: Page) => {
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+  }],
+] as const) {
+  test(`two Switches back to back by ${how} never blank the Book; the last Book asked for shows (#291)`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page, '/en/books/placeholder-three');
+    // every frame until the cube has come and gone twice: the narrowest cube face, or the visible canvas's width
+    const widths = page.evaluate(
+      () =>
+        new Promise<number[]>((done) => {
+          const widths: number[] = [];
+          let cubes = 0;
+          let had = false;
+          const frame = () => {
+            const cube = document.querySelector('.cube');
+            if (cube && !had) cubes++;
+            had = !!cube;
+            const faces = cube ? [...cube.querySelectorAll('.face-board')] : [...document.querySelectorAll('.book-view')].filter((v) => v.checkVisibility({ visibilityProperty: true }));
+            widths.push(Math.min(...faces.map((f) => f.getBoundingClientRect().width)));
+            if (cubes > 0 && !cube && widths.length > 1 && document.querySelector('.book-view')?.checkVisibility({ visibilityProperty: true })) done(widths);
+            else requestAnimationFrame(frame);
+          };
+          frame();
+        }),
+    );
+    await twice(page);
+    expect(Math.min(...(await widths))).toBeGreaterThan(100);
+    await expect(page).toHaveURL(one);
+    await expect(heading(page)).toHaveText(titles[0]!);
+    await expect(cube(page)).toBeHidden({ timeout: 20_000 });
+  });
+}
+
 test('a Switch also works from the End card, by drag and by wheel', async ({ page }) => {
   await open(page, one);
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
