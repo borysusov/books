@@ -345,11 +345,17 @@
     align-items: stretch;
   }
 
-  /* the printed Title on one line, ellipsis, then ⓘ right after it, never cut off: only the Title gives way (#259) */
+  /*
+   * the printed Title on one line, ellipsis, then ⓘ right after it, never cut off: only the Title gives way (#259).
+   * Centred under the Cover (#292): the ⓘ button's box ends 0.875rem past its icon, so the same room on the left
+   * centres what shows, the Title to the icon; a cut Title then stands as far in from the left as the icon from the right.
+   */
   .shelf-title {
     display: flex;
     align-items: center;
+    justify-content: center;
     margin-top: 0.5rem;
+    padding-inline-start: 0.875rem;
   }
 
   .shelf-title a {
