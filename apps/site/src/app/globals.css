@@ -164,7 +164,8 @@
   /*
    * Edit mode: one strip across the top of both edit Screens, the first row of their grid, as wide as the window
    * (neither Screen scrolls). Left: the back control, "Edit mode" and the save status; right, pinned to the edge, the
-   * rest. A status of another length changes only the gap between the two; labels too long for one row wrap it.
+   * rest. A status of another length changes only the gap between the two; labels too long for one row wrap it. No line
+   * under it; the button row keeps 0.25rem off its top and bottom, as the public Book screen's top bar (#293).
    */
   .edit-bar {
     position: relative; /* the phone's error line hangs under it */
@@ -177,8 +178,7 @@
     align-items: center;
     column-gap: 0.5rem;
     min-height: 2.75rem;
-    padding-inline: max(0.25rem, env(safe-area-inset-left)) max(0.25rem, env(safe-area-inset-right));
-    border-bottom: 1px solid #d2d2d7;
+    padding: 0.25rem max(0.25rem, env(safe-area-inset-right)) 0.25rem max(0.25rem, env(safe-area-inset-left));
     background: #fff;
     font-size: 0.875rem;
     text-align: start;
@@ -271,7 +271,7 @@
 
     .edit-bar :is([data-status='failed'], [data-status='conflict'], [data-status='unauthorized']) > span {
       position: absolute;
-      top: calc(100% + 1px); /* under the strip's line */
+      top: 100%;
       inset-inline: 0;
       padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) 0.25rem max(0.5rem, env(safe-area-inset-left));
       border-bottom: 1px solid #d2d2d7;
