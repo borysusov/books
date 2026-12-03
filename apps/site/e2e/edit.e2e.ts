@@ -487,8 +487,8 @@ test.describe('the edit Book screen', () => {
       await page.goto(one);
       await hydrated(page);
       await expect(page.locator('.book-counter')).toContainText('1 /'); // the viewer reports once its pages are in
-      // placeholder-one: the Cover and 2 Pages
-      for (let i = 0; i < 3; i++) await page.getByRole('button', { name: en.Book.next }).click();
+      // placeholder-one: the Cover, 3 Spreads, the End card
+      for (let i = 0; i < 4; i++) await page.getByRole('button', { name: en.Book.next }).click();
       await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
     };
     const note = page.locator('.end-card .editable');
@@ -793,7 +793,9 @@ test.describe('neighbouring fields (#260)', () => {
       await expect(page.getByRole('dialog')).toBeHidden();
 
       await expect(page.locator('.book-counter')).toContainText('1 /');
-      for (let i = 0; i < 3; i++) await page.getByRole('button', { name: en.Book.next }).click();
+      // to the End card: 4 Turns in a Spread, 7 Pages on a phone
+      const next = page.getByRole('button', { name: en.Book.next });
+      while (await next.isEnabled()) await next.click();
       await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
       await check('.end-card', 'end-card');
     });

@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { hydrated } from './hydrated';
 
 // Run by `pnpm frames` (playwright.frames.config.ts), not by e2e. The placeholder Books from
-// `features/books/scripts/seed.ts`, in Shelf order: placeholder-one (`single`, Cover + 2 Pages), -two (`spread`), -three.
+// `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes (#272): all Spreads; only placeholder-three
+// has a Translated title and a description (so ⓘ), and landscape Pages.
 const SPACED = 11; // evenly spaced frames from the input to the motion's last frame, then the settled screenshot
 const QUIET_MS = 1000; // no new frame for this long: the motion is over
 // `FRAMES_LATENCY=600 pnpm frames`: every request takes this many ms more, as on a slow connection (#241)
@@ -66,7 +67,7 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   await sheet.close();
 }
 
-test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turns, a Switch, both bounces and the Book info opening and closing', async ({ page }) => {
+test('frame strips of the Opening, the Cover Turn, Page Turns, a Switch, both bounces and the Book info opening and closing', async ({ page }) => {
   if (LATENCY) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.enable');
@@ -86,14 +87,10 @@ test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turn
   await strip(page, 'bounce-first', () => page.keyboard.press('ArrowUp'));
   await strip(page, 'switch', () => page.keyboard.press('ArrowDown'));
 
-  await visit(page, '/en/books/placeholder-two'); // a Spread on desktop
-  await strip(page, 'cover-turn-spread', () => page.keyboard.press('ArrowRight'));
-
   await visit(page, '/en/books/placeholder-three');
   await strip(page, 'bounce-last', () => page.keyboard.press('ArrowDown'));
-  // to placeholder-two, whose Title rows have a Translated title, placeholder-three's none (#253)
-  await strip(page, 'switch-title-rows', () => page.keyboard.press('ArrowUp'));
-
   await strip(page, 'book-info-open', () => page.getByRole('button', { name: 'About this book' }).click());
   await strip(page, 'book-info-close', () => page.keyboard.press('Escape'));
+  // to placeholder-two, whose Title rows have no Translated title, placeholder-three's one (#253)
+  await strip(page, 'switch-title-rows', () => page.keyboard.press('ArrowUp'));
 });

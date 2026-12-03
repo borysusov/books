@@ -18,6 +18,20 @@ Then set `BOOKS_STORE=/absolute/path/to/books-private` in `apps/site/.env.local`
 
 Import runs once per Book (again only if the PDF changes). It renders only what the site shows, the Cover and the Preview Spreads (3 by default, so 7 Pages), at 600 dpi into `originals/<slug>/pages/`. It copies the PDF to `print.pdf` and writes a default `book.json` if there is none (edit it; a re-import keeps it and renders the Preview it asks for). Seed cuts the web copies from those Pages and never opens the PDF.
 
+## Shape twins for e2e
+
+e2e runs on placeholder Books that take the real Books' shapes (#272), so a layout bug a real Book's shape causes shows in e2e too. `features/books/shapes.json` holds, per real Book in Shelf order, only numbers and flags: layout, Preview length, Page count, Cover and Page size in px, whether the Translated title and the description are empty, the Paper tint. No title, slug, text or image. When a real Book is added or changes (a new import, a new `book.json`), rerun the script, then regenerate the placeholder store, and commit both (read `shapes.json` in the diff first):
+
+```bash
+pnpm --filter @books/books shapes ~/books-private/originals
+```
+
+```bash
+pnpm --filter @books/books placeholders
+```
+
+Each placeholder takes the shape of the real Book at its place on the Shelf, layout and Preview included.
+
 ## Publishing to R2
 
 The live site reads the R2 buckets (`BOOKS_STORE=r2`, docs/plan.md "Deploy"). The `R2_*` keys go in `apps/site/.env.local`, never in git. Copy the private folder's `content/` and `public/` up as they are (nothing is cut again), check that the public bucket holds only what the published manifest names, then redeploy:
