@@ -14,6 +14,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // `@screenshots`: tests that only save screenshots for a PR's before/after (AGENTS.md); they run locally, not on CI
   grepInvert: process.env.CI ? /@screenshots/ : undefined,
+  // `@publish`: Edit mode tests that change the published document, which every other test reads. They run last,
+  // once every other test is done, so no worker sees a Publish half-way (#232). `--no-deps` runs them alone.
+  projects: [
+    { name: 'site', grepInvert: process.env.CI ? [/@screenshots/, /@publish/] : /@publish/ },
+    { name: 'publish', grep: /@publish/, dependencies: ['site'] },
+  ],
   // CI also writes JSON, for the slow-test report in .github/workflows/ci.yml
   reporter: process.env.CI ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]] : 'list',
   use: { baseURL: `http://localhost:${port}`, ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
