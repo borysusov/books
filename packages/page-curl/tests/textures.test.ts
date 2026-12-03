@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { pickVariant, type ImageVariant } from '../src/core/textures';
+import { describe, expect, it, vi } from 'vitest';
+import { PageTextures, pickVariant, type ImageVariant } from '../src/core/textures';
 
 // a 3:4 portrait Page cut at long side 1024 / 2048 / 4096
 const copies: ImageVariant[] = [1024, 2048, 4096].map((h) => ({ w: (h * 3) / 4, h, url: `p-${h}.webp` }));
@@ -45,5 +45,44 @@ describe('pickVariant (docs/plan.md "Textures")', () => {
 
   it('takes a lone copy of unknown size (a plain URL) as it is', () => {
     expect(pick(3000, 2, desktop, [{ w: 0, h: 0, url: 'p.svg' }])).toBe('p.svg');
+  });
+});
+
+describe('PageTextures.load (#241)', () => {
+  it('resolves once the first Pages are in, and takes the others as they come', async () => {
+    const decodes = new Map<string, () => void>();
+    const requested: { src: string; fetchPriority: string }[] = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+        naturalWidth = 300;
+        naturalHeight = 400;
+        fetchPriority = 'auto';
+        decode() {
+          requested.push(this);
+          return new Promise<void>((r) => decodes.set(this.src, r));
+        }
+      },
+    );
+    vi.stubGlobal('screen', { width: 1280, height: 800 });
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const t = new PageTextures({ capabilities: { maxTextureSize: 4096 } } as never);
+    const onLate = vi.fn();
+    let done = false;
+    const pages = ['p0.webp', 'p1.webp', 'p2.webp', 'p3.webp', 'p4.webp'];
+    const loading = t.load(pages, () => 600, (i) => i < 3, onLate).then(() => (done = true));
+    await Promise.resolve();
+    expect(requested.map((r) => r.fetchPriority)).toEqual(['high', 'high', 'high', 'low', 'low']);
+
+    for (const p of pages.slice(0, 3)) decodes.get(p)!();
+    await loading;
+    expect(done).toBe(true);
+    expect(t.count).toBe(5); // the Book has all its Pages, the last two blank until they are in
+    expect(onLate).not.toHaveBeenCalled();
+
+    decodes.get('p4.webp')!();
+    await vi.waitFor(() => expect(onLate).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
   });
 });

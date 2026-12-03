@@ -49,6 +49,19 @@ const transition = async (page: Page, act: () => Promise<void>) => {
 };
 const open = (page: Page, title: string) => transition(page, () => page.getByRole('link', { name: title }).click());
 
+/** Records when the Cover Turn starts: the closed Book under the canvas goes, the curl's Cover lifts off it. */
+const recordTurn = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { turnAt?: number };
+    let shown = false;
+    new MutationObserver(() => {
+      const now = [...document.querySelectorAll<HTMLElement>('.book-closed')].some((e) => e.checkVisibility({ visibilityProperty: true }));
+      if (shown && !now) w.turnAt ??= performance.now();
+      shown = now;
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  });
+const turnStart = (page: Page) => page.evaluate(() => (window as unknown as { turnAt: number }).turnAt);
+
 const shelfCover = (page: Page, title: string) => page.getByRole('link', { name: title }).locator('picture');
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next }).locator('visible=true');
 
@@ -130,14 +143,8 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
       if (String(a[0]).startsWith('webgl')) w.contexts.push(performance.now());
       return get.apply(this, a);
     } as typeof get;
-    // the Cover Turn starts: the closed Book under the canvas goes, the curl's Cover lifts off it
-    let shown = false;
-    new MutationObserver(() => {
-      const now = [...document.querySelectorAll<HTMLElement>('.book-closed')].some((e) => e.checkVisibility({ visibilityProperty: true }));
-      if (shown && !now) w.turnAt ??= performance.now();
-      shown = now;
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
   });
+  await recordTurn(page);
   // the Book screen's own request: the Shelf's prefetches (`next-router-prefetch`) may still be on their way
   const requests: string[] = [];
   page.on('request', (r) => r.url().includes(`/books/${one.slug}?_rsc`) && !r.headers()['next-router-prefetch'] && requests.push(r.url()));
@@ -147,10 +154,8 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
   // the Shelf prefetched it in full: the click waits for no request
   expect(requests).toEqual([]);
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
-  const { contexts, turnAt } = await page.evaluate(() => {
-    const w = window as unknown as { contexts: number[]; turnAt: number };
-    return { contexts: w.contexts, turnAt: w.turnAt };
-  });
+  const contexts = await page.evaluate(() => (window as unknown as { contexts: number[] }).contexts);
+  const turnAt = await turnStart(page);
   expect(contexts.filter((t) => t >= run.startedAt && t <= run.finishedAt!)).toEqual([]);
   // no still moment between the grow and the Turn: the curl started during the Opening, with its Pages in by its end.
   // A few frames, for CI's software WebGL
@@ -248,4 +253,60 @@ test('on a phone, a tap on each Cover opens its Book, also after the Shelf is sc
   await open(page, two.title);
   await expect(page).toHaveURL(`/en/books/${two.slug}`);
   await expect(heading(page, two.title)).toBeVisible();
+});
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${size.width}×${size.height} the Shelf preloads, after its own images, the Pages each Cover Turn shows, as the copies the viewer loads (#241)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const asked: { url: string; onShelf: boolean }[] = [];
+    let onShelf = true;
+    page.on('request', (r) => /\/books\/placeholder-[a-z]+\/[0-9a-f]+-\d+\.(webp|avif)$/.test(r.url()) && asked.push({ url: new URL(r.url()).pathname, onShelf }));
+    await page.goto('/en');
+    await hydrated(page);
+    // the Covers and the first Pages: the Shelf shows only Covers, so a Page image is the preload
+    const pageImages = (slug: string) => asked.filter((a) => a.onShelf && a.url.startsWith(`/books/${slug}/`));
+    await expect.poll(() => pageImages(one.slug).length).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => pageImages(two.slug).length).toBeGreaterThanOrEqual(3);
+
+    // the Shelf's own Cover images were in before the first preload started
+    const order = await page.evaluate(() => {
+      const shelf = new Set([...document.querySelectorAll<HTMLImageElement>('.shelf img')].map((i) => new URL(i.currentSrc).pathname));
+      const entries = performance.getEntriesByType('resource').filter((e) => /\/books\//.test(e.name)) as PerformanceResourceTiming[];
+      const own = entries.filter((e) => shelf.has(new URL(e.name).pathname));
+      const preload = entries.filter((e) => !shelf.has(new URL(e.name).pathname));
+      return { ownEnd: Math.max(...own.map((e) => e.responseEnd)), preloadStart: Math.min(...preload.map((e) => e.startTime)), own: own.length };
+    });
+    expect(order.own).toBeGreaterThanOrEqual(2);
+    expect(order.preloadStart).toBeGreaterThanOrEqual(order.ownEnd);
+
+    // opening a Book asks for no Page image the Shelf did not already load
+    onShelf = false;
+    await page.getByRole('link', { name: one.title }).click();
+    await expect(counter(page)).toHaveText(/^2 \//, { timeout: 15_000 });
+    const preloaded = new Set(pageImages(one.slug).map((a) => a.url));
+    expect(asked.filter((a) => !a.onShelf && !preloaded.has(a.url)).map((a) => a.url)).toEqual([]);
+  });
+}
+
+test('on a slow connection, after the Shelf has been idle a moment, the Cover still Turns as it lands (#241)', async ({ page }) => {
+  await recordTransitions(page);
+  await recordTurn(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 600, downloadThroughput: -1, uploadThroughput: -1 });
+  // the Shelf idle a moment: its Covers (AVIF) are in, and the first Pages' web copies (WebP), when it preloads them
+  const webp: string[] = [];
+  page.on('requestfinished', (r) => r.url().includes(`/books/${one.slug}/`) && r.url().endsWith('.webp') && webp.push(r.url()));
+  await page.goto('/en');
+  await hydrated(page);
+  await expect.poll(() => webp.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+  const run = await open(page, one.title);
+  await expect(counter(page)).toHaveText(/^2 \/ 4/);
+  const turnAt = await turnStart(page);
+  // as on a fast connection (#239): without the Shelf's preload the Turn waits ~600 ms more for the Pages
+  expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
+  expect(turnAt - run.finishedAt!).toBeLessThan(60);
 });
