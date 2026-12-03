@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { hydrated } from './hydrated';
 
 // Run by `pnpm frames` (playwright.frames.config.ts), not by e2e. The placeholder Books from
-// `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes (#272): all Spreads; only placeholder-three
-// has a Translated title and a description (so ⓘ), and landscape Pages.
+// `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes (#272): all Spreads; placeholder-three has
+// landscape Pages; in Belarusian placeholder-two has no Translated title, placeholder-three one.
 const SPACED = 11; // evenly spaced frames from the input to the motion's last frame, then the settled screenshot
 const QUIET_MS = 1000; // no new frame for this long: the motion is over
 // `FRAMES_LATENCY=600 pnpm frames`: every request takes this many ms more, as on a slow connection (#241)
@@ -91,6 +91,7 @@ test('frame strips of the Opening, the Cover Turn, Page Turns, a Switch, both bo
   await strip(page, 'bounce-last', () => page.keyboard.press('ArrowDown'));
   await strip(page, 'book-info-open', () => page.getByRole('button', { name: 'About this book' }).click());
   await strip(page, 'book-info-close', () => page.keyboard.press('Escape'));
-  // to placeholder-two, whose Title rows have no Translated title, placeholder-three's one (#253)
+  // to placeholder-two, whose Title rows have no Translated title in Belarusian, placeholder-three's one (#253)
+  await visit(page, '/be/books/placeholder-three');
   await strip(page, 'switch-title-rows', () => page.keyboard.press('ArrowUp'));
 });

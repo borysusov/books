@@ -11,8 +11,17 @@
       4488,
       5669
     ],
-    "noTitleTranslation": true,
-    "noDescription": true
+    "titleTranslation": [
+      "be",
+      "pl",
+      "en"
+    ],
+    "description": [
+      "ru",
+      "be",
+      "pl",
+      "en"
+    ]
   },
   {
     "layout": "spread",
@@ -26,8 +35,16 @@
       4488,
       5669
     ],
-    "noTitleTranslation": true,
-    "noDescription": true
+    "titleTranslation": [
+      "pl",
+      "en"
+    ],
+    "description": [
+      "ru",
+      "be",
+      "pl",
+      "en"
+    ]
   },
   {
     "layout": "spread",
@@ -41,8 +58,17 @@
       6189,
       4819
     ],
-    "noTitleTranslation": false,
-    "noDescription": false,
+    "titleTranslation": [
+      "be",
+      "pl",
+      "en"
+    ],
+    "description": [
+      "ru",
+      "be",
+      "pl",
+      "en"
+    ],
     "paperTint": "#f4eee2"
   }
 ]

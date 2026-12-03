@@ -4,8 +4,8 @@ import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes
-// (`features/books/shapes.json`, #272): all Spreads of Cover + 6 Pages, so 5 steps on desktop and 8 on a phone; only
-// placeholder-three has a Translated title, and its Pages are landscape.
+// (`features/books/shapes.json`, #272): all Spreads of Cover + 6 Pages, so 5 steps on desktop and 8 on a phone;
+// placeholder-two has no Belarusian Translated title, the others have one; placeholder-three's Pages are landscape.
 const titles = ['Книга-заглушка', 'Кніга-заглушка', 'Ещё одна заглушка'];
 const one = '/en/books/placeholder-one';
 // Switches and Turns are instant (reduced motion) unless a test is about the animation: CI renders WebGL in software.
@@ -82,14 +82,14 @@ test('↓/↑ Switch to the next and previous Book, with no wrap-around', async 
 });
 
 test('the new Title is announced', async ({ page }) => {
-  await open(page, '/en/books/placeholder-two');
+  await open(page, one);
   await page.keyboard.press('ArrowDown');
   const titleRows = page.locator('.book-titles');
   await expect(titleRows).toHaveAttribute('aria-live', 'polite');
-  await expect(titleRows.getByRole('heading')).toHaveText(titles[2]!);
-  await expect(titleRows.getByRole('heading')).toHaveAttribute('lang', 'ru');
-  await expect(titleRows).toContainText('Placeholder Book 3');
-  await expect(titleRows).toContainText('In Russian');
+  await expect(titleRows.getByRole('heading')).toHaveText(titles[1]!);
+  await expect(titleRows.getByRole('heading')).toHaveAttribute('lang', 'be');
+  await expect(titleRows).toContainText('Placeholder Book 2');
+  await expect(titleRows).toContainText('In Belarusian');
 });
 
 test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book, and replaces the entry too', async ({ page }) => {
@@ -229,7 +229,7 @@ test('at the first and last Book the cube bounces back and nothing Switches', as
   await expect(page).toHaveURL(one);
 });
 
-// #253: placeholder-two has a Translated title row, placeholder-three none. The cube's faces are fitted in the Book's box
+// #253: in Belarusian placeholder-two has no Translated title row, placeholder-three one, as the real Books. The cube's faces are fitted in the Book's box
 // from the start of the Switch, so a box that changed by then makes the Book jump once the cube is gone.
 test('between Books with different Title rows the Book\'s box stays the same after a Switch, both ways', async ({ page }) => {
   const box = () =>
@@ -237,7 +237,7 @@ test('between Books with different Title rows the Book\'s box stays the same aft
       const r = e.getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     });
-  await open(page, '/en/books/placeholder-two');
+  await open(page, '/be/books/placeholder-two');
   const before = await box();
   for (const key of ['ArrowDown', 'ArrowUp']) {
     await page.keyboard.press(key);

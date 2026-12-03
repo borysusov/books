@@ -3,12 +3,11 @@ import { hydrated } from './hydrated';
 import en from '../messages/en.json' with { type: 'json' };
 
 // The placeholder Books from `features/books/scripts/seed.ts`, which the web server seeds before building, in the real
-// Books' shapes (`features/books/shapes.json`, #272): only placeholder-three has a description, so only it has ⓘ, and its
-// Cover is landscape, shorter than the others.
+// Books' shapes (`features/books/shapes.json`, #272): placeholder-three's Cover is landscape, shorter than the others.
 const shelf = [
-  { slug: 'placeholder-one', title: 'Книга-заглушка', lang: 'ru', info: false },
-  { slug: 'placeholder-two', title: 'Кніга-заглушка', lang: 'be', info: false },
-  { slug: 'placeholder-three', title: 'Ещё одна заглушка', lang: 'ru', info: true },
+  { slug: 'placeholder-one', title: 'Книга-заглушка', lang: 'ru' },
+  { slug: 'placeholder-two', title: 'Кніга-заглушка', lang: 'be' },
+  { slug: 'placeholder-three', title: 'Ещё одна заглушка', lang: 'ru' },
 ];
 
 test('the Shelf shows the published Books in Shelf order, linking to their Book screens', async ({ page }) => {
@@ -128,8 +127,7 @@ test('a Cover has its final size before its image loads and keeps it (#153)', as
 const phone = { width: 390, height: 844 };
 const desktop = { width: 1280, height: 800 };
 
-// #255: placeholder-three's landscape Cover is shorter than the others; at the bottom line (#245) it sat ~76 px lower.
-// Within 2 px: its Title row, with ⓘ, is 3 px taller than the others' (#259), which lifts its Cover 1.5 px.
+// #255: placeholder-three's landscape Cover is shorter than the others; at the bottom line (#245) it sat ~75 px lower
 test('a shorter Cover is centred vertically in the row with the taller ones', async ({ page }) => {
   await page.setViewportSize(desktop);
   await page.goto('/en');
@@ -139,21 +137,17 @@ test('a shorter Cover is centred vertically in the row with the taller ones', as
     .locator('picture')
     .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ h: r.height, mid: r.top + r.height / 2 })));
   expect(Math.min(...boxes.map((b) => b.h))).toBeLessThan(0.9 * Math.max(...boxes.map((b) => b.h)));
-  for (const b of boxes) expect(Math.abs(b.mid - boxes[0]!.mid)).toBeLessThanOrEqual(2);
+  for (const b of boxes) expect(Math.abs(b.mid - boxes[0]!.mid)).toBeLessThanOrEqual(0.5);
 });
 
 for (const [size, viewport] of Object.entries({ desktop, phone }))
-  test(`${size}: a Book with a description has ⓘ, which opens its Book info, and closing it leaves the home screen as it was`, async ({ page }) => {
+  test(`${size}: each Book's ⓘ opens that Book's info, and closing it leaves the home screen as it was`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/en');
     await hydrated(page);
     const books = page.getByRole('list', { name: 'Shelf' }).getByRole('listitem');
     for (const [i, b] of shelf.entries()) {
       const info = books.nth(i).getByRole('button', { name: en.Book.info });
-      if (!b.info) {
-        await expect(info).toHaveCount(0);
-        continue;
-      }
       await info.scrollIntoViewIfNeeded();
       const box = (await info.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -183,11 +177,11 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
       await page.setViewportSize(viewport);
       await page.goto(`/${locale}`);
       await hydrated(page);
-      const title = page.locator('.shelf li:has(button) .shelf-title a');
+      const title = page.locator('.shelf-title a').first();
       await title.evaluate((a) => (a.textContent = 'A long placeholder Title '.repeat(8)));
       expect(await title.evaluate((a) => a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow)).toBe('ellipsis');
       const [item, info, list] = await page.evaluate(() =>
-        ['.shelf li:has(button)', '.shelf li button', '.shelf'].map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect),
+        ['.shelf li', '.shelf li button', '.shelf'].map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect),
       );
       // inside its Book's slot, and inside the Shelf, which clips what overflows it
       expect(info!.left).toBeGreaterThanOrEqual(item!.left);
