@@ -257,6 +257,8 @@ type Props = {
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
+  /** A Switch from an open Book brought this one: on its Cover, the Cover Turns once the curl takes over from the cube (#238). */
+  opens?: boolean;
   /**
    * While the cube stands in: the Book the screen is on, as the Titles and dots show it. The counter shows its
    * remembered position, not this viewer's: the viewer changes Book only once the cube settles (#220).
@@ -382,7 +384,7 @@ const counterAt = (pagesShown: number, pages: number, spread: boolean) => {
 };
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, cover, aspect, layout, pages, end, switching = false, counterBook, onReady, onVerticalDrag, children, face }: Props) {
+export function BookViewer({ slug, cover, aspect, layout, pages, end, switching = false, opens = false, counterBook, onReady, onVerticalDrag, children, face }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -434,6 +436,15 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   useEffect(() => {
     if (afterTransition) takeOpening();
   }, [afterTransition]);
+  // after a Switch from an open Book, the closed Book opens as it arrives (#238): once the curl shows it, not while a
+  // Switch queued behind this one still hides it
+  const arriving = useRef(opens);
+  const arrive = useEffectEvent(() => {
+    if (!arriving.current || !ready || hidden) return;
+    arriving.current = false;
+    if (pagesShown === 0) curl.current?.next();
+  });
+  useEffect(() => arrive(), [ready, hidden]);
   // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too)
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
 

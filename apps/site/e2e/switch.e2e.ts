@@ -113,16 +113,16 @@ test('each Book reopens on its Page for this tab; a fresh visit starts at the Co
   await page.keyboard.press('ArrowRight');
   await expect(counter(page)).toContainText('2 / 5');
   await page.keyboard.press('ArrowDown');
-  await expect(counter(page)).toContainText('1 / 5');
+  await expect(counter(page)).toContainText('2 / 5'); // left open, so the closed Book opens as it arrives (#238)
   await landed(page);
   await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText('2 / 5');
+  await expect(counter(page)).toContainText('3 / 5');
   await page.keyboard.press('ArrowUp');
   await expect(heading(page)).toHaveText(titles[0]!);
   await expect(counter(page)).toContainText('2 / 5');
   await page.keyboard.press('ArrowDown');
   await expect(heading(page)).toHaveText(titles[1]!);
-  await expect(counter(page)).toContainText('2 / 5');
+  await expect(counter(page)).toContainText('3 / 5');
   await open(page, one);
 });
 
@@ -183,11 +183,41 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   expect(seen.some((t) => t > 0.05 && t < 0.95)).toBe(true);
   await expect(cube).toBeHidden({ timeout: 20_000 });
   await expect(canvas).toBeVisible();
-  await expect(counter(page)).toContainText('1 / 5');
+  await expect(counter(page)).toContainText('2 / 5'); // opened as it arrived (#238)
 
   await page.keyboard.press('ArrowUp');
   await expect(cube.locator('[data-face=to] img').last()).toHaveAttribute('src', outgoing!);
   await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
+});
+
+test('a Switch from an open Spread onto a closed Book ends on its first Spread, the Cover Turning as it arrives (#238)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, one);
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
+  // every frame until the Book is open: whether the cube shows, and whether a Sheet is in flight (the still image hides)
+  const frames = page.evaluate(
+    () =>
+      new Promise<{ cube: boolean; turning: boolean }[]>((done) => {
+        const seen: { cube: boolean; turning: boolean }[] = [];
+        const frame = () => {
+          const still = [...document.querySelectorAll<HTMLElement>('.book-still')].find((e) => e.checkVisibility());
+          const cube = !!document.querySelector('.cube');
+          seen.push({ cube, turning: !cube && !!still && still.style.visibility === 'hidden' });
+          const n = [...document.querySelectorAll('.book-counter')].find((c) => c.checkVisibility())?.textContent;
+          if (seen.some((s) => s.cube) && !cube && !seen.at(-1)!.turning && n?.startsWith('2 /')) done(seen);
+          else requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+  );
+  await page.keyboard.press('ArrowDown');
+  const seen = await frames;
+  await expect(heading(page)).toHaveText(titles[1]!);
+  await expect(counter(page)).toContainText('2 / 5');
+  // the cube, then the Cover Turning, once the cube has gone
+  expect(seen.findIndex((s) => s.turning)).toBeGreaterThan(seen.findLastIndex((s) => s.cube));
 });
 
 test('during a Switch the counter shows the new Book from the key press on, and never blanks (#220)', async ({ page }) => {
@@ -214,8 +244,9 @@ test('during a Switch the counter shows the new Book from the key press on, and 
   );
   await page.keyboard.press('ArrowDown');
   const texts = await seen;
-  expect(texts.at(-1)).toMatch(/^1 \/ /);
-  expect([...new Set(texts.slice(1))]).toEqual([texts.at(-1)]); // the first frame may be before the key lands
+  // the first frame may be before the key lands; in the last the closed Book starts to open (#238)
+  expect([...new Set(texts.slice(1, -1))]).toEqual(['1 / 5']);
+  expect(texts.at(-1)).toMatch(/^[12] \/ 5/);
 });
 
 test('at the first and last Book the cube bounces back and nothing Switches', async ({ page }) => {
@@ -611,8 +642,7 @@ for (const [width, height] of [
     await atEnd();
     await page.keyboard.press('ArrowDown');
     await landed(page);
-    await expect(counter(page)).toContainText(`1 / ${sheets + 1}`);
-    await page.keyboard.press('ArrowRight');
+    // left at the End card, so the closed Book opens as it arrives (#238)
     await expect(counter(page)).toContainText(`2 / ${sheets + 1}`, { timeout: 20_000 });
 
     // onto the End card, by wheel
