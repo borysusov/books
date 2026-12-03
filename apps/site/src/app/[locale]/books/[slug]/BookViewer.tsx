@@ -80,8 +80,9 @@ let leftShelf = false;
  */
 export function ForgetPositions() {
   useEffect(() => {
-    // the curl's code while the Shelf shows, so the Cover Turns right after the Opening, with no download (#209)
-    void loadCurl();
+    // the curl's code while the Shelf shows, so the Cover Turns right after the Opening, with no download (#209), and
+    // its WebGL set-up, a long task that would otherwise land in the Opening or between it and the Turn (#239)
+    void loadCurl().then((m) => m.warmUp());
     shelfSeen = true;
     leftShelf = false;
     for (const [slug, n] of remembered) if (n > 0) for (const reset of coverResets.get(slug) ?? []) reset();
@@ -247,9 +248,8 @@ const transitioning = () => {
 };
 
 /**
- * True once no View Transition runs: the curl starts after the Opening, so its WebGL set-up (a long task) does not
- * freeze the animation's first frames (#157). False again while Next keeps the Screen hidden, so a kept Screen shown
- * again by an Opening waits too.
+ * True once no View Transition runs: the curl is hidden until the Opening is over, and the Cover Turns then (#161).
+ * False again while Next keeps the Screen hidden, so a kept Screen shown again by an Opening waits too.
  */
 function useAfterTransition() {
   const [after, setAfter] = useState(false);
@@ -263,6 +263,23 @@ function useAfterTransition() {
     };
   }, []);
   return after;
+}
+
+/**
+ * True from the frame after the Screen is shown. The curl starts then, during the Opening, so it has its Pages in and
+ * drawn when the Cover lands and Turns at once (#239); not in the commit that starts the Opening, whose long task its
+ * set-up would lengthen into a stutter at the start of the grow (#157). Its WebGL set-up was made on the Shelf (warmUp).
+ */
+function useNextFrame() {
+  const [next, setNext] = useState(false);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setNext(true));
+    return () => {
+      cancelAnimationFrame(raf);
+      setNext(false);
+    };
+  }, []);
+  return next;
 }
 
 /** Keys (and wheel gestures) meant for the Book: not with a modifier, not in a text field, and not while a sheet or menu is open. */
@@ -345,6 +362,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   const hidden = switching;
   const stillHidden = hidden || turning;
   const afterTransition = useAfterTransition();
+  const started = useNextFrame();
   const curlLoaded = useCurlLoaded();
   // a new curl, at the remembered position
   const [curlKey, setCurlKey] = useState(0);
@@ -366,13 +384,19 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   useLayoutEffect(() => catchUp(), []);
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
   const counter = counterBook ? counterAt(remembered.get(counterBook.slug) ?? 0, counterBook.pages, counterBook.layout === 'spread' && wide) : counterAt(pagesShown, pages.length, spread);
-  // after an Opening (always onto the Cover, #195), the Cover Turns once by itself as soon as the curl is in (#161).
-  // Taken once no View Transition runs: the curl starts then (useAfterTransition)
+  // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
+  // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
   const openCover = useRef(false);
+  // the Sheets turned the curl last reported; -1 before its Pages are in
+  const shownIndex = useRef(-1);
   const takeOpening = useEffectEvent(() => {
     if (!leftShelf) return; // Strict Mode runs the effect twice: the second run keeps the first one's answer
     openCover.current = pagesShown === 0;
     leftShelf = false;
+    if (openCover.current && shownIndex.current === 0) {
+      openCover.current = false;
+      curl.current?.next();
+    }
   });
   useEffect(() => {
     if (afterTransition) takeOpening();
@@ -387,6 +411,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
       setPagesShown(n);
       setReady(true);
       onReady?.();
+      shownIndex.current = i;
       if (openCover.current) {
         openCover.current = false;
         if (i === 0) curl.current?.next();
@@ -417,8 +442,8 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
       {shelfSeen && pagesShown === 0 ?
         <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={stillHidden} />
       : <BookStill slug={slug} face={face} hidden={stillHidden} />}
-      {/* only once no View Transition runs (useAfterTransition) */}
-      {afterTransition && curlLoaded && (
+      {/* from the frame after the Screen shows (useNextFrame), hidden while a View Transition runs (useAfterTransition) */}
+      {started && curlLoaded && (
         <PageCurl
           key={curlKey}
           ref={curl}
@@ -434,7 +459,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
           coverAspect={cover.w / cover.h}
           board={endCardColours(end.tone)['--end-board']}
           spine={end.spine}
-          style={hidden ? { visibility: 'hidden' } : undefined}
+          style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
           end={<EndCard hidden={!atEnd} {...end} />}
         />
       )}

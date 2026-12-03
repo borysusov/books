@@ -87,6 +87,57 @@ const uniforms = () => ({
 });
 type U = ReturnType<typeof uniforms>;
 
+const underMesh = () =>
+  new Mesh(
+    new PlaneGeometry(1, 1),
+    new ShaderMaterial({ vertexShader: underVertex, fragmentShader: underFragment, uniforms: uniforms(), transparent: true, depthWrite: false, depthTest: false }),
+  );
+// transparent: the Cover's rounded corners blend into what lies below
+const sheetMesh = (geo: PlaneGeometry) =>
+  new Mesh(geo, new ShaderMaterial({ vertexShader: sheetVertex, fragmentShader: sheetFragment, uniforms: uniforms(), side: DoubleSide, transparent: true }));
+
+// MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
+// rate, while from 2× up the silhouette's steps are too fine to see (#159)
+const antialias = (dprCap: number) => Math.min(window.devicePixelRatio || 1, dprCap) < 2;
+
+function makeRenderer(aa: boolean): WebGLRenderer {
+  const r = new WebGLRenderer({ alpha: true, antialias: aa, powerPreference: 'high-performance' });
+  r.toneMapping = NoToneMapping;
+  r.setClearColor(0x000000, 0);
+  r.autoClear = false;
+  return r;
+}
+
+/** A renderer made ahead (`warmUp`), its shaders compiled; the next viewer takes it. */
+let spare: { renderer: WebGLRenderer; aa: boolean } | undefined;
+const release = (r: WebGLRenderer | undefined) => {
+  r?.dispose();
+  r?.forceContextLoss(); // the context now, not when collected: a page has only a few
+};
+const usable = (aa: boolean) => spare?.aa === aa && !spare.renderer.getContext().isContextLost();
+
+/**
+ * Makes the next viewer's WebGL renderer now and compiles its shaders, off the critical path: setting them up is a
+ * long task (~35 ms on a laptop) that would otherwise come between a host's animation and the viewer's first frame
+ * (the Opening's grow and the Cover Turn, #239). Call it while the page is idle; it keeps one.
+ */
+export function warmUp(dprCap = DEFAULTS.dprCap): void {
+  const aa = antialias(dprCap);
+  if (usable(aa)) return;
+  release(spare?.renderer);
+  spare = { renderer: makeRenderer(aa), aa };
+  // in parallel where the GPU driver can (KHR_parallel_shader_compile), so the page keeps its frames meanwhile
+  void spare.renderer.compileAsync(new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1))), new PerspectiveCamera()).catch(() => {});
+}
+
+function takeRenderer(dprCap: number): WebGLRenderer {
+  const aa = antialias(dprCap);
+  const r = usable(aa) ? spare!.renderer : makeRenderer(aa);
+  if (r !== spare?.renderer) release(spare?.renderer);
+  spare = undefined;
+  return r;
+}
+
 /** Params that change the layout or the textures, not just the shading. */
 const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'curlArea', 'mesh', 'fov', 'dprCap'];
 
@@ -143,16 +194,10 @@ export class Viewer {
     c.style.setProperty('-webkit-user-select', 'none');
     c.style.setProperty('-webkit-touch-callout', 'none');
 
-    this.canvas = document.createElement('canvas');
+    this.renderer = takeRenderer(this.params.dprCap);
+    this.canvas = this.renderer.domElement;
     Object.assign(this.canvas.style, { position: 'absolute', left: '0', top: '0', display: 'block', pointerEvents: 'none', zIndex: '1' });
     c.append(this.canvas);
-    // MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
-    // rate, while from 2× up the silhouette's steps are too fine to see (#159)
-    const antialias = Math.min(window.devicePixelRatio || 1, this.params.dprCap) < 2;
-    this.renderer = new WebGLRenderer({ canvas: this.canvas, alpha: true, antialias, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = NoToneMapping;
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.autoClear = false;
     this.textures = new PageTextures(this.renderer);
 
     const camera = this.camera;
@@ -172,13 +217,8 @@ export class Viewer {
     };
     this.ctrl = new TurnController(this.params, this.stage, opts.onVerticalDrag && ((d) => opts.onVerticalDrag?.(d)));
 
-    const under = () =>
-      new Mesh(
-        new PlaneGeometry(1, 1),
-        new ShaderMaterial({ vertexShader: underVertex, fragmentShader: underFragment, uniforms: uniforms(), transparent: true, depthWrite: false, depthTest: false }),
-      );
-    this.underRight = under();
-    this.underLeft = under();
+    this.underRight = underMesh();
+    this.underLeft = underMesh();
     this.underScene.add(this.underRight, this.underLeft);
 
     this.listen();
@@ -197,6 +237,14 @@ export class Viewer {
     await this.textures.load(pages, () => this.measure()?.pageLong ?? 0);
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, index);
+    // the first Pages' textures, one a frame: made in one task they would cost a host's animation (the Opening,
+    // which the viewer starts under, #239) several frames at once
+    for (let i = 0; i < Math.min(this.textures.count, 3); i++) {
+      const t = this.tex(i);
+      if (t) this.renderer.initTexture(t);
+      await new Promise(requestAnimationFrame);
+      if (this.disposed) return;
+    }
     this.layout();
     this.emitPage();
   }
@@ -389,9 +437,7 @@ export class Viewer {
 
   private sheetMesh(i: number) {
     while (this.sheetPool.length <= i) {
-      // transparent: the Cover's rounded corners blend into what lies below
-      const m = new ShaderMaterial({ vertexShader: sheetVertex, fragmentShader: sheetFragment, uniforms: uniforms(), side: DoubleSide, transparent: true });
-      this.sheetPool.push(new Mesh(this.sheetGeo, m));
+      this.sheetPool.push(sheetMesh(this.sheetGeo));
     }
     return this.sheetPool[i]!;
   }

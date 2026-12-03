@@ -9,7 +9,7 @@ const two = { slug: 'placeholder-two', title: 'Кніга-заглушка' };
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
 
-type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; finishedAt?: number; closedW?: number; closed?: { w: number; h: number; radius: string } };
+type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; startedAt: number; finishedAt?: number; closedW?: number; closed?: { w: number; h: number; radius: string } };
 
 /** Records every View Transition the page starts: its groups (with their first and last width) once it is ready. */
 const recordTransitions = (page: Page) =>
@@ -19,7 +19,7 @@ const recordTransitions = (page: Page) =>
     if (!start) return;
     Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
       const t = start.call(this, arg);
-      const run: Run = { groups: [], finished: false };
+      const run: Run = { groups: [], finished: false, startedAt: performance.now() };
       runs.push(run);
       void t.ready.then(() => {
         for (const a of document.getAnimations()) {
@@ -118,17 +118,25 @@ test('without View Transitions support a Cover is plain navigation', async ({ pa
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
 });
 
-test('the Opening starts on the click: no request waits, and the curl starts only once it is over (#157)', async ({ page }) => {
+test('the Opening starts on the click, no WebGL set-up runs during it (#157), and the Cover Turns as it lands (#239)', async ({ page }) => {
   await recordTransitions(page);
-  // when each WebGL context is made: the curl's set-up is a long task that would freeze the animation
+  // when each WebGL context is made: the curl's set-up is a long task that would freeze the animation; it is made on
+  // the Shelf (warmUp)
   await page.addInitScript(() => {
-    const w = window as unknown as { contexts: number[] };
+    const w = window as unknown as { contexts: number[]; turnAt?: number };
     w.contexts = [];
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
       if (String(a[0]).startsWith('webgl')) w.contexts.push(performance.now());
       return get.apply(this, a);
     } as typeof get;
+    // the Cover Turn starts: the closed Book under the canvas goes, the curl's Cover lifts off it
+    let shown = false;
+    new MutationObserver(() => {
+      const now = [...document.querySelectorAll<HTMLElement>('.book-closed')].some((e) => e.checkVisibility({ visibilityProperty: true }));
+      if (shown && !now) w.turnAt ??= performance.now();
+      shown = now;
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
   });
   // the Book screen's own request: the Shelf's prefetches (`next-router-prefetch`) may still be on their way
   const requests: string[] = [];
@@ -139,9 +147,15 @@ test('the Opening starts on the click: no request waits, and the curl starts onl
   // the Shelf prefetched it in full: the click waits for no request
   expect(requests).toEqual([]);
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
-  await expect.poll(() => page.evaluate(() => (window as unknown as { contexts: number[] }).contexts.length)).toBeGreaterThan(0);
-  const contexts = await page.evaluate(() => (window as unknown as { contexts: number[] }).contexts);
-  expect(Math.min(...contexts)).toBeGreaterThanOrEqual(run.finishedAt!);
+  const { contexts, turnAt } = await page.evaluate(() => {
+    const w = window as unknown as { contexts: number[]; turnAt: number };
+    return { contexts: w.contexts, turnAt: w.turnAt };
+  });
+  expect(contexts.filter((t) => t >= run.startedAt && t <= run.finishedAt!)).toEqual([]);
+  // no still moment between the grow and the Turn: the curl started during the Opening, with its Pages in by its end.
+  // A few frames, for CI's software WebGL
+  expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
+  expect(turnAt - run.finishedAt!).toBeLessThan(60);
 });
 
 test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195)', async ({ page }) => {
@@ -180,12 +194,13 @@ test('reopening a Book from the Shelf shows no End card on the way (#157)', asyn
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await back(page);
   // every frame of the Opening: is an End card on screen? It lies under the curl, so it shows whenever the curl has not
-  // drawn yet; a curl drawn on the earlier visit and set up again behind the Opening has not
+  // drawn yet; a curl drawn on the earlier visit and set up again behind the Opening has not. The curl set up during
+  // the Opening is hidden, its End card with it (#239)
   await page.evaluate(() => {
     const w = window as unknown as { endSeen: boolean };
     w.endSeen = false;
     const tick = () => {
-      if (document.documentElement.matches(':active-view-transition')) w.endSeen ||= [...document.querySelectorAll('.end-card')].some((e) => e.checkVisibility());
+      if (document.documentElement.matches(':active-view-transition')) w.endSeen ||= [...document.querySelectorAll('.end-card')].some((e) => e.checkVisibility({ visibilityProperty: true }));
       requestAnimationFrame(tick);
     };
     tick();
