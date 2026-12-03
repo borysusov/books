@@ -149,10 +149,10 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
   await expect(mail).toHaveAttribute('data-clicked');
 });
 
-/** A Book as the seed stored it (`features/books/placeholder-store`, copied for the web server). */
+/** A Book as the web server's store holds it (`E2E_STORE`: the placeholder Books, or on `pnpm e2e:real` the real ones). */
 type Size = { w: number; h: number };
 const stored = (slug: string) =>
-  (JSON.parse(readFileSync('../../features/books/placeholder-store/content/published.json', 'utf8')).books as { slug: string; tone: string; spine?: { colour: string }; cover: Size; pages: Size[] }[]).find(
+  (JSON.parse(readFileSync(`${process.env.E2E_STORE}/content/published.json`, 'utf8')).books as { slug: string; tone: string; spine?: { colour: string }; cover: Size; pages: Size[] }[]).find(
     (b) => b.slug === slug,
   )!;
 const toneOf = (slug: string) => stored(slug).tone;
