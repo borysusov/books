@@ -495,10 +495,23 @@
     text-align: center;
   }
 
-  .book-info > :last-child {
+  /* the description, set like a printed page (#297): justified and hyphenated in its own language (the `lang` it or the
+     page has), each paragraph but the first indented, none with space between */
+  .book-description {
     margin-top: 1rem;
-    text-align: start;
-    white-space: pre-wrap;
+    text-align: justify;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    hyphenate-limit-chars: 6 3 3; /* no split leaves fewer than 3 letters on a line */
+    text-wrap: pretty; /* no one-word last line */
+  }
+
+  .book-description p {
+    line-height: 1.5;
+  }
+
+  .book-description p + p {
+    text-indent: 1.5em;
   }
 
   .book-stage {

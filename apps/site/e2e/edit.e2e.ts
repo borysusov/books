@@ -588,12 +588,13 @@ test.describe('the edit Book screen', () => {
       await expect(publish).toBeDisabled();
     }
 
-    const publishDescription = async (text: string) => {
+    /** Publishes `lines` as the description, typed one per line; on the public Book info each is a paragraph (#297). */
+    const publishDescription = async (lines: string[]) => {
       await page.goto(three);
       await hydrated(page);
       await page.getByRole('button', { name: en.Book.info }).click();
       await description.click();
-      await type(page, text);
+      await type(page, lines.join('\n'));
       await saved(page);
       await page.keyboard.press('Escape'); // closes the Book info
       await publish.click();
@@ -601,11 +602,21 @@ test.describe('the edit Book screen', () => {
       await page.goto('/en/books/placeholder-three');
       await hydrated(page);
       await page.getByRole('button', { name: en.Book.info }).click();
-      await expect(page.getByRole('dialog').getByText(text, { exact: true })).toBeVisible();
+      const paragraphs = lines.map((line) => page.getByRole('dialog').getByRole('paragraph').filter({ hasText: line }));
+      for (const [i, p] of paragraphs.entries()) await expect(p).toHaveText(lines[i]!);
+      return paragraphs;
     };
 
-    await publishDescription(`Published placeholder ${Date.now()}`);
-    await publishDescription('A placeholder Book for development.');
+    // set like a printed page: no indent on the first paragraph, an indent on the next
+    const [first, second] = await publishDescription([`Published placeholder ${Date.now()}.`, 'Its second paragraph.']);
+    await expect(first!).toHaveCSS('text-indent', '0px');
+    expect(parseFloat(await second!.evaluate((p) => getComputedStyle(p).textIndent))).toBeGreaterThan(0);
+    // the seed text back (features/books/scripts/placeholders.ts)
+    await publishDescription([
+      'A placeholder Book for development.',
+      'Its description runs over several paragraphs, so the Book info can be checked the way a printed page is set: justified lines, hyphenated words and an indent at the start of every paragraph but the first.',
+      'None of this text belongs to a real Book; the real descriptions are written by the Owners in Edit mode.',
+    ]);
   });
 });
 
