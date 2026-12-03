@@ -5,6 +5,8 @@ import { hydrated } from './hydrated';
 // `features/books/scripts/seed.ts`, in Shelf order: placeholder-one (`single`, Cover + 2 Pages), -two (`spread`), -three.
 const SPACED = 11; // evenly spaced frames from the input to the motion's last frame, then the settled screenshot
 const QUIET_MS = 1000; // no new frame for this long: the motion is over
+// `FRAMES_LATENCY=600 pnpm frames`: every request takes this many ms more, as on a slow connection (#241)
+const LATENCY = Number(process.env.FRAMES_LATENCY ?? 0);
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
 
@@ -62,8 +64,16 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
 }
 
 test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turns, a Switch and both bounces', async ({ page }) => {
+  if (LATENCY) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: LATENCY, downloadThroughput: -1, uploadThroughput: -1 });
+  }
   await page.goto('/en');
   await hydrated(page);
+  // the Shelf idle a moment, as a Visitor looks at it before a tap: its preload of the first Pages (WebP) is in (#241)
+  const webp = () => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /placeholder-one\/.*\.webp$/.test(e.name)).length);
+  await expect.poll(webp).toBeGreaterThanOrEqual(3);
   await strip(page, 'opening', () => page.getByRole('link', { name: 'Книга-заглушка' }).click());
 
   await visit(page, '/en/books/placeholder-one'); // a direct visit: the Book is closed, the Cover not yet Turned

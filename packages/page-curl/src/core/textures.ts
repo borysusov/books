@@ -2,9 +2,10 @@ import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, 
 import { fillsPage } from './frame';
 import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
-async function loadImage(url: string): Promise<HTMLImageElement> {
+async function loadImage(url: string, priority: 'high' | 'low' | 'auto' = 'auto'): Promise<HTMLImageElement> {
   const img = new Image();
   img.decoding = 'async';
+  img.fetchPriority = priority;
   img.src = url;
   await img.decode();
   return img;
@@ -36,16 +37,35 @@ export class PageTextures {
     return pickForDevice(variants, longCss, this.renderer.capabilities.maxTextureSize);
   }
 
-  /** Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss()` CSS px. */
-  async load(pages: PageSource[], longCss: () => number): Promise<void> {
+  /**
+   * Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss()` CSS px. Resolves once
+   * the Pages `first` picks are in (those the viewer opens at and its next Turn shows, #241); the others load
+   * behind them, at low priority, and `onLate` runs as each one comes in. `count` covers them all from then on:
+   * a Page not in yet has no texture, and the viewer draws it blank until it is.
+   */
+  async load(pages: PageSource[], longCss: () => number, first: (i: number) => boolean = () => true, onLate?: () => void): Promise<void> {
     this.dispose();
     this.loading = true;
-    this.sources = pages.map((p) => (typeof p === 'string' ? [{ w: 0, h: 0, url: p }] : p));
+    const sources = (this.sources = pages.map((p) => (typeof p === 'string' ? [{ w: 0, h: 0, url: p }] : p)));
     const need = longCss(); // after `sources`: the Page shape comes from them until the images are in
     this.chosen = this.sources.map((v) => this.pick(v, need));
-    this.imgs = await Promise.all(this.chosen.map((v) => loadImage(v.url).catch(() => null)));
+    this.imgs = this.chosen.map(() => null);
+    let late = false;
+    const loads = this.chosen.map((v, i) =>
+      loadImage(v.url, first(i) ? 'high' : 'low')
+        .catch(() => null)
+        .then((img) => {
+          // a later load, or an upgrade to a larger copy, took over
+          if (this.sources !== sources || this.chosen[i] !== v) return;
+          this.imgs[i] = img;
+          if (late) onLate?.();
+        }),
+    );
+    await Promise.all(loads.filter((_, i) => first(i)));
+    if (this.sources !== sources) return;
+    late = true;
     this.loading = false;
-    this.urls = this.chosen.map((v) => v.url); // only now: `count` is the number of loaded pages
+    this.urls = this.chosen.map((v) => v.url); // only now: `count` is the number of Pages
   }
 
   /**

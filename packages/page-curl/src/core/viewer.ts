@@ -183,6 +183,8 @@ export class Viewer {
   private turning = false;
   private readonly off: (() => void)[] = [];
   private disposed = false;
+  /** setPages is making its first textures: a Page coming in later waits for its layout to be drawn. */
+  private opening = false;
 
   constructor(opts: ViewerOptions) {
     this.opts = opts;
@@ -234,17 +236,24 @@ export class Viewer {
 
   /** Load Page images in order (Cover first) and open at `index` Sheets turned. */
   async setPages(pages: PageSource[], index = 0): Promise<void> {
-    await this.textures.load(pages, () => this.measure()?.pageLong ?? 0);
+    // the Pages shown at `index` and those a Turn either way shows: the Cover and first Spread on an Opening, so the
+    // Cover Turns without waiting for the rest (#241)
+    const at = this.frontPage(index);
+    const near = (i: number) => Math.abs(i - at) <= 2;
+    this.opening = true;
+    // a later Page drawn as it comes in, not while the first textures are made one a frame
+    await this.textures.load(pages, () => this.measure()?.pageLong ?? 0, near, () => this.opening || this.draw());
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, index);
-    // the first Pages' textures, one a frame: made in one task they would cost a host's animation (the Opening,
+    // those Pages' textures, one a frame: made in one task they would cost a host's animation (the Opening,
     // which the viewer starts under, #239) several frames at once
-    for (let i = 0; i < Math.min(this.textures.count, 3); i++) {
+    for (let i = Math.max(0, at - 1); i < Math.min(this.textures.count, at + 3); i++) {
       const t = this.tex(i);
       if (t) this.renderer.initTexture(t);
       await new Promise(requestAnimationFrame);
       if (this.disposed) return;
     }
+    this.opening = false;
     this.layout();
     this.emitPage();
   }
