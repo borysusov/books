@@ -4,11 +4,12 @@ import { DEFAULTS } from '@books/page-curl/config';
 import { coverWidth, fillsPage, fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
-import { localizeElement, type Book, type PageImage } from '@books/books';
-import { EditableText } from '@books/editor';
-import { Button, buttonVariants, InfoIcon, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@books/ui';
+import type { Book, PageImage } from '@books/books';
+import { EditableText, useLatestText } from '@books/editor';
+import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { BookInfo } from '../../../../components/BookInfo';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import Link from 'next/link';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
@@ -59,6 +60,8 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   const content = ownerLocale(locale);
   const { routeLocale } = useLocaleSwitch();
   const reduce = useMedia(REDUCE);
+  // in Edit mode the Book dots speak each printed Title as the Owner last left it
+  const latest = useLatestText();
   const wide = useMedia(WIDE);
   /** The Book the screen is on (Title rows, dots, URL). */
   const [index, setIndex] = useState(start);
@@ -224,7 +227,6 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
 
   const book = books[index]!;
   const translated = book.texts.titleTranslation[content];
-  const description = localizeElement(book.texts.description, content, book.language);
   const viewing = books[shown]!;
   const face = (i: number, box: Box, still?: boolean) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />;
   return (
@@ -237,23 +239,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           </Link>
           {edit?.bar}
           <div>
-            {(description || edit) && (
-              <Sheet>
-                <SheetTrigger render={<Button variant="ghost" size="icon" aria-label={t('info')} />}>
-                  <InfoIcon aria-hidden className="size-6" />
-                </SheetTrigger>
-                <SheetContent side="bottom" closeLabel={t('close')}>
-                  <SheetHeader>
-                    <SheetTitle lang={book.language}>{book.title}</SheetTitle>
-                    {edit ? (
-                      <EditableText key={book.slug} as={SheetDescription} slug={book.slug} field="description" locale={content} texts={book.texts.description} bookLanguage={book.language} />
-                    ) : (
-                      description && <SheetDescription lang={description.lang}>{description.text}</SheetDescription>
-                    )}
-                  </SheetHeader>
-                </SheetContent>
-              </Sheet>
-            )}
+            <BookInfo book={{ ...book, ...book.texts }} edit={!!edit} />
             <LanguageSwitcher />
           </div>
         </header>
@@ -297,7 +283,7 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           </BookViewer>
           <nav className="book-dots" aria-label={t('books')}>
             {books.map((b, i) => (
-              <Button key={b.slug} variant="ghost" size="icon" aria-label={b.title} lang={b.language} aria-current={i === index} onClick={() => switchTo(i)}>
+              <Button key={b.slug} variant="ghost" size="icon" aria-label={latest({ slug: b.slug, field: 'title', locale: content }, b.title)} lang={b.language} aria-current={i === index} onClick={() => switchTo(i)}>
                 <span aria-hidden className="dot" />
               </Button>
             ))}

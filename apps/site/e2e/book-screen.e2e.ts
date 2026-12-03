@@ -472,22 +472,77 @@ test('the language switcher changes only the text: the Book, its canvas and its 
   expect(await kept()).toEqual([true, true]);
 });
 
-test('ⓘ opens the description in a sheet; a missing language falls back to English, tagged as such', async ({ page }) => {
+test('ⓘ opens the Book info; a missing language falls back to English, tagged as such', async ({ page }) => {
   await open(page, '/pl/books/placeholder-one');
   await page.getByRole('button', { name: pl.Book.info }).click();
-  const sheet = page.getByRole('dialog', { name: 'Книга-заглушка' });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByText('A placeholder Book for development.')).toHaveAttribute('lang', 'en');
-  // keys while the sheet is open do not Turn, wherever focus is (it moves in a frame after the sheet opens)
-  await sheet.press('ArrowRight');
+  const info = page.getByRole('dialog', { name: 'Книга-заглушка' });
+  await expect(info).toBeVisible();
+  await expect(info.getByText('A placeholder Book for development.')).toHaveAttribute('lang', 'en');
+  // keys while the Book info is open do not Turn, wherever focus is (it moves in a frame after it opens)
+  await info.press('ArrowRight');
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('ArrowRight');
   // a Turn would show within a few frames (reduced motion)
   await page.evaluate(() => new Promise((r) => { let n = 5; const f = () => (--n ? requestAnimationFrame(f) : setTimeout(r)); requestAnimationFrame(f); }));
   await expect(counter(page)).toContainText('1 / 4');
   await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
+  await expect(info).toBeHidden();
 });
+
+test('the Book info covers the Screen: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({ page }) => {
+  await page.setViewportSize(sizes.desktop);
+  await page.goto('/en');
+  const intro = await page.locator('main > p').evaluate((p) => parseFloat(getComputedStyle(p).maxWidth));
+  await open(page, one);
+  const infoButton = page.getByRole('button', { name: en.Book.info });
+  await infoButton.click();
+  const info = page.getByRole('dialog', { name: 'Книга-заглушка' });
+  await expect(info).toBeVisible();
+  expect(await info.boundingBox()).toEqual({ x: 0, y: 0, ...sizes.desktop });
+  const rows = ['Книга-заглушка', 'Placeholder Book 1', 'In Russian', 'A placeholder Book for development.'].map((t) => info.getByText(t, { exact: true }));
+  const boxes = await Promise.all(rows.map(async (r) => (await r.boundingBox())!));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
+  for (const b of boxes) expect(b.width).toBeLessThanOrEqual(intro);
+  await expect(rows[0]!).toHaveAttribute('lang', 'ru');
+
+  await info.getByRole('button', { name: en.Book.close }).click();
+  await expect(info).toBeHidden();
+  await expect(infoButton).toBeFocused();
+  await infoButton.click();
+  await expect(info).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(info).toBeHidden();
+  await expect(infoButton).toBeFocused();
+});
+
+test('the Book info follows the Site language with no reload', async ({ page }) => {
+  await open(page, one);
+  const info = page.getByRole('dialog', { name: 'Книга-заглушка' });
+  await page.getByRole('button', { name: en.Book.info }).click();
+  await expect(info.getByText('In Russian')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /: / }).click();
+  await page.getByRole('menuitem', { name: endonyms.pl, exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+  await page.getByRole('button', { name: pl.Book.info }).click();
+  await expect(info.getByText('Po rosyjsku')).toBeVisible();
+  await expect(info.getByText('Placeholder Book 1')).toBeHidden(); // no Polish Translated title
+});
+
+// the Book info (and the Book screen behind it) in every Site language, for the PR's before/after
+for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
+  for (const size of ['phone', 'desktop'] as const) {
+    test(`Book info screenshot: ${locale}, ${size}`, { tag: '@screenshots' }, async ({ page }) => {
+      await open(page, `/${locale}/books/placeholder-one`, sizes[size]);
+      const infoButton = page.locator('[data-slot=dialog-trigger]');
+      // the phone's public Book screen hides ⓘ visually (#211): it is still pressed from the keyboard
+      await infoButton.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.screenshot({ path: `screenshots/book-info-${locale}-${size}.png` });
+    });
+  }
+}
 
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   for (const [size, viewport] of Object.entries(sizes)) {

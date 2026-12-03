@@ -1,5 +1,9 @@
 import {
   Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -10,14 +14,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
 } from '@books/ui';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -71,22 +67,16 @@ export default function LabUiScreen() {
         </DropdownMenu>
       </Section>
 
-      <Section title="Sheet">
-        {(['bottom', 'right'] as const).map((side) => (
-          <Sheet key={side}>
-            <SheetTrigger render={<Button variant="secondary" />}>Sheet from the {side}</SheetTrigger>
-            <SheetContent side={side} closeLabel="Close">
-              <SheetHeader>
-                <SheetTitle>About this Book</SheetTitle>
-                <SheetDescription>Placeholder description of a Book, as the ⓘ sheet shows it.</SheetDescription>
-              </SheetHeader>
-              <SheetFooter>
-                <Button>Write to us</Button>
-                <SheetClose render={<Button variant="secondary" />}>Done</SheetClose>
-              </SheetFooter>
-            </SheetContent>
-          </Sheet>
-        ))}
+      <Section title="Dialog">
+        <Dialog>
+          <DialogTrigger render={<Button variant="secondary" />}>Dialog over the whole Screen</DialogTrigger>
+          <DialogContent closeLabel="Close">
+            <div className="mx-auto grid max-w-[36rem] gap-2 text-center">
+              <DialogTitle>About this Book</DialogTitle>
+              <p>Placeholder description of a Book, as the Book info shows it.</p>
+            </div>
+          </DialogContent>
+        </Dialog>
       </Section>
     </main>
   );
