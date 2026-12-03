@@ -440,14 +440,6 @@
     text-align: center;
   }
 
-  /*
-   * While the Book info is open, the Book screen behind it is blurred by a filter on the Screen itself: a backdrop
-   * blur over the curl's WebGL canvas froze the Book info's fade-in for ~0.5 s (#258).
-   */
-  :root:has([data-slot='dialog-content']) .book-screen {
-    filter: blur(12px);
-  }
-
   .book-info > :last-child {
     margin-top: 1rem;
     text-align: start;

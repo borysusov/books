@@ -97,7 +97,7 @@ Moving from one Book to the next or previous one on the Book screen, in Shelf or
 _Avoid_: flip, swipe, scroll
 
 **Book info**:
-A Book's printed Title, Translated title, Book language and description, shown in a box in the middle of the Screen, over a blur of what is behind it, when ⓘ is pressed on the Book screen or beside a Book on the Shelf. It isn't a Screen of its own.
+A Book's printed Title, Translated title, Book language and description, shown in a box in the middle of the Screen, over a white veil, when ⓘ is pressed on the Book screen or beside a Book on the Shelf. It isn't a Screen of its own.
 _Avoid_: sheet (a Sheet is a leaf of the Book), modal, About
 
 **Widget**:
