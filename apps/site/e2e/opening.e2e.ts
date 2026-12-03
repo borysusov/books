@@ -68,6 +68,23 @@ const recordTurn = (page: Page) =>
 const turnStart = (page: Page) => page.evaluate(() => (window as unknown as { turnAt: number }).turnAt);
 
 const shelfCover = (page: Page, title: string) => page.getByRole('link', { name: title }).locator('picture');
+/**
+ * How long after the grow the Cover Turn may start: 60 ms (a few frames) on a real GPU. On software WebGL (CI's
+ * SwiftShader) the first frames after the View Transition take ~0.3–1.3 s however early the curl is ready (#254: in a
+ * failing CI run it was in and drawn 63 ms before the grow ended), so there it only has to come within 1.5 s. Smoothness
+ * is guarded by frame measurements on the real Books on a real GPU (`docs/plan.md`, owner rule), not by this bound.
+ */
+const turnBound = async (page: Page) => {
+  const software = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return true;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|software/i.test(renderer);
+  });
+  return software ? 1500 : 60;
+};
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next }).locator('visible=true');
 
 test('tapping a Cover grows it into the closed Book, then the Cover Turns once by itself (#161)', async ({ page }) => {
@@ -163,9 +180,9 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
   const turnAt = await turnStart(page);
   expect(contexts.filter((t) => t >= run.startedAt && t <= run.finishedAt!)).toEqual([]);
   // no still moment between the grow and the Turn: the curl started during the Opening, with its Pages in by its end.
-  // A few frames, for CI's software WebGL
+  // a few frames on a real GPU, more on software WebGL (turnBound)
   expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
-  expect(turnAt - run.finishedAt!).toBeLessThan(60);
+  expect(turnAt - run.finishedAt!).toBeLessThan(await turnBound(page));
 });
 
 test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195)', async ({ page }) => {
@@ -313,5 +330,5 @@ test('on a slow connection, after the Shelf has been idle a moment, the Cover st
   const turnAt = await turnStart(page);
   // as on a fast connection (#239): without the Shelf's preload the Turn waits ~600 ms more for the Pages
   expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
-  expect(turnAt - run.finishedAt!).toBeLessThan(60);
+  expect(turnAt - run.finishedAt!).toBeLessThan(await turnBound(page));
 });
