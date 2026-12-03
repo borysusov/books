@@ -1,0 +1,405 @@
+{
+  "version": 1,
+  "siteTitle": {
+    "ru": "Книги",
+    "be": "Кнігі",
+    "pl": "Książki",
+    "en": "Books"
+  },
+  "intro": {
+    "ru": "Иллюстрированные книги для детей.",
+    "be": "Ілюстраваныя кнігі для дзяцей.",
+    "pl": "Ilustrowane książki dla dzieci.",
+    "en": "Illustrated picture books for children."
+  },
+  "endNote": {
+    "ru": "Каждая книга сначала была нарисована и написана, а потом напечатана в твёрдой обложке.",
+    "be": "Кожная кніга спачатку была намаляваная і напісаная, а потым надрукаваная ў цвёрдай вокладцы.",
+    "pl": "Każda książka została najpierw narysowana i napisana, a potem wydrukowana w twardej oprawie.",
+    "en": "Each Book was drawn and written first, then printed as a hardcover."
+  },
+  "copyright": {
+    "ru": "© Издательство · Автор",
+    "be": "© Выдавецтва · Аўтар",
+    "pl": "© Wydawnictwo · Autor",
+    "en": "© Publisher · Author"
+  },
+  "podcasts": {
+    "ru": "Подкасты ↗",
+    "be": "Падкасты ↗",
+    "pl": "Podcasty ↗",
+    "en": "Podcasts ↗"
+  },
+  "podcastsUrl": "https://example.com/podcasts",
+  "books": [
+    {
+      "id": "b1",
+      "slug": "placeholder-one",
+      "status": "published",
+      "layout": "single",
+      "language": "ru",
+      "title": "Книга-заглушка",
+      "titleTranslation": {
+        "en": "Placeholder Book 1"
+      },
+      "description": {
+        "en": "A placeholder Book for development.",
+        "ru": "Книга-заглушка для разработки."
+      },
+      "cover": {
+        "id": "cover",
+        "hash": "937d74d43d3bfdef",
+        "w": 3072,
+        "h": 4096,
+        "variants": [
+          {
+            "w": 768,
+            "h": 1024,
+            "avif": "/books/placeholder-one/937d74d43d3bfdef-1024.avif",
+            "webp": "/books/placeholder-one/937d74d43d3bfdef-1024.webp"
+          },
+          {
+            "w": 1536,
+            "h": 2048,
+            "avif": "/books/placeholder-one/937d74d43d3bfdef-2048.avif",
+            "webp": "/books/placeholder-one/937d74d43d3bfdef-2048.webp"
+          },
+          {
+            "w": 3072,
+            "h": 4096,
+            "avif": "/books/placeholder-one/937d74d43d3bfdef-4096.avif",
+            "webp": "/books/placeholder-one/937d74d43d3bfdef-4096.webp"
+          }
+        ],
+        "thumbs": [
+          {
+            "w": 256,
+            "h": 341,
+            "avif": "/books/placeholder-one/937d74d43d3bfdef-256w.avif",
+            "webp": "/books/placeholder-one/937d74d43d3bfdef-256w.webp"
+          },
+          {
+            "w": 512,
+            "h": 683,
+            "avif": "/books/placeholder-one/937d74d43d3bfdef-512w.avif",
+            "webp": "/books/placeholder-one/937d74d43d3bfdef-512w.webp"
+          }
+        ],
+        "blurDataURL": "data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAAAwAwCdASoMABAAAUAmJbACdLoAyQD9AMsA/QAFwUT3IuEAAP5P8Exvuzi4XTtmoNwnm0IFPQsvM3GxVxMrJhW9kjd8tGXlfTd+0tz8T+n1j6X4o//laHdKH6pjzat8lHftuC/uKAA="
+      },
+      "pages": [
+        {
+          "id": "p1",
+          "hash": "3569c388dacbd6ee",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-one/3569c388dacbd6ee-1024.avif",
+              "webp": "/books/placeholder-one/3569c388dacbd6ee-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-one/3569c388dacbd6ee-2048.avif",
+              "webp": "/books/placeholder-one/3569c388dacbd6ee-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoMABAAAUAmJZwAAudQTPHAAP7+/7HQ/ydz7e3+aL/F5x2Nu3n6s6Q6geHg/5kKJ8ZmPKvVs7BL5O8qbhundgAA"
+        },
+        {
+          "id": "p2",
+          "hash": "8d6302929ed43e64",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-one/8d6302929ed43e64-1024.avif",
+              "webp": "/books/placeholder-one/8d6302929ed43e64-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-one/8d6302929ed43e64-2048.avif",
+              "webp": "/books/placeholder-one/8d6302929ed43e64-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoMABAAAUAmJZwAAuddT0mY2AD+/v+x0P+ZjWt/8GM3pHsHZh/Oc+7OkOoLPkAPf9+TJFyi6rLNI+YUZhQ673BAAAA="
+        }
+      ],
+      "previewCount": 2,
+      "shelfOrder": 0,
+      "updatedAt": "2026-12-03T13:24:33.523Z",
+      "tone": "#185888",
+      "spine": {
+        "colour": "#d9a441",
+        "width": 0.14
+      }
+    },
+    {
+      "id": "b3",
+      "slug": "placeholder-three",
+      "status": "published",
+      "layout": "single",
+      "language": "ru",
+      "title": "Ещё одна заглушка",
+      "titleTranslation": {},
+      "description": {
+        "en": "A placeholder Book for development.",
+        "ru": "Книга-заглушка для разработки."
+      },
+      "cover": {
+        "id": "cover",
+        "hash": "b628a57810cc6da9",
+        "w": 1597,
+        "h": 2048,
+        "variants": [
+          {
+            "w": 799,
+            "h": 1024,
+            "avif": "/books/placeholder-three/b628a57810cc6da9-1024.avif",
+            "webp": "/books/placeholder-three/b628a57810cc6da9-1024.webp"
+          },
+          {
+            "w": 1597,
+            "h": 2048,
+            "avif": "/books/placeholder-three/b628a57810cc6da9-2048.avif",
+            "webp": "/books/placeholder-three/b628a57810cc6da9-2048.webp"
+          }
+        ],
+        "thumbs": [
+          {
+            "w": 256,
+            "h": 328,
+            "avif": "/books/placeholder-three/b628a57810cc6da9-256w.avif",
+            "webp": "/books/placeholder-three/b628a57810cc6da9-256w.webp"
+          },
+          {
+            "w": 512,
+            "h": 657,
+            "avif": "/books/placeholder-three/b628a57810cc6da9-512w.avif",
+            "webp": "/books/placeholder-three/b628a57810cc6da9-512w.webp"
+          }
+        ],
+        "blurDataURL": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoMABAAAUAmJaACdLoABDAAAP75zPrbV6+Ndtbkp3+xb2ewPNV3XGOzAAA="
+      },
+      "pages": [
+        {
+          "id": "p1",
+          "hash": "3569c388dacbd6ee",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-three/3569c388dacbd6ee-1024.avif",
+              "webp": "/books/placeholder-three/3569c388dacbd6ee-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-three/3569c388dacbd6ee-2048.avif",
+              "webp": "/books/placeholder-three/3569c388dacbd6ee-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoMABAAAUAmJZwAAudQTPHAAP7+/7HQ/ydz7e3+aL/F5x2Nu3n6s6Q6geHg/5kKJ8ZmPKvVs7BL5O8qbhundgAA"
+        },
+        {
+          "id": "p2",
+          "hash": "8d6302929ed43e64",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-three/8d6302929ed43e64-1024.avif",
+              "webp": "/books/placeholder-three/8d6302929ed43e64-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-three/8d6302929ed43e64-2048.avif",
+              "webp": "/books/placeholder-three/8d6302929ed43e64-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoMABAAAUAmJZwAAuddT0mY2AD+/v+x0P+ZjWt/8GM3pHsHZh/Oc+7OkOoLPkAPf9+TJFyi6rLNI+YUZhQ673BAAAA="
+        },
+        {
+          "id": "p3",
+          "hash": "55ed6d175981fc89",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-three/55ed6d175981fc89-1024.avif",
+              "webp": "/books/placeholder-three/55ed6d175981fc89-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-three/55ed6d175981fc89-2048.avif",
+              "webp": "/books/placeholder-three/55ed6d175981fc89-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoMABAAAUAmJZwAAuddObao4AD+/v/H4N/3U6K0nvdf/xx80jDPYFtS09vP+0P5l7SfNW4OppzVwLzNt/rJJn07sAA="
+        }
+      ],
+      "previewCount": 3,
+      "shelfOrder": 2,
+      "updatedAt": "2026-12-03T13:24:33.523Z",
+      "tone": "#e8d898"
+    },
+    {
+      "id": "b2",
+      "slug": "placeholder-two",
+      "status": "published",
+      "layout": "spread",
+      "language": "be",
+      "title": "Кніга-заглушка",
+      "titleTranslation": {
+        "en": "Placeholder Book 2"
+      },
+      "description": {
+        "en": "A placeholder Book for development.",
+        "ru": "Книга-заглушка для разработки."
+      },
+      "cover": {
+        "id": "cover",
+        "hash": "dafa17d8943b7baf",
+        "w": 1536,
+        "h": 2048,
+        "variants": [
+          {
+            "w": 768,
+            "h": 1024,
+            "avif": "/books/placeholder-two/dafa17d8943b7baf-1024.avif",
+            "webp": "/books/placeholder-two/dafa17d8943b7baf-1024.webp"
+          },
+          {
+            "w": 1536,
+            "h": 2048,
+            "avif": "/books/placeholder-two/dafa17d8943b7baf-2048.avif",
+            "webp": "/books/placeholder-two/dafa17d8943b7baf-2048.webp"
+          }
+        ],
+        "thumbs": [
+          {
+            "w": 256,
+            "h": 341,
+            "avif": "/books/placeholder-two/dafa17d8943b7baf-256w.avif",
+            "webp": "/books/placeholder-two/dafa17d8943b7baf-256w.webp"
+          },
+          {
+            "w": 512,
+            "h": 683,
+            "avif": "/books/placeholder-two/dafa17d8943b7baf-512w.avif",
+            "webp": "/books/placeholder-two/dafa17d8943b7baf-512w.webp"
+          }
+        ],
+        "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoMABAAAUAmJaACdACzw5ekwAD9h0corHe+dTwAL7w6kT2Kat3dLS6gq4VPW4Qto03/rtZ+hX7yJRu3+My9v/wb7k52/H1/+DWkAAAA"
+      },
+      "pages": [
+        {
+          "id": "p1",
+          "hash": "3569c388dacbd6ee",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-two/3569c388dacbd6ee-1024.avif",
+              "webp": "/books/placeholder-two/3569c388dacbd6ee-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-two/3569c388dacbd6ee-2048.avif",
+              "webp": "/books/placeholder-two/3569c388dacbd6ee-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoMABAAAUAmJZwAAudQTPHAAP7+/7HQ/ydz7e3+aL/F5x2Nu3n6s6Q6geHg/5kKJ8ZmPKvVs7BL5O8qbhundgAA"
+        },
+        {
+          "id": "p2",
+          "hash": "8d6302929ed43e64",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-two/8d6302929ed43e64-1024.avif",
+              "webp": "/books/placeholder-two/8d6302929ed43e64-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-two/8d6302929ed43e64-2048.avif",
+              "webp": "/books/placeholder-two/8d6302929ed43e64-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoMABAAAUAmJZwAAuddT0mY2AD+/v+x0P+ZjWt/8GM3pHsHZh/Oc+7OkOoLPkAPf9+TJFyi6rLNI+YUZhQ673BAAAA="
+        },
+        {
+          "id": "p3",
+          "hash": "55ed6d175981fc89",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-two/55ed6d175981fc89-1024.avif",
+              "webp": "/books/placeholder-two/55ed6d175981fc89-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-two/55ed6d175981fc89-2048.avif",
+              "webp": "/books/placeholder-two/55ed6d175981fc89-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoMABAAAUAmJZwAAuddObao4AD+/v/H4N/3U6K0nvdf/xx80jDPYFtS09vP+0P5l7SfNW4OppzVwLzNt/rJJn07sAA="
+        },
+        {
+          "id": "p4",
+          "hash": "fe39f4177ad43d4c",
+          "w": 1536,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 768,
+              "h": 1024,
+              "avif": "/books/placeholder-two/fe39f4177ad43d4c-1024.avif",
+              "webp": "/books/placeholder-two/fe39f4177ad43d4c-1024.webp"
+            },
+            {
+              "w": 1536,
+              "h": 2048,
+              "avif": "/books/placeholder-two/fe39f4177ad43d4c-2048.avif",
+              "webp": "/books/placeholder-two/fe39f4177ad43d4c-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoMABAAAUAmJZwC7AEO/1XoZAAA/v7/sdD/xUpfj6/+XJ/+zqrhH8XBX5Z0h1BEXzLTbbv5r8M5SD4Zq9YMTk4oV9/XzgAA"
+        }
+      ],
+      "previewCount": 2,
+      "shelfOrder": 1,
+      "updatedAt": "2026-12-03T13:24:33.523Z",
+      "tone": "#688848",
+      "spine": {
+        "colour": "#c4572a",
+        "width": 0.14
+      }
+    }
+  ]
+}

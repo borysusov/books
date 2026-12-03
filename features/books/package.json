@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "seed": "page-curl-placeholders .placeholders && node scripts/placeholders.ts .placeholders .originals && node scripts/seed.ts .originals .store",
+    "seed": "rm -rf .store && cp -R placeholder-store .store",
+    "placeholders": "rm -rf .placeholders .originals placeholder-store && page-curl-placeholders .placeholders && node scripts/placeholders.ts .placeholders .originals && node scripts/seed.ts .originals placeholder-store",
     "check-public": "node scripts/check-public.ts .store",
     "import": "node scripts/import.ts"
   },

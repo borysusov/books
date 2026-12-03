@@ -29,11 +29,11 @@ jobs:
           key: turbo-${{ github.job }}-${{ github.sha }}
           restore-keys: turbo-${{ github.job }}-
       # ADR-0004: scans and page images live only in R2, never in this public repo.
-      # Allowed: the site icons, and Playwright snapshot baselines (placeholder pages only).
+      # Allowed: the site icons, Playwright snapshot baselines and the placeholder store (placeholder pages only).
       - name: No images or PDFs in git
         run: |
           files=$(git ls-files | grep -iE '\.(png|jpe?g|webp|avif|gif|tiff?|heic|psd|pdf)$' \
-            | grep -vE '^apps/site/src/app/(icon|apple-icon)\.|\.e2e\.ts-snapshots/' || true)
+            | grep -vE '^apps/site/src/app/(icon|apple-icon)\.|\.e2e\.ts-snapshots/|^features/books/placeholder-store/' || true)
           if [ -n "$files" ]; then echo "::error::Images and PDFs stay out of git (ADR-0004, AGENTS.md Privacy):"; echo "$files"; exit 1; fi
       # the Print PDF importer's test renders with Poppler (features/books)
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
@@ -66,14 +66,6 @@ jobs:
           echo "browsers=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.need.outputs.browsers == 'true'
         run: pnpm --filter @books/site exec playwright install --with-deps chromium
-      # the seed's web copies (AVIF, one thread: minutes from an empty store), keyed on everything that makes them.
-      # content/ is left out, so the seed writes fresh documents; an exact key only, as the seed refuses image files
-      # its fresh documents do not reference.
-      - if: steps.need.outputs.browsers == 'true'
-        uses: actions/cache@v4
-        with:
-          path: features/books/.store/public
-          key: seed-images-${{ hashFiles('features/books/src/**', 'features/books/scripts/**', 'packages/page-curl/scripts/**', 'pnpm-lock.yaml') }}
       # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
       - run: pnpm turbo run e2e $AFFECTED
       # a warning, not a failure: a test above half its timeout fails next on a slower runner

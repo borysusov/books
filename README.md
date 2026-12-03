@@ -18,7 +18,7 @@ Needs Node 24 and pnpm (`corepack enable` installs the pinned one).
 pnpm install && pnpm dev
 ```
 
-The site shows the Books from `BOOKS_STORE` in `apps/site/.env.local` (copy `.env.example`). Without it, run `pnpm --filter @books/books seed` once for placeholder Books. Adding a real Book: [`docs/books.md`](docs/books.md).
+The site shows the Books from `BOOKS_STORE` in `apps/site/.env.local` (copy `.env.example`). Without it, run `pnpm --filter @books/books seed` once for placeholder Books (a copy of the committed `features/books/placeholder-store`; `pnpm --filter @books/books placeholders` regenerates that after a change to the placeholder Books or the image pipeline). Adding a real Book: [`docs/books.md`](docs/books.md).
 
 Add `?edit=1` to any page in `pnpm dev` to open Edit mode as a placeholder Owner, `?edit=0` to leave it. `SESSION_SECRET` and `OWNER_EMAILS` are optional in dev; a production build needs both.
 
