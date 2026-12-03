@@ -669,6 +669,10 @@ test.describe('the edit bar’s account menu', () => {
       await expectOneRow(bar);
       const box = (await bar.boundingBox())!;
       expect([box.x, box.width]).toEqual([0, 390]);
+      // the field's dashed outline (0.25rem + 1 px outside it) stays at least 8 px under the strip
+      const field = (await editable.boundingBox())!;
+      expect(field.y - 5 - (box.y + box.height)).toBeGreaterThanOrEqual(8);
+      await expect(page.getByRole('menu')).toBeHidden();
       await page.screenshot({ path: `screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-phone.png` });
 
       // Discard from the account menu, behind the same confirm
