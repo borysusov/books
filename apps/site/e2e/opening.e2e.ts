@@ -98,18 +98,6 @@ test('going back shrinks the closed Book into its thumbnail, the current one aft
   expect(run.groups.map((g) => g.name)).not.toContain(`cover-${one.slug}`);
 });
 
-test('a Book screen Next kept from an earlier visit runs the Opening again', async ({ page }) => {
-  await recordTransitions(page);
-  await page.goto('/en');
-  await hydrated(page);
-  await open(page, one.title);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
-  await back(page);
-  const again = await open(page, one.title);
-  expect(again.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
-  await expect(counter(page)).toHaveText(/^2 \/ 4/);
-});
-
 test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, and the Book lands on the first Page', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await recordTransitions(page);

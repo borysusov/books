@@ -12,6 +12,8 @@ export default defineConfig({
   // tests of one file spread over the workers, so the long files are not one worker's queue; edit.e2e.ts opts out
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // `@screenshots`: tests that only save screenshots for a PR's before/after (AGENTS.md); they run locally, not on CI
+  grepInvert: process.env.CI ? /@screenshots/ : undefined,
   // CI also writes JSON, for the slow-test report in .github/workflows/ci.yml
   reporter: process.env.CI ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]] : 'list',
   use: { baseURL: `http://localhost:${port}`, ...devices['Desktop Chrome'], trace: 'retain-on-failure' },

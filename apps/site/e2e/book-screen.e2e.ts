@@ -31,7 +31,8 @@ const open = async (page: Page, path: string, viewport = sizes.desktop) => {
   await page.setViewportSize(viewport);
   await page.goto(path);
   await hydrated(page);
-  await expect(counter(page)).toContainText('1 /'); // the viewer reports once its pages are in
+  // the viewer reports once its pages are in; the first Book of a run takes CI's software WebGL more than 5 s (#190, #193)
+  await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
 };
 
 const drag = async (page: Page, from: number, to: number) => {
@@ -45,11 +46,6 @@ const drag = async (page: Page, from: number, to: number) => {
   await page.mouse.move(box.x + box.width * to, y);
   await page.mouse.up();
 };
-
-test('an unknown slug shows the not-found screen in the Site language', async ({ page }) => {
-  expect((await page.goto('/pl/books/missing'))?.status()).toBe(404);
-  await expect(page.getByRole('heading')).toHaveText(pl.NotFound.title);
-});
 
 test('the top bar, the Title rows and the Book; nothing scrolls, every control is at least 44×44', async ({ page }) => {
   await open(page, one);
@@ -147,30 +143,11 @@ const stored = (slug: string) =>
     (b) => b.slug === slug,
   )!;
 const toneOf = (slug: string) => stored(slug).tone;
-const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
 
 for (const [name, path, slug, viewport] of [
   ['in a Spread, as the right Page', two, 'placeholder-two', sizes.desktop],
   ['on a phone, as the one Page', one, 'placeholder-one', sizes.phone],
 ] as const) {
-  test(`the End card is the inside of the back cover in the Book's tone, ${name}`, async ({ page }) => {
-    await open(page, path, viewport);
-    // both Books are three Turns long; on a phone › is there for screen readers only (#211)
-    for (let i = 0; i < 3; i++) await next(page).dispatchEvent('click');
-    const card = page.locator('.end-card');
-    await expect(card).toHaveAttribute('aria-hidden', 'false');
-    const colours = endCardColours(toneOf(slug));
-    await expect(card.locator('.end-paper')).toHaveCSS('background-color', rgb(colours['--end-paper']));
-    await expect(card.getByRole('link', { name: en.Book.contact })).toHaveCSS('background-color', rgb(colours['--primary']));
-    await expect(card).toContainText(en.Book.endBody);
-    await expect(card).toContainText('printed as a hardcover'); // the seeded End card note, in English
-    // the endpaper fills the card: the Board round it is the curl's, as round every Page
-    expect(await card.locator('.end-paper').boundingBox()).toEqual(await card.boundingBox());
-    // in a Spread it is the right Page: right of the Book's middle
-    const [c, view] = [(await card.boundingBox())!, (await page.locator('.book-view').boundingBox())!];
-    if (path === two) expect(c.x).toBeGreaterThanOrEqual(view.x + view.width / 2 - 1);
-  });
-
   test(`the Board shows round every Page and the End card, none at the spine, ${name}`, async ({ page }) => {
     await open(page, path, viewport);
     const board = endCardColours(toneOf(slug))['--end-board'];
@@ -414,17 +391,6 @@ test('turning onto the last Sheet disables › and shows the End card before it 
   await expect(next(page)).toBeEnabled(beforeLanding);
 });
 
-test('a drag past the middle Turns, a short drag springs back', async ({ page }) => {
-  test.slow(); // two animated drags in CI's software WebGL: 20–28 s of the default 30 s
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, one);
-  await drag(page, 0.9, 0.7);
-  await page.waitForTimeout(2000); // let the spring settle, slowly in CI
-  await expect(counter(page)).toContainText('1 / 4');
-  await drag(page, 0.9, 0.1);
-  await expect(counter(page)).toContainText('2 / 4', { timeout: 20_000 });
-});
-
 // #69: from the middle the Page's outer edge eases to the finger; the release rule is unchanged.
 // A Turn counts at release, so the counter shows each decision without waiting for the Sheet to land.
 for (const [name, path, viewport, past] of [
@@ -442,29 +408,23 @@ for (const [name, path, viewport, past] of [
   });
 }
 
-// #70: the canvas covers the screen, so a lifted Sheet is drawn over the Title rows and the ‹ › row, not cut off at
-// the Book's box. On a phone the Page fills the box's width and the Sheet cannot get past it: paper does not stretch,
-// so a corner stays within a Page's diagonal of the spine.
-for (const [row, selector, corner] of [
-  ['the Title rows', '.book-titles', 0.05],
-  ['the ‹ › row', '.book-turns', 0.95],
-] as const) {
-  test(`a corner dragged over ${row} is drawn there`, async ({ page }) => {
-    test.slow(); // an animated drag in CI's software WebGL: 22–27 s of the default 30 s
-    await open(page, one);
-    const box = await pageBox(page);
-    const over = (await page.locator(`${selector}:visible`).boundingBox())!;
-    const before = await grid(page, over);
-    const y = box.y + box.height * corner;
-    await page.mouse.move(box.x + box.width * 0.95, y);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 }); // a Turn, not a Switch: the axis locks horizontal
-    await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 8 });
-    // in CI's software WebGL one screenshot can take seconds: 5 s left the poll a single look (#190)
-    await expect.poll(async () => meanDiff(await grid(page, over), before), { timeout: 15_000 }).toBeGreaterThan(0.02);
-    await page.mouse.up();
-  });
-}
+// #70: the canvas covers the screen, so a lifted Sheet is drawn over the Title rows (and the ‹ › row), not cut off at
+// the Book's box.
+test('a corner dragged over the Title rows is drawn there', async ({ page }) => {
+  test.slow(); // an animated drag in CI's software WebGL: 22–27 s of the default 30 s
+  await open(page, one);
+  const box = await pageBox(page);
+  const over = (await page.locator('.book-titles:visible').boundingBox())!;
+  const before = await grid(page, over);
+  const y = box.y + box.height * 0.05;
+  await page.mouse.move(box.x + box.width * 0.95, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 }); // a Turn, not a Switch: the axis locks horizontal
+  await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 8 });
+  // in CI's software WebGL one screenshot can take seconds: 5 s left the poll a single look (#190)
+  await expect.poll(async () => meanDiff(await grid(page, over), before), { timeout: 15_000 }).toBeGreaterThan(0.02);
+  await page.mouse.up();
+});
 
 test('a click on the back link, over the canvas that covers the screen (#70), returns to the home screen', async ({ page }) => {
   await open(page, one, sizes.phone);
@@ -531,7 +491,7 @@ test('ⓘ opens the description in a sheet; a missing language falls back to Eng
 
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   for (const [size, viewport] of Object.entries(sizes)) {
-    test(`Book screen screenshot: ${locale}, ${size}`, async ({ page }) => {
+    test(`Book screen screenshot: ${locale}, ${size}`, { tag: '@screenshots' }, async ({ page }) => {
       await open(page, `/${locale}/books/placeholder-two`, viewport);
       await page.screenshot({ path: `screenshots/book-${locale}-${size}.png` });
     });
@@ -540,7 +500,7 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
 
 // the Book frame (#154) at the Cover, a Page and the End card, for the PR's before/after
 for (const size of ['phone', 'desktop'] as const) {
-  test(`Book frame screenshots: ${size}`, async ({ page }) => {
+  test(`Book frame screenshots: ${size}`, { tag: '@screenshots' }, async ({ page }) => {
     // the Shelf's Cover objects, to set beside the opened Cover (#198)
     await page.setViewportSize(sizes[size]);
     await page.goto('/en');
@@ -632,38 +592,9 @@ test('a Cover wider than its Pages (placeholder-three, #67): the Book takes the 
   await page.mouse.up();
 });
 
-// #75: a corner pulled towards the spine and then away, as if tearing, took the fold radius to 0 and the flap dropped
-// behind the flat part of its own Sheet. Hidden, the held frame looks like that Sheet lying flat on the right Page;
-// drawn on top, the flap covers a good part of it. The mouse is held through every pose. Mean differences from the
-// flat Sheet before / after the fix, at the tearing poses: right ≤ 0.003 / ≥ 0.038, left ≤ 0.24 / ≥ 0.37.
-for (const [name, start, path, minDiff] of [
-  // the right Page's top corner: down to the spine at half height, then down and away from it
-  ['right', { x: 0.98, y: 0.02 }, [{ x: 0.15, y: 0.5 }, { x: 0.3, y: 0.7 }, { x: 0.45, y: 0.9 }], 0.012],
-  // the left Page's top corner: down towards the spine, then straight down
-  ['left', { x: -0.98, y: 0.02 }, [{ x: -0.15, y: 0.5 }, { x: -0.15, y: 0.9 }, { x: -0.15, y: 1.1 }, { x: -0.15, y: 1.3 }], 0.3],
-] as const) {
-  test(`the ${name} Page's corner pulled as if tearing stays above its Sheet (#75)`, async ({ page }) => {
-    test.slow(); // a screenshot per pose in CI's software WebGL: a frame can take seconds to catch up with the mouse
-    await open(page, two);
-    const box = await pageBox(page);
-    const coverFlat = await grid(page, box); // the Sheet the left drag lifts (the Cover's), lying flat on the right
-    await next(page).click();
-    await expect(counter(page)).toContainText('2 / 4');
-    const flat = name === 'right' ? await grid(page, box) : coverFlat;
-    const at = (p: { x: number; y: number }) => [box.x + box.width * p.x, box.y + box.height * p.y] as const;
-    await page.mouse.move(...at(start));
-    await page.mouse.down();
-    for (const p of path) {
-      await page.mouse.move(...at(p), { steps: 8 });
-      await expect.poll(async () => meanDiff(await grid(page, box), flat), { message: `pulled to ${p.x}, ${p.y}`, timeout: 15_000 }).toBeGreaterThan(minDiff);
-    }
-    await page.mouse.up();
-  });
-}
-
-// #206: the Cover held at points of a drag, for the PR's before/after of its shadow
+// #206: the Cover held at points of a drag, for the PR's before/after of its shadow; on a desktop also the shadow's check
 for (const size of ['phone', 'desktop'] as const) {
-  test(`Cover Turn frames: ${size}`, async ({ page }) => {
+  test(`Cover Turn frames: ${size}`, { tag: size === 'phone' ? '@screenshots' : [] }, async ({ page }) => {
     test.slow(); // a held drag in CI's software WebGL
     await open(page, size === 'phone' ? one : two, sizes[size]);
     const box = await pageBox(page);

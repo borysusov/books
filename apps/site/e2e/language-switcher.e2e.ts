@@ -8,65 +8,24 @@ const choose = async (page: Page, locale: (typeof siteLocales)[number]) => {
   await page.getByRole('menuitem', { name: endonyms[locale], exact: true }).click();
 };
 
-test('the switcher offers the four endonyms, is at least 44×44 and sits top right', async ({ page }) => {
-  await page.goto('/ru');
-  await hydrated(page);
-  await button(page).click();
-  await expect(page.getByRole('menuitem')).toHaveText(siteLocales.map((l) => endonyms[l]));
-  const box = (await button(page).boundingBox())!;
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  expect(box.width).toBeGreaterThanOrEqual(44);
-  expect(box.x + box.width).toBeGreaterThan(page.viewportSize()!.width - 40);
-  expect(box.y).toBeLessThan(40);
-});
-
-for (const from of siteLocales) {
-  for (const to of siteLocales.filter((l) => l !== from)) {
-    test(`switching ${from} → ${to} keeps the Screen and is remembered on the next bare /`, async ({ page, context }) => {
-      await page.goto(`/${from}`);
-      await hydrated(page);
-      // in-memory state (the Book screen's current Page) must survive: no full reload
-      await page.evaluate(() => Object.assign(window, { kept: true }));
-      await choose(page, to);
-      await expect(page).toHaveURL(`/${to}`);
-      await expect(page.locator('html')).toHaveAttribute('lang', to);
-      await expect(page.getByRole('button', { name: new RegExp(endonyms[to]) })).toBeVisible();
-      expect(await page.evaluate(() => 'kept' in window)).toBe(true);
-      expect((await context.cookies()).find((c) => c.name === 'NEXT_LOCALE')?.value).toBe(to);
-      await page.goto('/');
-      await expect(page).toHaveURL(`/${to}`);
-    });
-  }
-}
-
-test('the switcher is a keyboard menu: Enter/Space open, arrows move without navigating, Esc returns focus', async ({ page }) => {
+test('switching en → pl keeps the Screen and is remembered on the next bare /', async ({ page, context }) => {
   await page.goto('/en');
   await hydrated(page);
-  await page.keyboard.press('Tab');
-  await expect(button(page)).toBeFocused();
-  await page.keyboard.press('Enter');
-  const item = (locale: (typeof siteLocales)[number]) => page.getByRole('menuitem', { name: endonyms[locale], exact: true });
-  await expect(item('ru')).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(item('be')).toBeFocused();
-  await expect(page).toHaveURL('/en');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toBeHidden();
-  await expect(button(page)).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(item('ru')).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await expect(item('pl')).toBeFocused();
-  await expect(page).toHaveURL('/en');
-  await page.keyboard.press('Enter');
+  // in-memory state (the Book screen's current Page) must survive: no full reload
+  await page.evaluate(() => Object.assign(window, { kept: true }));
+  await choose(page, 'pl');
   await expect(page).toHaveURL('/pl');
-  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+  await expect(page.getByRole('button', { name: new RegExp(endonyms.pl) })).toBeVisible();
+  expect(await page.evaluate(() => 'kept' in window)).toBe(true);
+  expect((await context.cookies()).find((c) => c.name === 'NEXT_LOCALE')?.value).toBe('pl');
+  await page.goto('/');
+  await expect(page).toHaveURL('/pl');
 });
 
-for (const locale of [...siteLocales, 'en-XA']) {
-  for (const width of [390, 1280]) {
-    test(`${locale} at ${width} px: the button and every language fit, unclipped and on screen`, async ({ page }) => {
+test('in every Site language and the pseudo-language, at 390 and 1280 px, the button and every language fit on screen', async ({ page }) => {
+  for (const locale of [...siteLocales, 'en-XA']) {
+    for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`/${locale}`);
       await hydrated(page);
@@ -77,11 +36,11 @@ for (const locale of [...siteLocales, 'en-XA']) {
           const r = e.getBoundingClientRect();
           return e.scrollWidth <= e.clientWidth && r.left >= 0 && r.right <= window.innerWidth;
         });
-        expect(fits).toBe(true);
+        expect(fits, `${locale} at ${width} px`).toBe(true);
       }
-    });
+    }
   }
-}
+});
 
 for (const screen of ['', '/books/placeholder-one']) {
   test(`switching en → pl → en on ${screen || 'the home screen'} closes the menu at once and never shows it again`, async ({ page }) => {

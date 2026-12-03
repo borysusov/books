@@ -12,11 +12,7 @@ import { signInAsOwner } from './owner';
 // (`default` mode opts this file out of `fullyParallel`).
 test.describe.configure({ mode: 'default' });
 
-test.beforeEach(({ page }, testInfo) => {
-  // CI's --repeat-each=3 puts the repeats on other workers, where they race for the one Draft: run each test once
-  test.skip(testInfo.repeatEachIndex > 0, 'Edit mode tests share one Draft');
-  return signInAsOwner(page);
-});
+test.beforeEach(({ page }) => signInAsOwner(page));
 
 test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept on reload, not on the public home screen', async ({ page }) => {
   await page.goto('/en');
@@ -212,7 +208,7 @@ test('an expired session shows "You’ve been signed out" with a sign-in link, a
   await expect(intro).toHaveText(text);
 });
 
-test('edit screen screenshots with markers: every Site language and the pseudo-language, phone and desktop', async ({ page }) => {
+test('edit screen screenshots with markers: every Site language and the pseudo-language, phone and desktop', { tag: '@screenshots' }, async ({ page }) => {
   // a Site language with no intro, so every screen has a marker and Polish shows its faded fallback
   await page.goto('/pl/edit');
   const intro = page.locator('p.editable');
@@ -561,7 +557,7 @@ test.describe('the edit bar’s account menu', () => {
     }
   });
 
-  test('screenshots of the open account menu: every Site language and the pseudo-language, phone and desktop', async ({ page }) => {
+  test('screenshots of the open account menu: every Site language and the pseudo-language, phone and desktop', { tag: '@screenshots' }, async ({ page }) => {
     test.setTimeout(120_000); // 20 Screens
     const dictionaries = { ru, be, pl, en, 'en-XA': en };
     for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'] as const) {

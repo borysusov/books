@@ -5,7 +5,7 @@ import en from '../../messages/en.json';
 import pl from '../../messages/pl.json';
 import ru from '../../messages/ru.json';
 import { pseudolocalize } from './pseudo';
-import { negotiate, ownerLocale, pseudoLocale, siteLocales, switcherLocales } from './routing';
+import { alternates, negotiate, ownerLocale, pseudoLocale, siteLocales, switcherLocales } from './routing';
 
 type Tree = { [key: string]: string | Tree };
 const dictionaries = { ru, be, pl, en } as Record<string, Tree>;
@@ -62,4 +62,12 @@ test.each([
 test('Owner text is English in the pseudo-language and in each Site language its own', () => {
   expect(ownerLocale(pseudoLocale)).toBe('en');
   for (const l of siteLocales) expect(ownerLocale(l)).toBe(l);
+});
+
+test('hreflang alternates: the four Site languages and x-default, never the pseudo-language', () => {
+  expect(alternates('ru', '/books/x')).toEqual({
+    canonical: '/ru/books/x',
+    languages: { ru: '/ru/books/x', be: '/be/books/x', pl: '/pl/books/x', en: '/en/books/x', 'x-default': '/books/x' },
+  });
+  expect(alternates('en', '').languages['x-default']).toBe('/');
 });

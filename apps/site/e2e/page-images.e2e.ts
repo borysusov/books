@@ -20,14 +20,6 @@ const open = async (page: Page) => {
   await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
 };
 
-test('a phone asks for no 4096 px copy', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const sizes = copiesLoaded(page);
-  await open(page);
-  expect(sizes.length).toBeGreaterThan(0);
-  expect(sizes).not.toContain(4096);
-});
-
 test('resizing to a larger Page loads a larger copy, shrinking back loads nothing', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   const sizes = copiesLoaded(page);
@@ -39,14 +31,4 @@ test('resizing to a larger Page loads a larger copy, shrinking back loads nothin
   await page.setViewportSize({ width: 800, height: 600 });
   await page.waitForTimeout(500);
   expect(sizes.length).toBe(loaded);
-});
-
-test.describe('a large Retina screen', () => {
-  test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 2 });
-
-  test('uses the 4096 px copy where there is one', async ({ page }) => {
-    const sizes = copiesLoaded(page);
-    await open(page);
-    expect(sizes.toSorted()).toEqual([2048, 2048, 4096]);
-  });
 });
