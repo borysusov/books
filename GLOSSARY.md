@@ -62,6 +62,10 @@ _Avoid_: master, source, full-res
 A resized, public image of a Cover or Preview Page, made from its Original and safe for any Visitor to load.
 _Avoid_: thumbnail, derivative, asset
 
+**Paper tint**:
+A faint paper colour the site lays over a whole Book (its Cover and Pages) so a mostly white Book stands off the white site; the Originals keep their own colours.
+_Avoid_: filter, overlay, background
+
 **Title**:
 A Book's name as printed on its Cover, always in the Book language.
 _Avoid_: name, heading

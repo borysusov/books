@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -114,6 +114,84 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     expect(two!.spine).toBeUndefined();
   });
 
+  describe('Paper tint (#247): multiplied into every Web copy, so white reads as the tint and black stays black', () => {
+    const TINT = '#f4eee2';
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const times = (hex: string, tint: string) => rgb(hex).map((c, i) => Math.round((c * rgb(tint)[i]!) / 255));
+    const near = (got: number[], want: number[], by = 6) => got.forEach((c, i) => expect(Math.abs(c - want[i]!), `${got} vs ${want}`).toBeLessThanOrEqual(by));
+    /** The sRGB colour at (`x`, `y`), shares of the width and height, of an encoded image. */
+    async function pixel(image: Buffer, x: number, y: number) {
+      const { data, info } = await sharp(image).toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const at = (Math.floor(y * info.height) * info.width + Math.floor(x * info.width)) * 3;
+      return [data[at]!, data[at + 1]!, data[at + 2]!];
+    }
+    const solid = (width: number, height: number, c: number[]) => ({ create: { width, height, channels: 3 as const, background: { r: c[0]!, g: c[1]!, b: c[2]! } } });
+    // A white Cover with a dark band along the spine and a black corner; a Page white on the left, black on the right.
+    const cover = () =>
+      sharp(solid(300, 400, [255, 255, 255]))
+        .composite([{ input: solid(45, 400, [27, 31, 94]), left: 0, top: 0 }, { input: solid(75, 100, [0, 0, 0]), left: 225, top: 300 }])
+        .png()
+        .toBuffer();
+    const page = () => sharp(solid(300, 400, [255, 255, 255])).composite([{ input: solid(150, 400, [0, 0, 0]), left: 150, top: 0 }]).png().toBuffer();
+    const publicFile = async (path: string) => (await folderStorage(join(store, 'public')).get(path.slice(1)))!;
+    const published = async () => (await readPublished(folderStorage(join(store, 'content')))).books[0]!;
+
+    it("tints the Cover and Page copies at every size and format, the Shelf thumbnails and the blur, and the tone and spine band; the Originals stay as they are", async () => {
+      const [c, p] = [await cover(), await page()];
+      await bookFolder('book-one', details({ paperTint: TINT }), { '001.png': c, '002.png': p });
+      await seed(originals, store);
+      const book = await published();
+
+      for (const v of [...book.cover.variants, ...book.cover.thumbs!]) {
+        for (const path of [v.webp, v.avif]) {
+          near(await pixel(await publicFile(path), 0.6, 0.3), rgb(TINT));
+          near(await pixel(await publicFile(path), 0.9, 0.9), [0, 0, 0]);
+        }
+      }
+      for (const v of book.pages[0]!.variants) {
+        for (const path of [v.webp, v.avif]) {
+          near(await pixel(await publicFile(path), 0.25, 0.5), rgb(TINT));
+          near(await pixel(await publicFile(path), 0.75, 0.5), [0, 0, 0]);
+        }
+      }
+      const blur = Buffer.from(book.pages[0]!.blurDataURL.split(',')[1]!, 'base64');
+      near(await pixel(blur, 0.1, 0.5), rgb(TINT), 10);
+      near(await pixel(blur, 0.9, 0.5), [0, 0, 0], 10);
+
+      near(rgb(book.tone!), rgb(TINT), 10);
+      near(rgb(book.spine!.colour), times('#1b1f5e', TINT), 2);
+      expect(book).not.toHaveProperty('paperTint');
+      expect([await readFile(join(originals, 'book-one', 'pages', '001.png')), await readFile(join(originals, 'book-one', 'pages', '002.png'))]).toEqual([c, p]);
+    });
+
+    it('changing or removing the tint gives copies under new names in the new colour, and the old ones leave the public store', async () => {
+      const p = await page();
+      const seedWith = async (paperTint?: string) => {
+        await bookFolder('book-one', details(paperTint ? { paperTint } : {}), { '001.png': await png(255), '002.png': p });
+        await seed(originals, store);
+        return published();
+      };
+      const untinted = await seedWith();
+      expect(untinted.pages[0]!.hash).toBe(hash(p));
+      const tinted = await seedWith(TINT);
+      const other = await seedWith('#ede5d5');
+      near(await pixel(await publicFile(other.pages[0]!.variants[0]!.webp), 0.25, 0.5), rgb('#ede5d5'));
+      const removed = await seedWith();
+
+      const names = (b: typeof untinted) => [...referencedKeys({ version: 1, books: [b] })].sort();
+      expect(new Set([untinted, tinted, other].map((b) => names(b).join()))).toHaveProperty('size', 3);
+      expect(names(removed)).toEqual(names(untinted));
+      expect((await folderStorage(join(store, 'public')).list()).sort()).toEqual(names(removed));
+      near(await pixel(await publicFile(removed.pages[0]!.variants[0]!.webp), 0.25, 0.5), [255, 255, 255]);
+      expect(removed.tone).toBe(untinted.tone);
+    });
+
+    it('rejects a tint that is not #rrggbb with a message naming the book.json', async () => {
+      await bookFolder('book-one', details({ paperTint: 'beige' as `#${string}` }), { '001.png': await png(10) });
+      await expect(seed(originals, store)).rejects.toThrow(/book-one\/book\.json/);
+    });
+  });
+
   it('rejects an invalid book.json with a message naming the file', async () => {
     await bookFolder('book-one', { ...details(), cover: 'x' }, { '001.png': await png(10) });
     await expect(seed(originals, store)).rejects.toThrow(/book-one\/book\.json/);
@@ -145,6 +223,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     it("keeps each document's own edited text, takes images and settings from the import, and passes the public-files check", async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
       await seed(originals, store);
+      const firstCover = (await read(PUBLISHED_KEY)).books[0].cover.hash;
       await edit(PUBLISHED_KEY, 'book-one', {
         title: 'Заглушка опубликованная',
         titleTranslation: { en: 'Published edit', pl: 'Opublikowany' },
@@ -159,7 +238,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       // The import changes the Cover, a setting, and its own text, which must not win.
       await bookFolder(
         'book-one',
-        details({ title: 'Из book.json', titleTranslation: { en: 'From book.json' }, description: { en: 'From book.json' }, shelfOrder: 5 }),
+        details({ title: 'Из book.json', titleTranslation: { en: 'From book.json' }, description: { en: 'From book.json' }, shelfOrder: 5, paperTint: '#f4eee2' }),
         { '001.png': await png(50), '002.png': await png(20) },
       );
       await seed(originals, store);
@@ -177,7 +256,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
         { en: 'Draft description', be: 'Чарнавік' },
       ]);
       for (const b of [published, draft]) {
-        expect(b.cover.hash).toBe(hash(await png(50)));
+        expect(b.cover.hash).not.toBe(firstCover);
         expect(b.shelfOrder).toBe(5);
       }
       expect(await unreferencedPublicFiles(content(), folderStorage(join(store, 'public')))).toEqual([]);

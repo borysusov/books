@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { bookJsonSchema, manifestSchema, siteJsonSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest, type SiteJson } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { mainColour, processImage, spineBand } from './images.ts';
+import { mainColour, multiply, processImage, spineBand } from './images.ts';
 import { openStore } from './r2.ts';
 import type { Storage } from './storage.ts';
 
@@ -91,17 +91,21 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   const missing = [...new Set([...published.books, ...draft.books].map((b) => b.slug))].filter((s) => !imported.has(s));
   if (missing.length) throw new Error(`the store has Books with no folder in ${originalsDir}: ${missing.join(', ')}`);
 
-  for (const { dir, details } of folders) {
+  for (const { dir, details: { paperTint, ...details } } of folders) {
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
     const read = (file: string) => readFile(join(dir, 'pages', file));
-    const image = async (file: string, id: string, thumbs = false) => processImage(await read(file), { id, slug: details.slug, store: publicStore, thumbs });
+    const image = async (file: string, id: string, thumbs = false) => processImage(await read(file), { id, slug: details.slug, store: publicStore, thumbs, tint: paperTint });
 
     const pages = [];
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) pages.push(await image(f, `p${n + 1}`));
     const original = await read(coverFile);
-    const tone = await mainColour(original);
-    const spine = await spineBand(original, tone);
+    // Tone and spine band as the tinted Cover shows them: found on the Original, then multiplied by the tint.
+    const main = await mainColour(original);
+    const band = await spineBand(original, main);
+    const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
+    const tone = tinted(main);
+    const spine = band && { ...band, colour: tinted(band.colour) };
     books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt, tone, ...(spine && { spine }) });
   }
 
