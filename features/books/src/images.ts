@@ -64,3 +64,27 @@ export async function mainColour(original: Buffer): Promise<string> {
   const { dominant } = await sharp(original, { limitInputPixels: 50_000_000 }).toColourspace('srgb').stats();
   return '#' + [dominant.r, dominant.g, dominant.b].map((c) => c.toString(16).padStart(2, '0')).join('');
 }
+
+/**
+ * The band along the Cover's spine (its left edge), as a printed hardcover's spine cloth wraps onto the boards: its
+ * colour as `#rrggbb` and its width as a share of the Cover's (#208). None when the left edge's colour is near the
+ * Cover's `main` colour, runs past half the Cover, or stops at once (art up to the spine).
+ */
+export async function spineBand(original: Buffer, main: string): Promise<{ colour: string; width: number } | undefined> {
+  const W = 200; // columns looked at: the width to 0.5%
+  const { data, info } = await sharp(original, { limitInputPixels: 50_000_000 })
+    .autoOrient()
+    .toColourspace('srgb')
+    .removeAlpha()
+    .resize({ width: W, height: 100, fit: 'fill' })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const at = (x: number, y: number) => [0, 1, 2].map((c) => data[(y * info.width + x) * 3 + c]!);
+  const edge = Array.from({ length: info.height }, (_, y) => at(1, y)); // column 0 may be a resampled edge
+  const colour = [0, 1, 2].map((c) => edge.map((p) => p[c]!).sort((a, b) => a - b)[edge.length >> 1]!); // per channel median
+  const near = (p: number[]) => Math.hypot(...p.map((v, c) => v - colour[c]!)) < 40;
+  let x = 1;
+  while (x < W && edge.filter((_, y) => near(at(x, y))).length >= 0.6 * info.height) x++;
+  if (x < 0.02 * W || x > 0.5 * W || near([1, 3, 5].map((i) => parseInt(main.slice(i, i + 2), 16)))) return undefined;
+  return { colour: '#' + colour.map((c) => c.toString(16).padStart(2, '0')).join(''), width: x / W };
+}

@@ -22,12 +22,14 @@ const common = /* glsl */ `
 
 // fragment shaders only
 const boardColour = /* glsl */ `
-  uniform vec3 uBoard;   // the Board's colour: the hard cover round the Pages
+  uniform vec3 uBoard;       // the Board's colour: the hard cover round the Pages, the Cover's main colour
+  uniform vec3 uSpineColour; // the band along the Cover's spine, which the Board takes up to uSpineW from it (#208)
+  uniform float uSpineW;
 
-  // the Board with a faint grain, as the End card's in CSS
-  vec3 board() {
+  // the Board at x (its distance from the spine, either side) with a faint grain, as the End card's in CSS
+  vec3 board(float x) {
     float n = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
-    return uBoard * (1.0 - 0.1 * n);
+    return (abs(x) < uSpineW ? uSpineColour : uBoard) * (1.0 - 0.1 * n);
   }
 
   uniform vec2 uCorner;  // the outline's corner radii at the spine and outside (page widths); 0: square
@@ -184,7 +186,7 @@ export const sheetFragment = /* glsl */ `
       vec3 back = texture2D(uBack, q).rgb; // outside the onPage choice, as in underFragment (#187)
       c = uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
         : inPage(q) ? back
-        : board();
+        : board(vXY.x);
       float nz = -cos(max(t, 0.5 * PI));
       // a real back page (spread) lying flat at t = π must match the resting page exactly
       float shade = uHasBack > 0.5 ? 0.0 : uBackShade;
@@ -247,7 +249,7 @@ export const underFragment = /* glsl */ `
     if (uFrame < 0.5 && !onPage) {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s * a);
     } else if (!onPage) {
-      gl_FragColor = vec4(board() * (1.0 - s), a);
+      gl_FragColor = vec4(board(vXY.x) * (1.0 - s), a);
     } else if (uHasTex > 0.5) {
       vec3 c = uSeeThrough > 0.5 ? mix(t, vec3(1.0), uBackWhite) * (1.0 - uBackShade) : t;
       gl_FragColor = vec4(c * (1.0 - s), a);

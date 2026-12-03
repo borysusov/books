@@ -76,6 +76,8 @@ const uniforms = () => ({
   uActive: { value: 0 },
   uSeeThrough: { value: 0 },
   uBoard: { value: new Color() },
+  uSpineColour: { value: new Color() },
+  uSpineW: { value: 0 },
   uCorner: { value: new Vector2() },
   uRect: { value: new Vector3() },
   uCoverW: { value: 1 },
@@ -119,6 +121,7 @@ export class Viewer {
   private coverGeo = new PlaneGeometry(1, 1);
   /** The Board's colour (`setBoard`). */
   private readonly boardColour = new Color('#6b645d');
+  private spineBand: { colour: Color; width: number } | undefined;
   private readonly sheetPool: Mesh<PlaneGeometry, ShaderMaterial>[] = [];
   private readonly ro: ResizeObserver;
   private raf = 0;
@@ -240,9 +243,13 @@ export class Viewer {
     return this.params.layout === 'spread' ? Math.ceil(this.textures.count / 2) : this.textures.count;
   }
 
-  /** The Board's colour, a CSS colour. */
-  setBoard(colour: string): void {
+  /**
+   * The Board's colour, a CSS colour, and the band along the Cover's spine, which the Board takes at the spine as a
+   * printed hardcover's spine cloth: its colour and its width as a share of the Cover's (#208).
+   */
+  setBoard(colour: string, spine?: { colour: string; width: number }): void {
     this.boardColour.set(colour);
+    this.spineBand = spine ? { colour: new Color(spine.colour), width: spine.width } : undefined;
     this.draw();
   }
 
@@ -401,6 +408,8 @@ export class Viewer {
     u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
     u.uSpine.value = cover ? this.view.spine : 0;
     u.uBoard.value.copy(this.boardColour);
+    u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);
+    u.uSpineW.value = (this.spineBand?.width ?? 0) * C; // page widths from the spine
     u.uTaper.value = p.taper;
     u.uShadow.value = p.shadow;
     u.uShadowSigma.value = p.shadowSigma;

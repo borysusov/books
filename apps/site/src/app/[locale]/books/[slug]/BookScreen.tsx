@@ -361,8 +361,13 @@ function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean;
   // wide as the right one, #207)
   const from = !spread ? x : left === null ? x + w / 2 : x - board;
   const outline = { left: from, top: y - board, width: x + w + board - from, height: h + 2 * board };
+  // the Board in the Cover's colour, and in its spine band's either side of the spine, as the curl draws it (#208)
+  const main = endCardColours(book.end.tone)['--end-board'];
+  const spine = (spread ? x + w / 2 : x) - from;
+  const band = book.end.spine && { c: book.end.spine.colour, from: spine - book.end.spine.width * coverW, to: spine + book.end.spine.width * coverW };
+  const colour = band ? `linear-gradient(to right, ${main} ${band.from}px, ${band.c} ${band.from}px ${band.to}px, ${main} ${band.to}px)` : main;
   return (
-    <div className="face-board" data-spread={(spread && left !== null) || undefined} style={{ ...outline, '--end-board': endCardColours(book.end.tone)['--end-board'] } as CSSProperties}>
+    <div className="face-board" data-spread={(spread && left !== null) || undefined} style={{ ...outline, '--end-board': colour } as CSSProperties}>
       <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>
         {spread && (left === null ? <div /> : seeThrough ? <SeeThrough>{page(left)}</SeeThrough> : page(left))}
         {right === 0 ? (

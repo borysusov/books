@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { bookJsonSchema, manifestSchema, siteJsonSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest, type SiteJson } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { mainColour, processImage } from './images.ts';
+import { mainColour, processImage, spineBand } from './images.ts';
 import { openStore } from './r2.ts';
 import type { Storage } from './storage.ts';
 
@@ -99,8 +99,10 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
 
     const pages = [];
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) pages.push(await image(f, `p${n + 1}`));
-    const tone = await mainColour(await read(coverFile));
-    books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt, tone });
+    const original = await read(coverFile);
+    const tone = await mainColour(original);
+    const spine = await spineBand(original, tone);
+    books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt, tone, ...(spine && { spine }) });
   }
 
   const next = withStoreText(published, books, site);

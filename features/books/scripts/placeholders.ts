@@ -10,14 +10,16 @@ const [svgDir, originalsDir] = process.argv.slice(2);
 if (!svgDir || !originalsDir) throw new Error('usage: placeholders.ts <placeholder-svg-dir> <originals-dir>');
 const svgs = (await readdir(svgDir)).filter((f) => /^placeholder-\d+\.svg$/.test(f));
 
-// `cover`: the Cover's background, so each Book gets its own tone (#73): a dark, a mid and a light one
+// `cover`: the Cover's background, so each Book gets its own tone (#73): a dark, a mid and a light one; `spine`: a band
+// along the Cover's spine, 14% of its width, which the Board takes at the spine (#208); the light one has none
 const BOOKS = [
-  { slug: 'placeholder-one', language: 'ru', layout: 'single', previewCount: 2, title: 'Книга-заглушка', cover: '#1f5f8b' },
-  { slug: 'placeholder-two', language: 'be', layout: 'spread', previewCount: 2, title: 'Кніга-заглушка', cover: '#6b8e4e' },
+  { slug: 'placeholder-one', language: 'ru', layout: 'single', previewCount: 2, title: 'Книга-заглушка', cover: '#1f5f8b', spine: '#d9a441' },
+  { slug: 'placeholder-two', language: 'be', layout: 'spread', previewCount: 2, title: 'Кніга-заглушка', cover: '#6b8e4e', spine: '#c4572a' },
   { slug: 'placeholder-three', language: 'ru', layout: 'single', previewCount: 3, title: 'Ещё одна заглушка', cover: '#ead9a0' },
 ] as const;
 
-for (const [i, { cover, ...b }] of BOOKS.entries()) {
+for (const [i, book] of BOOKS.entries()) {
+  const { cover, spine, ...b }: typeof book & { spine?: string } = book;
   const dir = join(originalsDir, b.slug);
   await mkdir(join(dir, 'pages'), { recursive: true });
   const details = bookJsonSchema.parse({
@@ -36,7 +38,8 @@ for (const [i, { cover, ...b }] of BOOKS.entries()) {
     const scale = n === 0 && b.slug === 'placeholder-one' ? 2 : 1;
     const wider = n === 0 && b.slug === 'placeholder-three' ? 1.04 : 1;
     const drawn = await readFile(join(svgDir, f), 'utf8');
-    const svg = (n === 0 ? drawn.replace('#1f5f8b', cover) : drawn).replace(
+    const coloured = drawn.replace('#1f5f8b', cover).replace('</svg>', spine ? `<rect width="14%" height="100%" fill="${spine}"/>\n</svg>` : '</svg>');
+    const svg = (n === 0 ? coloured : drawn).replace(
       /width="(\d+)" height="(\d+)"/,
       (_, w: string, h: string) =>
         `width="${Math.round(scale * wider * Number(w))}" height="${scale * Number(h)}"${wider === 1 ? '' : ' preserveAspectRatio="none"'}`,

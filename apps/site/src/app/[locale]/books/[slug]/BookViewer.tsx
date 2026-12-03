@@ -279,6 +279,8 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
 export type End = {
   /** The Book's tone (the Cover's main colour); without one, a neutral warm grey. */
   tone: string | undefined;
+  /** The band along the Cover's spine: its colour and its width as a share of the Cover's; the Board takes it at the spine (#208). */
+  spine?: { colour: string; width: number };
   /** The Owners' End card note in every Site language: the card shows the Site language's (or its fallback). */
   notes: Partial<Record<SaveInput['locale'], string>>;
   /** The e-mail button's address and the printed Title for its subject; without one the End card has no e-mail button. */
@@ -431,6 +433,7 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
           aspect={aspect}
           coverAspect={cover.w / cover.h}
           board={endCardColours(end.tone)['--end-board']}
+          spine={end.spine}
           style={hidden ? { visibility: 'hidden' } : undefined}
           end={<EndCard hidden={!atEnd} {...end} />}
         />
