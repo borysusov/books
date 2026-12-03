@@ -16,9 +16,17 @@ type Shape = {
   pages: number;
   cover: [number, number];
   page: [number, number];
-  noTitleTranslation: boolean;
-  noDescription: boolean;
+  /** The Site languages that have the text. */
+  titleTranslation: Locale[];
+  description: Locale[];
   paperTint?: string;
+};
+type Locale = 'ru' | 'be' | 'pl' | 'en';
+const DESCRIPTION = {
+  ru: 'Книга-заглушка для разработки.',
+  be: 'Кніга-заглушка для распрацоўкі.',
+  pl: 'Książka zastępcza do prac nad stroną.',
+  en: 'A placeholder Book for development.',
 };
 const shapes: Shape[] = JSON.parse(await readFile(new URL('../shapes.json', import.meta.url), 'utf8'));
 // One placeholder per shape, in Shelf order: the real Books are final (#272).
@@ -41,8 +49,8 @@ for (const [i, book] of BOOKS.entries()) {
     status: 'published',
     layout: shape.layout,
     previewCount: shape.previewCount,
-    titleTranslation: shape.noTitleTranslation ? {} : { en: `Placeholder Book ${i + 1}` },
-    description: shape.noDescription ? {} : { en: 'A placeholder Book for development.', ru: 'Книга-заглушка для разработки.' },
+    titleTranslation: Object.fromEntries(shape.titleTranslation.map((l) => [l, `Placeholder Book ${i + 1}`])),
+    description: Object.fromEntries(shape.description.map((l) => [l, DESCRIPTION[l]])),
     ...(shape.paperTint && { paperTint: shape.paperTint }),
     shelfOrder: i,
   });

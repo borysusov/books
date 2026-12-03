@@ -20,10 +20,10 @@ Import runs once per Book (again only if the PDF changes). It renders only what 
 
 ## Shape twins for e2e
 
-e2e runs on placeholder Books that take the real Books' shapes (#272), so a layout bug a real Book's shape causes shows in e2e too. `features/books/shapes.json` holds, per real Book in Shelf order, only numbers and flags: layout, Preview length, Page count, Cover and Page size in px, whether the Translated title and the description are empty, the Paper tint. No title, slug, text or image. When a real Book is added or changes (a new import, a new `book.json`), rerun the script, then regenerate the placeholder store, and commit both (read `shapes.json` in the diff first):
+e2e runs on placeholder Books that take the real Books' shapes (#272), so a layout bug a real Book's shape causes shows in e2e too. `features/books/shapes.json` holds, per real Book in Shelf order, only numbers and flags: layout, Preview length, Page count, Cover and Page size in px, which Site languages have a Translated title and a description (from `content/published.json`, where Edit mode saves them), the Paper tint. No title, slug, text or image. When a real Book is added or changes (a new import, a new `book.json`, a Translated title or description added or cleared in Edit mode), rerun the script, then regenerate the placeholder store, and commit both (read `shapes.json` in the diff first):
 
 ```bash
-pnpm --filter @books/books shapes ~/books-private/originals
+pnpm --filter @books/books shapes ~/books-private
 ```
 
 ```bash

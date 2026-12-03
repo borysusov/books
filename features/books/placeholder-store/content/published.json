@@ -39,8 +39,17 @@
       "layout": "spread",
       "language": "ru",
       "title": "Книга-заглушка",
-      "titleTranslation": {},
-      "description": {},
+      "titleTranslation": {
+        "be": "Placeholder Book 1",
+        "pl": "Placeholder Book 1",
+        "en": "Placeholder Book 1"
+      },
+      "description": {
+        "ru": "Книга-заглушка для разработки.",
+        "be": "Кніга-заглушка для распрацоўкі.",
+        "pl": "Książka zastępcza do prac nad stroną.",
+        "en": "A placeholder Book for development."
+      },
       "cover": {
         "id": "cover",
         "hash": "146c0176f3a0e72b",
@@ -212,7 +221,7 @@
       ],
       "previewCount": 3,
       "shelfOrder": 0,
-      "updatedAt": "2026-12-03T14:51:08.626Z",
+      "updatedAt": "2026-12-03T15:11:40.382Z",
       "tone": "#185888",
       "spine": {
         "colour": "#d9a441",
@@ -227,11 +236,15 @@
       "language": "ru",
       "title": "Ещё одна заглушка",
       "titleTranslation": {
+        "be": "Placeholder Book 3",
+        "pl": "Placeholder Book 3",
         "en": "Placeholder Book 3"
       },
       "description": {
-        "en": "A placeholder Book for development.",
-        "ru": "Книга-заглушка для разработки."
+        "ru": "Книга-заглушка для разработки.",
+        "be": "Кніга-заглушка для распрацоўкі.",
+        "pl": "Książka zastępcza do prac nad stroną.",
+        "en": "A placeholder Book for development."
       },
       "cover": {
         "id": "cover",
@@ -398,7 +411,7 @@
       ],
       "previewCount": 3,
       "shelfOrder": 2,
-      "updatedAt": "2026-12-03T14:51:08.626Z",
+      "updatedAt": "2026-12-03T15:11:40.382Z",
       "tone": "#deca87"
     },
     {
@@ -408,8 +421,16 @@
       "layout": "spread",
       "language": "be",
       "title": "Кніга-заглушка",
-      "titleTranslation": {},
-      "description": {},
+      "titleTranslation": {
+        "pl": "Placeholder Book 2",
+        "en": "Placeholder Book 2"
+      },
+      "description": {
+        "ru": "Книга-заглушка для разработки.",
+        "be": "Кніга-заглушка для распрацоўкі.",
+        "pl": "Książka zastępcza do prac nad stroną.",
+        "en": "A placeholder Book for development."
+      },
       "cover": {
         "id": "cover",
         "hash": "2858a9f7d93366ca",
@@ -575,7 +596,7 @@
       ],
       "previewCount": 3,
       "shelfOrder": 1,
-      "updatedAt": "2026-12-03T14:51:08.626Z",
+      "updatedAt": "2026-12-03T15:11:40.382Z",
       "tone": "#688848",
       "spine": {
         "colour": "#c4572a",

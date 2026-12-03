@@ -396,7 +396,7 @@ test.describe('the edit Book screen', () => {
     await expect(description).toHaveText(text);
   });
 
-  test('the description is edited in the Book info: "Saved", missing languages marked, and it is there after a reload', async ({ page }) => {
+  test('the description is edited in the Book info: "Saved", no language marked missing, and it is there after a reload', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(one);
     await hydrated(page);
@@ -421,8 +421,8 @@ test.describe('the edit Book screen', () => {
     await hydrated(page);
     await info.click();
     await expect(description).toHaveText(text);
-    // placeholder-one has no Polish or Belarusian description
-    await expect(page.getByRole('dialog').getByText(en.Edit.missing.replace('{languages}', 'be · pl'))).toBeVisible();
+    // placeholder-one has a description in every Site language, as the real Books (the marker itself: the End card note's test)
+    await expect(page.getByRole('dialog').getByText(en.Edit.missing.replace('{languages} ', ''))).toHaveCount(0);
   });
 
   test('a printed Title edited on the Book screen shows in the Book info and on its Book dot with no reload', async ({ page }) => {

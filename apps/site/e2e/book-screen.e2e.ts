@@ -12,8 +12,9 @@ import { hydrated } from './hydrated';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in the real Books' shapes (`features/books/shapes.json`, #272):
 // all Spreads of Cover + 6 Pages, so 5 steps on desktop (the Cover, 3 Spreads, the End card) and 8 on a phone.
-// placeholder-one: ru, portrait, its Cover a little larger than its Pages; placeholder-two: be, portrait; both with no
-// Translated title or description. placeholder-three: ru, landscape Pages, a Paper tint, a Translated title.
+// placeholder-one: ru, portrait, its Cover a little larger than its Pages; placeholder-two: be, portrait, no Belarusian
+// Translated title; placeholder-three: ru, landscape Pages, a Paper tint. Each has a description in every Site language
+// and a Translated title in en and pl.
 const one = '/en/books/placeholder-one';
 const two = '/en/books/placeholder-two';
 const three = '/en/books/placeholder-three';
@@ -489,19 +490,21 @@ test('the language switcher changes only the text: the Book, its canvas and its 
   expect(await kept()).toEqual([true, true]);
 });
 
-test('ⓘ opens the Book info; a missing language falls back to English, tagged as such', async ({ page }) => {
+// every real Book has a description in every Site language, so none falls back here (`localizeElement`'s unit test does)
+test('ⓘ opens the Book info in the Site language; keys do not Turn while it is open', async ({ page }) => {
   await open(page, '/pl/books/placeholder-three');
+  const steps = await counter(page).textContent();
   await page.getByRole('button', { name: pl.Book.info }).click();
   const info = page.getByRole('dialog', { name: 'Ещё одна заглушка' });
   await expect(info).toBeVisible();
-  await expect(info.getByText('A placeholder Book for development.')).toHaveAttribute('lang', 'en');
+  await expect(info.getByText('Książka zastępcza do prac nad stroną.')).not.toHaveAttribute('lang');
   // keys while the Book info is open do not Turn, wherever focus is (it moves in a frame after it opens)
   await info.press('ArrowRight');
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('ArrowRight');
   // a Turn would show within a few frames (reduced motion)
   await page.evaluate(() => new Promise((r) => { let n = 5; const f = () => (--n ? requestAnimationFrame(f) : setTimeout(r)); requestAnimationFrame(f); }));
-  await expect(counter(page)).toContainText('1 / 5');
+  await expect(counter(page)).toHaveText(steps!);
   await page.keyboard.press('Escape');
   await expect(info).toBeHidden();
 });
@@ -543,7 +546,14 @@ test('the Book info follows the Site language with no reload', async ({ page }) 
   await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
   await page.getByRole('button', { name: pl.Book.info }).click();
   await expect(info.getByText('Po rosyjsku')).toBeVisible();
-  await expect(info.getByText('Placeholder Book 3')).toBeHidden(); // no Polish Translated title
+  await expect(info.getByText('Placeholder Book 3')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /: / }).click();
+  await page.getByRole('menuitem', { name: endonyms.ru, exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await page.locator('[data-slot=dialog-trigger]').click();
+  await expect(info).toBeVisible();
+  await expect(info.getByText('Placeholder Book 3')).toBeHidden(); // no Translated title in the Book language
 });
 
 // the Book info (and the Book screen behind it) in every Site language, for the PR's before/after
