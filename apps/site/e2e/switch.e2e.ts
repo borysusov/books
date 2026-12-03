@@ -260,7 +260,7 @@ test('after a Switch the End card e-mail names the new Book', async ({ page }) =
   await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
 });
 
-/** Every animation frame while the cube turns: is a control of the viewer's End card (under the hidden canvas) visible? */
+/** Every animation frame while the cube of the next Switch turns: is a control of the viewer's End card (under the hidden canvas) visible? */
 const endControlsDuringSwitch = (page: Page) =>
   page.evaluate(
     () =>
@@ -272,7 +272,8 @@ const endControlsDuringSwitch = (page: Page) =>
             const controls = [...document.querySelectorAll('.book-view .end-card :is(a, button)')];
             seen.push(controls.some((c) => c.checkVisibility({ visibilityProperty: true })));
           }
-          if (performance.now() - t0 < 1500) requestAnimationFrame(frame);
+          // until a cube has come and gone, not a fixed window (#193)
+          if (seen.length ? document.querySelector('.cube') : performance.now() - t0 < 10_000) requestAnimationFrame(frame);
           else done(seen);
         };
         frame();
