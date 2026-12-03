@@ -17,6 +17,8 @@ const real = process.env.E2E_REAL ? (booksStore() as string) : undefined;
 const port = Number(process.env.E2E_PORT ?? (real ? 3200 : 3100)); // override to run worktrees side by side
 // a fresh copy of the committed placeholder store per run, as Edit mode tests write its Draft and Publish
 const store = join(tmpdir(), `books-e2e-store-${port}`);
+// the store the server reads, for tests that read a Book's stored tone or size (on `pnpm e2e:real`, the real Books')
+process.env.E2E_STORE = store;
 const placeholders = '../../features/books/placeholder-store';
 const screenshots = process.env.CI || real ? /@screenshots/ : undefined;
 
