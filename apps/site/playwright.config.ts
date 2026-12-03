@@ -5,6 +5,8 @@ import { join } from 'node:path';
 export const E2E_SESSION_SECRET = 'e2e-only-secret-e2e-only-secret-e2e-only';
 export const E2E_OWNER = 'owner@example.com';
 export const E2E_CONTACT = 'contact@example.com';
+/** On a Mac, off CI, e2e's Chromium draws on the real GPU, as the owner's browser does (#271). */
+export const E2E_GPU = process.platform === 'darwin' && !process.env.CI;
 
 const port = Number(process.env.E2E_PORT ?? 3100); // override to run worktrees side by side
 // a fresh copy of the committed placeholder store per run, as Edit mode tests write its Draft and Publish
@@ -26,7 +28,14 @@ export default defineConfig({
   ],
   // CI also writes JSON, for the slow-test report in .github/workflows/ci.yml
   reporter: process.env.CI ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]] : 'list',
-  use: { baseURL: `http://localhost:${port}`, ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
+  use: {
+    baseURL: `http://localhost:${port}`,
+    ...devices['Desktop Chrome'],
+    trace: 'retain-on-failure',
+    // on a Mac, a real GPU, as the owner's browser has, so the tight `frameBudget` bounds hold (#271); headless
+    // Chromium renders WebGL in software otherwise, as on CI, where they scale
+    ...(E2E_GPU && { launchOptions: { args: ['--use-angle=metal', '--ignore-gpu-blocklist'] } }),
+  },
   webServer: {
     // a fresh copy of the placeholder Books (`pnpm --filter @books/books placeholders` regenerates them), then a
     // production build with the pseudo-language switched on

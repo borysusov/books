@@ -10,6 +10,5 @@ export default defineConfig(base, {
   reporter: 'list',
   workers: 1,
   timeout: 120_000,
-  // a real GPU, as the owner's browser has; e2e's default headless Chromium renders WebGL in software
-  use: { launchOptions: { args: ['--use-angle=metal', '--ignore-gpu-blocklist'] } },
+  // a real GPU, as the owner's browser has: e2e's own setting on a Mac (playwright.config.ts)
 });
