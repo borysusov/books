@@ -1,7 +1,7 @@
 "use client"
 
-// Restyled ("Design", the Book info, owner 2026-12-03): a box in the middle of the Screen over a light veil (the
-// app blurs its Screen behind it: a backdrop blur over WebGL stalls, #258); as wide as a reading column at most, 1rem clear of the edges and the safe area, its content
+// Restyled ("Design", the Book info, owner 2026-12-03): a box in the middle of the Screen over a white veil that
+// fades in and out with it (no blur: a blur over the curl's WebGL canvas skipped frames, #258); as wide as a reading column at most, 1rem clear of the edges and the safe area, its content
 // scrolled when it is taller. A 44 px ✕ at the top right with a label the caller translates. It rises a little as
 // it fades in, and under reduced motion only fades. No header or footer: nothing uses them.
 
@@ -36,7 +36,7 @@ function DialogContent({
     <DialogPrimitive.Portal data-slot="dialog-portal">
       <DialogPrimitive.Backdrop
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-white/30"
+        className="fixed inset-0 z-50 bg-white/70 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0"
       />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
