@@ -1,5 +1,6 @@
 import { expect, test } from './test';
 import { hydrated } from './hydrated';
+import en from '../messages/en.json' with { type: 'json' };
 
 // The placeholder Books from `features/books/scripts/seed.ts`, which the web server seeds before building.
 const shelf = [
@@ -18,7 +19,8 @@ test('the Shelf shows the published Books in Shelf order, linking to their Book 
     await expect(cover).toHaveAccessibleName(b.title);
     // the printed Title, label included, stays in the Book language whatever the Site language
     await expect(cover).toHaveAttribute('lang', b.lang);
-    await expect(cover).toHaveText(b.title);
+    // the printed Title under the Cover is a second link to the same Book screen
+    await expect(page.locator('.shelf-title a').nth(i)).toHaveText(b.title);
     await expect(cover.locator('img')).toHaveJSProperty('complete', true);
     expect(await cover.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     // at its own shape, neither stretched nor cropped: placeholder-three's Cover is wider than its Pages (#67)
@@ -119,3 +121,67 @@ test('a Cover has its final size before its image loads and keeps it (#153)', as
   await expect(cover.locator('img')).toHaveJSProperty('complete', true);
   expect(await width()).toBe(before);
 });
+
+const phone = { width: 390, height: 844 };
+const desktop = { width: 1280, height: 800 };
+
+for (const [size, viewport] of Object.entries({ desktop, phone }))
+  test(`${size}: each Book's ⓘ opens that Book's info, and closing it leaves the home screen as it was`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/en');
+    await hydrated(page);
+    const books = page.getByRole('list', { name: 'Shelf' }).getByRole('listitem');
+    for (const [i, b] of shelf.entries()) {
+      const info = books.nth(i).getByRole('button', { name: en.Book.info });
+      await info.scrollIntoViewIfNeeded();
+      const box = (await info.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      const before = await page.evaluate(() => [location.href, document.querySelector('.shelf')!.scrollLeft, document.documentElement.scrollHeight]);
+      // a click checks that nothing covers the ⓘ: on a phone, the ⓘ of the Book in view
+      await info.click();
+      const dialog = page.getByRole('dialog', { name: b.title });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText('A placeholder Book for development.')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(info).toBeFocused();
+      expect(await page.evaluate(() => [location.href, document.querySelector('.shelf')!.scrollLeft, document.documentElement.scrollHeight])).toEqual(before);
+    }
+  });
+
+test('a click on a Title opens its Book screen', async ({ page }) => {
+  await page.goto('/en');
+  await hydrated(page);
+  await page.locator('.shelf-title a').nth(1).click();
+  await page.waitForURL(`/en/books/${shelf[1]!.slug}`);
+});
+
+for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
+  test(`${locale}: a long Title keeps its ellipsis and its ⓘ stays fully visible`, async ({ page }) => {
+    for (const viewport of [desktop, phone]) {
+      await page.setViewportSize(viewport);
+      await page.goto(`/${locale}`);
+      await hydrated(page);
+      const title = page.locator('.shelf-title a').first();
+      await title.evaluate((a) => (a.textContent = 'A long placeholder Title '.repeat(8)));
+      expect(await title.evaluate((a) => a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow)).toBe('ellipsis');
+      const [item, info, list] = await page.evaluate(() =>
+        ['.shelf li', '.shelf li button', '.shelf'].map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect),
+      );
+      // inside its Book's slot, and inside the Shelf, which clips what overflows it
+      expect(info!.left).toBeGreaterThanOrEqual(item!.left);
+      expect(info!.right).toBeLessThanOrEqual(item!.right + 0.5);
+      expect(info!.bottom).toBeLessThanOrEqual(list!.bottom);
+    }
+  });
+
+for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
+  for (const [size, viewport] of Object.entries({ phone, desktop }))
+    test(`Book info from the Shelf screenshot: ${locale}, ${size}`, { tag: '@screenshots' }, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/${locale}`);
+      await hydrated(page);
+      await page.locator('.shelf li button').first().click();
+      await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1'); // its fade-in is over
+      await page.screenshot({ path: `screenshots/shelf-info-${locale}-${size}.png` });
+    });

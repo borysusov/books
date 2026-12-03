@@ -376,6 +376,26 @@ test.describe('the edit Book screen', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
+  test('the description is edited from the Shelf’s ⓘ: "Saved", and kept after a reload', async ({ page }) => {
+    await page.goto('/en/edit');
+    await hydrated(page);
+    const info = page.getByRole('list', { name: 'Shelf' }).getByRole('listitem').nth(1).getByRole('button', { name: en.Book.info });
+    await info.click();
+    const dialog = page.getByRole('dialog', { name: 'Кніга-заглушка' });
+    const description = dialog.locator('[contenteditable]');
+    await description.click();
+    const text = `Placeholder description ${Date.now()}`;
+    await type(page, text);
+    await saved(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await page.reload();
+    await hydrated(page);
+    await info.click();
+    await expect(description).toHaveText(text);
+  });
+
   test('the description is edited in the Book info: "Saved", missing languages marked, and it is there after a reload', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(one);
