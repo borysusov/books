@@ -6,7 +6,8 @@ import type { Storage } from './storage.ts';
 // The image pipeline (docs/plan.md, "Image pipeline"): web copies at long side 1024/2048/4096 without
 // upscaling, AVIF + WebP in sRGB, named by a hash of the original, plus a 16 px WebP blur placeholder.
 // A Cover also gets Shelf thumbnails 256 and 512 px wide. A copy already in the store is not made again:
-// names are content hashes, so an existing file is the same copy.
+// names are content hashes, so an existing file is the same copy. A Paper tint is multiplied into every copy and the
+// hash, so a tinted copy never takes an untinted one's name; an untinted Book keeps the hash of its original alone.
 
 sharp.concurrency(1);
 sharp.cache(false);
@@ -15,14 +16,17 @@ type Variant = PageImage['variants'][number];
 
 /**
  * Cut the web copies of one original, put the missing ones in the public store, return the manifest entry.
- * `thumbs` (the Cover) adds the Shelf thumbnails.
+ * `thumbs` (the Cover) adds the Shelf thumbnails; `tint` (`#rrggbb`) multiplies every copy, so white becomes it and black stays black.
  */
 export async function processImage(
   original: Buffer,
-  opts: { id: string; slug: string; store: Storage; thumbs?: boolean },
+  opts: { id: string; slug: string; store: Storage; thumbs?: boolean; tint?: string },
 ): Promise<PageImage> {
-  const hash = createHash('sha256').update(original).digest('hex').slice(0, 16);
+  const sha = createHash('sha256').update(original);
+  if (opts.tint) sha.update(opts.tint);
+  const hash = sha.digest('hex').slice(0, 16);
   const base = sharp(original, { limitInputPixels: 50_000_000 }).autoOrient();
+  if (opts.tint) base.toColourspace('srgb').linear(rgb(opts.tint).map((c) => c / 255), [0, 0, 0]);
   const { width: w, height: h } = (await base.metadata()).autoOrient;
   const long = Math.max(w, h);
 
@@ -59,10 +63,16 @@ export async function processImage(
   };
 }
 
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const hex = (rgb: number[]) => '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('');
+
+/** `colour` multiplied by `tint`, both `#rrggbb`: a colour of an image as the Paper tint shows it. */
+export const multiply = (colour: string, tint: string) => hex(rgb(colour).map((c, i) => Math.round((c * rgb(tint)[i]!) / 255)));
+
 /** The image's main colour as `#rrggbb` (sharp's most frequent colour bin): a Book's tone, from its Cover. */
 export async function mainColour(original: Buffer): Promise<string> {
   const { dominant } = await sharp(original, { limitInputPixels: 50_000_000 }).toColourspace('srgb').stats();
-  return '#' + [dominant.r, dominant.g, dominant.b].map((c) => c.toString(16).padStart(2, '0')).join('');
+  return hex([dominant.r, dominant.g, dominant.b]);
 }
 
 /**
@@ -85,6 +95,6 @@ export async function spineBand(original: Buffer, main: string): Promise<{ colou
   const near = (p: number[]) => Math.hypot(...p.map((v, c) => v - colour[c]!)) < 40;
   let x = 1;
   while (x < W && edge.filter((_, y) => near(at(x, y))).length >= 0.6 * info.height) x++;
-  if (x < 0.02 * W || x > 0.5 * W || near([1, 3, 5].map((i) => parseInt(main.slice(i, i + 2), 16)))) return undefined;
-  return { colour: '#' + colour.map((c) => c.toString(16).padStart(2, '0')).join(''), width: x / W };
+  if (x < 0.02 * W || x > 0.5 * W || near(rgb(main))) return undefined;
+  return { colour: hex(colour), width: x / W };
 }
