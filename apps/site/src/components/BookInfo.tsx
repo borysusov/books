@@ -39,10 +39,19 @@ export function BookInfo({
           <DialogTitle lang={language}>{title}</DialogTitle>
           {translated && <p>{translated}</p>}
           <p className="secondary">{t('language', { language })}</p>
+          {/* set like a printed page (#297): each line the Owner typed is a paragraph; in Edit mode the text is one field */}
           {edit ? (
-            <EditableText key={slug} as="p" slug={slug} field="description" locale={content} texts={book.description} bookLanguage={language} />
+            <div className="book-description">
+              <EditableText key={slug} as="p" slug={slug} field="description" locale={content} texts={book.description} bookLanguage={language} />
+            </div>
           ) : (
-            description && <p lang={description.lang}>{description.text}</p>
+            description && (
+              <div className="book-description" lang={description.lang}>
+                {description.text.split(/\s*\n\s*/).filter(Boolean).map((paragraph, i) => (
+                  <p key={i}>{paragraph}</p>
+                ))}
+              </div>
+            )
           )}
         </div>
       </DialogContent>
