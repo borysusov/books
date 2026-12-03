@@ -8,6 +8,11 @@ const two = { slug: 'placeholder-two', title: 'Кніга-заглушка' };
 
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
+/**
+ * A Switch has landed: the cube is gone, which it does once the viewer has the next Book's Pages in. On CI's software
+ * WebGL that load takes seconds; switch.e2e.ts gives it the same 20 s (#251).
+ */
+const landed = (page: Page) => expect(page.locator('.cube')).toHaveCount(0, { timeout: 20_000 });
 
 type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; startedAt: number; finishedAt?: number; closedW?: number; closed?: { w: number; h: number; radius: string } };
 
@@ -102,7 +107,7 @@ test('going back shrinks the closed Book into its thumbnail, the current one aft
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await page.keyboard.press('ArrowDown'); // Switch to the next Book
   await expect(page.getByRole('heading', { level: 1, name: two.title }).locator('visible=true')).toBeVisible();
-  await expect(page.locator('.cube')).toHaveCount(0); // settled, and the viewer has the new Book's pages in
+  await landed(page); // settled, and the viewer has the new Book's pages in
   await expect(counter(page)).toHaveText(/^1 \//); // a Switch lands on the closed Cover: no Turn by itself (#161)
   const run = await back(page);
   await expect(page).toHaveURL('/en');
@@ -232,7 +237,7 @@ test('a tap on Cover N opens Book N: after load, after returning from a Book, an
   await expect(counter(page)).toHaveText(/^2 \/ 4/);
   await page.keyboard.press('ArrowDown');
   await expect(heading(page, two.title)).toBeVisible();
-  await expect(page.locator('.cube')).toHaveCount(0);
+  await landed(page);
   await back(page);
   const run = await open(page, one.title);
   await expect(page).toHaveURL(`/en/books/${one.slug}`);
