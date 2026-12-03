@@ -13,7 +13,8 @@
     "test": "turbo run test",
     "dev": "turbo run dev",
     "start": "pnpm --filter @books/site start",
-    "frames": "pnpm --filter @books/site frames"
+    "frames": "pnpm --filter @books/site frames",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
   "devDependencies": {
     "eslint": "10.15.0",

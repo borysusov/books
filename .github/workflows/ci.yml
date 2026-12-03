@@ -38,6 +38,7 @@ jobs:
       # the Print PDF importer's test renders with Poppler (features/books)
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: pnpm install --frozen-lockfile
+      - run: sh .githooks/pre-push.test.sh
       - run: pnpm turbo run lint typecheck test build $AFFECTED
 
   e2e:
