@@ -448,9 +448,11 @@
     text-align: center;
   }
 
-  /* under the edit strip: the printed Title's outline (0.25rem off its text) keeps 8 px from the strip's line */
+  /* under the edit strip: the printed Title's outline (0.25rem off its text) keeps 8 px from the strip's line;
+     the fields stand 0.5rem apart, so their outlines (0.25rem outside each) never touch (#260) */
   .book-screen[data-edit] .book-titles {
     padding-top: calc(0.5rem + 0.25rem + 1px);
+    gap: 0.5rem;
   }
 
   .book-titles h1,
