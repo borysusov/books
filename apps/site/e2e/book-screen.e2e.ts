@@ -55,7 +55,8 @@ const drag = async (page: Page, from: number, to: number) => {
   const y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width * from, y);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * to, y, { steps: 12 });
+  // each step waits for a frame, ~1 s in CI's software WebGL; the release snaps the pose to the pointer anyway (#276)
+  await page.mouse.move(box.x + box.width * to, y, { steps: 3 });
   // hold still before letting go, so the release is not a flick
   await page.waitForTimeout(300);
   await page.mouse.move(box.x + box.width * to, y);
@@ -436,8 +437,8 @@ test('a corner dragged over the Title rows is drawn there', async ({ page }) => 
   const y = box.y + box.height * 0.05;
   await page.mouse.move(box.x + box.width * 0.95, y);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 }); // a Turn, not a Switch: the axis locks horizontal
-  await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 8 });
+  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 3 }); // a Turn, not a Switch: the axis locks horizontal
+  await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 3 });
   // in CI's software WebGL one screenshot can take seconds: 5 s left the poll a single look (#190)
   await expect.poll(async () => meanDiff(await grid(page, over), before), { timeout: 15_000 }).toBeGreaterThan(0.02);
   await page.mouse.up();
@@ -685,10 +686,12 @@ for (const size of ['phone', 'desktop'] as const) {
     const y = box.y + box.height / 2;
     await page.mouse.move(box.x + box.width * 0.95, y);
     await page.mouse.down();
-    for (const [at, to] of [['low', 0.6], ['upright', 0.1], ['over', -0.5]] as const) {
-      await page.mouse.move(box.x + box.width * to, y, { steps: 8 });
+    // CI checks only the shadow at 'low': the other poses and the screenshots are for a PR's before/after (#276)
+    const poses = [['low', 0.6], ['upright', 0.1], ['over', -0.5]] as const;
+    for (const [at, to] of process.env.CI ? poses.slice(0, 1) : poses) {
+      await page.mouse.move(box.x + box.width * to, y, { steps: 3 });
       await frames(page);
-      await page.screenshot({ path: `screenshots/cover-turn-${at}-${size}.png` });
+      if (!process.env.CI) await page.screenshot({ path: `screenshots/cover-turn-${at}-${size}.png` });
       if (size === 'desktop' && at === 'low') {
         // the board's shadow on the empty left: as dark along the Board's top edge as across the Page's middle
         const b = BOARD * box.width;
