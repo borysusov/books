@@ -88,4 +88,6 @@ test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turn
 
   await visit(page, '/en/books/placeholder-three');
   await strip(page, 'bounce-last', () => page.keyboard.press('ArrowDown'));
+  // to placeholder-two, whose Title rows have a Translated title, placeholder-three's none (#253)
+  await strip(page, 'switch-title-rows', () => page.keyboard.press('ArrowUp'));
 });

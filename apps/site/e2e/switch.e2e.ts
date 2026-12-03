@@ -227,6 +227,23 @@ test('at the first and last Book the cube bounces back and nothing Switches', as
   await expect(page).toHaveURL(one);
 });
 
+// #253: placeholder-two has a Translated title row, placeholder-three none. The cube's faces are fitted in the Book's box
+// from the start of the Switch, so a box that changed by then makes the Book jump once the cube is gone.
+test('between Books with different Title rows the Book\'s box stays the same after a Switch, both ways', async ({ page }) => {
+  const box = () =>
+    page.locator('.book-view').evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+  await open(page, '/en/books/placeholder-two');
+  const before = await box();
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    await page.keyboard.press(key);
+    await landed(page);
+    expect(await box()).toEqual(before);
+  }
+});
+
 test('reduced motion: a Switch is an instant change', async ({ page }) => {
   await open(page, one);
   const turns = sampleTurn(page, 1000);
