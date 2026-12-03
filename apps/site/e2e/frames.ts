@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { hydrated } from './hydrated';
 
 // Run by `pnpm frames` (playwright.frames.config.ts), not by e2e. The placeholder Books from
-// `features/books/scripts/seed.ts`, in Shelf order: placeholder-one (Cover + 2 Pages), -two, -three.
-const SPACED = 11; // evenly spaced frames from the key press to the motion's last frame, then the settled screenshot
+// `features/books/scripts/seed.ts`, in Shelf order: placeholder-one (`single`, Cover + 2 Pages), -two (`spread`), -three.
+const SPACED = 11; // evenly spaced frames from the input to the motion's last frame, then the settled screenshot
 const QUIET_MS = 1000; // no new frame for this long: the motion is over
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
@@ -25,8 +25,17 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: 1280, maxHeight: 800 });
   await expect.poll(() => frames.length).toBeGreaterThan(0); // the frame before the motion
-  const t0 = Date.now();
+  // 0 ms is when the input reaches the page, not when Playwright is called: a click first waits up to ~1 s for the
+  // target to be actionable (#227). Event and screencast times are both ms since the epoch.
+  const input = page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const at = (e: Event) => done(performance.timeOrigin + e.timeStamp);
+        for (const type of ['pointerdown', 'keydown']) addEventListener(type, at, { capture: true, once: true });
+      }),
+  );
   await act();
+  const t0 = await input;
   await expect.poll(() => Date.now() - Math.max(t0, frames.at(-1)!.t), { timeout: 10_000 }).toBeGreaterThan(QUIET_MS);
   await cdp.send('Page.stopScreencast');
   await cdp.detach();
@@ -34,7 +43,8 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   const end = Math.max(t0, frames.at(-1)!.t);
   const picks = Array.from({ length: SPACED }, (_, i) => {
     const at = t0 + ((end - t0) * i) / (SPACED - 1);
-    const f = frames.findLast((f) => f.t <= at) ?? frames[0]!;
+    // the first strip frame is the first painted after the input; the others, what was on screen at their time
+    const f = (i === 0 ? frames.find((f) => f.t > t0) : frames.findLast((f) => f.t <= at)) ?? frames[0]!;
     return { label: `+${Math.round(at - t0)} ms`, src: `data:image/jpeg;base64,${f.data}` };
   });
   const settled = (await page.screenshot({ type: 'jpeg', quality: 90, scale: 'css' })).toString('base64');
@@ -51,7 +61,7 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   await sheet.close();
 }
 
-test('frame strips of the Opening, the Cover Turn, Page Turns, a Switch and both bounces', async ({ page }) => {
+test('frame strips of the Opening, the Cover Turn (single and Spread), Page Turns, a Switch and both bounces', async ({ page }) => {
   await page.goto('/en');
   await hydrated(page);
   await strip(page, 'opening', () => page.getByRole('link', { name: 'Книга-заглушка' }).click());
@@ -62,6 +72,9 @@ test('frame strips of the Opening, the Cover Turn, Page Turns, a Switch and both
   await strip(page, 'page-turn-back', () => page.keyboard.press('ArrowLeft'));
   await strip(page, 'bounce-first', () => page.keyboard.press('ArrowUp'));
   await strip(page, 'switch', () => page.keyboard.press('ArrowDown'));
+
+  await visit(page, '/en/books/placeholder-two'); // a Spread on desktop
+  await strip(page, 'cover-turn-spread', () => page.keyboard.press('ArrowRight'));
 
   await visit(page, '/en/books/placeholder-three');
   await strip(page, 'bounce-last', () => page.keyboard.press('ArrowDown'));
