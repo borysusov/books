@@ -17,16 +17,18 @@ type Rect = [x: number, y: number, w: number, h: number];
 
 /**
  * Where a Page's `iw`×`ih` image goes on its `w`×`h` px texture: fitted inside on white ("contain"), stretched when it
- * has the Page's shape (`fillsPage`), or filling it (`fill`, the Cover's "cover"); on whole CSS px, where the browser
- * puts an <img> drawn by object-fit: the Switch's static face (#187).
+ * has the Page's shape (`fillsPage`), or filling it (`fill`, the Cover's "cover"); its inner edges on whole CSS px, where the
+ * browser puts an <img> drawn by object-fit: the Switch's static face (#187).
  */
-function place(iw: number, ih: number, w: number, h: number, fill: boolean, dpr: number): Rect {
+export function place(iw: number, ih: number, w: number, h: number, fill: boolean, dpr: number): Rect {
   const s = (fill ? Math.max : Math.min)(w / iw, h / ih);
   const [dw, dh] = !fill && fillsPage(iw / ih, w / h) ? [w, h] : [iw * s, ih * s];
-  const snap = (v: number) => Math.round(v / dpr) * dpr;
-  const x = snap((w - dw) / 2);
-  const y = snap((h - dh) / 2);
-  return [x, y, snap((w + dw) / 2) - x, snap((h + dh) / 2) - y];
+  // an edge at the texture's own stays there: snapped, it could round inside and leave a white strip, at a fractional
+  // DPR a line down the spine (#279)
+  const snap = (v: number, max: number) => (Math.abs(v) < 1e-6 ? 0 : Math.abs(v - max) < 1e-6 ? max : Math.round(v / dpr) * dpr);
+  const x = snap((w - dw) / 2, w);
+  const y = snap((h - dh) / 2, h);
+  return [x, y, snap((w + dw) / 2, w) - x, snap((h + dh) / 2, h) - y];
 }
 
 // A Worker that fetches a Page's copy (from the HTTP cache: it is in already) and draws its texture as `get` does,

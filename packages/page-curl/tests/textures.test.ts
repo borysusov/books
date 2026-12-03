@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PageTextures, pickVariant, type ImageVariant } from '../src/core/textures';
+import { PageTextures, pickVariant, place, type ImageVariant } from '../src/core/textures';
 
 // a 3:4 portrait Page cut at long side 1024 / 2048 / 4096
 const copies: ImageVariant[] = [1024, 2048, 4096].map((h) => ({ w: (h * 3) / 4, h, url: `p-${h}.webp` }));
@@ -45,6 +45,27 @@ describe('pickVariant (docs/plan.md "Textures")', () => {
 
   it('takes a lone copy of unknown size (a plain URL) as it is', () => {
     expect(pick(3000, 2, desktop, [{ w: 0, h: 0, url: 'p.svg' }])).toBe('p.svg');
+  });
+});
+
+describe('place (#279)', () => {
+  it('draws a Page that fills its texture up to every edge, at any DPR: no white strip at the spine', () => {
+    for (const dpr of [1, 1.25, 1.5, 2])
+      for (let w = 500; w < 510; w++) expect(place(3 * 1000, 4 * 1000, w, (w * 4) / 3, false, dpr)).toEqual([0, 0, w, (w * 4) / 3]);
+  });
+
+  it('puts the inner edges of a fitted Page on whole CSS px, as object-fit does (#187)', () => {
+    // a square image on a 3:4 texture at DPR 1.25: white above and below, the image's edges on whole CSS px
+    const [x, y, w, h] = place(100, 100, 600, 800, false, 1.25);
+    expect([x, w]).toEqual([0, 600]);
+    expect((y / 1.25) % 1).toBe(0);
+    expect(((y + h) / 1.25) % 1).toBe(0);
+  });
+
+  it("lets the Cover's image overflow its texture as CSS cover does", () => {
+    const [x, , w] = place(200, 100, 600, 800, true, 1.25);
+    expect(x).toBeLessThan(0);
+    expect(x + w).toBeGreaterThan(600);
   });
 });
 
