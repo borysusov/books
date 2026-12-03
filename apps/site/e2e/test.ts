@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 
 export * from '@playwright/test';
 
@@ -26,3 +26,21 @@ export const test = base.extend<{ pageErrors: void }>({
     { auto: true },
   ],
 });
+
+/**
+ * The bound for an assertion on a duration (a Turn after the grow, a settle time, a gap between frames): `ms` as on a
+ * real GPU, 25 times that on software WebGL (CI's SwiftShader), where one frame takes ~0.3–1 s, so a bound of a few
+ * frames failed CI however early the motion was ready (#254, #263, #266). Every duration assertion in e2e goes through
+ * it (#271); on a real GPU the bound stays tight, and smoothness is judged on the real Books there (`docs/plan.md`).
+ */
+export const frameBudget = async (page: Page, ms: number) => {
+  const software = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return true;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|software/i.test(renderer);
+  });
+  return software ? ms * 25 : ms;
+};
