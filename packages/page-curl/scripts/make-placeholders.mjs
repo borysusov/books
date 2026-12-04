@@ -49,6 +49,7 @@ function page(n) {
   const label = cover ? 'COVER' : String(n);
   const body = [];
   for (let i = 0; i < 6; i++) body.push(i % 2 ? en : ru);
+  // The outline sits a few px in from the edge: the seed clears a dark line right at a Page's edge (#296).
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <rect width="${W}" height="${H}" fill="${bg}"/>
 ${grid(cover ? '#3f7fab' : '#d9e2ea', cover ? '#6fa3c7' : '#9fb3c4')}
@@ -65,7 +66,7 @@ ${hairlines(70, H * 0.92, ink)}
 <text x="${W - 40}" y="80" font-size="48" text-anchor="end" fill="${ink}" font-family="Helvetica, Arial, sans-serif">TR · ${label}</text>
 <text x="40" y="${H - 40}" font-size="48" fill="${ink}" font-family="Helvetica, Arial, sans-serif">${label} · BL</text>
 <text x="${W - 40}" y="${H - 40}" font-size="48" text-anchor="end" fill="${ink}" font-family="Helvetica, Arial, sans-serif">BR · ${label}</text>
-<rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" fill="none" stroke="${ink}" stroke-width="3"/>
+<rect x="7.5" y="7.5" width="${W - 15}" height="${H - 15}" fill="none" stroke="${ink}" stroke-width="3"/>
 </svg>
 `;
 }
