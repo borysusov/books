@@ -350,8 +350,8 @@ function SeeThrough({ children }: { children: ReactNode }) {
 function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean; box: Box; still?: boolean }) {
   const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
   const { w, h, x, y, board, pageW } = fitPage(book.aspect, box, spread);
-  // the Cover: as tall as the Board's outline, the whole image across from the spine (#198)
-  const coverW = coverWidth(h, board, book.cover.w / book.cover.h);
+  // the Cover: as tall as the Board's outline, the whole image across from the spine (#198), never short of the Board (#295)
+  const coverW = coverWidth(h, board, book.cover.w / book.cover.h, pageW);
   // a Page as the curl's texture draws it; the Cover keeps its CSS "cover"
   const fill = (i: number) => {
     const v = book.pages[i]![0]!;

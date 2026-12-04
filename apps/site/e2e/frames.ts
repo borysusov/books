@@ -67,7 +67,7 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   await sheet.close();
 }
 
-test('frame strips of the Opening, the Cover Turn, Page Turns, a Switch, both bounces and the Book info opening and closing', async ({ page }) => {
+test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both bounces and the Book info opening and closing', async ({ page }) => {
   if (LATENCY) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.enable');
@@ -97,4 +97,7 @@ test('frame strips of the Opening, the Cover Turn, Page Turns, a Switch, both bo
   // to placeholder-two, whose Title rows have no Translated title in Belarusian, placeholder-three's one (#253)
   await visit(page, '/be/books/placeholder-three');
   await strip(page, 'switch-title-rows', () => page.keyboard.press('ArrowUp'));
+  // the landscape Book's Cover lands as its left Board, no wider than while it turned (#295)
+  await visit(page, '/en/books/placeholder-three');
+  await strip(page, 'cover-turn-landscape', () => page.keyboard.press('ArrowRight'));
 });

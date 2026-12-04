@@ -61,9 +61,11 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
 /**
  * The Cover's width in CSS px: the front Board is as tall as the Board's outline (`fitPage`: `h` + 2 × `board`) and has
  * the Cover image's own shape `coverAspect`, so the whole image shows, as on the Shelf (#198). It starts at the spine
- * and may reach a little past the Pages' Board on the outer side, as a printed Book's front board does.
+ * and may reach a little past the Pages' Board on the outer side, as a printed Book's front board does. It never stops
+ * short of the Board's edge (`pageW` + `board`): the Board would show past it as a strip, and widen when the Cover lands
+ * on the left. A narrower Cover (the landscape Book's, ~1%) is widened and its image cropped top and bottom (#295).
  */
-export const coverWidth = (h: number, board: number, coverAspect: number) => Math.round((h + 2 * board) * coverAspect);
+export const coverWidth = (h: number, board: number, coverAspect: number, pageW: number) => Math.max(Math.round((h + 2 * board) * coverAspect), pageW + board);
 
 /** The Cover's rounded corners as the Shelf draws them (`.cover-picture` in the site's CSS), CSS px: at the spine, outside. */
 export const COVER_CORNERS = [2, 6] as const;
