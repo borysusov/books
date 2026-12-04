@@ -569,7 +569,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover; /* the Cover has its image's shape (coverWidth): nothing is cropped but a rounding px */
+    object-fit: cover; /* the Cover has its image's shape (coverWidth): nothing is cropped but a rounding px, or ~1% top and bottom of a Cover narrower than the Board (#295) */
   }
 
   /*

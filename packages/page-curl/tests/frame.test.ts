@@ -95,8 +95,15 @@ it('a Spread is an even number of px wide, so its spine is on a whole px as well
 
 it('the Cover is as tall as the Board and keeps its own shape, so none of it is cropped (#198)', () => {
   const { h, board, pageW } = fitPage(0.7917, { w: 1228, h: 650 }, false);
-  const w = coverWidth(h, board, 0.797);
+  const w = coverWidth(h, board, 0.797, pageW);
   expect(Number.isInteger(w)).toBe(true);
   expect(Math.abs(w / (h + 2 * board) - 0.797)).toBeLessThan(0.002);
   expect(w).toBeGreaterThan(pageW + board); // past the Pages' Board: the Board's outline is narrower than the Cover
+});
+
+it('a Cover narrower than the Board reaches its edge, so no Board shows past it (#295)', () => {
+  // the landscape Book's shapes: Pages 1.284, Cover 1.222
+  const { h, board, pageW } = fitPage(1.284, { w: 1228, h: 650 }, true);
+  expect(Math.round((h + 2 * board) * 1.222)).toBeLessThan(pageW + board);
+  expect(coverWidth(h, board, 1.222, pageW)).toBe(pageW + board);
 });

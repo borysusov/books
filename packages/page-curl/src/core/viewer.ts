@@ -421,7 +421,7 @@ export class Viewer {
     }
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
-    const coverCssW = this.coverAspect ? coverWidth(h, board, this.coverAspect) : pageCssW + board;
+    const coverCssW = this.coverAspect ? coverWidth(h, board, this.coverAspect, pageCssW) : pageCssW + board;
     v.coverPx = [Math.round(coverCssW * v.dpr), Math.round((h + 2 * board) * v.dpr)];
     const B = board / pageCssW;
     const C = coverCssW / pageCssW;

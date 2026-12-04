@@ -200,8 +200,8 @@ function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cov
       const fit = () => {
         const r = box.getBoundingClientRect();
         const { h, x, y, pageW, board } = fitPage(aspect, { w: r.width, h: r.height }, spread);
-        // the right half of a Spread; the Cover is the front Board: as tall as the Board's outline, the whole image (#198)
-        Object.assign(picture.style, { width: `${coverWidth(h, board, cover.w / cover.h)}px`, height: `${h + 2 * board}px`, left: `${x + (spread ? pageW : 0)}px`, top: `${y - board}px` });
+        // the right half of a Spread; the Cover is the front Board: as tall as the Board's outline, the whole image (#198), never short of the Board (#295)
+        Object.assign(picture.style, { width: `${coverWidth(h, board, cover.w / cover.h, pageW)}px`, height: `${h + 2 * board}px`, left: `${x + (spread ? pageW : 0)}px`, top: `${y - board}px` });
       };
       fit();
       const resize = new ResizeObserver(fit);

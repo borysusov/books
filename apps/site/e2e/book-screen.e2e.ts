@@ -293,6 +293,55 @@ for (const dpr of [1, 1.25, 2]) {
   });
 }
 
+// #295: the landscape Book's Cover, in its own shape, is a few px narrower than the Board's outline under it: the Board showed past
+// the closed Cover, and the left Board widened when the Cover landed. Plain images, so the Board's colour shows only where it is.
+for (const dpr of [1, 2]) {
+  test(`the landscape Book shows no Board past the closed Cover, and its Spread's Board is as wide left as right, DPR ${dpr} (#295)`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: sizes.desktop, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.route(/\/books\/placeholder-three\/[0-9a-f]+-(\d+)w?\.(webp|avif)$/, (route) => {
+      const long = Number(/-(\d+)w?\.\w+$/.exec(route.request().url())![1]);
+      const { w, h } = stored('placeholder-three').pages[0]!;
+      return route.fulfill({ contentType: 'image/png', body: plainPng(long, Math.round((long * h) / w), [232, 228, 220]) });
+    });
+    await open(page, three, sizes.desktop);
+    const hex = endCardColours(toneOf('placeholder-three'))['--end-board'];
+    /** Columns (device px) right of the closed Cover's right edge, down its middle half, mostly in the Board's colour. */
+    const boardRightOfCover = async (at: string) => {
+      const c = (await page.locator('.book-closed picture, .book-still .face-cover').filter({ visible: true }).first().boundingBox())!;
+      const px = await pixels(page, { x: c.x + c.width, y: c.y + c.height * 0.25, width: 8, height: c.height * 0.5 });
+      const columns = px[0]!.map((_, x) => px.map((r) => r[x]!));
+      expect.soft(columns.filter((col) => col.filter((p) => near(p, hex)).length > col.length / 2).length, `Board right of the closed Cover, ${at}`).toBe(0);
+    };
+    const spread = async (at: string) => {
+      const e = await spreadEdges(page, hex);
+      expect.soft(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
+    };
+    await boardRightOfCover('on a direct visit');
+    await turn(page, 1, 4);
+    await spread('the first Spread');
+    await prev(page).click();
+    await expect(counter(page)).toContainText('1 /');
+    await frames(page);
+    await boardRightOfCover('after a Turn back');
+    // animated: the Cover Turns as a stiff board, then lands as the left Board
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await next(page).click();
+    await expect(counter(page)).toContainText('2 /');
+    await expect(async () => {
+      await expect(page.locator('.book-still')).toBeVisible(); // landed
+      await spread('after an animated Cover Turn');
+    }).toPass();
+    await prev(page).click();
+    await expect(counter(page)).toContainText('1 /');
+    await expect(async () => {
+      await expect(page.locator('.book-still')).toBeVisible();
+      await boardRightOfCover('after an animated Turn back');
+    }).toPass();
+    await context.close();
+  });
+}
+
 /** Clicks › to the `n`th of `m` Turns (the last one shows the End card) and waits until it is drawn. */
 const turn = async (page: Page, n: number, m: number) => {
   await next(page).dispatchEvent('click'); // on a phone › is there for screen readers only (#211)
@@ -580,6 +629,29 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   }
 }
 
+// the landscape Book's outer edges (#295), closed after a Turn back and open, for the PR's before/after
+for (const size of ['phone', 'desktop'] as const) {
+  test(`landscape Book edge screenshots: ${size}`, { tag: '@screenshots' }, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: sizes[size], deviceScaleFactor: 2, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await open(page, three, sizes[size]);
+    await turn(page, 1, size === 'phone' ? 7 : 4);
+    const p = await pageBox(page);
+    const left = size === 'phone' ? p.x : p.x - p.width;
+    const edge = (x: number) => ({ x: x - 16, y: p.y + p.height / 2 - 24, width: 32, height: 48 });
+    await page.screenshot({ path: `screenshots/landscape-open-${size}.png` });
+    await page.screenshot({ path: `screenshots/landscape-open-left-edge-${size}.png`, clip: edge(left - Math.floor(BOARD * p.width)) });
+    await page.screenshot({ path: `screenshots/landscape-open-right-edge-${size}.png`, clip: edge(p.x + p.width + Math.floor(BOARD * p.width)) });
+    await prev(page).dispatchEvent('click'); // on a phone ‹ is there for screen readers only (#211)
+    await expect(counter(page)).toContainText('1 /');
+    await frames(page);
+    const c = (await page.locator('.book-still .face-cover').boundingBox())!;
+    await page.screenshot({ path: `screenshots/landscape-closed-${size}.png` });
+    await page.screenshot({ path: `screenshots/landscape-closed-right-edge-${size}.png`, clip: edge(c.x + c.width) });
+    await context.close();
+  });
+}
+
 // the Book frame (#154) at the Cover, a Page and the End card, for the PR's before/after
 for (const size of ['phone', 'desktop'] as const) {
   test(`Book frame screenshots: ${size}`, { tag: '@screenshots' }, async ({ page }) => {
@@ -647,7 +719,7 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.002);
 });
 
-test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the whole Cover shows (#154, #198)', async ({ page }) => {
+test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover keeps its own unless that falls short of the Board (#154, #198, #295)', async ({ page }) => {
   // landscape Pages and a squarer Cover, as a Print PDF Cover with a turn-in comes out of the import
   const { cover, pages } = stored('placeholder-three');
   const pageAspect = pages[0]!.w / pages[0]!.h;
@@ -657,7 +729,8 @@ test('a Cover of another shape than its Pages (placeholder-three, #67): the Book
   expect(box.width / box.height).toBeCloseTo(pageAspect, 2);
 
   // the cube's static face of that Cover, half way into a Switch from placeholder-two: the Pages keep their shape, the
-  // Cover is as tall as the Board round them and keeps its own shape, nothing cropped, as the curl draws it (#198)
+  // Cover is as tall as the Board round them and keeps its own shape, nothing cropped, as the curl draws it (#198), but
+  // reaches the Board's edge at least: this Cover is a little narrower, so it is widened to the edge (#295)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, two, sizes.phone);
   const view = (await page.locator('.book-view:visible').boundingBox())!;
@@ -673,7 +746,8 @@ test('a Cover of another shape than its Pages (placeholder-three, #67): the Book
   expect(w / h).toBeCloseTo(pageAspect, 2);
   const board = Math.floor(BOARD * w);
   expect(ch).toBe(h + 2 * board);
-  expect(cw / ch).toBeCloseTo(cover.w / cover.h, 2);
+  expect(cw).toBe(Math.max(Math.round(ch * (cover.w / cover.h)), w + board));
+  expect(cw / ch).toBeCloseTo(cover.w / cover.h, 1); // within ~1% of its own shape
   await page.mouse.up();
 });
 
