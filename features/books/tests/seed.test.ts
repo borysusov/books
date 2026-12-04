@@ -197,6 +197,27 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     await expect(seed(originals, store)).rejects.toThrow(/book-one\/book\.json/);
   });
 
+  it('clears a thin dark frame drawn round a Page (#296): its Web copies are those of the Page without it, under a new name', async () => {
+    const solid = (width: number, height: number, v: number[]) => ({ create: { width, height, channels: 3 as const, background: { r: v[0]!, g: v[1]!, b: v[2]! } } });
+    const art = { input: solid(100, 100, [200, 40, 40]), left: 100, top: 150 };
+    const plain = await sharp(solid(300, 400, [250, 250, 250])).composite([art]).png().toBuffer();
+    // The same Page with a 2 px dark line round its edge.
+    const framed = await sharp(solid(300, 400, [30, 30, 30]))
+      .composite([{ input: solid(296, 396, [250, 250, 250]), left: 2, top: 2 }, art])
+      .png()
+      .toBuffer();
+    await bookFolder('book-one', details(), { '001.png': await png(255), '002.png': plain, '003.png': framed });
+    await seed(originals, store);
+
+    const [a, b] = (await readPublished(folderStorage(join(store, 'content')))).books[0]!.pages;
+    const file = async (path: string) => (await folderStorage(join(store, 'public')).get(path.slice(1)))!;
+    expect(a!.hash).toBe(hash(plain));
+    expect([b!.hash, b!.w, b!.h, b!.blurDataURL]).toEqual([expect.not.stringMatching(`^(${a!.hash}|${hash(framed)})$`), a!.w, a!.h, a!.blurDataURL]);
+    expect(b!.variants.length).toBe(a!.variants.length);
+    for (const [i, v] of a!.variants.entries()) for (const f of ['webp', 'avif'] as const) expect(await file(b!.variants[i]![f])).toEqual(await file(v[f]));
+    expect(await readFile(join(originals, 'book-one', 'pages', '003.png'))).toEqual(framed);
+  });
+
   it('fails when the public store holds a file the manifest does not reference', async () => {
     await bookFolder('book-one', details(), { '001.png': await png(10) });
     await folderStorage(join(store, 'public')).put('books/book-one/stray-1024.webp', 'x');

@@ -22,10 +22,12 @@ export async function processImage(
   original: Buffer,
   opts: { id: string; slug: string; store: Storage; thumbs?: boolean; tint?: string },
 ): Promise<PageImage> {
+  const unframed = await withoutEdgeFrame(original);
   const sha = createHash('sha256').update(original);
   if (opts.tint) sha.update(opts.tint);
+  if (unframed) sha.update('no edge frame'); // a new name, so the framed copy already in the store is not kept
   const hash = sha.digest('hex').slice(0, 16);
-  const base = sharp(original, { limitInputPixels: 50_000_000 }).autoOrient();
+  const base = sharp(unframed ?? original, { limitInputPixels: 50_000_000 }).autoOrient();
   if (opts.tint) base.toColourspace('srgb').linear(rgb(opts.tint).map((c) => c / 255), [0, 0, 0]);
   const { width: w, height: h } = (await base.metadata()).autoOrient;
   const long = Math.max(w, h);
@@ -61,6 +63,32 @@ export async function processImage(
     ...(opts.thumbs && { thumbs }),
     blurDataURL: `data:image/webp;base64,${blur.toString('base64')}`,
   };
+}
+
+/**
+ * The original with a thin dark frame drawn right round its edge (a layout leftover in a Print PDF, #296) painted over
+ * by the paper just inside it, as a lossless PNG; none when there is no such frame. A frame is every pixel of the outer
+ * rings dark, at most 1% of the short side thick: a page dark all over, or dark art at only some edges, is no frame.
+ */
+async function withoutEdgeFrame(original: Buffer): Promise<Buffer | undefined> {
+  const img = sharp(original, { limitInputPixels: 50_000_000 }).autoOrient();
+  const { data, info } = await img.clone().removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true });
+  const { width: W, height: H } = info;
+  const dark = (x: number, y: number) => data[y * W + x]! < 80;
+  const ringDark = (t: number) => {
+    for (let x = t; x < W - t; x++) if (!dark(x, t) || !dark(x, H - 1 - t)) return false;
+    for (let y = t; y < H - t; y++) if (!dark(t, y) || !dark(W - 1 - t, y)) return false;
+    return true;
+  };
+  const max = Math.ceil(0.01 * Math.min(W, H));
+  let t = 0;
+  while (t < max && ringDark(t)) t++;
+  if (t === 0 || t === max) return undefined;
+  return img
+    .extract({ left: t, top: t, width: W - 2 * t, height: H - 2 * t })
+    .extend({ top: t, bottom: t, left: t, right: t, extendWith: 'copy' })
+    .png({ compressionLevel: 0 })
+    .toBuffer();
 }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
