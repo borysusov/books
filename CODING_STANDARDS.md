@@ -13,3 +13,5 @@ Why: an effect that depends on changing state tears the listener down and adds i
 Every wait in an e2e test names the state the next step needs: a web-first assertion (`await expect(locator).toBeVisible()`, `toHaveText`, `toHaveAttribute`), `page.waitForURL`, or `expect.poll` on a value the page exposes. The literal `waitForTimeout` is a lint matter (#48); review catches the disguised fixed wait: a sleep inside a helper, a retry loop with a timer, `networkidle`, or a wait on some state other than the one the next step depends on.
 
 Why: a fixed wait is a guess at how long the app takes. Under load (CI, a stress run) the guess is short and the test flakes; on a fast machine it is long and every run pays for it. A state wait is as long as the app needs and no longer.
+
+An e2e test asserts no duration: no ms bound and no `frameBudget`. For a motion it asserts that it happens, the order of its steps, and the settled state (ADR-0009). Why: CI draws WebGL in software, a frame or two a second, so a bound there is a guess too; smoothness is measured on a real GPU with `pnpm frames:check`.

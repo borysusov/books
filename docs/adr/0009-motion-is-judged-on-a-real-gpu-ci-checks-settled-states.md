@@ -1,0 +1,46 @@
+# Motion is judged on a real GPU; CI checks settled states and order
+
+Most bugs found by hand are motion or visual bugs (27 of the first 29). Yet the CI timing checks caught none of them, and they caused most red runs: CI's software WebGL draws a frame or two a second, so a duration measured there says nothing about what a Visitor sees, even with a 25× allowance. So each kind of check runs where it can tell something. CI e2e checks what a Visitor or Owner does and sees in settled states, and the order of a motion, but never a duration. Smoothness is measured on the Owner's Mac GPU, on the real Books, against `main`. How a motion looks is judged by the Owner's eye on a frame strip. Test runs stay short: this is a three-Book site.
+
+## The seams
+
+These six, no others; a new seam or test tool changes this ADR first.
+
+| Seam | Where | Catches | Misses |
+|---|---|---|---|
+| Vitest units: curl maths, gestures, seed and import, the store, Edit mode saves | CI | logic, in seconds | anything on screen |
+| Playwright e2e on the placeholder Books | CI | what a Visitor or Owner does and sees in settled states; that a motion happens, in order, and ends where it should | smoothness, timing, the real Books' shapes |
+| `pnpm e2e:real`: the same specs on the real Books | the Owner's Mac | the real Books' shapes and sizes | smoothness |
+| `pnpm frames:check`: this branch against `main` | the Owner's Mac GPU, real Books | dropped frames; a Book that moves after a Switch settles | how a motion looks |
+| `pnpm frames` strip, before and after | the PR, the Owner's eye | how a motion looks | what nobody looks at |
+| The Owner's hand-test waves | a real Mac and iPhone | feel, Safari, iPhone | nothing it covers; it is the last word |
+
+## Rules
+
+- **No durations on CI.** An e2e test asserts no time bound (no ms, no `frameBudget`). For a motion it asserts that it happens, the order of its steps, and the settled state at the end.
+- **No pixel comparison during a motion, and no saved reference images** (spec #2's rule kept). The one pixel check allowed is at a handover, in a settled frame: two drawings of the same Book must match (the cube's static face and the curl, the still image and the curl; #187, #188).
+- **What `frames:check` measures:** the Opening, Page and Cover Turns (#288), and the Switch cube's own frame gaps, each as rAF gaps over 3 runs per Book, at desktop and phone size; and the px a Book moves after a Switch settles. A bounce gets no number; its strip is judged by eye.
+- **A regression is:**
+  - a median longest gap more than 12 ms longer than `main`'s; or
+  - one more frame over 25 ms in the median run; or
+  - a Book that moves more than 0 px after a Switch.
+  
+  12 ms is above the 8 ms two builds of the same code differ by, and below the 16 ms a 50 ms task in the grow adds (#273). A run doesn't count when `main` itself has most frames over 25 ms: the Mac was throttled or busy, so run it again with nothing else building. A regression goes to the Owner with the numbers before the PR (never ship a motion that got less smooth).
+- **When the local checks run:** `frames:check` only for a change to what runs during a motion (`packages/page-curl`, the Book viewer, the Switch and its cube, the Opening, anything loaded during one). `e2e:real` only for a change to a motion or the layout. Text, Edit mode and seed changes run neither.
+- **A pixel tolerance** is set when the test is written: measure the difference on CI's software WebGL and on the Mac's GPU, take the larger, double it, and show both measurements in the PR. If it fails later with no code change, raise it by the same rule and say so in the PR. No retries, no quarantine lane.
+- **Not tested:**
+  - screenshot baselines (`toHaveScreenshot`)
+  - Storybook or visual tests of components
+  - every Site language × size on CI (the `@screenshots` tests run locally, for PR pictures only)
+  - an e2e test for what a unit test covers, or for something no Visitor or Owner would notice
+  - motion frame by frame on CI
+  - automated Safari or iPhone runs
+- **Budget:** CI e2e stays under 5 minutes. A ticket that pushes it over cuts or merges tests to get back under.
+- **Seams per ticket:** a spec's grill settles its seams (its Testing Decisions). `/to-tickets` copies them, and each acceptance criterion ends with its seam: `[unit]`, `[e2e]`, `[e2e:real]`, `[frames:check]`, `[strip]` or `[by hand]`. A ticket session takes those as confirmed by the Owner (that is `tdd`'s "confirm seams with the user"). It asks the Owner only when it needs a seam the ticket doesn't name, or a new script or tool.
+
+## Considered Options
+
+- **Timing bounds on CI, scaled for software WebGL** (#271's `frameBudget`): rejected; they still failed at 25×, and they could not catch a dropped frame anyway.
+- **Stepping the clock through a motion and comparing each frame to saved references** (Playwright `page.clock` on SwiftShader): rejected; the references break on every design change, and they differ between CI and the Mac. The Owner's eye on a strip finds the bugs that matter.
+- **Retries or a quarantine lane for flaky tests**: rejected; a retry hides the cause, and a lane is more machinery than three Books need.
+- **The ticket session confirms its seams with the Owner**: rejected; it is one question per ticket about something the spec's grill already settled.

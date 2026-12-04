@@ -14,7 +14,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 - **Privacy (ADR-0004):** originals only in a private R2 bucket; public web copies (1024/2048/4096, AVIF + WebP) only for the Cover and the Preview (default: Cover + 2 Pages, set per Book).
 - **Languages:** Site language ru, be, pl, en in every URL (`/be/books/<slug>`), negotiated from `Accept-Language` with fallback en; each Book keeps its own Book language (Belarusian or Russian), and its Title is always the printed one (ADR-0005). Layouts take labels of any length; errors follow the Site language. Details in "Languages" under Decisions.
 - **Selling:** planned from day one as stubs only: `buyUrl` on a Book and a feature flag; the End card shows an e-mail button now.
-- **Quality:** Vitest, Playwright on real gestures, Storybook for components; every feature package carries its own tests and stories.
+- **Quality:** Vitest, Playwright on real gestures, motion measured on a real GPU and judged by eye; the seams, what each catches and what is not tested are in ADR-0009 (no Storybook).
 - **Hosting:** Railway (EU West, Amsterdam) for the app, R2 for content and images.
 
 ## Decisions
@@ -108,7 +108,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] r186 removed `PCFSoftShadowMap`; r183 deprecated `Clock` (use `Timer`). Shadow maps are not needed at all.
 - [ ] Import from `three`, not from `three/webgpu`.
 - [ ] The Opening and the curl (#157, #239, #254): the curl's WebGL renderer, its shaders, its screen-sized drawing buffer and its one GPU query (`getMaxAnisotropy`) are made on the Shelf (`warmUp`, after `loadCurl`); the curl itself mounts the frame after the Book screen shows, hidden while the View Transition runs, loads its Pages, has their textures drawn in a Worker (`prepare`: fetch, decode and canvas drawing, ~20 ms a Page, off the main thread) and uploads them one per frame (~3 ms each), so the Cover Turns the frame the grow ends. It waits only for the Pages it opens at and the next Turn shows (the Cover and first Page or Spread), which the Shelf preloads after its own images as the copies the viewer picks (`ForgetPositions`, `guessBox`); the others load behind them (#241). Never create a WebGL context, draw a texture on a canvas, or resize the drawing buffer during the Opening, nor upload several textures in one frame: the grow runs on the main thread, and any task over ~10 ms drops one of its frames.
-- [ ] Motion quality never regresses (owner rule, #254): a change that touches a motion (the Opening, a Turn, a Switch, a bounce) or what runs during one shows `pnpm frames:check` (the Opening's rAF gaps per run, longest gap and frames over 25 ms, on desktop and phone sizes, and the px a Book moves after a Switch settles, for the branch against `main` from production builds with the real store, `BOOKS_STORE`) and the `pnpm frames` strip, before and after (#273). Any frame longer than before goes to the owner before the PR, with the numbers.
+- [ ] Motion quality never regresses (owner rule, #254; ADR-0009): a change to a motion (the Opening, a Turn, a Switch, a bounce) shows the `pnpm frames` strip before and after, for the owner's eye. A change to what runs during one also shows `pnpm frames:check` (rAF gaps per run on desktop and phone sizes, and the px a Book moves after a Switch settles, for the branch against `main` from production builds with the real store, `BOOKS_STORE`; #273). A regression is a median longest gap more than 12 ms longer, one more frame over 25 ms in the median run, or a Book that moves more than 0 px; it goes to the owner before the PR, with the numbers. A run where `main` itself has most frames over 25 ms was throttled: run it again with nothing else building. CI never measures motion: its software WebGL draws a frame or two a second.
 - [ ] In a fragment shader, read textures before any branch that differs between neighbouring pixels (on the Page or on the Board): a read only part of a 2×2 pixel block makes has no mip level to go by and draws a blurred line along the edge, the spine included (#187).
 - [ ] The Switch's static face and the curl must draw a Book to the same pixel, or the change shows when the curl takes over (#187): both place it with `fitPage` (a Spread an even number of px wide), both stretch a Page of the Page's shape (`fillsPage`), the curl crops on whole CSS px as the browser places an `object-fit` image, and the site passes the Book's own `aspect` to `PageCurl`, never the loaded copy's. A cube face at rest lies flat (`data-rest`): a 3D layer is resampled even facing front. Check by freezing the settled face and diffing it against the live Book in a production build at DPR 2.
 
@@ -118,7 +118,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] React Strict Mode mounts effects twice: cleanup must call `renderer.dispose()` and release geometry, material, textures, observers and listeners.
 - [ ] Railway's filesystem is ephemeral: write nothing to disk in production.
 - [ ] R2: presigned URLs work only on the S3 endpoint, not on a custom domain; no POST forms; `r2.dev` is for development only ([R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)).
-- [ ] CI e2e (#168, #193): every PR and `main` run the whole suite once; no re-runs. Turbo skips e2e when only Markdown, unit tests or the site icons changed (`inputs` in `turbo.json`, read by `--affected` through `futureFlags.affectedUsingTaskInputs`); a file the browser can see never goes into those exclusions. An e2e test checks something a Visitor or the Owner would notice that no unit test can (#193); a test that only saves screenshots for a PR is tagged `@screenshots` and skipped on CI.
+- [ ] CI e2e (#168, #193): every PR and `main` run the whole suite once; no re-runs. Turbo skips e2e when only Markdown, unit tests or the site icons changed (`inputs` in `turbo.json`, read by `--affected` through `futureFlags.affectedUsingTaskInputs`); a file the browser can see never goes into those exclusions. An e2e test checks something a Visitor or the Owner would notice that no unit test can (#193); a test that only saves screenshots for a PR is tagged `@screenshots` and skipped on CI. It asserts no duration, only order and settled states, and the suite stays under 5 minutes on CI (ADR-0009).
 
 ## Architecture
 
@@ -378,7 +378,7 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 ### 5. Switch, Opening and polish (provisional)
 
-- The Switch between Books, the Opening from the Shelf, the Apple-guideline checklist, Storybook coverage of every Widget; all per "Design" under Decisions.
+- The Switch between Books, the Opening from the Shelf, the Apple-guideline checklist; all per "Design" under Decisions.
 
 ### 6. Shop stubs on (when wanted)
 
