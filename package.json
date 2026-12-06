@@ -11,6 +11,9 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm format:check",
     "dev": "turbo run dev",
     "start": "pnpm --filter @books/site start",
     "frames": "pnpm --filter @books/site frames",
@@ -21,6 +24,7 @@
   "devDependencies": {
     "eslint": "10.15.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "prettier": "3.10.2",
     "turbo": "2.11.13",
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0"
