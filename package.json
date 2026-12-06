@@ -19,6 +19,7 @@
     "frames": "pnpm --filter @books/site frames",
     "frames:check": "pnpm --filter @books/site frames:check",
     "e2e:real": "pnpm --filter @books/site e2e:real",
+    "e2e:stop": "pnpm --filter @books/site e2e:stop",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
   "devDependencies": {
