@@ -22,7 +22,6 @@ beforeEach(async () => {
     id: 'b1',
     slug: 'one',
     status: 'published',
-    layout: 'single',
     language: 'ru',
     title: 'Заглушка',
     titleTranslation: {},

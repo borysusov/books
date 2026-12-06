@@ -46,7 +46,6 @@ export type ScreenBook = {
   /** The printed Title, in the Book language (ADR-0005). */
   title: string;
   language: 'be' | 'ru';
-  layout: 'single' | 'spread';
   /** The Owner text in every Site language: the screen shows the Site language's, and switches it in place (#188). */
   texts: Pick<Book, 'titleTranslation' | 'description'>;
   /** The Cover as the Shelf shows it: the closed Book (#11). */
@@ -253,7 +252,7 @@ export function BookScreen({
   useEffect(() => {
     const box = viewBox();
     for (const b of [books[index - 1], books[index + 1]]) {
-      for (const i of b ? [0, 1] : []) new Image().src = copyUrl(b!, i, b!.layout === 'spread' && wide, box);
+      for (const i of b ? [0, 1] : []) new Image().src = copyUrl(b!, i, wide, box);
     }
   }, [books, index, wide]);
 
@@ -264,7 +263,7 @@ export function BookScreen({
   const translated = book.texts.titleTranslation[content];
   const viewing = books[shown]!;
   const face = (i: number, box: Box, still?: boolean) => (
-    <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />
+    <Face book={books[i]!} spread={wide} box={box} still={still} />
   );
   // the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider)
   const back = (
@@ -342,12 +341,11 @@ export function BookScreen({
             slug={viewing.slug}
             cover={viewing.cover}
             aspect={viewing.aspect}
-            layout={viewing.layout}
             pages={viewing.pages}
             end={viewing.end}
             switching={!!switching}
             opens={opens}
-            counterBook={switching ? { slug: book.slug, pages: book.pages.length, layout: book.layout } : undefined}
+            counterBook={switching ? { slug: book.slug, pages: book.pages.length } : undefined}
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}
             face={(box) => face(shown, box, true)}

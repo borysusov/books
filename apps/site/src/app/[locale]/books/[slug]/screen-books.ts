@@ -15,7 +15,6 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     slug: b.slug,
     title: b.title,
     language: b.language,
-    layout: b.layout,
     texts: { titleTranslation: b.titleTranslation, description: b.description },
     cover: b.cover,
     pages: [b.cover, ...b.pages].map(copies),

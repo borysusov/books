@@ -1,6 +1,5 @@
 [
   {
-    "layout": "spread",
     "previewCount": 3,
     "pages": 6,
     "cover": [
@@ -24,7 +23,6 @@
     ]
   },
   {
-    "layout": "spread",
     "previewCount": 3,
     "pages": 6,
     "cover": [
@@ -47,7 +45,6 @@
     ]
   },
   {
-    "layout": "spread",
     "previewCount": 3,
     "pages": 6,
     "cover": [

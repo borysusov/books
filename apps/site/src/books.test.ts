@@ -21,7 +21,6 @@ const book: Book = {
   id: 'b1',
   slug: 'one',
   status: 'published',
-  layout: 'single',
   language: 'ru',
   title: 'Placeholder',
   titleTranslation: {},

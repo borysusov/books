@@ -69,7 +69,6 @@ it("a Book's text needs its slug; an empty printed Title fails and leaves the Dr
     id: 'b1',
     slug: 'one',
     status: 'published',
-    layout: 'single',
     language: 'ru',
     title: 'Заглушка',
     titleTranslation: {},
