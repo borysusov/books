@@ -1,0 +1,8 @@
+# Prettier also skips everything in .gitignore.
+pnpm-lock.yaml
+# Markdown is written by hand and by grill sessions; Prettier would re-pad every table.
+*.md
+# Data written by scripts, not by hand: a regenerated file must not fail the format check.
+features/books/shapes.json
+features/books/placeholder-store/
+apps/site/src/app/**/wheel-recordings.json
