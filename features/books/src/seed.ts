@@ -69,6 +69,26 @@ const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =
     }),
   });
 
+/**
+ * A Book with its Book-level `layout` dropped: book.json files and documents written before #289 have it, and the
+ * strict schemas reject it. Seeding once rewrites both documents without it.
+ */
+const withoutLayout = <T>(book: T): T => {
+  if (book === null || typeof book !== 'object' || !('layout' in book)) return book;
+  const rest = { ...book };
+  delete (rest as { layout?: unknown }).layout;
+  return rest;
+};
+
+/** `storedManifestSchema`, also reading a document from before #289 (`withoutLayout`). */
+const storedBeforeLayoutRemoval = z.preprocess(
+  (doc) =>
+    doc !== null && typeof doc === 'object' && 'books' in doc && Array.isArray(doc.books)
+      ? { ...doc, books: doc.books.map(withoutLayout) }
+      : doc,
+  storedManifestSchema,
+);
+
 const write = (content: Storage, key: string, doc: Manifest) => content.put(key, JSON.stringify(doc, null, 2) + '\n');
 
 /** `<originals>/site.json`, the site-wide settings; none when the file is missing. */
@@ -93,8 +113,8 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   const { content, publicStore } = openStore(storeDir);
   // An old store's documents have no site title yet: read them as stored, and `withStoreText` fills it.
   const [published, draft] = [
-    await readPublished(content, storedManifestSchema),
-    await readDraft(content, storedManifestSchema),
+    await readPublished(content, storedBeforeLayoutRemoval),
+    await readDraft(content, storedBeforeLayoutRemoval),
   ];
   const updatedAt = new Date().toISOString();
   const site = await readSiteJson(originalsDir);
@@ -103,7 +123,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   const folders = [];
   for (const folder of await visible(originalsDir, true)) {
     const dir = join(originalsDir, folder);
-    const parsed = bookJsonSchema.safeParse(JSON.parse(await readFile(join(dir, 'book.json'), 'utf8')));
+    const parsed = bookJsonSchema.safeParse(withoutLayout(JSON.parse(await readFile(join(dir, 'book.json'), 'utf8'))));
     if (!parsed.success) throw new Error(`invalid ${join(dir, 'book.json')}:\n${z.prettifyError(parsed.error)}`);
     folders.push({ dir, details: parsed.data });
   }
