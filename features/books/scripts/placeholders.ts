@@ -11,7 +11,6 @@ const [svgDir, originalsDir] = process.argv.slice(2);
 if (!svgDir || !originalsDir) throw new Error('usage: placeholders.ts <placeholder-svg-dir> <originals-dir>');
 const svgs = (await readdir(svgDir)).filter((f) => /^placeholder-\d+\.svg$/.test(f));
 type Shape = {
-  layout: 'single' | 'spread';
   previewCount: number;
   pages: number;
   cover: [number, number];
@@ -64,7 +63,6 @@ for (const [i, book] of BOOKS.entries()) {
     id: `b${i + 1}`,
     ...b,
     status: 'published',
-    layout: shape.layout,
     previewCount: shape.previewCount,
     titleTranslation: Object.fromEntries(shape.titleTranslation.map((l) => [l, `Placeholder Book ${i + 1}`])),
     description: Object.fromEntries(shape.description.map((l) => [l, DESCRIPTION[l]])),

@@ -1,7 +1,7 @@
 // `node scripts/real-store.mjs <real store> <placeholder store> <out>` (#273): a copy of the real store for e2e, under the
 // placeholder Books' slugs and text, so every spec runs unchanged on the real Books' images and shapes. The Book at
 // Shelf position N takes placeholder Book N's slug, Title, Translated title, description and Book language; the site's
-// own text is the placeholder's too. The real Books' images, Page sizes, layout, tone and spine stay. Nothing is
+// own text is the placeholder's too. The real Books' images, Page sizes, tone and spine stay. Nothing is
 // printed and nothing is written outside `out`.
 import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

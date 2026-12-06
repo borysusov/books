@@ -91,7 +91,7 @@ let shelfSeen = false;
 let leftShelf = false;
 
 /** What the Shelf preloads of a Book: the Pages its Cover Turn shows (the Cover and first Page or Spread). */
-export type Preload = { aspect: number; spread: boolean; pages: ImageVariant[][] };
+export type Preload = { aspect: number; pages: ImageVariant[][] };
 
 /**
  * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): on a phone
@@ -118,7 +118,7 @@ export function ForgetPositions({ preload }: { preload: Preload[] }) {
       for (const i of b.pages.keys()) {
         const img = new Image();
         img.fetchPriority = 'low';
-        img.src = copyUrl(b, i, b.spread && wide, box);
+        img.src = copyUrl(b, i, wide, box);
       }
     }
   });
@@ -292,8 +292,6 @@ type Props = {
   cover: PageImage;
   /** A Page's width / height. */
   aspect: number;
-  /** `single`: always one Page (the per-Book override); `spread`: a Spread on wide screens, one Page on phones. */
-  layout: 'single' | 'spread';
   /** Page images, Cover first, each as its web copies. */
   pages: PageSource[];
   end: End;
@@ -305,7 +303,7 @@ type Props = {
    * While the cube stands in: the Book the screen is on, as the Titles and dots show it. The counter shows its
    * remembered position, not this viewer's: the viewer changes Book only once the cube settles (#220).
    */
-  counterBook?: { slug: string; pages: number; layout: 'single' | 'spread' };
+  counterBook?: { slug: string; pages: number };
   /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
   onReady?(): void;
   /** A vertical drag on the Book (the Switch); the axis locks at the drag threshold. */
@@ -441,7 +439,6 @@ export function BookViewer({
   slug,
   cover,
   aspect,
-  layout,
   pages,
   end,
   switching = false,
@@ -454,7 +451,7 @@ export function BookViewer({
 }: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
-  const spread = layout === 'spread' && wide;
+  const spread = wide; // every Book is a Spread on wide screens, one Page on phones
   const reduce = useMedia(REDUCE);
   const curl = useRef<PageCurlHandle>(null);
   const [pagesShown, setPagesShown] = useState(() => remembered.get(slug) ?? 0);
@@ -486,7 +483,7 @@ export function BookViewer({
   useLayoutEffect(() => catchUp(), []);
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
   const counter = counterBook
-    ? counterAt(remembered.get(counterBook.slug) ?? 0, counterBook.pages, counterBook.layout === 'spread' && wide)
+    ? counterAt(remembered.get(counterBook.slug) ?? 0, counterBook.pages, wide)
     : counterAt(pagesShown, pages.length, spread);
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
   // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has

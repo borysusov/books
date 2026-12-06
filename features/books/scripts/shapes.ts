@@ -2,7 +2,7 @@
 // Writes the shapes file, `shapes.json` in this package (#272): per real Book in Shelf order only numbers and flags, so
 // the placeholder Books (scripts/placeholders.ts) take the real Books' shapes. No title, slug, text or image from a real
 // Book goes in it. Which text fields are filled, per Site language, comes from the published manifest, where Edit mode
-// saves them; sizes, layout and Paper tint from the Book folders.
+// saves them; sizes and Paper tint from the Book folders.
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -31,7 +31,6 @@ for (const published of books.toSorted((a, b) => a.shelfOrder - b.shelfOrder)) {
   if (new Set(pageSizes.map(String)).size !== 1)
     throw new Error(`a Book's Pages differ in size (shelfOrder ${published.shelfOrder})`);
   shapes.push({
-    layout: book.layout,
     previewCount: book.previewCount,
     pages: pageFiles.length,
     cover: await size(join(dir, 'pages', coverFile!)),

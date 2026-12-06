@@ -11,12 +11,11 @@ const details = (over: Partial<BookJson> = {}): BookJson => ({
   id: 'b1',
   slug: 'book-one',
   status: 'published',
-  layout: 'single',
   language: 'ru',
   title: 'Заглушка',
   titleTranslation: { en: 'Placeholder' },
   description: {},
-  previewCount: 2,
+  previewCount: 1,
   shelfOrder: 0,
   ...over,
 });
@@ -48,7 +47,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
   }
 
   it('publishes the Cover and the Preview Pages only, and never opens a Page past the Preview', async () => {
-    // single, previewCount 2: Cover + 2 Pages. 004.png is past the Preview and unreadable: opening it would throw.
+    // previewCount 1: Cover + 2 Pages. 004.png is past the Preview and unreadable: opening it would throw.
     await bookFolder('book-one', details(), {
       '003.png': await png(30),
       '001.png': await png(10),
@@ -56,17 +55,13 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       '.DS_Store': 'not an image',
     });
     await writeFile(join(originals, 'book-one', 'pages', '004.png'), 'past the Preview', { mode: 0o000 });
-    // spread, previewCount 1: Cover + 2 Pages, from SVG; 04.svg is past the Preview.
-    await bookFolder(
-      'book-two',
-      details({ id: 'b2', slug: 'book-two', layout: 'spread', previewCount: 1, shelfOrder: 1 }),
-      {
-        '01.svg': svg(1),
-        '02.svg': svg(2),
-        '03.svg': svg(3),
-        '04.svg': svg(4),
-      },
-    );
+    // the same, from SVG; 04.svg is past the Preview.
+    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), {
+      '01.svg': svg(1),
+      '02.svg': svg(2),
+      '03.svg': svg(3),
+      '04.svg': svg(4),
+    });
 
     const before = Date.now();
     await seed(originals, store);
