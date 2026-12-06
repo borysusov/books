@@ -14,6 +14,8 @@ Every UI building block (dropdown, dialog, sheet, popover, button, tooltip, …)
 
 The owner's Mac has 16 GB: run one production server at a time, and stop it when its step is done.
 
+`pnpm e2e`, `pnpm e2e:real` and `pnpm frames` choose their own port per worktree (from the checkout's path; the main checkout keeps 3100 and 3200), so worktrees never share a server. Don't pick a port by hand with `E2E_PORT`. To stop a leftover e2e server, run `pnpm e2e:stop`: it stops only this worktree's. Never kill servers with `lsof … | xargs kill` or `pkill`.
+
 ## Privacy
 
 This repository and its issues are public. Never put personal information about the people behind the project, or anything from the real Books (titles, authors, text, illustrations, scans), into code, tests, fixtures, docs, commit messages, issues or PRs. Use placeholders; real content lives only in R2. The same goes for the Owner's personal details: where they live, ID documents, payment and account details, and step-by-step setup of their own accounts (registrar, Google, Cloudflare, Railway); those stay in the private folder outside the repo (`~/books-private`). Naming the domain, the host and the services is fine.

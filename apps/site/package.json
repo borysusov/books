@@ -12,6 +12,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:real": "E2E_REAL=1 playwright test",
+    "e2e:stop": "node scripts/e2e-stop.mjs",
     "frames": "playwright test -c playwright.frames.config.ts",
     "frames:check": "node scripts/frames-check.mjs"
   },
