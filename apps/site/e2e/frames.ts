@@ -30,15 +30,17 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   await expect.poll(() => frames.length).toBeGreaterThan(0); // the frame before the motion
   // 0 ms is when the input reaches the page, not when Playwright is called: a click first waits up to ~1 s for the
   // target to be actionable (#227). Event and screencast times are both ms since the epoch.
-  const input = page.evaluate(
-    () =>
-      new Promise<number>((done) => {
-        const at = (e: Event) => done(performance.timeOrigin + e.timeStamp);
-        for (const type of ['pointerdown', 'keydown']) addEventListener(type, at, { capture: true, once: true });
-      }),
-  );
+  // The listener is in place before the input is sent: Chrome may deliver a key press ahead of a pending evaluate,
+  // which then waits for an input that already came, until the test times out (#314).
+  await page.evaluate(() => {
+    const w = window as unknown as { framesInput?: Promise<number> };
+    w.framesInput = new Promise<number>((done) => {
+      const at = (e: Event) => done(performance.timeOrigin + e.timeStamp);
+      for (const type of ['pointerdown', 'keydown']) addEventListener(type, at, { capture: true, once: true });
+    });
+  });
   await act();
-  const t0 = await input;
+  const t0 = await page.evaluate(() => (window as unknown as { framesInput: Promise<number> }).framesInput);
   await expect.poll(() => Date.now() - Math.max(t0, frames.at(-1)!.t), { timeout: 10_000 }).toBeGreaterThan(QUIET_MS);
   await cdp.send('Page.stopScreencast');
   await cdp.detach();
