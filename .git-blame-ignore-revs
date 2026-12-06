@@ -1,0 +1,5 @@
+# GitHub reads this file and hides these commits in its blame view.
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# #309: the repo formatted with Prettier
+d22b1256b645f341e6132d08f6829c1d30765dd8
