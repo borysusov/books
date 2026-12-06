@@ -36,7 +36,6 @@
       "id": "b1",
       "slug": "placeholder-one",
       "status": "published",
-      "layout": "spread",
       "language": "ru",
       "title": "Книга-заглушка",
       "titleTranslation": {
@@ -232,7 +231,6 @@
       "id": "b3",
       "slug": "placeholder-three",
       "status": "published",
-      "layout": "spread",
       "language": "ru",
       "title": "Ещё одна заглушка",
       "titleTranslation": {
@@ -418,7 +416,6 @@
       "id": "b2",
       "slug": "placeholder-two",
       "status": "published",
-      "layout": "spread",
       "language": "be",
       "title": "Кніга-заглушка",
       "titleTranslation": {

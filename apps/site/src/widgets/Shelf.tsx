@@ -17,9 +17,8 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
     <>
       {/* the Pages each Cover Turn shows (#241) */}
       <ForgetPositions
-        preload={screenBooks(books).map(({ aspect, layout, pages }) => ({
+        preload={screenBooks(books).map(({ aspect, pages }) => ({
           aspect,
-          spread: layout === 'spread',
           pages: pages.slice(0, 3),
         }))}
       />

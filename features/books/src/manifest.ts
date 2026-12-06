@@ -39,7 +39,6 @@ const bookFields = z.strictObject({
   id: z.string().min(1),
   slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   status: z.enum(['draft', 'published']),
-  layout: z.enum(['single', 'spread']),
   /** Book language. */
   language: z.enum(BOOK_LANGUAGES),
   /** Printed Title, in the Book language (ADR-0005). */
@@ -50,7 +49,7 @@ const bookFields = z.strictObject({
   cover: pageImageSchema,
   /** Preview Pages only, in order; the Cover is not one of them. */
   pages: z.array(pageImageSchema),
-  /** Preview length: Pages for `single`, Spreads for `spread`. */
+  /** Preview length, in Spreads. */
   previewCount: z.int().nonnegative(),
   /** Position on the Shelf, ascending. */
   shelfOrder: z.int().nonnegative(),
@@ -131,9 +130,9 @@ export type BookJson = z.infer<typeof bookJsonSchema>;
 export type SiteJson = z.infer<typeof siteJsonSchema>;
 export type Manifest = z.infer<typeof manifestSchema>;
 
-/** How many Pages the Preview allows. */
-export function previewPageLimit(b: { layout: 'single' | 'spread'; previewCount: number }): number {
-  return b.layout === 'spread' ? 2 * b.previewCount : b.previewCount;
+/** How many Pages the Preview allows: every Book is a Spread. */
+export function previewPageLimit(b: { previewCount: number }): number {
+  return 2 * b.previewCount;
 }
 
 /** Every public-store key the manifest references. */

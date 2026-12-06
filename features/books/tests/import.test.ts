@@ -212,7 +212,6 @@ describe('import: Print PDF → Book folder → store', () => {
       slug: 'placeholder-book',
       title: 'placeholder-book',
       language: 'ru',
-      layout: 'spread',
       previewCount: PREVIEW,
       status: 'published',
       titleTranslation: {},

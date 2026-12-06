@@ -34,7 +34,6 @@ const book = (over: Partial<Book> = {}): Book => ({
   id: 'b1',
   slug: 'book-1',
   status: 'published',
-  layout: 'single',
   language: 'ru',
   title: 'Заглушка',
   titleTranslation: { en: 'Placeholder' },
@@ -116,19 +115,10 @@ describe('manifest schema', () => {
 describe('Preview invariant (ADR-0004)', () => {
   const pages = (n: number) => Array.from({ length: n }, (_, i) => image('book-1', `a${i}`));
 
-  it('single: at most previewCount Pages', () => {
-    expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(2) }))).success).toBe(true);
-    expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(3) }))).success).toBe(false);
+  it('at most 2 × previewCount Pages (a Spread is 2 Pages)', () => {
+    expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(4) }))).success).toBe(true);
+    expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(5) }))).success).toBe(false);
     expect(manifestSchema.safeParse(manifest(book({ previewCount: 0, pages: pages(1) }))).success).toBe(false);
-  });
-
-  it('spread: at most 2 × previewCount Pages', () => {
-    expect(
-      manifestSchema.safeParse(manifest(book({ layout: 'spread', previewCount: 2, pages: pages(4) }))).success,
-    ).toBe(true);
-    expect(
-      manifestSchema.safeParse(manifest(book({ layout: 'spread', previewCount: 2, pages: pages(5) }))).success,
-    ).toBe(false);
   });
 });
 
