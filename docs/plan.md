@@ -38,6 +38,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | sharp | 0.35.5 | Cutting derivatives; prebuilt binaries read TIFF | [sharp](https://sharp.pixelplumbing.com/install/) |
 | eslint / eslint-config-next / typescript-eslint | 10.15.0 / 16.4.6 / 8.73.0 | Flat config; what create-next-app installs | [npm](https://registry.npmjs.org/eslint) |
 | vitest | 5.1.1 | Unit tests for the maths and the pipeline | [npm](https://registry.npmjs.org/vitest) |
+| prettier | 3.10.2 | Formatting: `pnpm format`, checked by `pnpm check` and in CI; `singleQuote`, `printWidth` 120 (#309) | [npm](https://registry.npmjs.org/prettier) |
 | @playwright/test | 1.65.1 | E2E: dragging on the canvas, screenshots | [npm](https://registry.npmjs.org/@playwright/test) |
 | next-intl | 4.15.3 | Phase 4: peer `next ^16`, `proxy.ts` | [npm](https://registry.npmjs.org/next-intl) |
 | @aws-sdk/client-s3 + s3-request-presigner | 3.1175.0 | Phase 6: presigned PUT to R2 (alternative: aws4fetch 1.0.20) | [R2 docs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) |

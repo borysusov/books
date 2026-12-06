@@ -13,7 +13,7 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm format:check",
+    "check": "turbo run lint typecheck test && pnpm format:check",
     "dev": "turbo run dev",
     "start": "pnpm --filter @books/site start",
     "frames": "pnpm --filter @books/site frames",

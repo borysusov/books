@@ -38,7 +38,8 @@ jobs:
       # the Print PDF importer's test renders with Poppler (features/books)
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: pnpm install --frozen-lockfile
-      # the whole repo, not only the affected packages: it takes seconds (#309)
+      # `pnpm check` split in two: this, on the whole repo as it takes seconds (#309), and the turbo step below,
+      # which adds build and runs only the affected packages. A check added to `pnpm check` goes in both.
       - run: pnpm format:check
       - run: sh .githooks/pre-push.test.sh
       - run: pnpm turbo run lint typecheck test build $AFFECTED
