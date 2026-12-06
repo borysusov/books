@@ -42,14 +42,25 @@ export function BookInfo({
           {/* set like a printed page (#297): each line the Owner typed is a paragraph; in Edit mode the text is one field */}
           {edit ? (
             <div className="book-description">
-              <EditableText key={slug} as="p" slug={slug} field="description" locale={content} texts={book.description} bookLanguage={language} />
+              <EditableText
+                key={slug}
+                as="p"
+                slug={slug}
+                field="description"
+                locale={content}
+                texts={book.description}
+                bookLanguage={language}
+              />
             </div>
           ) : (
             description && (
               <div className="book-description" lang={description.lang}>
-                {description.text.split(/\s*\n\s*/).filter(Boolean).map((paragraph, i) => (
-                  <p key={i}>{paragraph}</p>
-                ))}
+                {description.text
+                  .split(/\s*\n\s*/)
+                  .filter(Boolean)
+                  .map((paragraph, i) => (
+                    <p key={i}>{paragraph}</p>
+                  ))}
               </div>
             )
           )}

@@ -4,7 +4,10 @@ import en from '../messages/en.json' with { type: 'json' };
 
 // e2e has no Google client: a page load or a link prefetch of the sign-in route stops here, at its URL
 test.beforeEach(async ({ page }) => {
-  await page.route((url) => url.pathname.endsWith('/sign-in'), (route) => route.fulfill({ body: '' }));
+  await page.route(
+    (url) => url.pathname.endsWith('/sign-in'),
+    (route) => route.fulfill({ body: '' }),
+  );
 });
 
 test('a forged session cookie gets past the proxy but not the Edit mode screen', async ({ page }) => {
@@ -13,7 +16,10 @@ test('a forged session cookie gets past the proxy but not the Edit mode screen',
   await expect(page).toHaveURL(/\/en\/sign-in$/);
 });
 
-test('a failed sign-in without a known Site language gets the message in the negotiated one', async ({ page, request }) => {
+test('a failed sign-in without a known Site language gets the message in the negotiated one', async ({
+  page,
+  request,
+}) => {
   const res = await request.get('/sign-in/failed', { headers: { 'accept-language': 'be' }, maxRedirects: 0 });
   expect([res.status(), res.headers().location]).toEqual([307, '/be/sign-in/failed']);
   await page.goto('/be/sign-in/failed');

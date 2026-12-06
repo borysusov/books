@@ -9,8 +9,17 @@ const unescapeXml = (s: string) =>
   s.replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[e]!);
 
 /** A Storage on an R2 bucket, over its S3 API (docs/plan.md, "Deploy"). `cacheControl` goes on every object it puts. */
-export function r2Storage(bucket: string, creds: R2Credentials, { cacheControl }: { cacheControl?: string } = {}): Storage {
-  const aws = new AwsClient({ accessKeyId: creds.accessKeyId, secretAccessKey: creds.secretAccessKey, service: 's3', region: 'auto' });
+export function r2Storage(
+  bucket: string,
+  creds: R2Credentials,
+  { cacheControl }: { cacheControl?: string } = {},
+): Storage {
+  const aws = new AwsClient({
+    accessKeyId: creds.accessKeyId,
+    secretAccessKey: creds.secretAccessKey,
+    service: 's3',
+    region: 'auto',
+  });
   const base = `https://${creds.accountId}.r2.cloudflarestorage.com/${bucket}`;
   // `..` would climb out of the bucket once fetch normalises the URL, e.g. from the public route into books-private
   const url = (key: string) => {
@@ -18,10 +27,16 @@ export function r2Storage(bucket: string, creds: R2Credentials, { cacheControl }
     if (parts.some((p) => p === '' || p === '.' || p === '..')) throw new Error(`bad storage key: ${key}`);
     return `${base}/${parts.map(encodeURIComponent).join('/')}`;
   };
-  const send = async (method: string, target: string, init: { body?: Buffer | string; headers?: Record<string, string> } = {}, ok: number[] = []) => {
+  const send = async (
+    method: string,
+    target: string,
+    init: { body?: Buffer | string; headers?: Record<string, string> } = {},
+    ok: number[] = [],
+  ) => {
     const body = Buffer.isBuffer(init.body) ? new Uint8Array(init.body) : init.body;
     const res = await aws.fetch(target, { method, body, headers: init.headers });
-    if (!res.ok && !ok.includes(res.status)) throw new Error(`R2 ${method} ${target}: ${res.status} ${await res.text()}`);
+    if (!res.ok && !ok.includes(res.status))
+      throw new Error(`R2 ${method} ${target}: ${res.status} ${await res.text()}`);
     return res;
   };
   const putHeaders = (key: string, extra: Record<string, string> = {}) => ({
@@ -72,9 +87,14 @@ export function r2Storage(bucket: string, creds: R2Credentials, { cacheControl }
  * local folder holding `content/` and `public/`.
  */
 export function openStore(spec: string): { content: Storage; publicStore: Storage } {
-  if (spec !== 'r2') return { content: folderStorage(resolve(spec, 'content')), publicStore: folderStorage(resolve(spec, 'public')) };
+  if (spec !== 'r2')
+    return { content: folderStorage(resolve(spec, 'content')), publicStore: folderStorage(resolve(spec, 'public')) };
   const env = (name: string) => process.env[name] || fail(`BOOKS_STORE=r2 needs ${name}`);
-  const creds = { accountId: env('R2_ACCOUNT_ID'), accessKeyId: env('R2_ACCESS_KEY_ID'), secretAccessKey: env('R2_SECRET_ACCESS_KEY') };
+  const creds = {
+    accountId: env('R2_ACCOUNT_ID'),
+    accessKeyId: env('R2_ACCESS_KEY_ID'),
+    secretAccessKey: env('R2_SECRET_ACCESS_KEY'),
+  };
   return {
     content: r2Storage('books-private', creds),
     // Web copies are named by content hash, so a copy at a URL never changes (docs/plan.md, "Image pipeline")

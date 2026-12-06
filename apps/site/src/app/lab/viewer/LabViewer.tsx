@@ -9,9 +9,19 @@ const pages = Array.from({ length: 6 }, (_, i) => `/lab/pages/placeholder-${Stri
 
 export function LabViewer() {
   return (
-    <main style={{ height: '100dvh', display: 'grid', placeItems: 'center', overflow: 'hidden' /* the curl's canvas covers the screen */ }}>
+    <main
+      style={{
+        height: '100dvh',
+        display: 'grid',
+        placeItems: 'center',
+        overflow: 'hidden' /* the curl's canvas covers the screen */,
+      }}
+    >
       <div style={{ width: 'min(100vw, 46.2dvh)', height: '100dvh' }}>
-        <PageCurl pages={pages} end={<p style={{ display: 'grid', placeItems: 'center', height: '100%', margin: 0 }}>End of preview</p>} />
+        <PageCurl
+          pages={pages}
+          end={<p style={{ display: 'grid', placeItems: 'center', height: '100%', margin: 0 }}>End of preview</p>}
+        />
       </div>
     </main>
   );

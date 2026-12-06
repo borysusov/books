@@ -16,7 +16,7 @@ vi.mock('three', async (actual) => ({
     compileAsync() {
       return Promise.resolve();
     }
-    capabilities = { maxTextureSize: 4096, getMaxAnisotropy: () => ((this.queries++), 16) };
+    capabilities = { maxTextureSize: 4096, getMaxAnisotropy: () => (this.queries++, 16) };
     queries = 0;
     resized = 0;
     ratio = 1;
@@ -63,10 +63,22 @@ const container = () =>
     getBoundingClientRect: () => ({ width: 300, height: 400, left: 0, top: 0 }),
   }) as unknown as HTMLElement;
 
-vi.stubGlobal('window', { devicePixelRatio: 1, innerWidth: 300, innerHeight: 400, addEventListener: noop, removeEventListener: noop });
+vi.stubGlobal('window', {
+  devicePixelRatio: 1,
+  innerWidth: 300,
+  innerHeight: 400,
+  addEventListener: noop,
+  removeEventListener: noop,
+});
 vi.stubGlobal('document', { createElement: () => ({ style: {}, remove: noop }) });
 vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
-vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    disconnect() {}
+  },
+);
 vi.stubGlobal('requestAnimationFrame', () => 1);
 vi.stubGlobal('cancelAnimationFrame', noop);
 

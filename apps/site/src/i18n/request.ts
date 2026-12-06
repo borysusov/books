@@ -6,7 +6,9 @@ import { pseudolocalizeAll } from './pseudo';
 
 /** Site language `locale`'s messages. */
 export const loadMessages = async (locale: (typeof routing.locales)[number]) =>
-  locale === pseudoLocale ? pseudolocalizeAll(en) : ((await import(`../../messages/${locale}.json`)).default as typeof en);
+  locale === pseudoLocale
+    ? pseudolocalizeAll(en)
+    : ((await import(`../../messages/${locale}.json`)).default as typeof en);
 
 export default getRequestConfig(async ({ requestLocale }) => {
   const requested = await requestLocale;

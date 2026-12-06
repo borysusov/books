@@ -9,7 +9,11 @@ const run = promisify(execFile);
 const DPI = 600;
 const px = (pt: number) => Math.round((pt / 72) * DPI);
 const mm = (pt: number) => ((pt / 72) * 25.4).toFixed(1);
-const exists = (p: string) => access(p).then(() => true, () => false);
+const exists = (p: string) =>
+  access(p).then(
+    () => true,
+    () => false,
+  );
 
 /** Run a Poppler tool, turning "not installed" into how to install it. */
 async function poppler(tool: string, args: string[]): Promise<string> {
@@ -17,7 +21,9 @@ async function poppler(tool: string, args: string[]): Promise<string> {
     return (await run(tool, args, { maxBuffer: 1 << 24 })).stdout;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT')
-      throw new Error(`${tool} not found: install Poppler (macOS: brew install poppler; Debian/Ubuntu: apt-get install poppler-utils)`);
+      throw new Error(
+        `${tool} not found: install Poppler (macOS: brew install poppler; Debian/Ubuntu: apt-get install poppler-utils)`,
+      );
     throw e;
   }
 }
@@ -30,9 +36,21 @@ async function bookDetails(bookDir: string): Promise<{ details: BookJson; isNew:
   if (isNew) {
     const slug = basename(resolve(bookDir));
     const parent = dirname(resolve(bookDir));
-    const siblings = (await readdir(parent, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory() && e.name !== slug);
-    const shelfOrder = (await Promise.all(siblings.map((e) => exists(join(parent, e.name, 'book.json'))))).filter(Boolean).length;
-    const defaults = { id: slug, slug, title: slug, language: 'ru', layout: 'spread', previewCount: 3, status: 'published' };
+    const siblings = (await readdir(parent, { withFileTypes: true }).catch(() => [])).filter(
+      (e) => e.isDirectory() && e.name !== slug,
+    );
+    const shelfOrder = (await Promise.all(siblings.map((e) => exists(join(parent, e.name, 'book.json'))))).filter(
+      Boolean,
+    ).length;
+    const defaults = {
+      id: slug,
+      slug,
+      title: slug,
+      language: 'ru',
+      layout: 'spread',
+      previewCount: 3,
+      status: 'published',
+    };
     json = { ...defaults, titleTranslation: {}, description: {}, shelfOrder };
   } else json = JSON.parse(await readFile(path, 'utf8'));
   const parsed = bookJsonSchema.safeParse(json);
@@ -50,7 +68,10 @@ async function bookDetails(bookDir: string): Promise<{ details: BookJson; isNew:
 export async function importPrintPdf(pdf: string, bookDir: string): Promise<void> {
   // CropBox, the box pdftoppm renders with -cropbox; it falls back to the MediaBox.
   const info = await poppler('pdfinfo', ['-f', '1', '-l', '100000', pdf]);
-  const sizes = [...info.matchAll(/^Page\s+\d+ size:\s+([\d.]+) x ([\d.]+) pts/gm)].map((m) => ({ w: Number(m[1]), h: Number(m[2]) }));
+  const sizes = [...info.matchAll(/^Page\s+\d+ size:\s+([\d.]+) x ([\d.]+) pts/gm)].map((m) => ({
+    w: Number(m[1]),
+    h: Number(m[2]),
+  }));
   for (const m of info.matchAll(/^Page\s+(\d+) rot:\s+(\d+)/gm))
     if (m[2] !== '0') throw new Error(`page ${m[1]} is rotated (${m[2]}°): export the Print PDF without page rotation`);
 
@@ -59,7 +80,10 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
   // A Spread is about as wide as a typical (median) middle page; a single page is about half that.
   const typical = spreads.map((s) => s.w).sort((a, b) => a - b)[Math.floor(spreads.length / 2)]!;
   spreads.forEach((s, i) => {
-    if (Math.abs(s.w / typical - 1) > 0.2) throw new Error(`page ${i + 2} is not a Spread: ${mm(s.w)} × ${mm(s.h)} mm, Spreads are about ${mm(typical)} mm wide`);
+    if (Math.abs(s.w / typical - 1) > 0.2)
+      throw new Error(
+        `page ${i + 2} is not a Spread: ${mm(s.w)} × ${mm(s.h)} mm, Spreads are about ${mm(typical)} mm wide`,
+      );
   });
 
   // TrimBox is unreliable in these PDFs, so the trim comes from the narrowest Spread.
@@ -71,10 +95,13 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
   // target's left edge. The Cover and the Back cover are kept whole: past the trim they may carry art that wraps
   // onto the spine of a hard cover, not bleed.
   const plan = sizes.map((size, i) => {
-    if (i === 0 || i === sizes.length - 1) return { size, target: size, out: { w: px(size.w), h: px(size.h) }, xs: [0] };
+    if (i === 0 || i === sizes.length - 1)
+      return { size, target: size, out: { w: px(size.w), h: px(size.h) }, xs: [0] };
     const target = { w: 2 * trim.w, h: trim.h };
     if (size.w < target.w - 0.01 || size.h < target.h - 0.01)
-      throw new Error(`page ${i + 1} (${mm(size.w)} × ${mm(size.h)} mm) is smaller than its target ${mm(target.w)} × ${mm(target.h)} mm`);
+      throw new Error(
+        `page ${i + 1} (${mm(size.w)} × ${mm(size.h)} mm) is smaller than its target ${mm(target.w)} × ${mm(target.h)} mm`,
+      );
     // A split Spread keeps each Page's outer edge; the rounding pixel goes at the gutter.
     return { size, target, out: page, xs: [0, px(target.w) - page.w] };
   });
@@ -82,7 +109,9 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
   const { details, isNew } = await bookDetails(bookDir);
   const previewSpreads = Math.ceil(previewPageLimit(details) / 2);
   if (spreads.length < previewSpreads)
-    throw new Error(`${pdf} has ${spreads.length} Spread${spreads.length === 1 ? '' : 's'}, the Preview needs ${previewSpreads}`);
+    throw new Error(
+      `${pdf} has ${spreads.length} Spread${spreads.length === 1 ? '' : 's'}, the Preview needs ${previewSpreads}`,
+    );
 
   // Rendered into pages.tmp and swapped in at the end, so a failed import keeps the previous Pages.
   const pagesDir = join(bookDir, 'pages');
@@ -99,7 +128,20 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
         const out = join(tmp, String(++n).padStart(3, '0'));
         // One Page at a time, rendered straight to its crop: a whole 600 dpi Spread is ~51 MP.
         const crop = ['-x', `${left + x}`, '-y', `${top}`, '-W', `${o.w}`, '-H', `${o.h}`];
-        await poppler('pdftoppm', ['-cropbox', '-r', `${DPI}`, '-f', `${i + 1}`, '-l', `${i + 1}`, ...crop, '-png', '-singlefile', pdf, out]);
+        await poppler('pdftoppm', [
+          '-cropbox',
+          '-r',
+          `${DPI}`,
+          '-f',
+          `${i + 1}`,
+          '-l',
+          `${i + 1}`,
+          ...crop,
+          '-png',
+          '-singlefile',
+          pdf,
+          out,
+        ]);
       }
     }
   } catch (e) {
@@ -112,5 +154,7 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
   const printPath = join(bookDir, 'print.pdf');
   if (resolve(pdf) !== resolve(printPath)) await copyFile(pdf, printPath);
   if (isNew) await writeFile(join(bookDir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
-  console.log(`imported the Cover and ${previewSpreads} Preview Spreads: ${n} Pages (${page.w} × ${page.h} px) into ${bookDir}`);
+  console.log(
+    `imported the Cover and ${previewSpreads} Preview Spreads: ${n} Pages (${page.w} × ${page.h} px) into ${bookDir}`,
+  );
 }

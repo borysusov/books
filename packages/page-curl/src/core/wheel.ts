@@ -8,9 +8,23 @@ const WINDOW_MS = 100; // the speed is the distance over this long
  * One wheel / trackpad gesture along one axis: `low` is the lowest speed since it began to fall after the last step
  * (Infinity while a swipe still speeds up past it, #187), `last` the speed before, `recent` the last events' [time, |delta|].
  */
-export type WheelGesture = { acc: number; t: number; done: boolean; low: number; last: number; recent: [number, number][] };
+export type WheelGesture = {
+  acc: number;
+  t: number;
+  done: boolean;
+  low: number;
+  last: number;
+  recent: [number, number][];
+};
 
-export const wheelGesture = (): WheelGesture => ({ acc: 0, t: -Infinity, done: false, low: Infinity, last: 0, recent: [] });
+export const wheelGesture = (): WheelGesture => ({
+  acc: 0,
+  t: -Infinity,
+  done: false,
+  low: Infinity,
+  last: 0,
+  recent: [],
+});
 
 /**
  * A wheel event's delta along the gesture's axis (CSS px, ms): ±1 once per swipe, when |Σdelta| passes `threshold`;

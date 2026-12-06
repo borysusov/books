@@ -18,7 +18,9 @@ const size = async (file: string) => {
   return [width, height];
 };
 
-const { books } = storedManifestSchema.parse(JSON.parse(await readFile(join(storeDir, 'content', 'published.json'), 'utf8')));
+const { books } = storedManifestSchema.parse(
+  JSON.parse(await readFile(join(storeDir, 'content', 'published.json'), 'utf8')),
+);
 const shapes = [];
 for (const published of books.toSorted((a, b) => a.shelfOrder - b.shelfOrder)) {
   const dir = join(storeDir, 'originals', published.slug);
@@ -26,7 +28,8 @@ for (const published of books.toSorted((a, b) => a.shelfOrder - b.shelfOrder)) {
   const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'));
   const pageSizes = await Promise.all(pageFiles.map((f) => size(join(dir, 'pages', f))));
   // one Page size per Book: every real Book's Pages share one trim
-  if (new Set(pageSizes.map(String)).size !== 1) throw new Error(`a Book's Pages differ in size (shelfOrder ${published.shelfOrder})`);
+  if (new Set(pageSizes.map(String)).size !== 1)
+    throw new Error(`a Book's Pages differ in size (shelfOrder ${published.shelfOrder})`);
   shapes.push({
     layout: book.layout,
     previewCount: book.previewCount,

@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import proxy from './proxy';
 
 const get = (path: string, cookie?: string, acceptLanguage?: string) =>
-  proxy(new NextRequest(`http://localhost${path}`, { headers: { ...(cookie && { cookie }), ...(acceptLanguage && { 'accept-language': acceptLanguage }) } }));
+  proxy(
+    new NextRequest(`http://localhost${path}`, {
+      headers: { ...(cookie && { cookie }), ...(acceptLanguage && { 'accept-language': acceptLanguage }) },
+    }),
+  );
 
 test.each(['/pl/edit', '/pl/edit/books/x'])('%s without a session cookie → the sign-in route', async (path) => {
   const res = await get(path);

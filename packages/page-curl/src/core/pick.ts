@@ -13,7 +13,10 @@ export const long = (v: ImageVariant) => Math.max(v.w, v.h);
  * The copy to load for a Page (docs/plan.md "Textures"): the smallest whose long side covers
  * `longCss × min(dpr, 2)`, never larger than `maxTexture` (2048 on phones), else the largest that fits.
  */
-export function pickVariant(variants: ImageVariant[], d: { longCss: number; dpr: number; maxTexture: number; phone: boolean }): ImageVariant {
+export function pickVariant(
+  variants: ImageVariant[],
+  d: { longCss: number; dpr: number; maxTexture: number; phone: boolean },
+): ImageVariant {
   const need = d.longCss * Math.min(d.dpr, 2);
   const cap = d.phone ? Math.min(d.maxTexture, 2048) : d.maxTexture;
   const fits = variants.filter((v) => long(v) <= cap);

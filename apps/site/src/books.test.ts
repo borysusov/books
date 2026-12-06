@@ -7,7 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const image = (id: string): PageImage => {
   const v = (w: number) => ({ w, h: w, avif: `/books/one/${id}-${w}.avif`, webp: `/books/one/${id}-${w}.webp` });
-  return { id, hash: 'ab', w: 4, h: 4, variants: [v(1024), v(2048)], thumbs: [v(256)], blurDataURL: 'data:image/webp;base64,AA' };
+  return {
+    id,
+    hash: 'ab',
+    w: 4,
+    h: 4,
+    variants: [v(1024), v(2048)],
+    thumbs: [v(256)],
+    blurDataURL: 'data:image/webp;base64,AA',
+  };
 };
 const book: Book = {
   id: 'b1',
@@ -25,7 +33,8 @@ const book: Book = {
   updatedAt: '2026-12-01T00:00:00.000Z',
 };
 const manifest: Manifest = { version: 1, siteTitle: { en: 'Placeholder site' }, books: [book] };
-const urls = (b: Book) => [b.cover, ...b.pages].flatMap((p) => [...p.variants, ...(p.thumbs ?? [])]).flatMap((v) => [v.avif, v.webp]);
+const urls = (b: Book) =>
+  [b.cover, ...b.pages].flatMap((p) => [...p.variants, ...(p.thumbs ?? [])]).flatMap((v) => [v.avif, v.webp]);
 
 describe('the Draft in Edit mode', () => {
   let dir: string;

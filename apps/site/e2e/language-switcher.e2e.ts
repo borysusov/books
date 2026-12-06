@@ -23,7 +23,9 @@ test('switching en → pl keeps the Screen and is remembered on the next bare /'
   await expect(page).toHaveURL('/pl');
 });
 
-test('in every Site language and the pseudo-language, at 390 and 1280 px, the button and every language fit on screen', async ({ page }) => {
+test('in every Site language and the pseudo-language, at 390 and 1280 px, the button and every language fit on screen', async ({
+  page,
+}) => {
   for (const locale of [...siteLocales, 'en-XA']) {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -43,7 +45,9 @@ test('in every Site language and the pseudo-language, at 390 and 1280 px, the bu
 });
 
 for (const screen of ['', '/books/placeholder-one']) {
-  test(`switching en → pl → en on ${screen || 'the home screen'} closes the menu at once and never shows it again`, async ({ page }) => {
+  test(`switching en → pl → en on ${screen || 'the home screen'} closes the menu at once and never shows it again`, async ({
+    page,
+  }) => {
     await page.goto(`/en${screen}`);
     await hydrated(page);
     // after each pick, until the menu is opened again, note every frame in which a menu is on screen

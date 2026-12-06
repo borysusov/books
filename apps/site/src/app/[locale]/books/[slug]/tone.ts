@@ -39,7 +39,13 @@ export function endCardColours(cover = FALLBACK_TONE) {
   const deep = toward(tone, DARK, 0.2, (c) => contrast('#ffffff', c) >= 4.5);
   // the endpaper: the tone softened toward warm paper, further where the text needs it
   const paper = toward(tone, PAPER, 0.78, (c) => contrast(SECONDARY, c) >= 4.5);
-  return { '--end-board': cover, '--end-paper': framed(paper, cover), '--end-ink': INK, '--end-secondary': SECONDARY, '--primary': deep };
+  return {
+    '--end-board': cover,
+    '--end-paper': framed(paper, cover),
+    '--end-ink': INK,
+    '--end-secondary': SECONDARY,
+    '--primary': deep,
+  };
 }
 
 /**
@@ -48,6 +54,7 @@ export function endCardColours(cover = FALLBACK_TONE) {
  */
 function framed(paper: string, board: string) {
   const ok = (c: string) => contrast(board, c) >= 1.25 && contrast(SECONDARY, c) >= 4.5;
-  for (const to of ['#ffffff', DARK]) for (let t = 0; t <= 1; t += 0.05) if (ok(mix(paper, to, t))) return mix(paper, to, t);
+  for (const to of ['#ffffff', DARK])
+    for (let t = 0; t <= 1; t += 0.05) if (ok(mix(paper, to, t))) return mix(paper, to, t);
   return paper;
 }

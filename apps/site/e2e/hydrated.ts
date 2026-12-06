@@ -6,5 +6,7 @@ import type { Page } from '@playwright/test';
  */
 export const hydrated = (page: Page) =>
   page.waitForFunction(() =>
-    [...document.querySelectorAll('button, a[href]')].every((el) => Object.keys(el).some((k) => k.startsWith('__reactProps$'))),
+    [...document.querySelectorAll('button, a[href]')].every((el) =>
+      Object.keys(el).some((k) => k.startsWith('__reactProps$')),
+    ),
   );

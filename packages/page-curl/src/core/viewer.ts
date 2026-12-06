@@ -90,11 +90,27 @@ type U = ReturnType<typeof uniforms>;
 const underMesh = () =>
   new Mesh(
     new PlaneGeometry(1, 1),
-    new ShaderMaterial({ vertexShader: underVertex, fragmentShader: underFragment, uniforms: uniforms(), transparent: true, depthWrite: false, depthTest: false }),
+    new ShaderMaterial({
+      vertexShader: underVertex,
+      fragmentShader: underFragment,
+      uniforms: uniforms(),
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    }),
   );
 // transparent: the Cover's rounded corners blend into what lies below
 const sheetMesh = (geo: PlaneGeometry) =>
-  new Mesh(geo, new ShaderMaterial({ vertexShader: sheetVertex, fragmentShader: sheetFragment, uniforms: uniforms(), side: DoubleSide, transparent: true }));
+  new Mesh(
+    geo,
+    new ShaderMaterial({
+      vertexShader: sheetVertex,
+      fragmentShader: sheetFragment,
+      uniforms: uniforms(),
+      side: DoubleSide,
+      transparent: true,
+    }),
+  );
 
 // MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
 // rate, while from 2× up the silhouette's steps are too fine to see (#159)
@@ -133,7 +149,9 @@ export function warmUp(dprCap = DEFAULTS.dprCap): void {
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   r.setSize(window.innerWidth + 1, window.innerHeight + 1, false);
   // in parallel where the GPU driver can (KHR_parallel_shader_compile), so the page keeps its frames meanwhile
-  void r.compileAsync(new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1))), new PerspectiveCamera()).catch(() => {});
+  void r
+    .compileAsync(new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1))), new PerspectiveCamera())
+    .catch(() => {});
 }
 
 function takeRenderer(dprCap: number): WebGLRenderer {
@@ -154,7 +172,20 @@ export class Viewer {
   readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
   readonly textures: PageTextures;
   /** `boxW` × `boxH`: the part of the container the camera frames, the Page (or Spread) centred in it. */
-  readonly view = { cssW: 0, cssH: 0, boxW: 1, boxH: 1, pageH: 1.333, dpr: 1, pagePx: [0, 0] as [number, number], board: 0, coverW: 1, corner: [0, 0] as [number, number], spine: 0, coverPx: [0, 0] as [number, number] };
+  readonly view = {
+    cssW: 0,
+    cssH: 0,
+    boxW: 1,
+    boxH: 1,
+    pageH: 1.333,
+    dpr: 1,
+    pagePx: [0, 0] as [number, number],
+    board: 0,
+    coverW: 1,
+    corner: [0, 0] as [number, number],
+    spine: 0,
+    coverPx: [0, 0] as [number, number],
+  };
   /** Rolling frame statistics while animating. */
   readonly stats = { fps: 0, text: 'idle' };
   /** Ignore user pointer input (e.g. while a recorded gesture replays). */
@@ -204,7 +235,14 @@ export class Viewer {
 
     this.renderer = takeRenderer(this.params.dprCap);
     this.canvas = this.renderer.domElement;
-    Object.assign(this.canvas.style, { position: 'absolute', left: '0', top: '0', display: 'block', pointerEvents: 'none', zIndex: '1' });
+    Object.assign(this.canvas.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      display: 'block',
+      pointerEvents: 'none',
+      zIndex: '1',
+    });
     c.append(this.canvas);
     this.textures = new PageTextures(this.renderer);
 
@@ -248,7 +286,12 @@ export class Viewer {
     const near = (i: number) => Math.abs(i - at) <= 2;
     this.opening = true;
     // a later Page drawn as it comes in, not while the first textures are made one a frame
-    await this.textures.load(pages, () => this.measure()?.pageLong ?? 0, near, () => this.opening || this.draw());
+    await this.textures.load(
+      pages,
+      () => this.measure()?.pageLong ?? 0,
+      near,
+      () => this.opening || this.draw(),
+    );
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, index);
     if (!(await this.ahead(at - 1, at + 3))) return;
@@ -386,7 +429,12 @@ export class Viewer {
     if (bw < 1 || bh < 1) return null;
     const spread = p.layout === 'spread';
     const screen = { w: bw, h: bh, x: 0, y: 0, pageW: bw, board: 0, pageLong: Math.max(bw, bh) };
-    return { spread, ...(spread || p.curlArea === 'page' ? fitPage(this.aspect ?? this.textures.aspect, { w: width, h: height }, spread) : screen) };
+    return {
+      spread,
+      ...(spread || p.curlArea === 'page'
+        ? fitPage(this.aspect ?? this.textures.aspect, { w: width, h: height }, spread)
+        : screen),
+    };
   }
 
   layout(): void {
@@ -406,7 +454,12 @@ export class Viewer {
     const top = Math.ceil(rect.top);
     const screenW = window.innerWidth + 1;
     const screenH = window.innerHeight + 1;
-    Object.assign(this.canvas.style, { left: `${-left}px`, top: `${-top}px`, width: `${screenW}px`, height: `${screenH}px` });
+    Object.assign(this.canvas.style, {
+      left: `${-left}px`,
+      top: `${-top}px`,
+      width: `${screenW}px`,
+      height: `${screenH}px`,
+    });
     const v = this.view;
     v.cssW = w;
     v.cssH = h;
@@ -426,7 +479,10 @@ export class Viewer {
     const B = board / pageCssW;
     const C = coverCssW / pageCssW;
     const changed =
-      Math.abs(H - v.pageH) > 1e-9 || Math.abs(B - v.board) > 1e-9 || Math.abs(C - v.coverW) > 1e-9 || this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
+      Math.abs(H - v.pageH) > 1e-9 ||
+      Math.abs(B - v.board) > 1e-9 ||
+      Math.abs(C - v.coverW) > 1e-9 ||
+      this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
     v.pageH = H;
     v.board = B;
     v.coverW = C;
@@ -460,7 +516,10 @@ export class Viewer {
     this.coverGeo = new PlaneGeometry(C, H + 2 * B, sx, sy).translate(C / 2, H / 2, 0);
     for (const m of this.sheetPool) m.geometry = this.sheetGeo;
     // the Pages underneath lie in the Board, the left one mirrored: the Cover's back is as wide as the right Board (#207)
-    for (const [m, dir] of [[this.underRight, 1], [this.underLeft, -1]] as const) {
+    for (const [m, dir] of [
+      [this.underRight, 1],
+      [this.underLeft, -1],
+    ] as const) {
       m.geometry.dispose();
       m.geometry = new PlaneGeometry(1 + B, H + 2 * B).translate((dir * (1 + B)) / 2, H / 2, 0);
     }
@@ -544,7 +603,8 @@ export class Viewer {
     ul.uActive.value = bottomTurn?.axis ? 1 : 0;
     // a left Sheet with no back Page (the last of an odd count) shows its front see-through, as in flight
     const seeThrough = left >= 0 && this.backPage(left) < 0;
-    const lt = p.layout === 'spread' && left >= 0 ? this.tex(seeThrough ? this.frontPage(left) : this.backPage(left)) : null;
+    const lt =
+      p.layout === 'spread' && left >= 0 ? this.tex(seeThrough ? this.frontPage(left) : this.backPage(left)) : null;
     this.underLeft.visible = p.layout === 'spread';
     ul.uTex.value = lt;
     ul.uHasTex.value = lt ? 1 : 0;
@@ -557,7 +617,10 @@ export class Viewer {
     const r = this.renderer;
     r.clear();
     r.render(this.underScene, this.camera);
-    const sheets = [...(closed ? [{ sheet: 0, t: null }] : []), ...this.ctrl.drawOrder().map((t) => ({ sheet: t.sheet, t }))];
+    const sheets = [
+      ...(closed ? [{ sheet: 0, t: null }] : []),
+      ...this.ctrl.drawOrder().map((t) => ({ sheet: t.sheet, t })),
+    ];
     sheets.forEach(({ sheet, t }, i) => {
       const m = this.sheetMesh(i);
       m.geometry = sheet === 0 ? this.coverGeo : this.sheetGeo;

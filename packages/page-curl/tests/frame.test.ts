@@ -45,7 +45,8 @@ describe('openAt: what a Book shows at Pages shown n', () => {
     expect([0, 1, 2].map((i) => pagesShown(i, 2, false))).toEqual([0, 1, 2]);
     for (const spread of [false, true])
       for (const count of [1, 2, 5, 6])
-        for (let i = 0; i <= (spread ? Math.ceil(count / 2) : count); i++) expect(openAt(pagesShown(i, count, spread), count, spread).turned).toBe(i);
+        for (let i = 0; i <= (spread ? Math.ceil(count / 2) : count); i++)
+          expect(openAt(pagesShown(i, count, spread), count, spread).turned).toBe(i);
   });
 });
 
@@ -62,18 +63,21 @@ describe('fitPage: the Page, or the Spread, in its Board, as large as fits, cent
     expect(fitPage(aspect, { w, h }, spread)).toEqual(want);
   });
 
-  it.each(table)('the Board shows ~3%% of a Page width on the three outer sides, and the whole Book fits: aspect %s in %s×%s, Spread %s', (aspect, bw, bh, spread) => {
-    const { w, h, x, y, pageW, board } = fitPage(aspect, { w: bw, h: bh }, spread);
-    expect(board).toBe(Math.floor(0.03 * pageW));
-    const left = spread ? x - board : x; // none at the spine: a single Page's left edge is the spine
-    expect(left).toBeGreaterThanOrEqual(0);
-    expect(y - board).toBeGreaterThanOrEqual(0);
-    expect(x + w + board).toBeLessThanOrEqual(Math.floor(bw));
-    expect(y + h + board).toBeLessThanOrEqual(Math.floor(bh));
-    // centred: the space left over on either side differs by at most a px
-    expect(Math.abs(left - (Math.floor(bw) - x - w - board))).toBeLessThanOrEqual(1);
-    expect(Math.abs(y - board - (Math.floor(bh) - y - h - board))).toBeLessThanOrEqual(1);
-  });
+  it.each(table)(
+    'the Board shows ~3%% of a Page width on the three outer sides, and the whole Book fits: aspect %s in %s×%s, Spread %s',
+    (aspect, bw, bh, spread) => {
+      const { w, h, x, y, pageW, board } = fitPage(aspect, { w: bw, h: bh }, spread);
+      expect(board).toBe(Math.floor(0.03 * pageW));
+      const left = spread ? x - board : x; // none at the spine: a single Page's left edge is the spine
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(y - board).toBeGreaterThanOrEqual(0);
+      expect(x + w + board).toBeLessThanOrEqual(Math.floor(bw));
+      expect(y + h + board).toBeLessThanOrEqual(Math.floor(bh));
+      // centred: the space left over on either side differs by at most a px
+      expect(Math.abs(left - (Math.floor(bw) - x - w - board))).toBeLessThanOrEqual(1);
+      expect(Math.abs(y - board - (Math.floor(bh) - y - h - board))).toBeLessThanOrEqual(1);
+    },
+  );
 });
 
 describe('fillsPage', () => {

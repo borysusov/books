@@ -31,7 +31,17 @@ export const withLocale = (path: string, locale: Locale) => {
  * Next keeps routing under the route's own language: internal links keep `routeLocale`, and the URL of any Screen they
  * (or Back) reach is put back in the chosen language.
  */
-export function LocaleProvider({ initial, messages, timeZone, children }: { initial: Locale; messages: Record<Locale, Messages>; timeZone: string; children: ReactNode }) {
+export function LocaleProvider({
+  initial,
+  messages,
+  timeZone,
+  children,
+}: {
+  initial: Locale;
+  messages: Record<Locale, Messages>;
+  timeZone: string;
+  children: ReactNode;
+}) {
   const [locale, setLocale] = useState(initial);
   const [value] = useState<Switch>(() => ({
     routeLocale: initial,
@@ -39,7 +49,8 @@ export function LocaleProvider({ initial, messages, timeZone, children }: { init
       setLocale(next);
       document.documentElement.lang = next;
       // next-intl's own cookie, as its middleware writes it: the next bare `/` opens in this language
-      const { name = 'NEXT_LOCALE', maxAge = 31536000 } = typeof routing.localeCookie === 'object' ? routing.localeCookie : {};
+      const { name = 'NEXT_LOCALE', maxAge = 31536000 } =
+        typeof routing.localeCookie === 'object' ? routing.localeCookie : {};
       document.cookie = `${name}=${next}; path=/; max-age=${maxAge}; samesite=lax`;
     },
   }));

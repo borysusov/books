@@ -22,7 +22,9 @@ const details = (over: Partial<BookJson> = {}): BookJson => ({
 });
 
 const png = (shade: number) =>
-  sharp({ create: { width: 300, height: 400, channels: 3, background: { r: shade, g: shade, b: shade } } }).png().toBuffer();
+  sharp({ create: { width: 300, height: 400, channels: 3, background: { r: shade, g: shade, b: shade } } })
+    .png()
+    .toBuffer();
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex').slice(0, 16);
 const svg = (n: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#${n}${n}${n}"/></svg>`;
@@ -55,12 +57,16 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     });
     await writeFile(join(originals, 'book-one', 'pages', '004.png'), 'past the Preview', { mode: 0o000 });
     // spread, previewCount 1: Cover + 2 Pages, from SVG; 04.svg is past the Preview.
-    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', layout: 'spread', previewCount: 1, shelfOrder: 1 }), {
-      '01.svg': svg(1),
-      '02.svg': svg(2),
-      '03.svg': svg(3),
-      '04.svg': svg(4),
-    });
+    await bookFolder(
+      'book-two',
+      details({ id: 'b2', slug: 'book-two', layout: 'spread', previewCount: 1, shelfOrder: 1 }),
+      {
+        '01.svg': svg(1),
+        '02.svg': svg(2),
+        '03.svg': svg(3),
+        '04.svg': svg(4),
+      },
+    );
 
     const before = Date.now();
     await seed(originals, store);
@@ -87,7 +93,9 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
   });
 
   it("takes each Book's tone from its Cover's main colour, and gives the same tone on a reseed", async () => {
-    const red = await sharp({ create: { width: 300, height: 400, channels: 3, background: { r: 180, g: 40, b: 40 } } }).png().toBuffer();
+    const red = await sharp({ create: { width: 300, height: 400, channels: 3, background: { r: 180, g: 40, b: 40 } } })
+      .png()
+      .toBuffer();
     await bookFolder('book-one', details(), { '001.png': red, '002.png': await png(20) });
     await seed(originals, store);
     const tone = async () => (await readPublished(folderStorage(join(store, 'content')))).books[0]!.tone!;
@@ -102,12 +110,17 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
 
   it("takes the colour and width of a band along the Cover's spine; a Cover without one has none (#208)", async () => {
     const band = { width: 45, height: 400, channels: 3, background: { r: 27, g: 31, b: 94 } } as const;
-    const banded = await sharp({ create: { width: 300, height: 400, channels: 3, background: { r: 200, g: 232, b: 216 } } })
+    const banded = await sharp({
+      create: { width: 300, height: 400, channels: 3, background: { r: 200, g: 232, b: 216 } },
+    })
       .composite([{ input: { create: band }, left: 0, top: 0 }])
       .png()
       .toBuffer();
     await bookFolder('book-one', details(), { '001.png': banded, '002.png': await png(20) });
-    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '001.png': await png(10), '002.png': await png(20) });
+    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), {
+      '001.png': await png(10),
+      '002.png': await png(20),
+    });
     await seed(originals, store);
     const [one, two] = (await readPublished(folderStorage(join(store, 'content')))).books;
     expect(one!.spine).toEqual({ colour: '#1b1f5e', width: 0.15 });
@@ -118,25 +131,39 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     const TINT = '#f4eee2';
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const times = (hex: string, tint: string) => rgb(hex).map((c, i) => Math.round((c * rgb(tint)[i]!) / 255));
-    const near = (got: number[], want: number[], by = 6) => got.forEach((c, i) => expect(Math.abs(c - want[i]!), `${got} vs ${want}`).toBeLessThanOrEqual(by));
+    const near = (got: number[], want: number[], by = 6) =>
+      got.forEach((c, i) => expect(Math.abs(c - want[i]!), `${got} vs ${want}`).toBeLessThanOrEqual(by));
     /** The sRGB colour at (`x`, `y`), shares of the width and height, of an encoded image. */
     async function pixel(image: Buffer, x: number, y: number) {
-      const { data, info } = await sharp(image).toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const { data, info } = await sharp(image)
+        .toColourspace('srgb')
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
       const at = (Math.floor(y * info.height) * info.width + Math.floor(x * info.width)) * 3;
       return [data[at]!, data[at + 1]!, data[at + 2]!];
     }
-    const solid = (width: number, height: number, c: number[]) => ({ create: { width, height, channels: 3 as const, background: { r: c[0]!, g: c[1]!, b: c[2]! } } });
+    const solid = (width: number, height: number, c: number[]) => ({
+      create: { width, height, channels: 3 as const, background: { r: c[0]!, g: c[1]!, b: c[2]! } },
+    });
     // A white Cover with a dark band along the spine and a black corner; a Page white on the left, black on the right.
     const cover = () =>
       sharp(solid(300, 400, [255, 255, 255]))
-        .composite([{ input: solid(45, 400, [27, 31, 94]), left: 0, top: 0 }, { input: solid(75, 100, [0, 0, 0]), left: 225, top: 300 }])
+        .composite([
+          { input: solid(45, 400, [27, 31, 94]), left: 0, top: 0 },
+          { input: solid(75, 100, [0, 0, 0]), left: 225, top: 300 },
+        ])
         .png()
         .toBuffer();
-    const page = () => sharp(solid(300, 400, [255, 255, 255])).composite([{ input: solid(150, 400, [0, 0, 0]), left: 150, top: 0 }]).png().toBuffer();
+    const page = () =>
+      sharp(solid(300, 400, [255, 255, 255]))
+        .composite([{ input: solid(150, 400, [0, 0, 0]), left: 150, top: 0 }])
+        .png()
+        .toBuffer();
     const publicFile = async (path: string) => (await folderStorage(join(store, 'public')).get(path.slice(1)))!;
     const published = async () => (await readPublished(folderStorage(join(store, 'content')))).books[0]!;
 
-    it("tints the Cover and Page copies at every size and format, the Shelf thumbnails and the blur, and the tone and spine band; the Originals stay as they are", async () => {
+    it('tints the Cover and Page copies at every size and format, the Shelf thumbnails and the blur, and the tone and spine band; the Originals stay as they are', async () => {
       const [c, p] = [await cover(), await page()];
       await bookFolder('book-one', details({ paperTint: TINT }), { '001.png': c, '002.png': p });
       await seed(originals, store);
@@ -161,13 +188,19 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       near(rgb(book.tone!), rgb(TINT), 10);
       near(rgb(book.spine!.colour), times('#1b1f5e', TINT), 2);
       expect(book).not.toHaveProperty('paperTint');
-      expect([await readFile(join(originals, 'book-one', 'pages', '001.png')), await readFile(join(originals, 'book-one', 'pages', '002.png'))]).toEqual([c, p]);
+      expect([
+        await readFile(join(originals, 'book-one', 'pages', '001.png')),
+        await readFile(join(originals, 'book-one', 'pages', '002.png')),
+      ]).toEqual([c, p]);
     });
 
     it('changing or removing the tint gives copies under new names in the new colour, and the old ones leave the public store', async () => {
       const p = await page();
       const seedWith = async (paperTint?: string) => {
-        await bookFolder('book-one', details(paperTint ? { paperTint } : {}), { '001.png': await png(255), '002.png': p });
+        await bookFolder('book-one', details(paperTint ? { paperTint } : {}), {
+          '001.png': await png(255),
+          '002.png': p,
+        });
         await seed(originals, store);
         return published();
       };
@@ -198,9 +231,14 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
   });
 
   it('clears a thin dark frame drawn round a Page (#296): its Web copies are those of the Page without it, under a new name', async () => {
-    const solid = (width: number, height: number, v: number[]) => ({ create: { width, height, channels: 3 as const, background: { r: v[0]!, g: v[1]!, b: v[2]! } } });
+    const solid = (width: number, height: number, v: number[]) => ({
+      create: { width, height, channels: 3 as const, background: { r: v[0]!, g: v[1]!, b: v[2]! } },
+    });
     const art = { input: solid(100, 100, [200, 40, 40]), left: 100, top: 150 };
-    const plain = await sharp(solid(300, 400, [250, 250, 250])).composite([art]).png().toBuffer();
+    const plain = await sharp(solid(300, 400, [250, 250, 250]))
+      .composite([art])
+      .png()
+      .toBuffer();
     // The same Page with a 2 px dark line round its edge.
     const framed = await sharp(solid(300, 400, [30, 30, 30]))
       .composite([{ input: solid(296, 396, [250, 250, 250]), left: 2, top: 2 }, art])
@@ -212,9 +250,15 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     const [a, b] = (await readPublished(folderStorage(join(store, 'content')))).books[0]!.pages;
     const file = async (path: string) => (await folderStorage(join(store, 'public')).get(path.slice(1)))!;
     expect(a!.hash).toBe(hash(plain));
-    expect([b!.hash, b!.w, b!.h, b!.blurDataURL]).toEqual([expect.not.stringMatching(`^(${a!.hash}|${hash(framed)})$`), a!.w, a!.h, a!.blurDataURL]);
+    expect([b!.hash, b!.w, b!.h, b!.blurDataURL]).toEqual([
+      expect.not.stringMatching(`^(${a!.hash}|${hash(framed)})$`),
+      a!.w,
+      a!.h,
+      a!.blurDataURL,
+    ]);
     expect(b!.variants.length).toBe(a!.variants.length);
-    for (const [i, v] of a!.variants.entries()) for (const f of ['webp', 'avif'] as const) expect(await file(b!.variants[i]![f])).toEqual(await file(v[f]));
+    for (const [i, v] of a!.variants.entries())
+      for (const f of ['webp', 'avif'] as const) expect(await file(b!.variants[i]![f])).toEqual(await file(v[f]));
     expect(await readFile(join(originals, 'book-one', 'pages', '003.png'))).toEqual(framed);
   });
 
@@ -259,7 +303,13 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       // The import changes the Cover, a setting, and its own text, which must not win.
       await bookFolder(
         'book-one',
-        details({ title: 'Из book.json', titleTranslation: { en: 'From book.json' }, description: { en: 'From book.json' }, shelfOrder: 5, paperTint: '#f4eee2' }),
+        details({
+          title: 'Из book.json',
+          titleTranslation: { en: 'From book.json' },
+          description: { en: 'From book.json' },
+          shelfOrder: 5,
+          paperTint: '#f4eee2',
+        }),
         { '001.png': await png(50), '002.png': await png(20) },
       );
       await seed(originals, store);
@@ -290,13 +340,17 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       await edit(DRAFT_KEY, 'book-one', { description: { en: 'Edited' } });
 
       const text = { title: 'Новая', titleTranslation: { en: 'New one' }, description: { ru: 'Из book.json' } };
-      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1, ...text }), { '001.png': await png(20) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1, ...text }), {
+        '001.png': await png(20),
+      });
       await seed(originals, store);
 
       for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
         const [one, two] = (await read(key)).books;
         expect(one.description).toEqual({ en: 'Edited' });
-        expect({ title: two.title, titleTranslation: two.titleTranslation, description: two.description }).toEqual(text);
+        expect({ title: two.title, titleTranslation: two.titleTranslation, description: two.description }).toEqual(
+          text,
+        );
       }
     });
 
@@ -322,7 +376,8 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       await bookFolder('book-one', details(), { '001.png': await png(10) });
       await writeFile(join(originals, 'site.json'), JSON.stringify({ podcastsUrl: 'https://example.com/podcasts' }));
       await seed(originals, store);
-      for (const key of [PUBLISHED_KEY, DRAFT_KEY]) expect((await read(key)).podcastsUrl).toBe('https://example.com/podcasts');
+      for (const key of [PUBLISHED_KEY, DRAFT_KEY])
+        expect((await read(key)).podcastsUrl).toBe('https://example.com/podcasts');
 
       await rm(join(originals, 'site.json'));
       await seed(originals, store);
@@ -355,22 +410,56 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     it("leaves each document's site title, intro, End card note, © line and Podcasts link text as they are", async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10) });
       await seed(originals, store);
-      const set = async (key: string, text: object) => content().put(key, JSON.stringify({ ...(await read(key)), ...text }));
-      await set(PUBLISHED_KEY, { siteTitle: { en: 'Published title' }, intro: { pl: 'Opublikowany' }, endNote: { en: 'Published note' }, copyright: { en: '© Published' }, podcasts: { en: 'Listen' } });
-      await set(DRAFT_KEY, { siteTitle: { en: 'Draft title', be: 'Чарнавік' }, intro: {}, endNote: {}, copyright: {}, podcasts: {} });
+      const set = async (key: string, text: object) =>
+        content().put(key, JSON.stringify({ ...(await read(key)), ...text }));
+      await set(PUBLISHED_KEY, {
+        siteTitle: { en: 'Published title' },
+        intro: { pl: 'Opublikowany' },
+        endNote: { en: 'Published note' },
+        copyright: { en: '© Published' },
+        podcasts: { en: 'Listen' },
+      });
+      await set(DRAFT_KEY, {
+        siteTitle: { en: 'Draft title', be: 'Чарнавік' },
+        intro: {},
+        endNote: {},
+        copyright: {},
+        podcasts: {},
+      });
 
       await seed(originals, store);
 
-      const siteText = async (key: string) => (({ siteTitle, intro, endNote, copyright, podcasts }) => ({ siteTitle, intro, endNote, copyright, podcasts }))(await read(key));
-      expect(await siteText(PUBLISHED_KEY)).toEqual({ siteTitle: { en: 'Published title' }, intro: { pl: 'Opublikowany' }, endNote: { en: 'Published note' }, copyright: { en: '© Published' }, podcasts: { en: 'Listen' } });
-      expect(await siteText(DRAFT_KEY)).toEqual({ siteTitle: { en: 'Draft title', be: 'Чарнавік' }, intro: {}, endNote: {}, copyright: {}, podcasts: {} });
+      const siteText = async (key: string) =>
+        (({ siteTitle, intro, endNote, copyright, podcasts }) => ({ siteTitle, intro, endNote, copyright, podcasts }))(
+          await read(key),
+        );
+      expect(await siteText(PUBLISHED_KEY)).toEqual({
+        siteTitle: { en: 'Published title' },
+        intro: { pl: 'Opublikowany' },
+        endNote: { en: 'Published note' },
+        copyright: { en: '© Published' },
+        podcasts: { en: 'Listen' },
+      });
+      expect(await siteText(DRAFT_KEY)).toEqual({
+        siteTitle: { en: 'Draft title', be: 'Чарнавік' },
+        intro: {},
+        endNote: {},
+        copyright: {},
+        podcasts: {},
+      });
     });
 
     it('stops, changing nothing, when a Book in the store has no folder in the import', async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10) });
-      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '001.png': await png(20) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), {
+        '001.png': await png(20),
+      });
       await seed(originals, store);
-      const [published, draft, files] = [await read(PUBLISHED_KEY), await read(DRAFT_KEY), await folderStorage(join(store, 'public')).list()];
+      const [published, draft, files] = [
+        await read(PUBLISHED_KEY),
+        await read(DRAFT_KEY),
+        await folderStorage(join(store, 'public')).list(),
+      ];
 
       await rm(join(originals, 'book-two'), { recursive: true });
       await writeFile(join(originals, 'book-one', 'pages', '001.png'), await png(50));

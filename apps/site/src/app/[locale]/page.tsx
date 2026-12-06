@@ -14,7 +14,10 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
 export default async function HomeScreen({ params }: PageProps<'/[locale]'>) {
   const { locale } = await params;
   setRequestLocale(locale as Locale);
-  const [{ siteTitle, intro, copyright, podcasts, podcastsUrl }, books] = await Promise.all([getSiteText(), getShelf()]);
+  const [{ siteTitle, intro, copyright, podcasts, podcastsUrl }, books] = await Promise.all([
+    getSiteText(),
+    getShelf(),
+  ]);
   // Owner text in every language: the client shows the Site language's, and switches it in place (OwnerText)
   return (
     <Home>

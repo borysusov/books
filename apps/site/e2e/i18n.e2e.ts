@@ -13,7 +13,9 @@ test('not-found follows the Site language; unprefixed 404s are English', async (
   await expect(page.getByRole('heading').first()).toHaveText(new RegExp(`${en.NotFound.title}|^404$`));
 });
 
-test('the home screen and its tab title show the site title, intro, © line and Podcasts link from the published document in each Site language', async ({ page }) => {
+test('the home screen and its tab title show the site title, intro, © line and Podcasts link from the published document in each Site language', async ({
+  page,
+}) => {
   // what the seed fills an empty store with (features/books/src/seed.ts); the pseudo-language reads the English
   const text = {
     ru: ['Книги', 'Иллюстрированные книги для детей.', '© Издательство · Автор', 'Подкасты ↗'],
@@ -37,7 +39,11 @@ test('the home screen and its tab title show the site title, intro, © line and 
   }
 });
 
-const sizes = { phone: { width: 390, height: 844 }, 'phone-landscape': { width: 844, height: 390 }, desktop: { width: 1280, height: 800 } };
+const sizes = {
+  phone: { width: 390, height: 844 },
+  'phone-landscape': { width: 844, height: 390 },
+  desktop: { width: 1280, height: 800 },
+};
 
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   for (const [size, viewport] of Object.entries(sizes)) {
@@ -50,7 +56,10 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
       // the home screen never scrolls vertically: everything fits in the window, nothing is cut off at the bottom
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
-      for (const box of await page.getByRole('list').getByRole('link').evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
+      for (const box of await page
+        .getByRole('list')
+        .getByRole('link')
+        .evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
         expect(box.bottom).toBeLessThanOrEqual(viewport.height);
       // no fullPage: the screen fits the window (above), and a full-page capture now and then fails in Chromium
       // ("Unable to capture screenshot") while other workers render WebGL

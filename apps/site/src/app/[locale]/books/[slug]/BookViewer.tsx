@@ -6,7 +6,21 @@ import { coverWidth, fitPage, openAt, pagesShown as shownAt, type Box } from '@b
 import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { createElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  ViewTransition,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import type { ImageVariant } from '@books/page-curl/pick';
 import { ownerLocale } from '../../../../i18n/routing';
 import { copyUrl } from './face';
@@ -86,7 +100,9 @@ export type Preload = { aspect: number; spread: boolean; pages: ImageVariant[][]
  * little, so a copy is missed only when the Book's size sits at a copy's edge. Measure the Book screen if that matters.
  */
 const guessBox = (): Box =>
-  matchMedia('(width < 40rem), (max-height: 499.98px)').matches ? { w: innerWidth - 8, h: innerHeight } : { w: innerWidth - 52, h: innerHeight - 171 };
+  matchMedia('(width < 40rem), (max-height: 499.98px)').matches
+    ? { w: innerWidth - 8, h: innerHeight }
+    : { w: innerWidth - 52, h: innerHeight - 171 };
 
 /**
  * On the home screen: a Book opened from the Shelf always starts over, with the Opening and the Cover Turn (#195).
@@ -131,7 +147,10 @@ export function ForgetPositions({ preload }: { preload: Preload[] }) {
 
 // the Cover's thumbnails, then the viewer copies for a big Cover on a dense screen
 const shelfCopies = (img: PageImage) => [...(img.thumbs ?? []), ...img.variants];
-const srcSet = (img: PageImage, format: 'avif' | 'webp') => shelfCopies(img).map((v) => `${v[format]} ${v.w}w`).join(', ');
+const srcSet = (img: PageImage, format: 'avif' | 'webp') =>
+  shelfCopies(img)
+    .map((v) => `${v[format]} ${v.w}w`)
+    .join(', ');
 // the width of `.shelf li` in globals.css: at most 60% of the window tall, ~75% of a phone's width, a third of a wider one
 const sizes = (aspect: number) => {
   const tall = `${(60 * aspect).toFixed(2)}vh`;
@@ -142,7 +161,13 @@ const sizes = (aspect: number) => {
  * A Book's Cover as the Shelf shows it. The closed Book on the Book screen uses the same `srcset` and `sizes`, so
  * the browser picks the copy the Shelf already has and the Opening does not wait for a download.
  */
-export function CoverPicture({ cover, fetchPriority }: { cover: PageImage; fetchPriority?: ComponentProps<'img'>['fetchPriority'] }) {
+export function CoverPicture({
+  cover,
+  fetchPriority,
+}: {
+  cover: PageImage;
+  fetchPriority?: ComponentProps<'img'>['fetchPriority'];
+}) {
   return (
     // the blur placeholder is drawn behind the image by `.cover-picture::before` (globals.css)
     <picture className="cover-picture" style={{ '--blur': `url(${cover.blurDataURL})` } as CSSProperties}>
@@ -192,7 +217,19 @@ export function ScreenFade({ children }: { children: ReactNode }) {
  * The closed Book: the Cover, placed where the curl draws it, under the canvas. It is where the Opening lands and
  * what going back shrinks, and it stands in for the canvas until the Cover is drawn (the canvas is blank before, #68).
  */
-function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cover: PageImage; aspect: number; spread: boolean; hidden: boolean }) {
+function ClosedBook({
+  slug,
+  cover,
+  aspect,
+  spread,
+  hidden,
+}: {
+  slug: string;
+  cover: PageImage;
+  aspect: number;
+  spread: boolean;
+  hidden: boolean;
+}) {
   // whole px from the curl's own fit, set before the View Transition's snapshot and on every resize
   const place = useCallback(
     (box: HTMLDivElement) => {
@@ -201,7 +238,12 @@ function ClosedBook({ slug, cover, aspect, spread, hidden }: { slug: string; cov
         const r = box.getBoundingClientRect();
         const { h, x, y, pageW, board } = fitPage(aspect, { w: r.width, h: r.height }, spread);
         // the right half of a Spread; the Cover is the front Board: as tall as the Board's outline, the whole image (#198), never short of the Board (#295)
-        Object.assign(picture.style, { width: `${coverWidth(h, board, cover.w / cover.h, pageW)}px`, height: `${h + 2 * board}px`, left: `${x + (spread ? pageW : 0)}px`, top: `${y - board}px` });
+        Object.assign(picture.style, {
+          width: `${coverWidth(h, board, cover.w / cover.h, pageW)}px`,
+          height: `${h + 2 * board}px`,
+          left: `${x + (spread ? pageW : 0)}px`,
+          top: `${y - board}px`,
+        });
       };
       fit();
       const resize = new ResizeObserver(fit);
@@ -279,7 +321,9 @@ const transitioning = () => {
   try {
     if (document.documentElement.matches(':active-view-transition')) return true;
   } catch {} // an older Safari: the animations tell
-  return document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'));
+  return document
+    .getAnimations()
+    .some((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'));
 };
 
 /**
@@ -352,20 +396,29 @@ export function EndCard({ hidden, still, tone, notes, contact, edit }: End & { h
   const note = localizeElement(notes, content);
   return (
     // inert: out of the Tab order while it is under the Pages
-    <div className={still ? 'end-still' : 'end-card'} style={endCardColours(tone) as CSSProperties} aria-hidden={hidden} inert={hidden}>
+    <div
+      className={still ? 'end-still' : 'end-card'}
+      style={endCardColours(tone) as CSSProperties}
+      aria-hidden={hidden}
+      inert={hidden}
+    >
       <div className="end-paper">
         <h2>{t('endTitle')}</h2>
         <p className="secondary">{t('endBody')}</p>
-        {edit && !still ?
+        {edit && !still ? (
           <EditableText as="p" field="endNote" locale={content} texts={notes} />
-        : note && (
+        ) : (
+          note && (
             <p className="secondary" lang={note.lang}>
               {note.text}
             </p>
           )
-        }
+        )}
         {contact && (
-          <a href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`} className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}>
+          <a
+            href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`}
+            className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}
+          >
             {t('contact')}
           </a>
         )}
@@ -384,7 +437,21 @@ const counterAt = (pagesShown: number, pages: number, spread: boolean) => {
 };
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
-export function BookViewer({ slug, cover, aspect, layout, pages, end, switching = false, opens = false, counterBook, onReady, onVerticalDrag, children, face }: Props) {
+export function BookViewer({
+  slug,
+  cover,
+  aspect,
+  layout,
+  pages,
+  end,
+  switching = false,
+  opens = false,
+  counterBook,
+  onReady,
+  onVerticalDrag,
+  children,
+  face,
+}: Props) {
   const t = useTranslations('Book');
   const wide = useMedia(WIDE);
   const spread = layout === 'spread' && wide;
@@ -418,7 +485,9 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
   useLayoutEffect(() => catchUp(), []);
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
-  const counter = counterBook ? counterAt(remembered.get(counterBook.slug) ?? 0, counterBook.pages, counterBook.layout === 'spread' && wide) : counterAt(pagesShown, pages.length, spread);
+  const counter = counterBook
+    ? counterAt(remembered.get(counterBook.slug) ?? 0, counterBook.pages, counterBook.layout === 'spread' && wide)
+    : counterAt(pagesShown, pages.length, spread);
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
   // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
   const openCover = useRef(false);
@@ -483,9 +552,11 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
     <div className="book-stage">
       {/* On the Cover after the Shelf, the Shelf's own Cover copy: the Opening waits for no download. Anywhere else
           (a direct visit loads no Cover copy but the curl's) the still image of the open Page. */}
-      {shelfSeen && pagesShown === 0 ?
+      {shelfSeen && pagesShown === 0 ? (
         <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={stillHidden} />
-      : <BookStill slug={slug} face={face} hidden={stillHidden} />}
+      ) : (
+        <BookStill slug={slug} face={face} hidden={stillHidden} />
+      )}
       {/* from the frame after the Screen shows (useNextFrame), hidden while a View Transition runs (useAfterTransition) */}
       {started && curlLoaded && (
         <PageCurl
@@ -509,8 +580,17 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
       )}
       {children}
       <div className="book-turns">
-        <Button variant="ghost" size="icon" aria-label={t('prev')} disabled={hidden || !ready || turned === 0} focusableWhenDisabled onClick={() => curl.current?.prev()}>
-          <span aria-hidden className="glyph">‹</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t('prev')}
+          disabled={hidden || !ready || turned === 0}
+          focusableWhenDisabled
+          onClick={() => curl.current?.prev()}
+        >
+          <span aria-hidden className="glyph">
+            ‹
+          </span>
         </Button>
         <p className="book-counter secondary" aria-live="polite">
           {/* from the first frame on a remembered position, under its still image (the Opening, #157) */}
@@ -520,12 +600,23 @@ export function BookViewer({ slug, cover, aspect, layout, pages, end, switching 
                 {counter.n} / {counter.m}
               </span>
               {/* on the End card screen readers hear its title, not "Page 5 of 5" */}
-              <span className="sr-only">{counter.end ? t('endTitle') : t(counter.spread ? 'spread' : 'page', { n: counter.n, m: counter.m })}</span>
+              <span className="sr-only">
+                {counter.end ? t('endTitle') : t(counter.spread ? 'spread' : 'page', { n: counter.n, m: counter.m })}
+              </span>
             </>
           )}
         </p>
-        <Button variant="ghost" size="icon" aria-label={t('next')} disabled={hidden || !ready || atEnd} focusableWhenDisabled onClick={() => curl.current?.next()}>
-          <span aria-hidden className="glyph">›</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t('next')}
+          disabled={hidden || !ready || atEnd}
+          focusableWhenDisabled
+          onClick={() => curl.current?.next()}
+        >
+          <span aria-hidden className="glyph">
+            ›
+          </span>
         </Button>
       </div>
     </div>

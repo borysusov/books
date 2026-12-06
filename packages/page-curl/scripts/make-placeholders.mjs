@@ -31,14 +31,18 @@ function grid(color, major) {
 
 function text(x, y, size, lines, fill) {
   return lines
-    .map((l, i) => `<text x="${x}" y="${y + i * size * 1.35}" font-size="${size}" fill="${fill}" font-family="Georgia, 'Times New Roman', serif">${l}</text>`)
+    .map(
+      (l, i) =>
+        `<text x="${x}" y="${y + i * size * 1.35}" font-size="${size}" fill="${fill}" font-family="Georgia, 'Times New Roman', serif">${l}</text>`,
+    )
     .join('');
 }
 
 function hairlines(x, y, fill) {
   let s = '';
   for (let i = 0; i < 40; i++) s += `<rect x="${x + i * 6}" y="${y}" width="3" height="120" fill="${fill}"/>`;
-  for (let i = 0; i < 40; i++) s += `<rect x="${x + 260}" y="${y + i * 3}" width="240" height="1" fill="${fill}" opacity="${i % 2 ? 0 : 1}"/>`;
+  for (let i = 0; i < 40; i++)
+    s += `<rect x="${x + 260}" y="${y + i * 3}" width="240" height="1" fill="${fill}" opacity="${i % 2 ? 0 : 1}"/>`;
   return s;
 }
 

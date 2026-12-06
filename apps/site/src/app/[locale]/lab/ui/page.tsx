@@ -39,9 +39,7 @@ export default function LabUiScreen() {
         <Button variant="secondary" size="icon" aria-label="About this Book">
           <span aria-hidden>ⓘ</span>
         </Button>
-        <Button variant="secondary">
-          A much longer label, to see how a button grows with its text
-        </Button>
+        <Button variant="secondary">A much longer label, to see how a button grows with its text</Button>
       </Section>
 
       <Section title="Dropdown menu">

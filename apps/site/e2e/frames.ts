@@ -67,16 +67,26 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   await sheet.close();
 }
 
-test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both bounces and the Book info opening and closing', async ({ page }) => {
+test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both bounces and the Book info opening and closing', async ({
+  page,
+}) => {
   if (LATENCY) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.enable');
-    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: LATENCY, downloadThroughput: -1, uploadThroughput: -1 });
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: LATENCY,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
   }
   await page.goto('/en');
   await hydrated(page);
   // the Shelf idle a moment, as a Visitor looks at it before a tap: its preload of the first Pages (WebP) is in (#241)
-  const webp = () => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /placeholder-one\/.*\.webp$/.test(e.name)).length);
+  const webp = () =>
+    page.evaluate(
+      () => performance.getEntriesByType('resource').filter((e) => /placeholder-one\/.*\.webp$/.test(e.name)).length,
+    );
   await expect.poll(webp).toBeGreaterThanOrEqual(3);
   await strip(page, 'opening', () => page.getByRole('link', { name: 'Книга-заглушка' }).click());
 

@@ -22,7 +22,13 @@ export type Locale = SiteLocale | typeof pseudoLocale;
 export const ownerLocale = (locale: Locale): SiteLocale => (locale === pseudoLocale ? 'en' : locale);
 
 /** The switcher's labels: each language in its own name, no flags. */
-export const endonyms: Record<Locale, string> = { ru: 'Русский', be: 'Беларуская', pl: 'Polski', en: 'English', [pseudoLocale]: '[Énglísh]' };
+export const endonyms: Record<Locale, string> = {
+  ru: 'Русский',
+  be: 'Беларуская',
+  pl: 'Polski',
+  en: 'English',
+  [pseudoLocale]: '[Énglísh]',
+};
 
 /**
  * Languages the switcher offers: the non-draft ones plus the current one, so it always shows where the visitor is.
@@ -58,7 +64,7 @@ export function negotiate(acceptLanguage: string | null, cookie: string | undefi
     })
     .filter((e) => e.q > 0)
     .sort((a, b) => b.q - a.q || a.i - b.i);
-  return ranked.find((e) => isSiteLocale(e.lang))?.lang as SiteLocale | undefined ?? defaultLocale;
+  return (ranked.find((e) => isSiteLocale(e.lang))?.lang as SiteLocale | undefined) ?? defaultLocale;
 }
 
 function isSiteLocale(value: string | undefined): value is SiteLocale {

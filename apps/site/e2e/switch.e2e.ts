@@ -47,7 +47,9 @@ const sampleTurn = (page: Page, ms: number) =>
     ms,
   );
 
-test('Book dots: one button per Book in Shelf order, named with its Title, at least 44×44; a tap Switches to it', async ({ page }) => {
+test('Book dots: one button per Book in Shelf order, named with its Title, at least 44×44; a tap Switches to it', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no dots (#211)
   await open(page, one);
   await expect(dots(page)).toHaveText(['', '', '']);
@@ -92,7 +94,9 @@ test('the new Title is announced', async ({ page }) => {
   await expect(titleRows).toContainText('In Belarusian');
 });
 
-test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book, and replaces the entry too', async ({ page }) => {
+test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book, and replaces the entry too', async ({
+  page,
+}) => {
   await page.goto('/en');
   await page.getByRole('link', { name: titles[0] }).click();
   await expect(counter(page)).toContainText('2 /'); // the Cover Turned by itself (#161)
@@ -146,7 +150,9 @@ test('End card → Switch → Switch back shows the End card', async ({ page }) 
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
 });
 
-test('the Cover and first Page of the neighbouring Books prefetch; the rest of a Book loads after the Switch', async ({ page }) => {
+test('the Cover and first Page of the neighbouring Books prefetch; the rest of a Book loads after the Switch', async ({
+  page,
+}) => {
   const requested = new Map<string, Set<string>>();
   page.on('request', (r) => {
     const slug = new URL(r.url()).pathname.match(/^\/books\/([^/]+)\//)?.[1];
@@ -164,7 +170,9 @@ test('the Cover and first Page of the neighbouring Books prefetch; the rest of a
   await expect.poll(() => count('placeholder-three')).toBe(2); // the new neighbour
 });
 
-test('the Switch is a cube of static faces: the canvas hides, the faces show blur placeholders, the incoming face is the remembered Page', async ({ page }) => {
+test('the Switch is a cube of static faces: the canvas hides, the faces show blur placeholders, the incoming face is the remembered Page', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await page.keyboard.press('ArrowRight');
@@ -177,7 +185,8 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   await expect(canvas).toBeHidden();
   // the right Page of the Spread
   const outgoing = await cube.locator('[data-face=from] img').last().getAttribute('src');
-  for (const img of await cube.locator('img').all()) await expect(img).toHaveCSS('background-image', /^url\("data:image\/webp;base64,/);
+  for (const img of await cube.locator('img').all())
+    await expect(img).toHaveCSS('background-image', /^url\("data:image\/webp;base64,/);
   // the cube turned through the in-between angles and came to rest a quarter turn on
   const seen = (await turns).filter((t) => t !== null);
   expect(seen.some((t) => t > 0.05 && t < 0.95)).toBe(true);
@@ -190,7 +199,9 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   await expect(counter(page)).toContainText('2 / 5', { timeout: 20_000 });
 });
 
-test('a Switch from an open Spread onto a closed Book ends on its first Spread, the Cover Turning as it arrives (#238)', async ({ page }) => {
+test('a Switch from an open Spread onto a closed Book ends on its first Spread, the Cover Turning as it arrives (#238)', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
@@ -220,7 +231,9 @@ test('a Switch from an open Spread onto a closed Book ends on its first Spread, 
   expect(seen.findIndex((s) => s.turning)).toBeGreaterThan(seen.findLastIndex((s) => s.cube));
 });
 
-test('during a Switch the counter shows the new Book from the key press on, and never blanks (#220)', async ({ page }) => {
+test('during a Switch the counter shows the new Book from the key press on, and never blanks (#220)', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no counter (#211)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
@@ -262,7 +275,9 @@ test('at the first and last Book the cube bounces back and nothing Switches', as
 
 // #253: in Belarusian placeholder-two has no Translated title row, placeholder-three one, as the real Books. The cube's faces are fitted in the Book's box
 // from the start of the Switch, so a box that changed by then makes the Book jump once the cube is gone.
-test('between Books with different Title rows the Book\'s box stays the same after a Switch, both ways', async ({ page }) => {
+test("between Books with different Title rows the Book's box stays the same after a Switch, both ways", async ({
+  page,
+}) => {
   const box = () =>
     page.locator('.book-view').evaluate((e) => {
       const r = e.getBoundingClientRect();
@@ -307,7 +322,10 @@ test('after a Switch the End card e-mail names the new Book', async ({ page }) =
   await landed(page);
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', titles[2]!));
-  await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
+  await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute(
+    'href',
+    `mailto:${E2E_CONTACT}?subject=${subject}`,
+  );
 });
 
 /** Every animation frame while the cube of the next Switch turns: is a control of the viewer's End card (under the hidden canvas) visible? */
@@ -323,14 +341,17 @@ const endControlsDuringSwitch = (page: Page) =>
             seen.push(controls.some((c) => c.checkVisibility({ visibilityProperty: true })));
           }
           // until a cube has come and gone, not a fixed window (#193)
-          if (seen.length ? document.querySelector('.cube') : performance.now() - t0 < 10_000) requestAnimationFrame(frame);
+          if (seen.length ? document.querySelector('.cube') : performance.now() - t0 < 10_000)
+            requestAnimationFrame(frame);
           else done(seen);
         };
         frame();
       }),
   );
 
-test('no End card control shows while the cube turns, either way (#226); on the End card its button shows', async ({ page }) => {
+test('no End card control shows while the cube turns, either way (#226); on the End card its button shows', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, one);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -388,7 +409,9 @@ const swipe = async (page: Page, from: number, to: number) => {
   await page.mouse.up();
 };
 
-test('a vertical drag Switches: the cube follows the finger, a short drag springs back, past the threshold the next Book comes up', async ({ page }) => {
+test('a vertical drag Switches: the cube follows the finger, a short drag springs back, past the threshold the next Book comes up', async ({
+  page,
+}) => {
   test.slow(); // animated Switches in CI's software WebGL
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
@@ -458,12 +481,21 @@ const trackpad = async (page: Page, dy: number, n = 12, t0 = Date.now() / 1000) 
   const b = (await page.locator('.book-main:visible').boundingBox())!;
   const cdp = await page.context().newCDPSession(page);
   for (let i = 0; i < n; i++) {
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b.x + b.width / 2, y: b.y + b.height / 2, deltaX: 0, deltaY: dy, timestamp: t0 + i * 0.016 });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x: b.x + b.width / 2,
+      y: b.y + b.height / 2,
+      deltaX: 0,
+      deltaY: dy,
+      timestamp: t0 + i * 0.016,
+    });
   }
   await cdp.detach();
 };
 
-test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns', async ({ page }) => {
+test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns', async ({
+  page,
+}) => {
   await open(page, one);
   await trackpad(page, 30);
   await expect(page).toHaveURL('/en/books/placeholder-two');
@@ -508,17 +540,25 @@ test('a wheel gesture while the cube turns is kept and Switches once the cube se
 
 // #291: the second Switch starts the frame the first settles, before the viewer of the Book in between has its canvas
 for (const [how, twice] of [
-  ['wheel', async (page: Page) => {
-    await trackpad(page, -30, 3, Date.now() / 1000 - 0.2);
-    await expect(cube(page)).toBeVisible();
-    await trackpad(page, -30, 3);
-  }],
-  ['↑ keys', async (page: Page) => {
-    await page.keyboard.press('ArrowUp');
-    await page.keyboard.press('ArrowUp');
-  }],
+  [
+    'wheel',
+    async (page: Page) => {
+      await trackpad(page, -30, 3, Date.now() / 1000 - 0.2);
+      await expect(cube(page)).toBeVisible();
+      await trackpad(page, -30, 3);
+    },
+  ],
+  [
+    '↑ keys',
+    async (page: Page) => {
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowUp');
+    },
+  ],
 ] as const) {
-  test(`two Switches back to back by ${how} never blank the Book; the last Book asked for shows (#291)`, async ({ page }) => {
+  test(`two Switches back to back by ${how} never blank the Book; the last Book asked for shows (#291)`, async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, '/en/books/placeholder-three');
     // every frame until the cube has come and gone twice: the narrowest cube face, or the visible canvas's width
@@ -532,9 +572,19 @@ for (const [how, twice] of [
             const cube = document.querySelector('.cube');
             if (cube && !had) cubes++;
             had = !!cube;
-            const faces = cube ? [...cube.querySelectorAll('.face-board')] : [...document.querySelectorAll('.book-view')].filter((v) => v.checkVisibility({ visibilityProperty: true }));
+            const faces = cube
+              ? [...cube.querySelectorAll('.face-board')]
+              : [...document.querySelectorAll('.book-view')].filter((v) =>
+                  v.checkVisibility({ visibilityProperty: true }),
+                );
             widths.push(Math.min(...faces.map((f) => f.getBoundingClientRect().width)));
-            if (cubes > 0 && !cube && widths.length > 1 && document.querySelector('.book-view')?.checkVisibility({ visibilityProperty: true })) done(widths);
+            if (
+              cubes > 0 &&
+              !cube &&
+              widths.length > 1 &&
+              document.querySelector('.book-view')?.checkVisibility({ visibilityProperty: true })
+            )
+              done(widths);
             else requestAnimationFrame(frame);
           };
           frame();
@@ -591,7 +641,9 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
             end = !!face.querySelector('.end-card');
             seeThrough = !!face.querySelector('.see-through img');
           }
-          const view = [...document.querySelectorAll('.book-view')].find((v) => v.checkVisibility({ visibilityProperty: true }));
+          const view = [...document.querySelectorAll('.book-view')].find((v) =>
+            v.checkVisibility({ visibilityProperty: true }),
+          );
           if (cube.length && !face && view) {
             const p = box(view.querySelector('.end-card')!.parentElement!.getBoundingClientRect());
             const c = view.getBoundingClientRect();
@@ -615,7 +667,11 @@ const expectSeamlessSwap = async (page: Page, act: () => Promise<unknown>, end: 
   const [a, b] = [s.cube, s.viewer];
   expect(a.length).toBe(b.length);
   a.forEach((r, i) => {
-    for (const k of ['x', 'y', 'w', 'h'] as const) expect(Math.abs(r[k] - b[i]![k]), `box ${i} ${k}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`).toBeLessThanOrEqual(1);
+    for (const k of ['x', 'y', 'w', 'h'] as const)
+      expect(
+        Math.abs(r[k] - b[i]![k]),
+        `box ${i} ${k}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`,
+      ).toBeLessThanOrEqual(1);
   });
   return s;
 };
@@ -624,7 +680,9 @@ for (const [width, height] of [
   [390, 844],
   [1280, 800],
 ] as const) {
-  test(`at ${width}×${height} the cube's last frame lays out the Book exactly as the viewer's first: Page, Spread, End card; wheel, swipe and dots`, async ({ page }) => {
+  test(`at ${width}×${height} the cube's last frame lays out the Book exactly as the viewer's first: Page, Spread, End card; wheel, swipe and dots`, async ({
+    page,
+  }) => {
     test.slow(); // animated Switches in CI's software WebGL
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -638,7 +696,10 @@ for (const [width, height] of [
       await expect(counter(page)).toContainText(`${i} / ${sheets + 1}`, { timeout: 20_000 });
     }
     await page.keyboard.press('ArrowRight');
-    const atEnd = () => expect(page.locator('.book-counter')).toHaveText(`${sheets + 1} / ${sheets + 1}${en.Book.endTitle}`, { timeout: 20_000 });
+    const atEnd = () =>
+      expect(page.locator('.book-counter')).toHaveText(`${sheets + 1} / ${sheets + 1}${en.Book.endTitle}`, {
+        timeout: 20_000,
+      });
     await atEnd();
     await page.keyboard.press('ArrowDown');
     await landed(page);

@@ -56,7 +56,13 @@ const spread = (left: RGB, right: RGB): PdfPage => ({
 });
 // Fine black stripes (0.1 mm every 0.3 mm) from 1 mm either side of the gutter: a 1 px shift of a Page shows.
 const stripes = (from: number, to: number) =>
-  Array.from({ length: Math.floor((to - from) / 0.3) }, (_, k) => ({ x: from + k * 0.3, y: 0, w: 0.1, h: TH, rgb: BLACK }));
+  Array.from({ length: Math.floor((to - from) / 0.3) }, (_, k) => ({
+    x: from + k * 0.3,
+    y: 0,
+    w: 0.1,
+    h: TH,
+    rgb: BLACK,
+  }));
 const stripedSpread = (left: RGB, right: RGB): PdfPage => {
   const s = spread(left, right);
   return { ...s, rects: [...s.rects, ...stripes(5, TW - 1), ...stripes(TW + 1, 2 * TW - 5)] };
@@ -77,16 +83,27 @@ const back = single(TW, GREY);
 const PREVIEW = 3; // the default Preview: the Cover and the first 3 Spreads, 7 Pages
 
 async function pixel(file: string, x: number, y: number): Promise<number[]> {
-  return [...(await sharp(file).extract({ left: Math.floor(x), top: Math.floor(y), width: 1, height: 1 }).removeAlpha().raw().toBuffer())];
+  return [
+    ...(await sharp(file)
+      .extract({ left: Math.floor(x), top: Math.floor(y), width: 1, height: 1 })
+      .removeAlpha()
+      .raw()
+      .toBuffer()),
+  ];
 }
-const near = (actual: number[], rgb: RGB) => expect(actual.every((c, i) => Math.abs(c - rgb[i]!) <= 3), `${actual} ≈ ${rgb}`).toBe(true);
+const near = (actual: number[], rgb: RGB) =>
+  expect(
+    actual.every((c, i) => Math.abs(c - rgb[i]!) <= 3),
+    `${actual} ≈ ${rgb}`,
+  ).toBe(true);
 const raw = (img: ReturnType<typeof sharp>) => img.removeAlpha().raw().toBuffer();
 
 describe('import: Print PDF → Book folder → store', () => {
   let dir: string;
   let originals: string;
   let bookDir: string;
-  const pdf = (name: string, pages: PdfPage[]) => writeFile(join(dir, name), printPdf(pages)).then(() => join(dir, name));
+  const pdf = (name: string, pages: PdfPage[]) =>
+    writeFile(join(dir, name), printPdf(pages)).then(() => join(dir, name));
   const page = (n: number) => join(bookDir, 'pages', `${String(n).padStart(3, '0')}.png`);
   const PAGES = ['001.png', '002.png', '003.png', '004.png', '005.png', '006.png', '007.png'];
 
@@ -129,15 +146,33 @@ describe('import: Print PDF → Book folder → store', () => {
   });
 
   it('renders a Cover that is exactly the trim as the whole page', async () => {
-    const trimCover: PdfPage = { w: TW, h: TH, rects: [{ x: 0, y: 0, w: TW, h: TH, rgb: WHITE }, { x: 0, y: 0, w: 10, h: TH, rgb: BAND }] };
+    const trimCover: PdfPage = {
+      w: TW,
+      h: TH,
+      rects: [
+        { x: 0, y: 0, w: TW, h: TH, rgb: WHITE },
+        { x: 0, y: 0, w: 10, h: TH, rgb: BAND },
+      ],
+    };
     const book = join(dir, 'trim-cover');
-    const file = await pdf('trim-cover.pdf', [trimCover, spread(YELLOW, GREEN), spread(YELLOW, GREEN), spread(YELLOW, GREEN), back]);
+    const file = await pdf('trim-cover.pdf', [
+      trimCover,
+      spread(YELLOW, GREEN),
+      spread(YELLOW, GREEN),
+      spread(YELLOW, GREEN),
+      back,
+    ]);
     await importPrintPdf(file, book);
-    const { stdout } = await run('pdftoppm', ['-r', '600', '-f', '1', '-l', '1', '-png', '-singlefile', file], { encoding: 'buffer', maxBuffer: 1 << 26 });
+    const { stdout } = await run('pdftoppm', ['-r', '600', '-f', '1', '-l', '1', '-png', '-singlefile', file], {
+      encoding: 'buffer',
+      maxBuffer: 1 << 26,
+    });
     const m = await sharp(join(book, 'pages', '001.png')).metadata();
     expect([m.width, m.height]).toEqual([PX.w, PX.h]);
     // pdftoppm rounds a whole page's size up a pixel; the Cover is its top-left trim, as before the fix
-    expect(await raw(sharp(join(book, 'pages', '001.png')))).toEqual(await raw(sharp(stdout).extract({ left: 0, top: 0, width: PX.w, height: PX.h })));
+    expect(await raw(sharp(join(book, 'pages', '001.png')))).toEqual(
+      await raw(sharp(stdout).extract({ left: 0, top: 0, width: PX.w, height: PX.h })),
+    );
   }, 60_000);
 
   it('splits each Spread into a left and a right Page, each keeping its outer edge', async () => {
@@ -150,16 +185,24 @@ describe('import: Print PDF → Book folder → store', () => {
     near(await pixel(page(5), PX.w - 61, PX.h / 2), ORANGE);
     near(await pixel(page(5), PX.w - 1, PX.h - 1), CYAN);
     // Exactly: the two Pages are the Spread's outer 1183 px each; the one pixel left over is at the gutter.
-    const { stdout } = await run('pdftoppm', ['-r', '600', '-f', '2', '-l', '2', '-png', '-singlefile', join(dir, 'print.pdf')], {
-      encoding: 'buffer',
-      maxBuffer: 1 << 26,
-    });
+    const { stdout } = await run(
+      'pdftoppm',
+      ['-r', '600', '-f', '2', '-l', '2', '-png', '-singlefile', join(dir, 'print.pdf')],
+      {
+        encoding: 'buffer',
+        maxBuffer: 1 << 26,
+      },
+    );
     const whole = sharp(stdout);
     const w = (await whole.metadata()).width;
     expect(w).toBe(2 * PX.w + 1);
-    expect(await raw(sharp(page(2)))).toEqual(await raw(whole.clone().extract({ left: 0, top: 0, width: PX.w, height: PX.h })));
-    expect(await raw(sharp(page(3)))).toEqual(await raw(whole.clone().extract({ left: w - PX.w, top: 0, width: PX.w, height: PX.h })));
-   }, 60_000);
+    expect(await raw(sharp(page(2)))).toEqual(
+      await raw(whole.clone().extract({ left: 0, top: 0, width: PX.w, height: PX.h })),
+    );
+    expect(await raw(sharp(page(3)))).toEqual(
+      await raw(whole.clone().extract({ left: w - PX.w, top: 0, width: PX.w, height: PX.h })),
+    );
+  }, 60_000);
 
   it('copies the Print PDF and writes book.json with defaults, only when absent', async () => {
     expect(await readFile(join(bookDir, 'print.pdf'))).toEqual(await readFile(join(dir, 'print.pdf')));
@@ -199,8 +242,16 @@ describe('import: Print PDF → Book folder → store', () => {
 
   it.each([
     ['has no Spreads', [cover, back], /no Spreads/],
-    ['has a middle page that is not a Spread', [cover, spread(YELLOW, GREEN), single(TW, GREY), spread(YELLOW, GREEN), back], /page 3 is not a Spread/],
-    ['has a Spread smaller than the trim', [cover, spread(YELLOW, GREEN), { ...spread(YELLOW, GREEN), h: TH - 5 }, back], /page 3 .*smaller than/],
+    [
+      'has a middle page that is not a Spread',
+      [cover, spread(YELLOW, GREEN), single(TW, GREY), spread(YELLOW, GREEN), back],
+      /page 3 is not a Spread/,
+    ],
+    [
+      'has a Spread smaller than the trim',
+      [cover, spread(YELLOW, GREEN), { ...spread(YELLOW, GREEN), h: TH - 5 }, back],
+      /page 3 .*smaller than/,
+    ],
     ['has fewer Spreads than the Preview', [cover, spread(YELLOW, GREEN), back], /1 Spread.*Preview needs 3/],
     ['has a rotated page', [cover, { ...spread(YELLOW, GREEN), rotate: 90 }, back], /page 2 is rotated/],
   ])('rejects a PDF that %s', async (_, pages, message) => {
@@ -214,9 +265,13 @@ describe('import: Print PDF → Book folder → store', () => {
     await symlink(execPath('pdfinfo'), join(bin, 'pdfinfo'));
     try {
       process.env.PATH = '/nonexistent';
-      await expect(importPrintPdf(join(bookDir, 'print.pdf'), bookDir)).rejects.toThrow(/pdfinfo not found.*brew install poppler/);
+      await expect(importPrintPdf(join(bookDir, 'print.pdf'), bookDir)).rejects.toThrow(
+        /pdfinfo not found.*brew install poppler/,
+      );
       process.env.PATH = bin;
-      await expect(importPrintPdf(join(bookDir, 'print.pdf'), bookDir)).rejects.toThrow(/pdftoppm not found.*brew install poppler/);
+      await expect(importPrintPdf(join(bookDir, 'print.pdf'), bookDir)).rejects.toThrow(
+        /pdftoppm not found.*brew install poppler/,
+      );
     } finally {
       process.env.PATH = path;
     }

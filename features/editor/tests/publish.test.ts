@@ -2,7 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { PUBLISHED_KEY, draftDiffers, folderStorage, readDraftForEdit, readPublished, setSiteText, type Storage } from '@books/books/node';
+import {
+  PUBLISHED_KEY,
+  draftDiffers,
+  folderStorage,
+  readDraftForEdit,
+  readPublished,
+  setSiteText,
+  type Storage,
+} from '@books/books/node';
 import { discard, publish } from '../src/server.ts';
 
 const owner = vi.hoisted(() => ({ email: null as string | null }));
@@ -13,7 +21,10 @@ let content: Storage;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'editor-'));
   content = folderStorage(dir);
-  await content.put(PUBLISHED_KEY, JSON.stringify({ version: 1, siteTitle: { en: 'Placeholder' }, intro: { en: 'Placeholder intro' }, books: [] }));
+  await content.put(
+    PUBLISHED_KEY,
+    JSON.stringify({ version: 1, siteTitle: { en: 'Placeholder' }, intro: { en: 'Placeholder intro' }, books: [] }),
+  );
   await setSiteText(content, { field: 'intro', locale: 'en', value: 'Edited' }, null);
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
@@ -31,7 +42,7 @@ it('an Owner publishes the Draft', async () => {
   expect((await readPublished(content)).intro).toEqual({ en: 'Edited' });
 });
 
-it('an Owner discards the Draft: the published texts and the Draft\'s new ETag come back, so the page needs no reload', async () => {
+it("an Owner discards the Draft: the published texts and the Draft's new ETag come back, so the page needs no reload", async () => {
   owner.email = 'owner@example.com';
   const result = await discard(content);
   expect(result).toEqual({
