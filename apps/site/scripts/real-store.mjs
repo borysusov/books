@@ -17,12 +17,14 @@ for (const file of ['draft.json', 'published.json']) {
   const [doc, mask] = [read(out), read(placeholder)];
   const shelf = (d) => [...d.books].sort((a, b) => a.shelfOrder - b.shelfOrder);
   const masks = shelf(mask);
-  if (masks.length !== doc.books.length) throw new Error(`${file}: ${doc.books.length} real Books, ${masks.length} placeholders`);
+  if (masks.length !== doc.books.length)
+    throw new Error(`${file}: ${doc.books.length} real Books, ${masks.length} placeholders`);
   const books = shelf(doc).map((book, i) => {
     const m = masks[i];
     // the image paths name the slug: /books/<slug>/<hash>-<size>.<ext>
     const own = JSON.parse(JSON.stringify(book).replaceAll(`/books/${book.slug}/`, `/books/${m.slug}/`));
-    if (file === 'published.json') renameSync(join(out, 'public/books', book.slug), join(out, 'public/books', `.${m.slug}`));
+    if (file === 'published.json')
+      renameSync(join(out, 'public/books', book.slug), join(out, 'public/books', `.${m.slug}`));
     return { ...own, ...Object.fromEntries(TEXT.map((k) => [k, m[k]])), id: m.id, shelfOrder: m.shelfOrder };
   });
   // the site's own text (Site title, intro, End note, …): the placeholder's

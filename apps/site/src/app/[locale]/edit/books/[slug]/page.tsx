@@ -32,7 +32,11 @@ async function EditBook({ params }: Pick<PageProps<'/[locale]/edit/books/[slug]'
 
   return (
     <Editor etag={etag} differs={differs} action={saveDraftText} publish={publishDraft} discard={discardDraft}>
-      <BookScreen books={screenBooks(shelf, draft.endNote, true)} start={start} edit={{ email, signOut: signOutOwner.bind(null, locale) }} />
+      <BookScreen
+        books={screenBooks(shelf, draft.endNote, true)}
+        start={start}
+        edit={{ email, signOut: signOutOwner.bind(null, locale) }}
+      />
     </Editor>
   );
 }

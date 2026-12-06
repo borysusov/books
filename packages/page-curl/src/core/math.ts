@@ -128,7 +128,14 @@ export function reachable(g: Vec2, p: Vec2, spine: Spine): Vec2 {
  * Axis from the grab point G and the pointer P (both in the page plane), so that the image of G
  * lands on P. Returns null for "no curl" (P == G or a direction the spine forbids).
  */
-export function axisFromPointer(g: Vec2, pointer: Vec2, rp: RadiusParams, spine: Spine, minR = 0, maxR = Infinity): Axis | null {
+export function axisFromPointer(
+  g: Vec2,
+  pointer: Vec2,
+  rp: RadiusParams,
+  spine: Spine,
+  minR = 0,
+  maxR = Infinity,
+): Axis | null {
   const p = reachable(g, pointer, spine);
   const dx = g.x - p.x;
   const dy = g.y - p.y;
@@ -191,7 +198,12 @@ export function anchorAtEdge(g: Vec2, axis: Axis, w: number, pageH: number, boar
   const { n } = axis;
   const [x1, y0, y1] = [w, -board, pageH + board];
   let e = 0;
-  for (const c of [{ x: 0, y: y0 }, { x: x1, y: y0 }, { x: 0, y: y1 }, { x: x1, y: y1 }]) {
+  for (const c of [
+    { x: 0, y: y0 },
+    { x: x1, y: y0 },
+    { x: 0, y: y1 },
+    { x: x1, y: y1 },
+  ]) {
     e = Math.max(e, (c.x - g.x) * n.x + (c.y - g.y) * n.y);
   }
   if (e < 1e-9) return null;

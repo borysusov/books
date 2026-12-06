@@ -26,7 +26,8 @@ export function openAt(shown: number, count: number, spread: boolean): Open {
 }
 
 /** The Pages shown at `turned` Sheets turned (what the viewer reports), the End card counting as `count`. */
-export const pagesShown = (turned: number, count: number, spread: boolean) => (spread ? Math.min(2 * turned, count) : turned);
+export const pagesShown = (turned: number, count: number, spread: boolean) =>
+  spread ? Math.min(2 * turned, count) : turned;
 
 /** A box, CSS px. */
 export type Box = { w: number; h: number };
@@ -65,7 +66,8 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
  * short of the Board's edge (`pageW` + `board`): the Board would show past it as a strip, and widen when the Cover lands
  * on the left. A narrower Cover (the landscape Book's, ~1%) is widened and its image cropped top and bottom (#295).
  */
-export const coverWidth = (h: number, board: number, coverAspect: number, pageW: number) => Math.max(Math.round((h + 2 * board) * coverAspect), pageW + board);
+export const coverWidth = (h: number, board: number, coverAspect: number, pageW: number) =>
+  Math.max(Math.round((h + 2 * board) * coverAspect), pageW + board);
 
 /** The Cover's rounded corners as the Shelf draws them (`.cover-picture` in the site's CSS), CSS px: at the spine, outside. */
 export const COVER_CORNERS = [2, 6] as const;

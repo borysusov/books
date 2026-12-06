@@ -38,7 +38,9 @@ export default defineConfig({
     { name: 'publish', grep: /@publish/, dependencies: ['site'] },
   ],
   // CI also writes JSON, for the slow-test report in .github/workflows/ci.yml
-  reporter: process.env.CI ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]] : 'list',
+  reporter: process.env.CI
+    ? [['github'], ['list'], ['json', { outputFile: 'playwright-report/results.json' }]]
+    : 'list',
   use: {
     baseURL: `http://localhost:${port}`,
     ...devices['Desktop Chrome'],

@@ -22,7 +22,11 @@ const three = '/en/books/placeholder-three';
 // animated Turn can outlast an assertion's timeout.
 test.use({ reducedMotion: 'reduce' });
 
-const sizes = { phone: { width: 390, height: 844 }, landscape: { width: 844, height: 390 }, desktop: { width: 1280, height: 800 } };
+const sizes = {
+  phone: { width: 390, height: 844 },
+  landscape: { width: 844, height: 390 },
+  desktop: { width: 1280, height: 800 },
+};
 
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
@@ -73,11 +77,16 @@ test('the top bar, the Title rows and the Book; nothing scrolls, every control i
   await expect(page.getByText('In Russian')).toBeVisible();
   for (const control of await page.locator('header :is(a, button):visible, .book-turns button').all()) {
     const box = (await control.boundingBox())!;
-    expect(Math.min(box.width, box.height), await control.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(44);
+    expect(Math.min(box.width, box.height), (await control.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(
+      44,
+    );
   }
   for (const viewport of Object.values(sizes)) {
     await page.setViewportSize(viewport);
-    const [w, h] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+    const [w, h] = await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.scrollHeight,
+    ]);
     expect([w, h]).toEqual([viewport.width, viewport.height]);
   }
 });
@@ -145,7 +154,12 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
   await page.keyboard.press('Shift+Tab');
   await expect(mail).toBeFocused();
   // a click reaches the link through the viewer's drag handling (mailto: itself would leave the browser)
-  await mail.evaluate((a) => a.addEventListener('click', (e) => { e.preventDefault(); a.dataset.clicked = ''; }));
+  await mail.evaluate((a) =>
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      a.dataset.clicked = '';
+    }),
+  );
   await mail.click();
   await expect(mail).toHaveAttribute('data-clicked');
 });
@@ -153,9 +167,15 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
 /** A Book as the web server's store holds it (`E2E_STORE`: the placeholder Books, or on `pnpm e2e:real` the real ones). */
 type Size = { w: number; h: number };
 const stored = (slug: string) =>
-  (JSON.parse(readFileSync(`${process.env.E2E_STORE}/content/published.json`, 'utf8')).books as { slug: string; tone: string; spine?: { colour: string }; cover: Size; pages: Size[] }[]).find(
-    (b) => b.slug === slug,
-  )!;
+  (
+    JSON.parse(readFileSync(`${process.env.E2E_STORE}/content/published.json`, 'utf8')).books as {
+      slug: string;
+      tone: string;
+      spine?: { colour: string };
+      cover: Size;
+      pages: Size[];
+    }[]
+  ).find((b) => b.slug === slug)!;
 const toneOf = (slug: string) => stored(slug).tone;
 
 for (const [name, path, slug, viewport, turns] of [
@@ -174,21 +194,38 @@ for (const [name, path, slug, viewport, turns] of [
         { x: p.x + p.width + b * 0.25, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }, // outer side
         { x: p.x + p.width * 0.25, y: p.y - b * 0.75, width: p.width * 0.5, height: b * 0.5 }, // top
         { x: p.x + p.width * 0.25, y: p.y + p.height + b * 0.25, width: p.width * 0.5, height: b * 0.5 }, // bottom
-        ...(path === two ? [{ x: left - b * 0.75, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }] : []),
+        ...(path === two
+          ? [{ x: left - b * 0.75, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }]
+          : []),
       ];
-      for (const strip of strips) expect(near(await mean(page, strip), board), `Turn ${i + 1}, ${JSON.stringify(strip)}`).toBe(true);
+      for (const strip of strips)
+        expect(near(await mean(page, strip), board), `Turn ${i + 1}, ${JSON.stringify(strip)}`).toBe(true);
       // both Covers have a band along their spine, 14% of their width: the Board takes its colour by the spine, top and
       // bottom, either side of it in a Spread (#208)
       {
         const spineColour = stored(slug).spine!.colour;
         for (const x of [p.x + p.width * 0.02, ...(path === two ? [p.x - p.width * 0.1] : [])])
           for (const y of [p.y - b * 0.75, p.y + p.height + b * 0.25])
-            expect(near(await mean(page, { x, y, width: p.width * 0.08, height: b * 0.5 }), spineColour), `Turn ${i + 1}, spine band at ${x}, ${y}`).toBe(true);
+            expect(
+              near(await mean(page, { x, y, width: p.width * 0.08, height: b * 0.5 }), spineColour),
+              `Turn ${i + 1}, spine band at ${x}, ${y}`,
+            ).toBe(true);
       }
       // one Page's spine is its left edge: the background shows there, not the Board
       // (on a phone the Page fills the screen's width, #211: only the side gutter is left of it)
       const spine = Math.max(0, p.x - b * 0.75);
-      if (path === one) expect(near(await mean(page, { x: spine, y: p.y + p.height * 0.25, width: Math.min(b * 0.5, p.x - spine), height: p.height * 0.5 }), board)).toBe(false);
+      if (path === one)
+        expect(
+          near(
+            await mean(page, {
+              x: spine,
+              y: p.y + p.height * 0.25,
+              width: Math.min(b * 0.5, p.x - spine),
+              height: p.height * 0.5,
+            }),
+            board,
+          ),
+        ).toBe(false);
     }
   });
 }
@@ -204,7 +241,9 @@ const pixels = async (page: Page, box: { x: number; y: number; width: number; he
     c.drawImage(img, 0, 0);
     const d = c.getImageData(0, 0, img.width, img.height).data;
     const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-    return Array.from({ length: img.height }, (_, y) => Array.from({ length: img.width }, (_, x) => [0, 1, 2].map((ch) => lin(d[4 * (y * img.width + x) + ch]!))));
+    return Array.from({ length: img.height }, (_, y) =>
+      Array.from({ length: img.width }, (_, x) => [0, 1, 2].map((ch) => lin(d[4 * (y * img.width + x) + ch]!))),
+    );
   }, png);
 };
 
@@ -224,7 +263,12 @@ const plainPng = (w: number, h: number, rgb: readonly [number, number, number]) 
   head.set([8, 2], 8); // 8-bit RGB
   const row = Buffer.from([0, ...Array.from({ length: 3 * w }, (_, i) => rgb[i % 3]!)]);
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([signature, chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array<Buffer>(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([
+    signature,
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(Buffer.concat(Array<Buffer>(h).fill(row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 };
 
 /**
@@ -235,7 +279,9 @@ const plainPng = (w: number, h: number, rgb: readonly [number, number, number]) 
 const spreadEdges = async (page: Page, hex: string) => {
   const p = await pageBox(page);
   const b = Math.floor(BOARD * p.width);
-  const row = (await pixels(page, { x: p.x - p.width - 3 * b, y: p.y + p.height / 2, width: 2 * p.width + 6 * b, height: 1 }))[0]!;
+  const row = (
+    await pixels(page, { x: p.x - p.width - 3 * b, y: p.y + p.height / 2, width: 2 * p.width + 6 * b, height: 1 })
+  )[0]!;
   const board = row.map((c) => near(c, hex));
   const run = (from: number, step: number) => {
     let i = from;
@@ -246,7 +292,9 @@ const spreadEdges = async (page: Page, hex: string) => {
   };
   const spine = await pixels(page, { x: p.x - 8, y: p.y + p.height * 0.25, width: 16, height: p.height * 0.5 });
   const dpr = spine[0]!.length / 16;
-  const cols = spine[0]!.map((_, x) => spine.reduce((s, r) => s + r[x]!.reduce((a, v) => a + v, 0), 0) / spine.length / 3);
+  const cols = spine[0]!.map(
+    (_, x) => spine.reduce((s, r) => s + r[x]!.reduce((a, v) => a + v, 0), 0) / spine.length / 3,
+  );
   const at = (css: number) => cols[Math.floor((8 + css) * dpr)]!;
   const around = [-8, -7, -6, -5, 5, 6, 7].map(at);
   const base = around.reduce((a, v) => a + v, 0) / around.length;
@@ -256,14 +304,23 @@ const spreadEdges = async (page: Page, hex: string) => {
 
 // 1.25: a zoomed page or a scaled screen puts the spine across a device pixel, where the line showed (#207)
 for (const dpr of [1, 1.25, 2]) {
-  test(`a Spread's Board is as wide on the left as on the right, and nothing marks the spine, at rest and after a Turn, DPR ${dpr} (#207)`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: sizes.desktop, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+  test(`a Spread's Board is as wide on the left as on the right, and nothing marks the spine, at rest and after a Turn, DPR ${dpr} (#207)`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: sizes.desktop,
+      deviceScaleFactor: dpr,
+      reducedMotion: 'reduce',
+    });
     const page = await context.newPage();
     // plain Pages (the placeholders' own border would draw a line at the spine): the Pages' shape, at the copy's size
     await page.route(/\/books\/placeholder-two\/[0-9a-f]+-(\d+)\.(webp|avif)$/, (route) => {
       const long = Number(/-(\d+)\.\w+$/.exec(route.request().url())![1]);
       const { w, h } = stored('placeholder-two').pages[0]!;
-      return route.fulfill({ contentType: 'image/png', body: plainPng(Math.round((long * w) / h), long, [232, 228, 220]) });
+      return route.fulfill({
+        contentType: 'image/png',
+        body: plainPng(Math.round((long * w) / h), long, [232, 228, 220]),
+      });
     });
     await open(page, two, sizes.desktop);
     const hex = endCardColours(toneOf('placeholder-two'))['--end-board'];
@@ -277,7 +334,10 @@ for (const dpr of [1, 1.25, 2]) {
       if (i === 1) {
         // the spine and the Board round it, for the PR's before/after
         const p = await pageBox(page);
-        await page.screenshot({ path: `screenshots/spine-dpr${dpr}.png`, clip: { x: p.x - 24, y: p.y - 24, width: 48, height: 72 } });
+        await page.screenshot({
+          path: `screenshots/spine-dpr${dpr}.png`,
+          clip: { x: p.x - 24, y: p.y - 24, width: 48, height: 72 },
+        });
       }
       await check(`Turn ${i}`, i < 4);
     }
@@ -296,22 +356,40 @@ for (const dpr of [1, 1.25, 2]) {
 // #295: the landscape Book's Cover, in its own shape, is a few px narrower than the Board's outline under it: the Board showed past
 // the closed Cover, and the left Board widened when the Cover landed. Plain images, so the Board's colour shows only where it is.
 for (const dpr of [1, 2]) {
-  test(`the landscape Book shows no Board past the closed Cover, and its Spread's Board is as wide left as right, DPR ${dpr} (#295)`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: sizes.desktop, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+  test(`the landscape Book shows no Board past the closed Cover, and its Spread's Board is as wide left as right, DPR ${dpr} (#295)`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: sizes.desktop,
+      deviceScaleFactor: dpr,
+      reducedMotion: 'reduce',
+    });
     const page = await context.newPage();
     await page.route(/\/books\/placeholder-three\/[0-9a-f]+-(\d+)w?\.(webp|avif)$/, (route) => {
       const long = Number(/-(\d+)w?\.\w+$/.exec(route.request().url())![1]);
       const { w, h } = stored('placeholder-three').pages[0]!;
-      return route.fulfill({ contentType: 'image/png', body: plainPng(long, Math.round((long * h) / w), [232, 228, 220]) });
+      return route.fulfill({
+        contentType: 'image/png',
+        body: plainPng(long, Math.round((long * h) / w), [232, 228, 220]),
+      });
     });
     await open(page, three, sizes.desktop);
     const hex = endCardColours(toneOf('placeholder-three'))['--end-board'];
     /** Columns (device px) right of the closed Cover's right edge, down its middle half, mostly in the Board's colour. */
     const boardRightOfCover = async (at: string) => {
-      const c = (await page.locator('.book-closed picture, .book-still .face-cover').filter({ visible: true }).first().boundingBox())!;
+      const c = (await page
+        .locator('.book-closed picture, .book-still .face-cover')
+        .filter({ visible: true })
+        .first()
+        .boundingBox())!;
       const px = await pixels(page, { x: c.x + c.width, y: c.y + c.height * 0.25, width: 8, height: c.height * 0.5 });
       const columns = px[0]!.map((_, x) => px.map((r) => r[x]!));
-      expect.soft(columns.filter((col) => col.filter((p) => near(p, hex)).length > col.length / 2).length, `Board right of the closed Cover, ${at}`).toBe(0);
+      expect
+        .soft(
+          columns.filter((col) => col.filter((p) => near(p, hex)).length > col.length / 2).length,
+          `Board right of the closed Cover, ${at}`,
+        )
+        .toBe(0);
     };
     const spread = async (at: string) => {
       const e = await spreadEdges(page, hex);
@@ -389,7 +467,9 @@ test('the counter follows each click on ›, before the Sheet lands', async ({ p
 
 // #195: the canvas is see-through where no Sheet lies yet (the left of a Spread while the Cover Turns), so the still
 // image under it must not show the Page the Turn is heading for
-test('while a Sheet is in flight the still image under the canvas is hidden, from the frame the Turn is counted', async ({ page }) => {
+test('while a Sheet is in flight the still image under the canvas is hidden, from the frame the Turn is counted', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, two);
   await expect(counter(page)).toContainText('1 / ');
@@ -398,7 +478,9 @@ test('while a Sheet is in flight the still image under the canvas is hidden, fro
     w.seen = [];
     const tick = () => {
       const counted = !!document.querySelector('.book-counter:not(:empty)')?.textContent?.startsWith('2 /');
-      const still = [...document.querySelectorAll('.book-still, .book-closed')].some((e) => e.checkVisibility({ visibilityProperty: true }));
+      const still = [...document.querySelectorAll('.book-still, .book-closed')].some((e) =>
+        e.checkVisibility({ visibilityProperty: true }),
+      );
       w.seen.push({ counted, still });
       requestAnimationFrame(tick);
     };
@@ -416,7 +498,9 @@ for (const [kind, title, viewport] of [
   ['a Book on a phone', 'Книга-заглушка', sizes.phone],
   ['a Book on a desktop', 'Кніга-заглушка', sizes.desktop],
 ] as const) {
-  test(`opening ${kind} from the Shelf with slow Page images never shows the End card before the counter`, async ({ page }) => {
+  test(`opening ${kind} from the Shelf with slow Page images never shows the End card before the counter`, async ({
+    page,
+  }) => {
     await page.setViewportSize(viewport);
     // every frame until the counter shows "1 /": is an End card on screen?
     await page.addInitScript(() => {
@@ -442,7 +526,9 @@ for (const [kind, title, viewport] of [
   });
 }
 
-test('turning onto the last Sheet disables › and shows the End card before it lands; turning back re-enables ›', async ({ page }) => {
+test('turning onto the last Sheet disables › and shows the End card before it lands; turning back re-enables ›', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   for (let i = 0; i < 3; i++) await next(page).click();
@@ -460,7 +546,9 @@ for (const [name, path, viewport, past, second] of [
   ['phone', one, sizes.phone, 0.1, '2 / 8'],
   ['desktop', two, sizes.desktop, -0.4, '2 / 5'], // past the spine, over the left Page
 ] as const) {
-  test(`${name}: a drag from the middle of the Page past the middle Turns, a short one springs back`, async ({ page }) => {
+  test(`${name}: a drag from the middle of the Page past the middle Turns, a short one springs back`, async ({
+    page,
+  }) => {
     test.slow(); // two animated drags in CI's software WebGL
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, path, viewport);
@@ -493,7 +581,9 @@ test('a corner dragged over the Title rows is drawn there', async ({ page }) => 
   await page.mouse.up();
 });
 
-test('a click on the back link, over the canvas that covers the screen (#70), returns to the home screen', async ({ page }) => {
+test('a click on the back link, over the canvas that covers the screen (#70), returns to the home screen', async ({
+  page,
+}) => {
   await open(page, one, sizes.phone);
   await page.getByRole('link', { name: en.Book.back }).click();
   await expect(page).toHaveURL(/\/en$/);
@@ -510,14 +600,21 @@ test('reduced motion: a Turn is an instant change', async ({ page }) => {
   await expect(counter(page)).toContainText('2 / 5');
 });
 
-test('the language switcher changes only the text: the Book, its canvas and its Page or End card stay as they are', async ({ page }) => {
+test('the language switcher changes only the text: the Book, its canvas and its Page or End card stay as they are', async ({
+  page,
+}) => {
   await open(page, one);
   await next(page).click();
   await expect(counter(page)).toContainText('2 / 5');
   // the Screen and the curl's canvas now; a switch that rebuilt them (a navigation, #188) would leave these behind
-  const mark = () => page.evaluate(() => document.querySelectorAll('main, canvas').forEach((e) => Object.assign(e, { kept: true })));
+  const mark = () =>
+    page.evaluate(() => document.querySelectorAll('main, canvas').forEach((e) => Object.assign(e, { kept: true })));
   const kept = () =>
-    page.evaluate(() => ['main', 'canvas'].map((s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility()).every((e) => 'kept' in e)));
+    page.evaluate(() =>
+      ['main', 'canvas'].map((s) =>
+        [...document.querySelectorAll(s)].filter((e) => e.checkVisibility()).every((e) => 'kept' in e),
+      ),
+    );
   const switchTo = async (locale: 'pl' | 'en') => {
     await page.getByRole('button', { name: /: / }).click();
     await page.getByRole('menuitem', { name: endonyms[locale], exact: true }).click();
@@ -551,13 +648,22 @@ test('ⓘ opens the Book info in the Site language; keys do not Turn while it is
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('ArrowRight');
   // a Turn would show within a few frames (reduced motion)
-  await page.evaluate(() => new Promise((r) => { let n = 5; const f = () => (--n ? requestAnimationFrame(f) : setTimeout(r)); requestAnimationFrame(f); }));
+  await page.evaluate(
+    () =>
+      new Promise((r) => {
+        let n = 5;
+        const f = () => (--n ? requestAnimationFrame(f) : setTimeout(r));
+        requestAnimationFrame(f);
+      }),
+  );
   await expect(counter(page)).toHaveText(steps!);
   await page.keyboard.press('Escape');
   await expect(info).toBeHidden();
 });
 
-test('the Book info is a box in the middle of the Screen over a white veil: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({ page }) => {
+test('the Book info is a box in the middle of the Screen over a white veil: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({
+  page,
+}) => {
   await page.setViewportSize(sizes.desktop);
   await page.goto('/en');
   const intro = await page.locator('main > p').evaluate((p) => parseFloat(getComputedStyle(p).maxWidth));
@@ -567,7 +673,9 @@ test('the Book info is a box in the middle of the Screen over a white veil: the 
   const info = page.getByRole('dialog', { name: 'Ещё одна заглушка' });
   await expect(info).toBeVisible();
   await expectCentredOverVeil(page, sizes.desktop);
-  const rows = ['Ещё одна заглушка', 'Placeholder Book 3', 'In Russian', 'A placeholder Book for development.'].map((t) => info.getByText(t, { exact: true }));
+  const rows = ['Ещё одна заглушка', 'Placeholder Book 3', 'In Russian', 'A placeholder Book for development.'].map(
+    (t) => info.getByText(t, { exact: true }),
+  );
   const boxes = await Promise.all(rows.map(async (r) => (await r.boundingBox())!));
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
   for (const b of boxes) expect(b.width).toBeLessThanOrEqual(intro);
@@ -640,8 +748,14 @@ for (const size of ['phone', 'desktop'] as const) {
     const left = size === 'phone' ? p.x : p.x - p.width;
     const edge = (x: number) => ({ x: x - 16, y: p.y + p.height / 2 - 24, width: 32, height: 48 });
     await page.screenshot({ path: `screenshots/landscape-open-${size}.png` });
-    await page.screenshot({ path: `screenshots/landscape-open-left-edge-${size}.png`, clip: edge(left - Math.floor(BOARD * p.width)) });
-    await page.screenshot({ path: `screenshots/landscape-open-right-edge-${size}.png`, clip: edge(p.x + p.width + Math.floor(BOARD * p.width)) });
+    await page.screenshot({
+      path: `screenshots/landscape-open-left-edge-${size}.png`,
+      clip: edge(left - Math.floor(BOARD * p.width)),
+    });
+    await page.screenshot({
+      path: `screenshots/landscape-open-right-edge-${size}.png`,
+      clip: edge(p.x + p.width + Math.floor(BOARD * p.width)),
+    });
     await prev(page).dispatchEvent('click'); // on a phone ‹ is there for screen readers only (#211)
     await expect(counter(page)).toContainText('1 /');
     await frames(page);
@@ -673,27 +787,39 @@ for (const size of ['phone', 'desktop'] as const) {
 /** A Page-sized area's colours on an n×n grid (inset from the edges), in linear light, from a screenshot. */
 const grid = async (page: Page, box: { x: number; y: number; width: number; height: number }, n = 24) => {
   const inset = 0.05;
-  const clip = { x: box.x + box.width * inset, y: box.y + box.height * inset, width: box.width * (1 - 2 * inset), height: box.height * (1 - 2 * inset) };
+  const clip = {
+    x: box.x + box.width * inset,
+    y: box.y + box.height * inset,
+    width: box.width * (1 - 2 * inset),
+    height: box.height * (1 - 2 * inset),
+  };
   const png = (await page.screenshot({ clip })).toString('base64');
-  return page.evaluate(async ([png, n]) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${png}`;
-    await img.decode();
-    const c = new OffscreenCanvas(n, n).getContext('2d')!;
-    c.drawImage(img, 0, 0, n, n);
-    const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-    return Array.from(c.getImageData(0, 0, n, n).data, lin).filter((_, i) => i % 4 !== 3);
-  }, [png, n] as const);
+  return page.evaluate(
+    async ([png, n]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = new OffscreenCanvas(n, n).getContext('2d')!;
+      c.drawImage(img, 0, 0, n, n);
+      const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return Array.from(c.getImageData(0, 0, n, n).data, lin).filter((_, i) => i % 4 !== 3);
+    },
+    [png, n] as const,
+  );
 };
-const mirror = (g: number[], n = 24) => g.map((_, i) => {
-  const [px, ch] = [Math.floor(i / 3), i % 3];
-  return g[3 * (Math.floor(px / n) * n + (n - 1 - (px % n))) + ch]!;
-});
+const mirror = (g: number[], n = 24) =>
+  g.map((_, i) => {
+    const [px, ch] = [Math.floor(i / 3), i % 3];
+    return g[3 * (Math.floor(px / n) * n + (n - 1 - (px % n))) + ch]!;
+  });
 /** Resolves after the next two animation frames: one the viewer draws in, one after it. */
-const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const frames = (page: Page) =>
+  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const meanDiff = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]!), 0) / a.length;
 
-test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({ page }) => {
+test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({
+  page,
+}) => {
   await open(page, two); // Cover + 6 Pages: the last Sheet has a front only
   for (let i = 0; i < 3; i++) await next(page).click();
   await expect(counter(page)).toContainText('4 / 5');
@@ -719,7 +845,9 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.002);
 });
 
-test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover keeps its own unless that falls short of the Board (#154, #198, #295)', async ({ page }) => {
+test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover keeps its own unless that falls short of the Board (#154, #198, #295)', async ({
+  page,
+}) => {
   // landscape Pages and a squarer Cover, as a Print PDF Cover with a turn-in comes out of the import
   const { cover, pages } = stored('placeholder-three');
   const pageAspect = pages[0]!.w / pages[0]!.h;
@@ -761,7 +889,11 @@ for (const size of ['phone', 'desktop'] as const) {
     await page.mouse.move(box.x + box.width * 0.95, y);
     await page.mouse.down();
     // CI checks only the shadow at 'low': the other poses and the screenshots are for a PR's before/after (#276)
-    const poses = [['low', 0.6], ['upright', 0.1], ['over', -0.5]] as const;
+    const poses = [
+      ['low', 0.6],
+      ['upright', 0.1],
+      ['over', -0.5],
+    ] as const;
     for (const [at, to] of process.env.CI ? poses.slice(0, 1) : poses) {
       await page.mouse.move(box.x + box.width * to, y, { steps: 3 });
       await frames(page);

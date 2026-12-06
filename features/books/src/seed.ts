@@ -1,7 +1,17 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { bookJsonSchema, manifestSchema, siteJsonSchema, storedManifestSchema, previewPageLimit, referencedKeys, type Book, type Manifest, type SiteJson } from './manifest.ts';
+import {
+  bookJsonSchema,
+  manifestSchema,
+  siteJsonSchema,
+  storedManifestSchema,
+  previewPageLimit,
+  referencedKeys,
+  type Book,
+  type Manifest,
+  type SiteJson,
+} from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
 import { mainColour, multiply, processImage, spineBand } from './images.ts';
 import { openStore } from './r2.ts';
@@ -32,7 +42,12 @@ const SITE_TEXT = {
     pl: 'Każda książka została najpierw narysowana i napisana, a potem wydrukowana w twardej oprawie.',
     en: 'Each Book was drawn and written first, then printed as a hardcover.',
   },
-  copyright: { ru: '© Издательство · Автор', be: '© Выдавецтва · Аўтар', pl: '© Wydawnictwo · Autor', en: '© Publisher · Author' },
+  copyright: {
+    ru: '© Издательство · Автор',
+    be: '© Выдавецтва · Аўтар',
+    pl: '© Wydawnictwo · Autor',
+    en: '© Publisher · Author',
+  },
   podcasts: { ru: 'Подкасты ↗', be: 'Падкасты ↗', pl: 'Podcasty ↗', en: 'Podcasts ↗' },
 };
 
@@ -48,7 +63,9 @@ const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =
     podcastsUrl: site.podcastsUrl,
     books: books.map((b) => {
       const stored = doc.books.find((s) => s.slug === b.slug);
-      return stored ? { ...b, title: stored.title, titleTranslation: stored.titleTranslation, description: stored.description } : b;
+      return stored
+        ? { ...b, title: stored.title, titleTranslation: stored.titleTranslation, description: stored.description }
+        : b;
     }),
   });
 
@@ -57,7 +74,9 @@ const write = (content: Storage, key: string, doc: Manifest) => content.put(key,
 /** `<originals>/site.json`, the site-wide settings; none when the file is missing. */
 async function readSiteJson(originalsDir: string): Promise<SiteJson> {
   const file = join(originalsDir, 'site.json');
-  const raw = await readFile(file, 'utf8').catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? '{}' : Promise.reject(e)));
+  const raw = await readFile(file, 'utf8').catch((e: NodeJS.ErrnoException) =>
+    e.code === 'ENOENT' ? '{}' : Promise.reject(e),
+  );
   const parsed = siteJsonSchema.safeParse(JSON.parse(raw));
   if (!parsed.success) throw new Error(`invalid ${file}:\n${z.prettifyError(parsed.error)}`);
   return parsed.data;
@@ -73,7 +92,10 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
   // An old store's documents have no site title yet: read them as stored, and `withStoreText` fills it.
-  const [published, draft] = [await readPublished(content, storedManifestSchema), await readDraft(content, storedManifestSchema)];
+  const [published, draft] = [
+    await readPublished(content, storedManifestSchema),
+    await readDraft(content, storedManifestSchema),
+  ];
   const updatedAt = new Date().toISOString();
   const site = await readSiteJson(originalsDir);
   const books: Book[] = [];
@@ -91,14 +113,19 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
   const missing = [...new Set([...published.books, ...draft.books].map((b) => b.slug))].filter((s) => !imported.has(s));
   if (missing.length) throw new Error(`the store has Books with no folder in ${originalsDir}: ${missing.join(', ')}`);
 
-  for (const { dir, details: { paperTint, ...details } } of folders) {
+  for (const {
+    dir,
+    details: { paperTint, ...details },
+  } of folders) {
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
     const read = (file: string) => readFile(join(dir, 'pages', file));
-    const image = async (file: string, id: string, thumbs = false) => processImage(await read(file), { id, slug: details.slug, store: publicStore, thumbs, tint: paperTint });
+    const image = async (file: string, id: string, thumbs = false) =>
+      processImage(await read(file), { id, slug: details.slug, store: publicStore, thumbs, tint: paperTint });
 
     const pages = [];
-    for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) pages.push(await image(f, `p${n + 1}`));
+    for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries())
+      pages.push(await image(f, `p${n + 1}`));
     const original = await read(coverFile);
     // Tone and spine band as the tinted Cover shows them: found on the Original, then multiplied by the tint.
     const main = await mainColour(original);
@@ -106,16 +133,25 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
     const tone = tinted(main);
     const spine = band && { ...band, colour: tinted(band.colour) };
-    books.push({ ...details, cover: await image(coverFile, 'cover', true), pages, updatedAt, tone, ...(spine && { spine }) });
+    books.push({
+      ...details,
+      cover: await image(coverFile, 'cover', true),
+      pages,
+      updatedAt,
+      tone,
+      ...(spine && { spine }),
+    });
   }
 
   const next = withStoreText(published, books, site);
   await write(content, PUBLISHED_KEY, next);
   await write(content, DRAFT_KEY, withStoreText(draft, books, site));
   const kept = referencedKeys(next);
-  for (const key of new Set([...referencedKeys(published), ...referencedKeys(draft)])) if (!kept.has(key)) await publicStore.delete(key);
+  for (const key of new Set([...referencedKeys(published), ...referencedKeys(draft)]))
+    if (!kept.has(key)) await publicStore.delete(key);
   console.log(`published ${books.length} Books, ${(await publicStore.list()).length} public files, to ${storeDir}`);
 
   const stray = await unreferencedPublicFiles(content, publicStore);
-  if (stray.length) throw new Error(`public store holds files the published manifest does not reference:\n${stray.join('\n')}`);
+  if (stray.length)
+    throw new Error(`public store holds files the published manifest does not reference:\n${stray.join('\n')}`);
 }

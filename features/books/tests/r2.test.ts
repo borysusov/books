@@ -6,7 +6,10 @@ const creds = { accountId: 'acc', accessKeyId: 'key', secretAccessKey: 'secret' 
 const base = 'https://acc.r2.cloudflarestorage.com/bucket';
 const sent: Request[] = [];
 const answer = (...responses: Response[]) =>
-  vi.stubGlobal('fetch', async (req: Request) => (sent.push(req), responses.shift() ?? new Response(null, { status: 500 })));
+  vi.stubGlobal(
+    'fetch',
+    async (req: Request) => (sent.push(req), responses.shift() ?? new Response(null, { status: 500 })),
+  );
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -16,7 +19,10 @@ afterEach(() => {
 describe('an R2 bucket as a Storage', () => {
   it('puts a Web copy with its type and the cache header, signed', async () => {
     answer(new Response(null, { status: 200 }));
-    await r2Storage('bucket', creds, { cacheControl: 'public, max-age=31536000, immutable' }).put('books/a/1-1024.avif', Buffer.from('x'));
+    await r2Storage('bucket', creds, { cacheControl: 'public, max-age=31536000, immutable' }).put(
+      'books/a/1-1024.avif',
+      Buffer.from('x'),
+    );
     const [req] = sent;
     expect(req!.method).toBe('PUT');
     expect(req!.url).toBe(`${base}/books/a/1-1024.avif`);
@@ -45,7 +51,9 @@ describe('an R2 bucket as a Storage', () => {
     const page = (keys: string[], next?: string) =>
       new Response(
         `<ListBucketResult>${keys.map((k) => `<Contents><Key>${k}</Key></Contents>`).join('')}` +
-          (next ? `<IsTruncated>true</IsTruncated><NextContinuationToken>${next}</NextContinuationToken>` : '<IsTruncated>false</IsTruncated>') +
+          (next
+            ? `<IsTruncated>true</IsTruncated><NextContinuationToken>${next}</NextContinuationToken>`
+            : '<IsTruncated>false</IsTruncated>') +
           '</ListBucketResult>',
       );
     answer(page(['books/b/2.webp'], 't&amp;1'), page(['books/a/1&amp;.webp']));
@@ -56,7 +64,9 @@ describe('an R2 bucket as a Storage', () => {
 
   it('refuses a key that would leave the bucket', async () => {
     answer();
-    await expect(r2Storage('bucket', creds).get('books/../../books-private/published.json')).rejects.toThrow(/bad storage key/);
+    await expect(r2Storage('bucket', creds).get('books/../../books-private/published.json')).rejects.toThrow(
+      /bad storage key/,
+    );
     expect(sent).toEqual([]);
   });
 

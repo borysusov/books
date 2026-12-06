@@ -15,7 +15,14 @@ const counter = (page: Page) => page.locator('.book-counter:visible');
  */
 const landed = (page: Page) => expect(page.locator('.cube')).toHaveCount(0, { timeout: 20_000 });
 
-type Run = { groups: { name: string; from: string | undefined; to: string | undefined }[]; finished: boolean; startedAt: number; finishedAt?: number; closedW?: number; closed?: { w: number; h: number; radius: string } };
+type Run = {
+  groups: { name: string; from: string | undefined; to: string | undefined }[];
+  finished: boolean;
+  startedAt: number;
+  finishedAt?: number;
+  closedW?: number;
+  closed?: { w: number; h: number; radius: string };
+};
 
 /** Records every View Transition the page starts: its groups (with their first and last width) once it is ready. */
 const recordTransitions = (page: Page) =>
@@ -41,7 +48,9 @@ const recordTransitions = (page: Page) =>
         const r = e?.getBoundingClientRect();
         return r && { w: r.width, h: r.height, radius: getComputedStyle(e!).borderTopRightRadius };
       };
-      void t.finished.finally(() => Object.assign(run, { finished: true, finishedAt: performance.now(), closedW: closed()?.w, closed: closed() }));
+      void t.finished.finally(() =>
+        Object.assign(run, { finished: true, finishedAt: performance.now(), closedW: closed()?.w, closed: closed() }),
+      );
       return t;
     };
   });
@@ -61,7 +70,9 @@ const recordTurn = (page: Page) =>
     const w = window as unknown as { turnAt?: number };
     let shown = false;
     new MutationObserver(() => {
-      const now = [...document.querySelectorAll<HTMLElement>('.book-closed')].some((e) => e.checkVisibility({ visibilityProperty: true }));
+      const now = [...document.querySelectorAll<HTMLElement>('.book-closed')].some((e) =>
+        e.checkVisibility({ visibilityProperty: true }),
+      );
       if (shown && !now) w.turnAt ??= performance.now();
       shown = now;
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
@@ -98,7 +109,8 @@ test('a direct visit to a Book URL has no Opening', async ({ page }) => {
   await expect(page.locator('.book-closed')).toHaveCount(0); // and no Cover copy but the curl's
 });
 
-const back = (page: Page) => transition(page, () => page.getByRole('link', { name: en.Book.back }).locator('visible=true').click());
+const back = (page: Page) =>
+  transition(page, () => page.getByRole('link', { name: en.Book.back }).locator('visible=true').click());
 
 test('going back shrinks the closed Book into its thumbnail, the current one after a Switch', async ({ page }) => {
   await recordTransitions(page);
@@ -119,7 +131,9 @@ test('going back shrinks the closed Book into its thumbnail, the current one aft
   expect(run.groups.map((g) => g.name)).not.toContain(`cover-${one.slug}`);
 });
 
-test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, and the Book lands on the first Page', async ({ page }) => {
+test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, and the Book lands on the first Page', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await recordTransitions(page);
   await page.goto('/en');
@@ -139,7 +153,9 @@ test('without View Transitions support a Cover is plain navigation', async ({ pa
   await expect(counter(page)).toHaveText(/^2 \/ 5/);
 });
 
-test('the Opening starts on the click, no WebGL set-up runs during it (#157), and the Cover Turns as it lands (#239)', async ({ page }) => {
+test('the Opening starts on the click, no WebGL set-up runs during it (#157), and the Cover Turns as it lands (#239)', async ({
+  page,
+}) => {
   await recordTransitions(page);
   // when each WebGL context is made: the curl's set-up is a long task that would freeze the animation; it is made on
   // the Shelf (warmUp)
@@ -155,7 +171,11 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
   await recordTurn(page);
   // the Book screen's own request: the Shelf's prefetches (`next-router-prefetch`) may still be on their way
   const requests: string[] = [];
-  page.on('request', (r) => r.url().includes(`/books/${one.slug}?_rsc`) && !r.headers()['next-router-prefetch'] && requests.push(r.url()));
+  page.on(
+    'request',
+    (r) =>
+      r.url().includes(`/books/${one.slug}?_rsc`) && !r.headers()['next-router-prefetch'] && requests.push(r.url()),
+  );
   await page.goto('/en');
   await hydrated(page);
   const run = await open(page, one.title);
@@ -171,7 +191,9 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
   expect(turnAt - run.finishedAt!).toBeLessThan(await frameBudget(page, 60));
 });
 
-test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195)', async ({ page }) => {
+test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195)', async ({
+  page,
+}) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -212,7 +234,10 @@ test('reopening a Book from the Shelf shows no End card on the way (#157)', asyn
     const w = window as unknown as { endSeen: boolean };
     w.endSeen = false;
     const tick = () => {
-      if (document.documentElement.matches(':active-view-transition')) w.endSeen ||= [...document.querySelectorAll('.end-card')].some((e) => e.checkVisibility({ visibilityProperty: true }));
+      if (document.documentElement.matches(':active-view-transition'))
+        w.endSeen ||= [...document.querySelectorAll('.end-card')].some((e) =>
+          e.checkVisibility({ visibilityProperty: true }),
+        );
       requestAnimationFrame(tick);
     };
     tick();
@@ -222,9 +247,12 @@ test('reopening a Book from the Shelf shows no End card on the way (#157)', asyn
   expect(await page.evaluate(() => (window as unknown as { endSeen: boolean }).endSeen)).toBe(false);
 });
 
-const heading = (page: Page, title: string) => page.getByRole('heading', { level: 1, name: title }).locator('visible=true');
+const heading = (page: Page, title: string) =>
+  page.getByRole('heading', { level: 1, name: title }).locator('visible=true');
 
-test('a tap on Cover N opens Book N: after load, after returning from a Book, and after a Switch there (#209)', async ({ page }) => {
+test('a tap on Cover N opens Book N: after load, after returning from a Book, and after a Switch there (#209)', async ({
+  page,
+}) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -266,11 +294,18 @@ for (const size of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
 ]) {
-  test(`at ${size.width}×${size.height} the Shelf preloads, after its own images, the Pages each Cover Turn shows, as the copies the viewer loads (#241)`, async ({ page }) => {
+  test(`at ${size.width}×${size.height} the Shelf preloads, after its own images, the Pages each Cover Turn shows, as the copies the viewer loads (#241)`, async ({
+    page,
+  }) => {
     await page.setViewportSize(size);
     const asked: { url: string; onShelf: boolean }[] = [];
     let onShelf = true;
-    page.on('request', (r) => /\/books\/placeholder-[a-z]+\/[0-9a-f]+-\d+\.(webp|avif)$/.test(r.url()) && asked.push({ url: new URL(r.url()).pathname, onShelf }));
+    page.on(
+      'request',
+      (r) =>
+        /\/books\/placeholder-[a-z]+\/[0-9a-f]+-\d+\.(webp|avif)$/.test(r.url()) &&
+        asked.push({ url: new URL(r.url()).pathname, onShelf }),
+    );
     await page.goto('/en');
     await hydrated(page);
     // the Covers and the first Pages: the Shelf shows only Covers, so a Page image is the preload
@@ -280,11 +315,19 @@ for (const size of [
 
     // the Shelf's own Cover images were in before the first preload started
     const order = await page.evaluate(() => {
-      const shelf = new Set([...document.querySelectorAll<HTMLImageElement>('.shelf img')].map((i) => new URL(i.currentSrc).pathname));
-      const entries = performance.getEntriesByType('resource').filter((e) => /\/books\//.test(e.name)) as PerformanceResourceTiming[];
+      const shelf = new Set(
+        [...document.querySelectorAll<HTMLImageElement>('.shelf img')].map((i) => new URL(i.currentSrc).pathname),
+      );
+      const entries = performance
+        .getEntriesByType('resource')
+        .filter((e) => /\/books\//.test(e.name)) as PerformanceResourceTiming[];
       const own = entries.filter((e) => shelf.has(new URL(e.name).pathname));
       const preload = entries.filter((e) => !shelf.has(new URL(e.name).pathname));
-      return { ownEnd: Math.max(...own.map((e) => e.responseEnd)), preloadStart: Math.min(...preload.map((e) => e.startTime)), own: own.length };
+      return {
+        ownEnd: Math.max(...own.map((e) => e.responseEnd)),
+        preloadStart: Math.min(...preload.map((e) => e.startTime)),
+        own: own.length,
+      };
     });
     expect(order.own).toBeGreaterThanOrEqual(2);
     expect(order.preloadStart).toBeGreaterThanOrEqual(order.ownEnd);
@@ -297,19 +340,31 @@ for (const size of [
     const preloaded = new Set(pageImages(one.slug).map((a) => a.url));
     const hash = (url: string) => url.split('/').pop()!.split('-')[0];
     const hashes = new Set([...preloaded].map(hash));
-    expect(asked.filter((a) => !a.onShelf && hashes.has(hash(a.url)) && !preloaded.has(a.url)).map((a) => a.url)).toEqual([]);
+    expect(
+      asked.filter((a) => !a.onShelf && hashes.has(hash(a.url)) && !preloaded.has(a.url)).map((a) => a.url),
+    ).toEqual([]);
   });
 }
 
-test('on a slow connection, after the Shelf has been idle a moment, the Cover still Turns as it lands (#241)', async ({ page }) => {
+test('on a slow connection, after the Shelf has been idle a moment, the Cover still Turns as it lands (#241)', async ({
+  page,
+}) => {
   await recordTransitions(page);
   await recordTurn(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 600, downloadThroughput: -1, uploadThroughput: -1 });
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 600,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
   // the Shelf idle a moment: its Covers (AVIF) are in, and the first Pages' web copies (WebP), when it preloads them
   const webp: string[] = [];
-  page.on('requestfinished', (r) => r.url().includes(`/books/${one.slug}/`) && r.url().endsWith('.webp') && webp.push(r.url()));
+  page.on(
+    'requestfinished',
+    (r) => r.url().includes(`/books/${one.slug}/`) && r.url().endsWith('.webp') && webp.push(r.url()),
+  );
   const data = new Set<string>(); // the Book's prefetched segments, by URL
   page.on('requestfinished', (r) => r.url().includes(`/books/${one.slug}?_rsc`) && data.add(r.url()));
   // ms since the last request other than a prefetch started or ended; 0 while one is on its way

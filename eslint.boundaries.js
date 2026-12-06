@@ -13,7 +13,12 @@ function packageRoot(file) {
 }
 
 const noRelativeCrossPackage = {
-  meta: { type: 'problem', messages: { cross: 'Do not reach into another package with a relative path; depend on it and import its public entry point.' } },
+  meta: {
+    type: 'problem',
+    messages: {
+      cross: 'Do not reach into another package with a relative path; depend on it and import its public entry point.',
+    },
+  },
   create(context) {
     const own = packageRoot(context.filename);
     const check = (node) => {
@@ -21,16 +26,27 @@ const noRelativeCrossPackage = {
       if (typeof spec !== 'string' || !spec.startsWith('.')) return;
       const target = packageRoot(resolve(dirname(context.filename), spec, 'x'));
       // the workspace root holds only shared config (this file, tsconfig.base.json), not a package's internals
-      if (target !== own && !existsSync(resolve(target, 'pnpm-workspace.yaml'))) context.report({ node: node.source, messageId: 'cross' });
+      if (target !== own && !existsSync(resolve(target, 'pnpm-workspace.yaml')))
+        context.report({ node: node.source, messageId: 'cross' });
     };
-    return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check, ImportExpression: check };
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+      ImportExpression: check,
+    };
   },
 };
 
 // UI building blocks come from @books/ui (ADR-0006): outside packages/ui, no native select, dialog or popover.
 const HAND_ROLLED = new Set(['select', 'dialog', 'popover', 'popoverTarget', 'popovertarget', 'popoverTargetAction']);
 const uiFromBooksUi = {
-  meta: { type: 'problem', messages: { ui: '"{{name}}" makes a hand-rolled control; use the component from @books/ui, or add it there with the shadcn CLI (ADR-0006, AGENTS.md "UI components").' } },
+  meta: {
+    type: 'problem',
+    messages: {
+      ui: '"{{name}}" makes a hand-rolled control; use the component from @books/ui, or add it there with the shadcn CLI (ADR-0006, AGENTS.md "UI components").',
+    },
+  },
   create(context) {
     if (context.filename.replaceAll('\\', '/').includes('/packages/ui/')) return {};
     const report = (node, name) => context.report({ node, messageId: 'ui', data: { name } });
@@ -46,7 +62,9 @@ const uiFromBooksUi = {
 };
 
 export default {
-  plugins: { boundaries: { rules: { 'no-relative-cross-package': noRelativeCrossPackage, 'ui-from-books-ui': uiFromBooksUi } } },
+  plugins: {
+    boundaries: { rules: { 'no-relative-cross-package': noRelativeCrossPackage, 'ui-from-books-ui': uiFromBooksUi } },
+  },
   rules: {
     'boundaries/no-relative-cross-package': 'error',
     'boundaries/ui-from-books-ui': 'error',

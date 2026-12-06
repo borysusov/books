@@ -12,5 +12,7 @@ export async function GET(_: Request, { params }: RouteContext<'/books/[...key]'
       })
     : null;
   if (!body) return new Response(null, { status: 404 });
-  return new Response(new Uint8Array(body), { headers: { 'content-type': type!, 'cache-control': 'public, max-age=31536000, immutable' } });
+  return new Response(new Uint8Array(body), {
+    headers: { 'content-type': type!, 'cache-control': 'public, max-age=31536000, immutable' },
+  });
 }

@@ -12,7 +12,11 @@ vi.mock('openid-client', async (importOriginal) => {
     ...real,
     discovery: async (_: URL, clientId: string, clientSecret: string) => {
       const config = new real.Configuration(
-        { issuer: google.issuer, authorization_endpoint: `${google.issuer}/auth`, token_endpoint: `${google.issuer}/token` },
+        {
+          issuer: google.issuer,
+          authorization_endpoint: `${google.issuer}/auth`,
+          token_endpoint: `${google.issuer}/token`,
+        },
         clientId,
         clientSecret,
       );
@@ -31,7 +35,8 @@ const jar = vi.hoisted(() => new Map<string, { value: string; maxAge?: number }>
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)!.value } : undefined),
-    set: (name: string, value: string, options: { maxAge?: number }) => jar.set(name, { value, maxAge: options.maxAge }),
+    set: (name: string, value: string, options: { maxAge?: number }) =>
+      jar.set(name, { value, maxAge: options.maxAge }),
   }),
 }));
 vi.mock('next/server', async (importOriginal) => ({ ...(await importOriginal<object>()), connection: async () => {} }));
@@ -67,7 +72,12 @@ describe('getOwner', () => {
   });
 
   test('forged cookie → null', async () => {
-    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com', signedInAt: Date.now() }, 'another-secret-another-secret-another-1') });
+    jar.set(SESSION_COOKIE, {
+      value: await seal(
+        { email: 'owner@example.com', signedInAt: Date.now() },
+        'another-secret-another-secret-another-1',
+      ),
+    });
     expect(await getOwner()).toBeNull();
     jar.set(SESSION_COOKIE, { value: 'Fe26.2*garbage' });
     expect(await getOwner()).toBeNull();
@@ -89,13 +99,17 @@ describe('getOwner', () => {
 async function signInAndReturn({ state }: { state?: string } = {}) {
   const start = await signIn('pl');
   const google = new URL(start.headers.get('location')!);
-  const cookie = start.headers.getSetCookie().find((c) => c.startsWith('__Host-sign-in='))!.split(';')[0]!;
+  const cookie = start.headers
+    .getSetCookie()
+    .find((c) => c.startsWith('__Host-sign-in='))!
+    .split(';')[0]!;
   const back = new URL('https://books.example.test/api/auth/callback');
   back.searchParams.set('code', 'code-from-google');
   back.searchParams.set('state', state ?? google.searchParams.get('state')!);
   return callback(new NextRequest(back, { headers: { cookie } }));
 }
-const sessionCookie = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`) && !/Max-Age=0\b/.test(c));
+const sessionCookie = (res: Response) =>
+  res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`) && !/Max-Age=0\b/.test(c));
 
 describe('sign-in', () => {
   test('redirects to Google with openid email profile, state and PKCE, and is noindex', async () => {

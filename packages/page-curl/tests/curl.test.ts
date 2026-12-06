@@ -59,7 +59,7 @@ describe('image of G lands on P in xy', () => {
 
   it('holds for random poses that the spine allows', () => {
     let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 500; i++) {
       const g = { x: 0.6 + 0.4 * rnd(), y: H * rnd() };
       const p = { x: g.x - 1.2 * rnd(), y: g.y + (rnd() - 0.5) * 0.8 };
@@ -138,9 +138,18 @@ describe('re-anchoring at the far edge', () => {
   it('keeps the pose identical and lets the page flatten without a crease', () => {
     const rpSoft = { ...rp, rSoft: 0.1 };
     for (const [g, p] of [
-      [{ x: 0.5, y: 1 }, { x: 0.3, y: 1.05 }],   // grab in the middle, flap over the top
-      [{ x: 0.9, y: 1 }, { x: 0.88, y: 1.0 }],   // near the edge, still on the cylinder
-      [{ x: 0.95, y: 1.6 }, { x: 0.6, y: 1.3 }], // diagonal: the top-right corner lies beyond G
+      [
+        { x: 0.5, y: 1 },
+        { x: 0.3, y: 1.05 },
+      ], // grab in the middle, flap over the top
+      [
+        { x: 0.9, y: 1 },
+        { x: 0.88, y: 1.0 },
+      ], // near the edge, still on the cylinder
+      [
+        { x: 0.95, y: 1.6 },
+        { x: 0.6, y: 1.3 },
+      ], // diagonal: the top-right corner lies beyond G
     ] as const) {
       const a = axisOrThrow(g, p, rpSoft);
       const re = anchorAtEdge(g, a, 1, H);
@@ -156,7 +165,11 @@ describe('re-anchoring at the far edge', () => {
       const near = { x: re.g.x + (re.p.x - re.g.x) * t, y: re.g.y + (re.p.y - re.g.y) * t };
       const c = axisFromPointer(re.g, near, rpSoft, spine, 0, a.r);
       if (!c) continue;
-      for (const v of [{ x: 1, y: 0 }, { x: 1, y: H }, { x: 0.5, y: 1 }]) {
+      for (const v of [
+        { x: 1, y: 0 },
+        { x: 1, y: H },
+        { x: 0.5, y: 1 },
+      ]) {
         const q = deformPoint(v, c);
         expect(Math.hypot(q.x - v.x, q.y - v.y, q.z)).toBeLessThan(1e-3);
       }
@@ -167,7 +180,7 @@ describe('re-anchoring at the far edge', () => {
 describe('spine constraint', () => {
   it('never lifts the spine and never forbids a pure horizontal pull', () => {
     let seed = 11;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 2000; i++) {
       const g = { x: 0.5 + 0.5 * rnd(), y: H * rnd() };
       const p = { x: g.x - 3 * rnd(), y: g.y + (rnd() - 0.5) * 3 };
@@ -209,7 +222,7 @@ describe('spine constraint', () => {
   it('keeps the flap above the flat part when the spine clamps the radius (tearing pulls)', () => {
     const minR = 1e-4; // gesture.ts MIN_R
     let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let clamped = 0;
     for (let i = 0; i < 500; i++) {
       // a top or bottom corner pulled towards the spine and beyond, down/up and away
@@ -234,7 +247,12 @@ describe('spine constraint', () => {
   });
 
   it('ends every Turn exactly, from any grab point, with the radius floor on (the #75 lift vanishes there)', () => {
-    for (const g of [{ x: 1, y: 0 }, { x: 1, y: H }, { x: 0.6, y: 1 }, { x: 1, y: 0.3 }]) {
+    for (const g of [
+      { x: 1, y: 0 },
+      { x: 1, y: H },
+      { x: 0.6, y: 1 },
+      { x: 1, y: 0.3 },
+    ]) {
       const a = axisFromPointer(g, { x: -g.x, y: g.y }, rp, spine, 1e-4);
       expect(a?.r).toBe(0);
       expect(a?.p0.x).toBeCloseTo(0, 12);

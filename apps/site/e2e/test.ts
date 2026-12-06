@@ -29,7 +29,8 @@ export const test = base.extend<{ pageErrors: void }, { realScreenshots: void }>
   pageErrors: [
     async ({ context, browser }, use) => {
       const errors: string[] = [];
-      const watch = (ctx: BrowserContext) => ctx.on('weberror', (e) => errors.push(e.error().stack ?? String(e.error())));
+      const watch = (ctx: BrowserContext) =>
+        ctx.on('weberror', (e) => errors.push(e.error().stack ?? String(e.error())));
       watch(context);
       const newContext = browser.newContext;
       browser.newContext = async (...args) => {

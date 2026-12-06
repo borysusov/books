@@ -10,7 +10,11 @@ export function booksStore() {
   const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: SITE, encoding: 'utf8' }).trim();
   for (const env of [join(SITE, '.env.local'), join(dirname(resolve(SITE, common)), 'apps/site/.env.local')]) {
     const line = existsSync(env) && readFileSync(env, 'utf8').match(/^BOOKS_STORE=(.*)$/m);
-    if (line) return line[1].trim().replace(/^['"]|['"]$/g, '').replace(/^~(?=\/)/, process.env.HOME);
+    if (line)
+      return line[1]
+        .trim()
+        .replace(/^['"]|['"]$/g, '')
+        .replace(/^~(?=\/)/, process.env.HOME);
   }
   throw new Error('Set BOOKS_STORE to the real store (~/books-private): this run is about the real Books.');
 }

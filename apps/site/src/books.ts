@@ -32,7 +32,14 @@ export async function getBook(slug: string) {
 export async function getSiteText() {
   'use cache';
   cacheTag('published');
-  const { siteTitle = {}, intro = {}, endNote = {}, copyright = {}, podcasts = {}, podcastsUrl } = await readPublished(content);
+  const {
+    siteTitle = {},
+    intro = {},
+    endNote = {},
+    copyright = {},
+    podcasts = {},
+    podcastsUrl,
+  } = await readPublished(content);
   return { siteTitle, intro, endNote, copyright, podcasts, podcastsUrl };
 }
 

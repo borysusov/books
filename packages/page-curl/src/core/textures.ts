@@ -1,4 +1,11 @@
-import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Texture, type WebGLRenderer } from 'three';
+import {
+  CanvasTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  SRGBColorSpace,
+  Texture,
+  type WebGLRenderer,
+} from 'three';
 import { fillsPage } from './frame';
 import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
@@ -25,7 +32,8 @@ export function place(iw: number, ih: number, w: number, h: number, fill: boolea
   const [dw, dh] = !fill && fillsPage(iw / ih, w / h) ? [w, h] : [iw * s, ih * s];
   // an edge at the texture's own stays there: snapped, it could round inside and leave a white strip, at a fractional
   // DPR a line down the spine (#279)
-  const snap = (v: number, max: number) => (Math.abs(v) < 1e-6 ? 0 : Math.abs(v - max) < 1e-6 ? max : Math.round(v / dpr) * dpr);
+  const snap = (v: number, max: number) =>
+    Math.abs(v) < 1e-6 ? 0 : Math.abs(v - max) < 1e-6 ? max : Math.round(v / dpr) * dpr;
   const x = snap((w - dw) / 2, w);
   const y = snap((h - dh) / 2, h);
   return [x, y, snap((w + dw) / 2, w) - x, snap((h + dh) / 2, h) - y];
@@ -65,7 +73,10 @@ const stop = () => {
 function raster(url: string, w: number, h: number, r: Rect): Promise<ImageBitmap | null> {
   if (worker === undefined) {
     try {
-      worker = typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' ? null : new Worker(URL.createObjectURL(new Blob([RASTER], { type: 'text/javascript' })));
+      worker =
+        typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined'
+          ? null
+          : new Worker(URL.createObjectURL(new Blob([RASTER], { type: 'text/javascript' })));
     } catch {
       worker = null; // a Content Security Policy without blob: workers
     }
@@ -119,7 +130,12 @@ export class PageTextures {
    * behind them, at low priority, and `onLate` runs as each one comes in. `count` covers them all from then on:
    * a Page not in yet has no texture, and the viewer draws it blank until it is.
    */
-  async load(pages: PageSource[], longCss: () => number, first: (i: number) => boolean = () => true, onLate?: () => void): Promise<void> {
+  async load(
+    pages: PageSource[],
+    longCss: () => number,
+    first: (i: number) => boolean = () => true,
+    onLate?: () => void,
+  ): Promise<void> {
     this.dispose();
     this.loading = true;
     const sources = (this.sources = pages.map((p) => (typeof p === 'string' ? [{ w: 0, h: 0, url: p }] : p)));

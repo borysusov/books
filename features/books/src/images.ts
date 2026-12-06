@@ -28,7 +28,11 @@ export async function processImage(
   if (unframed) sha.update('no edge frame'); // a new name, so the framed copy already in the store is not kept
   const hash = sha.digest('hex').slice(0, 16);
   const base = sharp(unframed ?? original, { limitInputPixels: 50_000_000 }).autoOrient();
-  if (opts.tint) base.toColourspace('srgb').linear(rgb(opts.tint).map((c) => c / 255), [0, 0, 0]);
+  if (opts.tint)
+    base.toColourspace('srgb').linear(
+      rgb(opts.tint).map((c) => c / 255),
+      [0, 0, 0],
+    );
   const { width: w, height: h } = (await base.metadata()).autoOrient;
   const long = Math.max(w, h);
 
@@ -40,7 +44,10 @@ export async function processImage(
       const m = await sharp(webp).metadata();
       return { w: m.width, h: m.height, ...paths };
     }
-    const r = base.clone().resize({ ...resize, withoutEnlargement: true }).toColourspace('srgb');
+    const r = base
+      .clone()
+      .resize({ ...resize, withoutEnlargement: true })
+      .toColourspace('srgb');
     const out = await r.clone().webp({ quality: 88 }).toBuffer({ resolveWithObject: true });
     await opts.store.put(`${key}.webp`, out.data);
     await opts.store.put(`${key}.avif`, await r.clone().avif({ quality: 55 }).toBuffer());
@@ -49,11 +56,17 @@ export async function processImage(
 
   // Sizes above the original are skipped; an original smaller than 1024 gets one copy at its own size.
   const variants = [];
-  for (const s of SIZES.filter((s, i) => i === 0 || s <= long)) variants.push(await copy(`${s}`, { width: s, height: s, fit: 'inside' }));
+  for (const s of SIZES.filter((s, i) => i === 0 || s <= long))
+    variants.push(await copy(`${s}`, { width: s, height: s, fit: 'inside' }));
   const thumbs = [];
   if (opts.thumbs) for (const s of THUMB_WIDTHS) thumbs.push(await copy(`${s}w`, { width: s }));
 
-  const blur = await base.clone().resize({ width: 16, height: 16, fit: 'inside' }).toColourspace('srgb').webp().toBuffer();
+  const blur = await base
+    .clone()
+    .resize({ width: 16, height: 16, fit: 'inside' })
+    .toColourspace('srgb')
+    .webp()
+    .toBuffer();
   return {
     id: opts.id,
     hash,
@@ -95,7 +108,8 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 const hex = (rgb: number[]) => '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('');
 
 /** `colour` multiplied by `tint`, both `#rrggbb`: a colour of an image as the Paper tint shows it. */
-export const multiply = (colour: string, tint: string) => hex(rgb(colour).map((c, i) => Math.round((c * rgb(tint)[i]!) / 255)));
+export const multiply = (colour: string, tint: string) =>
+  hex(rgb(colour).map((c, i) => Math.round((c * rgb(tint)[i]!) / 255)));
 
 /** The image's main colour as `#rrggbb` (sharp's most frequent colour bin): a Book's tone, from its Cover. */
 export async function mainColour(original: Buffer): Promise<string> {
@@ -108,7 +122,10 @@ export async function mainColour(original: Buffer): Promise<string> {
  * colour as `#rrggbb` and its width as a share of the Cover's (#208). None when the left edge's colour is near the
  * Cover's `main` colour, runs past half the Cover, or stops at once (art up to the spine).
  */
-export async function spineBand(original: Buffer, main: string): Promise<{ colour: string; width: number } | undefined> {
+export async function spineBand(
+  original: Buffer,
+  main: string,
+): Promise<{ colour: string; width: number } | undefined> {
   const W = 200; // columns looked at: the width to 0.5%
   const { data, info } = await sharp(original, { limitInputPixels: 50_000_000 })
     .autoOrient()

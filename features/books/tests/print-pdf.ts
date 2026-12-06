@@ -14,10 +14,15 @@ export function printPdf(pages: PdfPage[]): Buffer {
   add(''); // the page tree, filled in below
   const kids = pages.map((p) => {
     const ops = p.rects
-      .map(({ x, y, w, h, rgb }) => `${rgb.map((c) => (c / 255).toFixed(4)).join(' ')} rg ${pt(x)} ${pt(p.h - y - h)} ${pt(w)} ${pt(h)} re f`)
+      .map(
+        ({ x, y, w, h, rgb }) =>
+          `${rgb.map((c) => (c / 255).toFixed(4)).join(' ')} rg ${pt(x)} ${pt(p.h - y - h)} ${pt(w)} ${pt(h)} re f`,
+      )
       .join('\n');
     add(`<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`);
-    return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(p.w)} ${pt(p.h)}] /Rotate ${p.rotate ?? 0} /Contents ${objects.length} 0 R >>`);
+    return add(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(p.w)} ${pt(p.h)}] /Rotate ${p.rotate ?? 0} /Contents ${objects.length} 0 R >>`,
+    );
   });
   objects[1] = `<< /Type /Pages /Kids [${kids.map((n) => `${n} 0 R`).join(' ')}] /Count ${kids.length} >>`;
 

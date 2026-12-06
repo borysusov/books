@@ -10,7 +10,9 @@ import { alternates, negotiate, ownerLocale, pseudoLocale, siteLocales, switcher
 type Tree = { [key: string]: string | Tree };
 const dictionaries = { ru, be, pl, en } as Record<string, Tree>;
 const flatten = (tree: Tree, prefix = ''): [string, string][] =>
-  Object.entries(tree).flatMap(([k, v]) => (typeof v === 'string' ? [[prefix + k, v] as [string, string]] : flatten(v, `${prefix}${k}.`)));
+  Object.entries(tree).flatMap(([k, v]) =>
+    typeof v === 'string' ? [[prefix + k, v] as [string, string]] : flatten(v, `${prefix}${k}.`),
+  );
 
 describe('dictionaries', () => {
   const keys = new Set(Object.values(dictionaries).flatMap((d) => flatten(d).map(([k]) => k)));
@@ -24,8 +26,12 @@ describe('dictionaries', () => {
     const forms = locale === 'en' ? ['one', 'other'] : ['one', 'few', 'many', 'other'];
     const t = createTranslator({ locale: locale as 'en', messages: dictionaries[locale]! });
     for (const [key, message] of flatten(dictionaries[locale]!)) {
-      expect(() => t(key as never, { count: 5, n: 1, m: 2, language: 'be', email: 'owner@example.com' } as never), key).not.toThrow();
-      if (message.includes(', plural,')) for (const form of forms) expect(message, `${key}: ${form}`).toContain(` ${form} {`);
+      expect(
+        () => t(key as never, { count: 5, n: 1, m: 2, language: 'be', email: 'owner@example.com' } as never),
+        key,
+      ).not.toThrow();
+      if (message.includes(', plural,'))
+        for (const form of forms) expect(message, `${key}: ${form}`).toContain(` ${form} {`);
     }
   });
 });
@@ -35,7 +41,9 @@ test('pseudolocalize brackets, lengthens and keeps ICU syntax', () => {
   expect(out).toMatch(/^\[\{count, plural, one \{# bóók\} other \{# bóóks\}\} léft ~+\]$/);
   expect(pseudolocalize('Try again').length).toBeGreaterThanOrEqual('Try again'.length * 1.4);
   // rich-text tags keep their names, so t.rich still finds them
-  expect(pseudolocalize('Not saved. <retry>Try again</retry>')).toMatch(/^\[Nót sávéd\. <retry>Try ágáíñ<\/retry> ~+\]$/);
+  expect(pseudolocalize('Not saved. <retry>Try again</retry>')).toMatch(
+    /^\[Nót sávéd\. <retry>Try ágáíñ<\/retry> ~+\]$/,
+  );
 });
 
 test.each([

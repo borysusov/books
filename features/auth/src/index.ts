@@ -16,7 +16,10 @@ type Session = { email: string; signedInAt: number };
 type SignIn = { state: string; verifier: string; locale: string };
 
 /** `pnpm dev` works with no setup (#212): these stand in for unset values there, and only there. */
-const DEV_DEFAULTS: Record<string, string> = { SESSION_SECRET: 'dev-only-secret-dev-only-secret-dev-only', OWNER_EMAILS: 'owner@example.com' };
+const DEV_DEFAULTS: Record<string, string> = {
+  SESSION_SECRET: 'dev-only-secret-dev-only-secret-dev-only',
+  OWNER_EMAILS: 'owner@example.com',
+};
 const devDefault = (name: string) => (process.env.NODE_ENV === 'development' ? DEV_DEFAULTS[name] : undefined);
 function env(name: string) {
   const value = process.env[name] || devDefault(name);
@@ -27,24 +30,33 @@ const password = () => env('SESSION_SECRET');
 const siteUrl = (path: string) => new URL(path, process.env.SITE_URL ?? 'http://localhost:3000');
 const callbackUrl = () => siteUrl('/api/auth/callback');
 // SameSite=Lax, not Strict: the callback is a cross-site redirect from Google
-const cookieOptions = (maxAge: number) => ({ httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/', maxAge });
+const cookieOptions = (maxAge: number) => ({
+  httpOnly: true,
+  secure: true,
+  sameSite: 'lax' as const,
+  path: '/',
+  maxAge,
+});
 /** Sets a cookie sealed with SESSION_SECRET that expires (cookie and seal alike) after `ttl` seconds. */
 async function setSealed(res: NextResponse, name: string, data: Session | SignIn, ttl: number) {
   res.cookies.set(name, await sealData(data, { password: password(), ttl }), cookieOptions(ttl));
 }
 
 /** The Allow-list is read on every check, so removing an Owner and redeploying locks them out at once. */
-const ownerEmails = () => (process.env.OWNER_EMAILS || devDefault('OWNER_EMAILS') || '').split(',').map((e) => e.trim().toLowerCase());
+const ownerEmails = () =>
+  (process.env.OWNER_EMAILS || devDefault('OWNER_EMAILS') || '').split(',').map((e) => e.trim().toLowerCase());
 function allowed(email: string) {
   return email !== '' && ownerEmails().includes(email);
 }
 
 let google: Promise<oidc.Configuration> | undefined;
 function config() {
-  google ??= oidc.discovery(new URL('https://accounts.google.com'), env('GOOGLE_CLIENT_ID'), env('GOOGLE_CLIENT_SECRET')).catch((error) => {
-    google = undefined;
-    throw error;
-  });
+  google ??= oidc
+    .discovery(new URL('https://accounts.google.com'), env('GOOGLE_CLIENT_ID'), env('GOOGLE_CLIENT_SECRET'))
+    .catch((error) => {
+      google = undefined;
+      throw error;
+    });
   return google;
 }
 
@@ -111,7 +123,11 @@ export async function callback(request: NextRequest): Promise<Response> {
     // the redirect_uri sent to Google, not the internal URL the request reached behind Railway's proxy
     const current = callbackUrl();
     current.search = request.nextUrl.search;
-    const tokens = await oidc.authorizationCodeGrant(configuration, current, { pkceCodeVerifier: pending.verifier, expectedState: pending.state, idTokenExpected: true });
+    const tokens = await oidc.authorizationCodeGrant(configuration, current, {
+      pkceCodeVerifier: pending.verifier,
+      expectedState: pending.state,
+      idTokenExpected: true,
+    });
     claims = tokens.claims();
   } catch {
     // state mismatch, a refused consent, an invalid ID token

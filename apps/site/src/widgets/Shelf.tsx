@@ -16,7 +16,13 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
   return (
     <>
       {/* the Pages each Cover Turn shows (#241) */}
-      <ForgetPositions preload={screenBooks(books).map(({ aspect, layout, pages }) => ({ aspect, spread: layout === 'spread', pages: pages.slice(0, 3) }))} />
+      <ForgetPositions
+        preload={screenBooks(books).map(({ aspect, layout, pages }) => ({
+          aspect,
+          spread: layout === 'spread',
+          pages: pages.slice(0, 3),
+        }))}
+      />
       <ShelfList className="shelf">
         {books.map(({ id, slug, title, language, cover, titleTranslation, description }, i) => {
           const href = `/${locale}${edit ? '/edit' : ''}/books/${slug}`;
@@ -34,7 +40,11 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
                 <Link href={href} prefetch={false} lang={language} tabIndex={-1} aria-hidden>
                   {title}
                 </Link>
-                <BookInfo book={{ slug, title, language, titleTranslation, description }} edit={edit} className="text-muted-foreground hover:bg-transparent aria-expanded:bg-transparent [&_svg]:size-4" />
+                <BookInfo
+                  book={{ slug, title, language, titleTranslation, description }}
+                  edit={edit}
+                  className="text-muted-foreground hover:bg-transparent aria-expanded:bg-transparent [&_svg]:size-4"
+                />
               </div>
             </li>
           );

@@ -56,7 +56,10 @@ const bookFields = z.strictObject({
   shelfOrder: z.int().nonnegative(),
   updatedAt: z.iso.datetime(),
   /** The Cover's main colour, `#rrggbb`, set by the seed (the End card's board and endpaper); absent in a store seeded before it. */
-  tone: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
+  tone: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/)
+    .optional(),
   /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
   spine: z.object({ colour: z.string().regex(/^#[0-9a-f]{6}$/), width: z.number().gt(0).max(0.5) }).optional(),
   buyUrl: z.url().optional(),
@@ -70,10 +73,15 @@ export const bookSchema = bookFields
   });
 
 /** A Book folder's `book.json`: the Book's details without its images and colours, which seed fills in. */
-export const bookJsonSchema = bookFields.omit({ cover: true, pages: true, updatedAt: true, tone: true, spine: true }).extend({
-  /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
-  paperTint: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
-});
+export const bookJsonSchema = bookFields
+  .omit({ cover: true, pages: true, updatedAt: true, tone: true, spine: true })
+  .extend({
+    /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
+    paperTint: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/)
+      .optional(),
+  });
 
 /** `site.json` next to the Book folders, optional: the site-wide settings the seed copies into both documents. */
 export const siteJsonSchema = z.strictObject({
@@ -143,12 +151,18 @@ export function referencedKeys(m: Manifest): Set<string> {
  * falls back to ru, then be. `lang` is the language actually shown, for the element's `lang` attribute.
  */
 export function localize(text: z.infer<typeof l10n>, locale: string, bookLanguage?: (typeof BOOK_LANGUAGES)[number]) {
-  const lang = [locale, 'en', bookLanguage, ...LOCALES].find((l): l is (typeof LOCALES)[number] => !!text[l as keyof typeof text]);
+  const lang = [locale, 'en', bookLanguage, ...LOCALES].find(
+    (l): l is (typeof LOCALES)[number] => !!text[l as keyof typeof text],
+  );
   return lang && { lang, text: text[lang]! };
 }
 
 /** `localize` for an element inside a page in Site language `locale`: `lang` only when the fallback shows another language. */
-export function localizeElement(text: z.infer<typeof l10n>, locale: string, bookLanguage?: (typeof BOOK_LANGUAGES)[number]) {
+export function localizeElement(
+  text: z.infer<typeof l10n>,
+  locale: string,
+  bookLanguage?: (typeof BOOK_LANGUAGES)[number],
+) {
   const shown = localize(text, locale, bookLanguage);
   return shown && { text: shown.text, lang: shown.lang === locale ? undefined : shown.lang };
 }

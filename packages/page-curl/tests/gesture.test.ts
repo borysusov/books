@@ -259,7 +259,7 @@ describe('TurnController wheel', () => {
     expect(c.index).toBe(1);
   });
 
-  it('a second swipe during the first one\'s momentum Turns again, with no idle gap (#155)', () => {
+  it("a second swipe during the first one's momentum Turns again, with no idle gap (#155)", () => {
     const c = make();
     let t = 0;
     const swipe = [2, 6, 14, 24, 30, 30, 24];
@@ -378,7 +378,6 @@ describe('TurnController drag catch-up (#69)', () => {
     expect(c.index).toBe(1);
   });
 
-
   it('Spread: a forward drag from the middle of the right Page catches up the same way', () => {
     const c = spread();
     const xs = hold(c, 260, 250); // grabbed at 0.6
@@ -482,8 +481,16 @@ describe('TurnController smooth drags (#159)', () => {
 
   it('a Sheet thrown back to flat unrolls to the end: never stuck with a curled corner, never a snap', () => {
     const cases = [
-      () => { const c = make(); c.reset(3, 1); return throwBack(c, 110, 110, 50, 40); }, // single, curl mode, diagonal
-      () => { const c = make(); c.reset(3, 1); return throwBack(c, 130, 230, 60, -40); },
+      () => {
+        const c = make();
+        c.reset(3, 1);
+        return throwBack(c, 110, 110, 50, 40);
+      }, // single, curl mode, diagonal
+      () => {
+        const c = make();
+        c.reset(3, 1);
+        return throwBack(c, 130, 230, 60, -40);
+      },
     ];
     for (const run of cases) {
       const off = run();
@@ -512,7 +519,13 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
   const make = () => {
     const c = new TurnController(
       { ...DEFAULTS },
-      { layout: 'single', pageH: H, board: B, nSheets: 3, project: (cx, cy) => ({ x: (cx - 100) / 100, y: (cy - 100) / 100 }) },
+      {
+        layout: 'single',
+        pageH: H,
+        board: B,
+        nSheets: 3,
+        project: (cx, cy) => ({ x: (cx - 100) / 100, y: (cy - 100) / 100 }),
+      },
     );
     c.reset(3);
     return c;
@@ -528,7 +541,13 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
     const off: number[] = [];
     while (c.turns.length && off.length < 300) {
       const a = c.turns[0]!.axis;
-      off.push(Math.max(...corners.map((v) => (a ? deformPoint(v, a) : { ...v, z: 0 })).map((p, i) => 100 * Math.hypot(p.x - corners[i]!.x, p.y - corners[i]!.y, p.z))));
+      off.push(
+        Math.max(
+          ...corners
+            .map((v) => (a ? deformPoint(v, a) : { ...v, z: 0 }))
+            .map((p, i) => 100 * Math.hypot(p.x - corners[i]!.x, p.y - corners[i]!.y, p.z)),
+        ),
+      );
       c.tick(1 / 60);
     }
     return off;

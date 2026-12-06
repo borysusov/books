@@ -8,13 +8,33 @@ import type { Book, PageImage } from '@books/books';
 import { EditableText, EditBar, useLatestText } from '@books/editor';
 import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { BookInfo } from '../../../../components/BookInfo';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import Link from 'next/link';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { ownerLocale } from '../../../../i18n/routing';
-import { BookViewer, EndCard, forBook, REDUCE, remembered, ScreenFade, screenResets, useMedia, WIDE, type End } from './BookViewer';
+import {
+  BookViewer,
+  EndCard,
+  forBook,
+  REDUCE,
+  remembered,
+  ScreenFade,
+  screenResets,
+  useMedia,
+  WIDE,
+  type End,
+} from './BookViewer';
 import { copyUrl } from './face';
 import { endCardColours } from './tone';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
@@ -55,7 +75,15 @@ type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box:
  * `signOut`), the printed Title, Translated title and description are edited in place in the Site language, and every
  * link stays in Edit mode.
  */
-export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start: number; edit?: { email: string; signOut: () => Promise<void> } }) {
+export function BookScreen({
+  books,
+  start,
+  edit,
+}: {
+  books: ScreenBook[];
+  start: number;
+  edit?: { email: string; signOut: () => Promise<void> };
+}) {
   const t = useTranslations('Book');
   const locale = useLocale();
   const content = ownerLocale(locale);
@@ -235,11 +263,19 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
   const book = books[index]!;
   const translated = book.texts.titleTranslation[content];
   const viewing = books[shown]!;
-  const face = (i: number, box: Box, still?: boolean) => <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />;
+  const face = (i: number, box: Box, still?: boolean) => (
+    <Face book={books[i]!} spread={books[i]!.layout === 'spread' && wide} box={box} still={still} />
+  );
   // the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider)
   const back = (
-    <Link href={`/${routeLocale}${edit ? '/edit' : ''}`} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })} aria-label={t('back')}>
-      <span aria-hidden className="glyph">‹</span>
+    <Link
+      href={`/${routeLocale}${edit ? '/edit' : ''}`}
+      className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })}
+      aria-label={t('back')}
+    >
+      <span aria-hidden className="glyph">
+        ‹
+      </span>
     </Link>
   );
   // ⓘ and the language switcher, on the right
@@ -268,9 +304,26 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           {edit ? (
             <>
               {/* the printed Title is one for every Site language: nothing is missing, nothing falls back */}
-              <EditableText key={`${book.slug}/title`} as="h1" lang={book.language} slug={book.slug} field="title" locale={content} texts={{ [content]: book.title }} marker="none" />
+              <EditableText
+                key={`${book.slug}/title`}
+                as="h1"
+                lang={book.language}
+                slug={book.slug}
+                field="title"
+                locale={content}
+                texts={{ [content]: book.title }}
+                marker="none"
+              />
               {/* only this Site language's: the public screen shows no other language's translation */}
-              <EditableText key={`${book.slug}/translated`} as="p" slug={book.slug} field="titleTranslation" locale={content} texts={{ [content]: translated }} marker="translation" />
+              <EditableText
+                key={`${book.slug}/translated`}
+                as="p"
+                slug={book.slug}
+                field="titleTranslation"
+                locale={content}
+                texts={{ [content]: translated }}
+                marker="translation"
+              />
             </>
           ) : (
             <>
@@ -284,9 +337,32 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           {!edit && !translated && <p aria-hidden>{'\u00a0'}</p>}
         </div>
         <div ref={main} className="book-main">
-          <BookViewer key={viewing.slug} slug={viewing.slug} cover={viewing.cover} aspect={viewing.aspect} layout={viewing.layout} pages={viewing.pages} end={viewing.end} switching={!!switching} opens={opens} counterBook={switching ? { slug: book.slug, pages: book.pages.length, layout: book.layout } : undefined} onReady={onReady} onVerticalDrag={onVerticalDrag} face={(box) => face(shown, box, true)}>
+          <BookViewer
+            key={viewing.slug}
+            slug={viewing.slug}
+            cover={viewing.cover}
+            aspect={viewing.aspect}
+            layout={viewing.layout}
+            pages={viewing.pages}
+            end={viewing.end}
+            switching={!!switching}
+            opens={opens}
+            counterBook={switching ? { slug: book.slug, pages: book.pages.length, layout: book.layout } : undefined}
+            onReady={onReady}
+            onVerticalDrag={onVerticalDrag}
+            face={(box) => face(shown, box, true)}
+          >
             {switching && (
-              <div ref={cube} className="cube" aria-hidden inert data-rest={switching.settled ? 'to' : undefined} style={{ '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties}>
+              <div
+                ref={cube}
+                className="cube"
+                aria-hidden
+                inert
+                data-rest={switching.settled ? 'to' : undefined}
+                style={
+                  { '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties
+                }
+              >
                 <div className="cube-body">
                   <div className="cube-face" data-face="from">
                     {face(switching.from, switching.box)}
@@ -302,7 +378,15 @@ export function BookScreen({ books, start, edit }: { books: ScreenBook[]; start:
           </BookViewer>
           <nav className="book-dots" aria-label={t('books')}>
             {books.map((b, i) => (
-              <Button key={b.slug} variant="ghost" size="icon" aria-label={latest({ slug: b.slug, field: 'title', locale: content }, b.title)} lang={b.language} aria-current={i === index} onClick={() => switchTo(i)}>
+              <Button
+                key={b.slug}
+                variant="ghost"
+                size="icon"
+                aria-label={latest({ slug: b.slug, field: 'title', locale: content }, b.title)}
+                lang={b.language}
+                aria-current={i === index}
+                onClick={() => switchTo(i)}
+              >
                 <span aria-hidden className="dot" />
               </Button>
             ))}
@@ -328,7 +412,10 @@ function SeeThrough({ children }: { children: ReactNode }) {
   const fn = { type: 'linear', slope: (1 - white) * (1 - shade), intercept: white * (1 - shade) } as const;
   const paper = srgb(1 - shade);
   return (
-    <div className="see-through" style={{ background: `rgb(${paper} ${paper} ${paper})`, '--see-through': `url(#${id})` } as CSSProperties}>
+    <div
+      className="see-through"
+      style={{ background: `rgb(${paper} ${paper} ${paper})`, '--see-through': `url(#${id})` } as CSSProperties}
+    >
       <svg aria-hidden width="0" height="0" className="absolute">
         <filter id={id} colorInterpolationFilters="linearRGB">
           <feComponentTransfer>
@@ -361,7 +448,11 @@ function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean;
     i < book.pages.length ? (
       // the exact URL the curl loads, so a prefetched or already seen Page comes from the cache
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={copyUrl(book, i, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[i]})`, objectFit: fill(i) }} />
+      <img
+        src={copyUrl(book, i, spread, box)}
+        alt=""
+        style={{ backgroundImage: `url(${book.blurs[i]})`, objectFit: fill(i) }}
+      />
     ) : (
       <EndCard {...book.end} still={still} />
     );
@@ -372,10 +463,20 @@ function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean;
   // the Board in the Cover's colour, and in its spine band's either side of the spine, as the curl draws it (#208)
   const main = endCardColours(book.end.tone)['--end-board'];
   const spine = (spread ? x + w / 2 : x) - from;
-  const band = book.end.spine && { c: book.end.spine.colour, from: spine - book.end.spine.width * coverW, to: spine + book.end.spine.width * coverW };
-  const colour = band ? `linear-gradient(to right, ${main} ${band.from}px, ${band.c} ${band.from}px ${band.to}px, ${main} ${band.to}px)` : main;
+  const band = book.end.spine && {
+    c: book.end.spine.colour,
+    from: spine - book.end.spine.width * coverW,
+    to: spine + book.end.spine.width * coverW,
+  };
+  const colour = band
+    ? `linear-gradient(to right, ${main} ${band.from}px, ${band.c} ${band.from}px ${band.to}px, ${main} ${band.to}px)`
+    : main;
   return (
-    <div className="face-board" data-spread={(spread && left !== null) || undefined} style={{ ...outline, '--end-board': colour } as CSSProperties}>
+    <div
+      className="face-board"
+      data-spread={(spread && left !== null) || undefined}
+      style={{ ...outline, '--end-board': colour } as CSSProperties}
+    >
       <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>
         {spread && (left === null ? <div /> : seeThrough ? <SeeThrough>{page(left)}</SeeThrough> : page(left))}
         {right === 0 ? (

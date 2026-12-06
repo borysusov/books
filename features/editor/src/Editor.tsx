@@ -43,7 +43,8 @@ type Editing = {
   discards: number;
 };
 // the printed Title is one for every Site language
-const key = ({ slug, field, locale }: Omit<Text, 'value'>) => `${slug ?? ''}/${field}/${field === 'title' ? '' : locale}`;
+const key = ({ slug, field, locale }: Omit<Text, 'value'>) =>
+  `${slug ?? ''}/${field}/${field === 'title' ? '' : locale}`;
 const EditorContext = createContext<Editing | null>(null);
 
 const refused = (result: unknown): result is Refused => result === 'unauthorized' || result === 'failed';
@@ -145,7 +146,9 @@ export function Editor(props: {
     });
 
   return (
-    <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard, texts, discards }}>{children}</EditorContext>
+    <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard, texts, discards }}>
+      {children}
+    </EditorContext>
   );
 }
 
@@ -177,16 +180,7 @@ type EditableTextProps = {
   marker?: 'languages' | 'translation' | 'none';
 };
 
-function Field({
-  as: Tag,
-  field,
-  slug,
-  locale,
-  lang,
-  texts,
-  bookLanguage,
-  marker = 'languages',
-}: EditableTextProps) {
+function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker = 'languages' }: EditableTextProps) {
   const editor = useEditor();
   const target = { field, slug, locale };
   const t = useTranslations('Edit');
@@ -197,12 +191,18 @@ function Field({
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [empty, setEmpty] = useState(!text);
 
-  const fallback = localizeElement(Object.fromEntries(Object.entries(texts).filter(([l]) => l !== locale)), locale, bookLanguage);
+  const fallback = localizeElement(
+    Object.fromEntries(Object.entries(texts).filter(([l]) => l !== locale)),
+    locale,
+    bookLanguage,
+  );
   const missing = LOCALES.filter((l) => (l === locale ? empty : !texts[l]));
   const note =
-    marker === 'languages' && missing.length ? t('missing', { languages: missing.join(' · ') })
-    : marker === 'translation' && empty ? t('noTranslation')
-    : null;
+    marker === 'languages' && missing.length
+      ? t('missing', { languages: missing.join(' · ') })
+      : marker === 'translation' && empty
+        ? t('noTranslation')
+        : null;
 
   const commit = (el: HTMLElement) => {
     clearTimeout(idle.current);
@@ -262,7 +262,17 @@ function Field({
  * The gap between the two groups takes up a change in the status's width, so no button moves while saving.
  * On a phone the status is a dot and Discard is in the account menu (`.edit-bar` in the app's globals.css).
  */
-export function EditBar({ email, signOut, back, children }: { email: string; signOut: () => Promise<void>; back?: ReactNode; children?: ReactNode }) {
+export function EditBar({
+  email,
+  signOut,
+  back,
+  children,
+}: {
+  email: string;
+  signOut: () => Promise<void>;
+  back?: ReactNode;
+  children?: ReactNode;
+}) {
   const { status, retry, differs, publish, discard } = useEditor();
   const t = useTranslations('Edit');
   const locale = useLocale();
@@ -276,24 +286,24 @@ export function EditBar({ email, signOut, back, children }: { email: string; sig
         <span className="edit-title">{t('title')}</span>
         <span role="status" className="secondary" data-status={status}>
           <span>
-            {status === 'failed' ?
-              t.rich('failed', {
-                retry: (label) => (
-                  <Button variant="link" onClick={retry}>
-                    {label}
-                  </Button>
-                ),
-              })
-            : status === 'unauthorized' ?
-              // a new tab, so the typed text stays here; leaving the field after signing in saves it
-              t.rich('unauthorized', {
-                link: (label) => (
-                  <a href={`/${locale}/sign-in`} target="_blank">
-                    {label}
-                  </a>
-                ),
-              })
-            : status !== 'idle' && t(status)}
+            {status === 'failed'
+              ? t.rich('failed', {
+                  retry: (label) => (
+                    <Button variant="link" onClick={retry}>
+                      {label}
+                    </Button>
+                  ),
+                })
+              : status === 'unauthorized'
+                ? // a new tab, so the typed text stays here; leaving the field after signing in saves it
+                  t.rich('unauthorized', {
+                    link: (label) => (
+                      <a href={`/${locale}/sign-in`} target="_blank">
+                        {label}
+                      </a>
+                    ),
+                  })
+                : status !== 'idle' && t(status)}
           </span>
         </span>
       </div>

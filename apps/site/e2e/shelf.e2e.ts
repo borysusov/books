@@ -25,16 +25,23 @@ test('the Shelf shows the published Books in Shelf order, linking to their Book 
     await expect(cover.locator('img')).toHaveJSProperty('complete', true);
     expect(await cover.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     // at its own shape, neither stretched nor cropped: each Cover's shape differs from its Pages' (#67)
-    const [shown, own] = await cover.locator('img').evaluate((img: HTMLImageElement) => [img.width / img.height, img.naturalWidth / img.naturalHeight]);
+    const [shown, own] = await cover
+      .locator('img')
+      .evaluate((img: HTMLImageElement) => [img.width / img.height, img.naturalWidth / img.naturalHeight]);
     expect(shown).toBeCloseTo(own, 2);
   }
 });
 
-test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snaps to a Cover; the page does not scroll sideways', async ({ page }) => {
+test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snaps to a Cover; the page does not scroll sideways', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/en');
   const list = page.getByRole('list', { name: 'Shelf' });
-  expect(await list.evaluate((el) => [el.scrollWidth > el.clientWidth, getComputedStyle(el).scrollSnapType])).toEqual([true, 'x mandatory']);
+  expect(await list.evaluate((el) => [el.scrollWidth > el.clientWidth, getComputedStyle(el).scrollSnapType])).toEqual([
+    true,
+    'x mandatory',
+  ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const [first, second] = await list.locator('picture').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
   expect(first!.width / 390).toBeGreaterThan(0.7);
@@ -83,7 +90,11 @@ test('the Covers rise in once on the first load and lift on hover and press', as
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/en');
   // the entrance may be over by `load`, so this reads the animation the Covers were given, not a running one
-  const rise = () => page.getByRole('list', { name: 'Shelf' }).locator('li').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
+  const rise = () =>
+    page
+      .getByRole('list', { name: 'Shelf' })
+      .locator('li')
+      .evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
   expect(await rise()).toEqual(shelf.map(() => 'shelf-rise'));
   await hydrated(page);
   // dropped once the last Cover is up
@@ -94,7 +105,9 @@ test('the Covers rise in once on the first load and lift on hover and press', as
   await expect.poll(lift).not.toBe('none');
   await page.mouse.move(0, 0);
   await expect.poll(lift).toBe('none');
-  await page.mouse.move(...(await cover.boundingBox().then((b) => [b!.x + b!.width / 2, b!.y + b!.height / 2] as const)));
+  await page.mouse.move(
+    ...(await cover.boundingBox().then((b) => [b!.x + b!.width / 2, b!.y + b!.height / 2] as const)),
+  );
   await page.mouse.down();
   await expect.poll(lift).not.toBe('none');
   await page.mouse.up();
@@ -135,13 +148,17 @@ test('a shorter Cover is centred vertically in the row with the taller ones', as
   const boxes = await page
     .getByRole('list', { name: 'Shelf' })
     .locator('picture')
-    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ h: r.height, mid: r.top + r.height / 2 })));
+    .evaluateAll((els) =>
+      els.map((e) => e.getBoundingClientRect()).map((r) => ({ h: r.height, mid: r.top + r.height / 2 })),
+    );
   expect(Math.min(...boxes.map((b) => b.h))).toBeLessThan(0.9 * Math.max(...boxes.map((b) => b.h)));
   for (const b of boxes) expect(Math.abs(b.mid - boxes[0]!.mid)).toBeLessThanOrEqual(0.5);
 });
 
 for (const [size, viewport] of Object.entries({ desktop, phone }))
-  test(`${size}: each Book's ⓘ opens that Book's info, and closing it leaves the home screen as it was`, async ({ page }) => {
+  test(`${size}: each Book's ⓘ opens that Book's info, and closing it leaves the home screen as it was`, async ({
+    page,
+  }) => {
     await page.setViewportSize(viewport);
     await page.goto('/en');
     await hydrated(page);
@@ -151,7 +168,11 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
       await info.scrollIntoViewIfNeeded();
       const box = (await info.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-      const before = await page.evaluate(() => [location.href, document.querySelector('.shelf')!.scrollLeft, document.documentElement.scrollHeight]);
+      const before = await page.evaluate(() => [
+        location.href,
+        document.querySelector('.shelf')!.scrollLeft,
+        document.documentElement.scrollHeight,
+      ]);
       // a click checks that nothing covers the ⓘ: on a phone, the ⓘ of the Book in view
       await info.click();
       const dialog = page.getByRole('dialog', { name: b.title });
@@ -160,7 +181,13 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(info).toBeFocused();
-      expect(await page.evaluate(() => [location.href, document.querySelector('.shelf')!.scrollLeft, document.documentElement.scrollHeight])).toEqual(before);
+      expect(
+        await page.evaluate(() => [
+          location.href,
+          document.querySelector('.shelf')!.scrollLeft,
+          document.documentElement.scrollHeight,
+        ]),
+      ).toEqual(before);
     }
   });
 
@@ -171,7 +198,9 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
     await page.goto('/en');
     for (const li of await page.getByRole('list', { name: 'Shelf' }).getByRole('listitem').all()) {
       const [cover, title, icon] = await li.evaluate((el) =>
-        ['picture', '.shelf-title a', '.shelf-title svg'].map((s) => el.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect),
+        ['picture', '.shelf-title a', '.shelf-title svg'].map(
+          (s) => el.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect,
+        ),
       );
       expect(Math.abs((title!.left + icon!.right) / 2 - (cover!.left + cover!.right) / 2)).toBeLessThanOrEqual(1);
     }
@@ -201,9 +230,13 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
       await hydrated(page);
       const title = page.locator('.shelf-title a').first();
       await title.evaluate((a) => (a.textContent = 'A long placeholder Title '.repeat(8)));
-      expect(await title.evaluate((a) => a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow)).toBe('ellipsis');
+      expect(await title.evaluate((a) => a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow)).toBe(
+        'ellipsis',
+      );
       const [item, info, list] = await page.evaluate(() =>
-        ['.shelf li', '.shelf li button', '.shelf'].map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect),
+        ['.shelf li', '.shelf li button', '.shelf'].map(
+          (s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect,
+        ),
       );
       // inside its Book's slot, and inside the Shelf, which clips what overflows it
       expect(info!.left).toBeGreaterThanOrEqual(item!.left);

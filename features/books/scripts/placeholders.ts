@@ -74,13 +74,18 @@ for (const [i, book] of BOOKS.entries()) {
   await writeFile(join(dir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
   // the real sizes scaled so the Pages' long side is 2048 px, the largest Web copy most Pages get
   const fit = 2048 / Math.max(...shape.page);
-  for (const [n, f] of svgs.sort().slice(0, 1 + shape.pages).entries()) {
+  for (const [n, f] of svgs
+    .sort()
+    .slice(0, 1 + shape.pages)
+    .entries()) {
     // placeholder-one's Cover original is declared at twice the size (the drawing is vector), so it alone also gets
     // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048.
     const scale = fit * (n === 0 && b.slug === 'placeholder-one' ? 2 : 1);
     const [w, h] = n === 0 ? shape.cover : shape.page;
     const drawn = await readFile(join(svgDir, f), 'utf8');
-    const coloured = drawn.replace('#1f5f8b', cover).replace('</svg>', spine ? `<rect width="14%" height="100%" fill="${spine}"/>\n</svg>` : '</svg>');
+    const coloured = drawn
+      .replace('#1f5f8b', cover)
+      .replace('</svg>', spine ? `<rect width="14%" height="100%" fill="${spine}"/>\n</svg>` : '</svg>');
     // stretched to the shape: the drawing is 3:4, a landscape Page is not
     const svg = (n === 0 ? coloured : drawn).replace(
       /width="\d+" height="\d+"/,
@@ -90,5 +95,8 @@ for (const [i, book] of BOOKS.entries()) {
   }
 }
 // a placeholder Podcasts link URL, so the link shows in development and e2e; the real one is never in this repo (#115)
-await writeFile(join(originalsDir, 'site.json'), JSON.stringify(siteJsonSchema.parse({ podcastsUrl: 'https://example.com/podcasts' }), null, 2) + '\n');
+await writeFile(
+  join(originalsDir, 'site.json'),
+  JSON.stringify(siteJsonSchema.parse({ podcastsUrl: 'https://example.com/podcasts' }), null, 2) + '\n',
+);
 console.log(`wrote ${BOOKS.length} placeholder Book folders and site.json to ${originalsDir}`);

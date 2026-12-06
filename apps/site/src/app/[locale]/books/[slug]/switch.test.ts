@@ -61,7 +61,7 @@ test('a reversal starts a new gesture at once, within the idle time; momentum th
   expect([at(-60, 96), at(-20, 112)]).toEqual([0, 0]); // its momentum
 });
 
-test('a second swipe during the first one\'s momentum Switches again, with no idle gap (#172)', () => {
+test("a second swipe during the first one's momentum Switches again, with no idle gap (#172)", () => {
   const w = wheelGesture();
   let t = 0;
   const swipe = [2, 6, 14, 24, 30, 30, 24];
@@ -95,7 +95,9 @@ test('one fast flick, still speeding up past the threshold, Switches once (#187)
 test('one fast flick with long momentum Switches once while Chromium merges events on a busy main thread (#196)', () => {
   const w = wheelGesture();
   // a trackpad flick at 120 Hz, then ~2 s of momentum
-  const events = [3, 10, 25, 50, 80, 100, 110, ...Array.from({ length: 240 }, (_, i) => 110 * 0.98 ** i)].map((d, i) => ({ d, t: i * 8 }));
+  const events = [3, 10, 25, 50, 80, 100, 110, ...Array.from({ length: 240 }, (_, i) => 110 * 0.98 ** i)].map(
+    (d, i) => ({ d, t: i * 8 }),
+  );
   // while a Switch renders, Chromium hands the page one event per frame it gets, its delta the sum of the merged ones
   const merge = (from: number, to: number) => {
     const m = events.slice(from, to);
@@ -108,7 +110,7 @@ test('one fast flick with long momentum Switches once while Chromium merges even
   expect(steps.filter((s) => s !== 0)).toEqual([1]);
 });
 
-test('a swipe the same way after the last one\'s momentum ended Switches again', () => {
+test("a swipe the same way after the last one's momentum ended Switches again", () => {
   const w = wheelGesture();
   let t = 0;
   const swipe = [2, 6, 14, 24, 30, 30, 24, 16, 10, 6, 3, 1];

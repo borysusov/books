@@ -14,7 +14,9 @@ test.describe.configure({ mode: 'default' });
 
 test.beforeEach(({ page }) => signInAsOwner(page));
 
-test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept on reload, not on the public home screen', async ({ page }) => {
+test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept on reload, not on the public home screen', async ({
+  page,
+}) => {
   await page.goto('/en');
   const published = await page.locator('main > p').textContent();
   expect(published).toBeTruthy();
@@ -42,7 +44,9 @@ test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept
   await expect(page.locator('main > p')).toHaveText(published!);
 });
 
-test('the language switcher changes the edited language in place: the text typed next is saved in that language (#188)', async ({ page }) => {
+test('the language switcher changes the edited language in place: the text typed next is saved in that language (#188)', async ({
+  page,
+}) => {
   await page.goto('/en/edit');
   await hydrated(page);
   const intro = page.locator('p.editable');
@@ -107,7 +111,10 @@ async function clear(page: Page, field: Locator, messages: typeof en) {
 }
 
 /** A rich-text message as shown, and the text of its one tag: `Not saved. <retry>Try again</retry>`. */
-const rich = (message: string) => ({ text: message.replace(/<\/?\w+>/g, ''), tag: message.match(/<(\w+)>(.*)<\/\1>/)![2]! });
+const rich = (message: string) => ({
+  text: message.replace(/<\/?\w+>/g, ''),
+  tag: message.match(/<(\w+)>(.*)<\/\1>/)![2]!,
+});
 
 const missing = (messages: typeof en, languages: string) => messages.Edit.missing.replace('{languages}', languages);
 
@@ -123,7 +130,9 @@ async function expectButtonsInset(bar: Locator) {
 }
 
 async function expectOneRow(bar: Locator) {
-  const items = await bar.locator(':scope > * > *:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  const items = await bar
+    .locator(':scope > * > *:visible')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
   const middle = (r: DOMRect) => r.top + r.height / 2;
   for (const r of items) expect(Math.abs(middle(r) - middle(items[0]!)), 'one row').toBeLessThan(4);
 }
@@ -165,7 +174,12 @@ test('a cleared field shows the fallback faded and keeps a line’s height', asy
   await expect(intro).toHaveAttribute('lang', 'en'); // the fallback's language, not the Site language
   const placeholder = await intro.evaluate((el) => {
     const before = getComputedStyle(el, '::before');
-    return { content: before.content, opacity: Number(before.opacity), height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
+    return {
+      content: before.content,
+      opacity: Number(before.opacity),
+      height: el.getBoundingClientRect().height,
+      line: parseFloat(getComputedStyle(el).lineHeight),
+    };
   });
   expect(placeholder.content).toBe(JSON.stringify(fallback));
   expect(placeholder.opacity).toBeLessThan(1);
@@ -175,7 +189,11 @@ test('a cleared field shows the fallback faded and keeps a line’s height', asy
   await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
 });
 
-test('a save after another Owner’s write shows the conflict message and keeps the typed text', async ({ page, browser, baseURL }) => {
+test('a save after another Owner’s write shows the conflict message and keeps the typed text', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
   await page.goto('/en/edit');
   await hydrated(page);
   const other = await browser.newContext({ baseURL });
@@ -216,7 +234,9 @@ test('a failed save shows "Try again", and trying again saves', async ({ page })
   await expect(intro).toHaveText(text);
 });
 
-test('an expired session shows "You’ve been signed out" with a sign-in link, and keeps the typed text', async ({ page }) => {
+test('an expired session shows "You’ve been signed out" with a sign-in link, and keeps the typed text', async ({
+  page,
+}) => {
   await page.goto('/en/edit');
   await hydrated(page);
   await signInAsOwner(page, Date.now() - 31 * 24 * 60 * 60 * 1000);
@@ -225,43 +245,58 @@ test('an expired session shows "You’ve been signed out" with a sign-in link, a
   await retype(page, intro, text);
   const status = page.getByRole('status');
   await expect(status).toHaveText(rich(en.Edit.unauthorized).text);
-  await expect(status.getByRole('link', { name: rich(en.Edit.unauthorized).tag })).toHaveAttribute('href', '/en/sign-in');
+  await expect(status.getByRole('link', { name: rich(en.Edit.unauthorized).tag })).toHaveAttribute(
+    'href',
+    '/en/sign-in',
+  );
   await expect(intro).toHaveText(text);
 });
 
-test('edit screen screenshots with markers: every Site language and the pseudo-language, phone and desktop', { tag: '@screenshots' }, async ({ page }) => {
-  // a Site language with no intro, so every screen has a marker and Polish shows its faded fallback
-  await page.goto('/pl/edit');
-  const intro = page.locator('p.editable');
-  await clear(page, intro, pl);
+test(
+  'edit screen screenshots with markers: every Site language and the pseudo-language, phone and desktop',
+  { tag: '@screenshots' },
+  async ({ page }) => {
+    // a Site language with no intro, so every screen has a marker and Polish shows its faded fallback
+    await page.goto('/pl/edit');
+    const intro = page.locator('p.editable');
+    await clear(page, intro, pl);
 
-  const dictionaries = { ru, be, pl, en };
-  for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'] as const) {
-    for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
-      await page.setViewportSize(viewport);
-      await page.goto(`/${locale}/edit`);
-      await expect(intro).toBeVisible();
-      if (locale === 'en-XA') await expect(intro).toHaveAccessibleDescription(/^\[pl .+~+\]$/);
-      else await expect(intro).toHaveAccessibleDescription(missing(dictionaries[locale], 'pl'));
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-      // the marker sits right under its field, whatever the Screen's layout
-      const [field, marker] = [await intro.boundingBox(), await page.locator('.missing').boundingBox()];
-      expect(marker!.y - (field!.y + field!.height)).toBeGreaterThanOrEqual(0);
-      expect(marker!.y - (field!.y + field!.height)).toBeLessThan(8);
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers rise in
-      await page.screenshot({ path: `screenshots/edit-${locale}-${size}.png`, fullPage: true });
+    const dictionaries = { ru, be, pl, en };
+    for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'] as const) {
+      for (const [size, viewport] of Object.entries({
+        phone: { width: 390, height: 844 },
+        desktop: { width: 1280, height: 800 },
+      })) {
+        await page.setViewportSize(viewport);
+        await page.goto(`/${locale}/edit`);
+        await expect(intro).toBeVisible();
+        if (locale === 'en-XA') await expect(intro).toHaveAccessibleDescription(/^\[pl .+~+\]$/);
+        else await expect(intro).toHaveAccessibleDescription(missing(dictionaries[locale], 'pl'));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+        // the marker sits right under its field, whatever the Screen's layout
+        const [field, marker] = [await intro.boundingBox(), await page.locator('.missing').boundingBox()];
+        expect(marker!.y - (field!.y + field!.height)).toBeGreaterThanOrEqual(0);
+        expect(marker!.y - (field!.y + field!.height)).toBeLessThan(8);
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers rise in
+        await page.screenshot({ path: `screenshots/edit-${locale}-${size}.png`, fullPage: true });
+      }
     }
-  }
 
-  await page.goto('/pl/edit');
-  await retype(page, intro, `Placeholder intro pl ${Date.now()}`);
-  await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
-});
+    await page.goto('/pl/edit');
+    await retype(page, intro, `Placeholder intro pl ${Date.now()}`);
+    await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
+  },
+);
 
-test('the Podcasts field spans the row like the © line’s, with no padding, clear of the © line; the public link keeps its touch target (#244)', async ({ page }) => {
+test('the Podcasts field spans the row like the © line’s, with no padding, clear of the © line; the public link keeps its touch target (#244)', async ({
+  page,
+}) => {
   const podcasts = page.locator('.podcasts .editable');
   const copyright = page.locator('footer.editable');
-  for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
+  for (const [size, viewport] of Object.entries({
+    phone: { width: 390, height: 844 },
+    desktop: { width: 1280, height: 800 },
+  })) {
     await page.setViewportSize(viewport);
     await page.goto('/en/edit');
     await podcasts.hover();
@@ -285,103 +320,115 @@ test('public Screens stay static: prerendered, never reading the session', async
   }
 });
 
-test('Discard changes, after the confirm, brings back the published text in place, with no reload', { tag: '@publish' }, async ({ page }) => {
-  await page.goto('/en');
-  const published = (await page.locator('main > p').textContent())!;
-  await page.goto('/en/edit');
-  await hydrated(page);
-  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
-  const intro = page.locator('p.editable');
-  await intro.click();
-  await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.type(`Discarded placeholder ${Date.now()}`);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
-
-  await page.getByRole('button', { name: en.Edit.discard }).click();
-  const dialog = page.getByRole('alertdialog', { name: en.Edit.discardConfirm });
-  await dialog.getByRole('button', { name: en.Edit.discard }).click();
-  await expect(dialog).toBeHidden();
-  await expect(intro).toHaveText(published);
-  await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
-  expect(await page.evaluate(() => 'notReloaded' in window)).toBe(true);
-
-  // the field saves again, with the Draft's new ETag: no conflict
-  const text = `Kept placeholder ${Date.now()}`;
-  await intro.click();
-  await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.type(text);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
-  await page.getByRole('button', { name: en.Edit.discard }).click();
-  await dialog.getByRole('button', { name: en.Edit.discard }).click();
-  await expect(intro).toHaveText(published);
-
-  // the Discard happened on the server
-  await page.reload();
-  await expect(intro).toHaveText(published);
-});
-
-// Publish changes the placeholder store's published intro: it only appends to it, so the seed text the i18n test
-// looks for stays on the page, and publishes it back at the end. Publish copies the whole Draft, so it runs right
-// after the Discard test, which leaves the Draft equal to the published document (tests in a file run in order).
-test('Publish: inactive with nothing to publish, active after an edit; the public home screen shows the new text', { tag: '@publish' }, async ({ page }) => {
-  await page.goto('/en');
-  const published = (await page.locator('main > p').textContent())!;
-  const publish = page.getByRole('button', { name: en.Edit.publish });
-  const intro = page.locator('p.editable');
-
-  const publishIntro = async (text: string) => {
+test(
+  'Discard changes, after the confirm, brings back the published text in place, with no reload',
+  { tag: '@publish' },
+  async ({ page }) => {
+    await page.goto('/en');
+    const published = (await page.locator('main > p').textContent())!;
     await page.goto('/en/edit');
+    await hydrated(page);
+    await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+    const intro = page.locator('p.editable');
+    await intro.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(`Discarded placeholder ${Date.now()}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+
+    await page.getByRole('button', { name: en.Edit.discard }).click();
+    const dialog = page.getByRole('alertdialog', { name: en.Edit.discardConfirm });
+    await dialog.getByRole('button', { name: en.Edit.discard }).click();
+    await expect(dialog).toBeHidden();
+    await expect(intro).toHaveText(published);
+    await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
+    expect(await page.evaluate(() => 'notReloaded' in window)).toBe(true);
+
+    // the field saves again, with the Draft's new ETag: no conflict
+    const text = `Kept placeholder ${Date.now()}`;
     await intro.click();
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(text);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
-    await expect(publish).toBeEnabled();
-    await publish.click();
-    await expect(publish).toBeDisabled();
-    await page.reload();
-    await expect(publish).toBeDisabled();
-    await page.goto('/en');
-    await expect(page.locator('main > p')).toHaveText(text);
-  };
+    await page.getByRole('button', { name: en.Edit.discard }).click();
+    await dialog.getByRole('button', { name: en.Edit.discard }).click();
+    await expect(intro).toHaveText(published);
 
-  await publishIntro(`${published} ${Date.now()}`);
-  await publishIntro(published);
-});
+    // the Discard happened on the server
+    await page.reload();
+    await expect(intro).toHaveText(published);
+  },
+);
+
+// Publish changes the placeholder store's published intro: it only appends to it, so the seed text the i18n test
+// looks for stays on the page, and publishes it back at the end. Publish copies the whole Draft, so it runs right
+// after the Discard test, which leaves the Draft equal to the published document (tests in a file run in order).
+test(
+  'Publish: inactive with nothing to publish, active after an edit; the public home screen shows the new text',
+  { tag: '@publish' },
+  async ({ page }) => {
+    await page.goto('/en');
+    const published = (await page.locator('main > p').textContent())!;
+    const publish = page.getByRole('button', { name: en.Edit.publish });
+    const intro = page.locator('p.editable');
+
+    const publishIntro = async (text: string) => {
+      await page.goto('/en/edit');
+      await intro.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type(text);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('status')).toHaveText(en.Edit.saved);
+      await expect(publish).toBeEnabled();
+      await publish.click();
+      await expect(publish).toBeDisabled();
+      await page.reload();
+      await expect(publish).toBeDisabled();
+      await page.goto('/en');
+      await expect(page.locator('main > p')).toHaveText(text);
+    };
+
+    await publishIntro(`${published} ${Date.now()}`);
+    await publishIntro(published);
+  },
+);
 
 // Runs right after the Publish test, which leaves the Draft equal to the published document; publishes the seed text back.
 // An empty language falls back to another one, as the © line does, so only no text in any Site language hides the link.
-test('the Podcasts link text is edited in place, and with no text in any Site language the link is hidden', { tag: '@publish' }, async ({ page }) => {
-  const publish = page.getByRole('button', { name: en.Edit.publish });
-  const field = page.locator('.podcasts .editable');
-  const seeded = { ru: 'Подкасты ↗', be: 'Падкасты ↗', pl: 'Podcasty ↗', en: 'Podcasts ↗' };
-  const setText = async (locale: string, text: string) => {
-    await page.goto(`/${locale}/edit`);
-    await field.click();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.press('Backspace');
-    await page.keyboard.type(text);
-    await page.keyboard.press('Escape');
-    // the status speaks the Site language
-    await expect(page.getByRole('status')).toHaveAttribute('data-status', 'saved');
-  };
-  const publishAll = async () => {
-    await publish.click();
-    await expect(publish).toBeDisabled();
-  };
+test(
+  'the Podcasts link text is edited in place, and with no text in any Site language the link is hidden',
+  { tag: '@publish' },
+  async ({ page }) => {
+    const publish = page.getByRole('button', { name: en.Edit.publish });
+    const field = page.locator('.podcasts .editable');
+    const seeded = { ru: 'Подкасты ↗', be: 'Падкасты ↗', pl: 'Podcasty ↗', en: 'Podcasts ↗' };
+    const setText = async (locale: string, text: string) => {
+      await page.goto(`/${locale}/edit`);
+      await field.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.type(text);
+      await page.keyboard.press('Escape');
+      // the status speaks the Site language
+      await expect(page.getByRole('status')).toHaveAttribute('data-status', 'saved');
+    };
+    const publishAll = async () => {
+      await publish.click();
+      await expect(publish).toBeDisabled();
+    };
 
-  for (const locale of Object.keys(seeded)) await setText(locale, '');
-  await publishAll();
-  await page.goto('/en');
-  await expect(page.locator('.podcasts')).toHaveCount(0);
+    for (const locale of Object.keys(seeded)) await setText(locale, '');
+    await publishAll();
+    await page.goto('/en');
+    await expect(page.locator('.podcasts')).toHaveCount(0);
 
-  for (const [locale, text] of Object.entries(seeded)) await setText(locale, text);
-  await publishAll();
-  await page.goto('/en');
-  await expect(page.getByRole('link', { name: seeded.en })).toHaveAttribute('target', '_blank');
-});
+    for (const [locale, text] of Object.entries(seeded)) await setText(locale, text);
+    await publishAll();
+    await page.goto('/en');
+    await expect(page.getByRole('link', { name: seeded.en })).toHaveAttribute('target', '_blank');
+  },
+);
 
 test.describe('the edit Book screen', () => {
   test.use({ reducedMotion: 'reduce' });
@@ -408,7 +455,11 @@ test.describe('the edit Book screen', () => {
   test('the description is edited from the Shelf’s ⓘ: "Saved", and kept after a reload', async ({ page }) => {
     await page.goto('/en/edit');
     await hydrated(page);
-    const info = page.getByRole('list', { name: 'Shelf' }).getByRole('listitem').nth(1).getByRole('button', { name: en.Book.info });
+    const info = page
+      .getByRole('list', { name: 'Shelf' })
+      .getByRole('listitem')
+      .nth(1)
+      .getByRole('button', { name: en.Book.info });
     await info.click();
     const dialog = page.getByRole('dialog', { name: 'Кніга-заглушка' });
     const description = dialog.locator('[contenteditable]');
@@ -425,7 +476,9 @@ test.describe('the edit Book screen', () => {
     await expect(description).toHaveText(text);
   });
 
-  test('the description is edited in the Book info: "Saved", no language marked missing, and it is there after a reload', async ({ page }) => {
+  test('the description is edited in the Book info: "Saved", no language marked missing, and it is there after a reload', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(one);
     await hydrated(page);
@@ -454,7 +507,9 @@ test.describe('the edit Book screen', () => {
     await expect(page.getByRole('dialog').getByText(en.Edit.missing.replace('{languages} ', ''))).toHaveCount(0);
   });
 
-  test('a printed Title edited on the Book screen shows in the Book info and on its Book dot with no reload', async ({ page }) => {
+  test('a printed Title edited on the Book screen shows in the Book info and on its Book dot with no reload', async ({
+    page,
+  }) => {
     await page.goto(one);
     await hydrated(page);
     const title = page.getByRole('heading', { level: 1 });
@@ -478,7 +533,10 @@ test.describe('the edit Book screen', () => {
   test('Book info screenshots on the edit Book screen', { tag: '@screenshots' }, async ({ page }) => {
     test.setTimeout(120_000); // ten Screens
     for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
-      for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1280, height: 800 }]] as const) {
+      for (const [size, viewport] of [
+        ['phone', { width: 390, height: 844 }],
+        ['desktop', { width: 1280, height: 800 }],
+      ] as const) {
         await page.setViewportSize(viewport);
         await page.goto(`/${locale}/edit/books/placeholder-one`);
         await hydrated(page);
@@ -490,7 +548,9 @@ test.describe('the edit Book screen', () => {
     }
   });
 
-  test('the Translated title is edited in place without layout shift; arrow keys in it do not Switch', async ({ page }) => {
+  test('the Translated title is edited in place without layout shift; arrow keys in it do not Switch', async ({
+    page,
+  }) => {
     await page.goto(one);
     await hydrated(page);
     const translated = page.locator('.book-titles p').first();
@@ -511,7 +571,9 @@ test.describe('the edit Book screen', () => {
     await expect(translated).toHaveText(text);
   });
 
-  test('the End card note is edited in place on the End card: "Saved", kept on reload; cleared, it shows the fallback and "en missing"', async ({ page }) => {
+  test('the End card note is edited in place on the End card: "Saved", kept on reload; cleared, it shows the fallback and "en missing"', async ({
+    page,
+  }) => {
     const toEnd = async () => {
       await page.goto(one);
       await hydrated(page);
@@ -546,7 +608,9 @@ test.describe('the edit Book screen', () => {
     await saved(page);
   });
 
-  test("Switching stays in Edit mode: the next Book's edit screen, and an edit survives a Switch back", async ({ page }) => {
+  test("Switching stays in Edit mode: the next Book's edit screen, and an edit survives a Switch back", async ({
+    page,
+  }) => {
     await page.goto(one);
     await hydrated(page);
     const description = page.getByRole('dialog').locator('[contenteditable]');
@@ -629,7 +693,9 @@ test.describe('the edit bar’s account menu', () => {
     await expect(page.getByRole('menu')).toContainText(E2E_OWNER);
   });
 
-  test('"View site" from an edit Book screen opens the same public Book screen, after a Switch too', async ({ page }) => {
+  test('"View site" from an edit Book screen opens the same public Book screen, after a Switch too', async ({
+    page,
+  }) => {
     await page.goto('/en/edit/books/placeholder-one');
     await hydrated(page);
     await account(page).click();
@@ -646,7 +712,9 @@ test.describe('the edit bar’s account menu', () => {
     await expect(page).toHaveURL(new RegExp(`${next}$`));
   });
 
-  test('"Sign out" lands on the public home screen in the Site language, and the edit route then goes to sign-in', async ({ page }) => {
+  test('"Sign out" lands on the public home screen in the Site language, and the edit route then goes to sign-in', async ({
+    page,
+  }) => {
     await page.goto('/be/edit');
     await page.getByRole('button', { name: be.Edit.account }).click();
     await page.getByRole('menuitem', { name: be.Edit.signOut }).click();
@@ -657,7 +725,9 @@ test.describe('the edit bar’s account menu', () => {
     expect([res.status(), res.headers().location]).toEqual([307, '/be/sign-in']);
   });
 
-  test('at 1280×800 the strip spans the window in one row, and nothing on its right moves while saving', async ({ page }) => {
+  test('at 1280×800 the strip spans the window in one row, and nothing on its right moves while saving', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     for (const path of ['/en/edit', '/en/edit/books/placeholder-one']) {
       await page.goto(path);
@@ -667,11 +737,13 @@ test.describe('the edit bar’s account menu', () => {
       expect([box.x, box.y, box.width]).toEqual([0, 0, 1280]);
       await expectOneRow(bar);
       await page.screenshot({ path: `screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-desktop.png` });
-      expect(await bar.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderBottomWidth, getComputedStyle(el).boxShadow])).toEqual([
-        'rgb(255, 255, 255)',
-        '0px',
-        'none',
-      ]);
+      expect(
+        await bar.evaluate((el) => [
+          getComputedStyle(el).backgroundColor,
+          getComputedStyle(el).borderBottomWidth,
+          getComputedStyle(el).boxShadow,
+        ]),
+      ).toEqual(['rgb(255, 255, 255)', '0px', 'none']);
       await expectButtonsInset(bar);
       const right = [
         bar.getByRole('button', { name: en.Edit.discard }),
@@ -741,12 +813,17 @@ test.describe('the edit bar’s account menu', () => {
       // Discard from the account menu, behind the same confirm
       await account(page).click();
       await page.getByRole('menuitem', { name: en.Edit.discard }).click();
-      await page.getByRole('alertdialog', { name: en.Edit.discardConfirm }).getByRole('button', { name: en.Edit.discard }).click();
+      await page
+        .getByRole('alertdialog', { name: en.Edit.discardConfirm })
+        .getByRole('button', { name: en.Edit.discard })
+        .click();
       await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
     }
   });
 
-  test('at 390×844 in Russian the strip is still one row: the language switcher shows the short code', async ({ page }) => {
+  test('at 390×844 in Russian the strip is still one row: the language switcher shows the short code', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const [screen, path] of Object.entries({ home: '/ru/edit', book: '/ru/edit/books/placeholder-one' })) {
       await page.goto(path);
@@ -762,25 +839,36 @@ test.describe('the edit bar’s account menu', () => {
     }
   });
 
-  test('screenshots of the open account menu: every Site language and the pseudo-language, phone and desktop', { tag: '@screenshots' }, async ({ page }) => {
-    test.setTimeout(120_000); // 20 Screens
-    const dictionaries = { ru, be, pl, en, 'en-XA': en };
-    for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'] as const) {
-      for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
-        await page.setViewportSize(viewport);
-        for (const [screen, path] of Object.entries({ home: `/${locale}/edit`, book: `/${locale}/edit/books/placeholder-one` })) {
-          await page.goto(path);
-          await hydrated(page);
-          await page.locator('.edit-bar [aria-haspopup="menu"]:has(.avatar)').click();
-          await expect(page.getByRole('menu')).toContainText(E2E_OWNER);
-          if (locale !== 'en-XA') await expect(page.getByRole('menuitem', { name: dictionaries[locale].Edit.signOut })).toBeVisible();
-          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-          await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-          await page.screenshot({ path: `screenshots/account-${screen}-${locale}-${size}.png` });
+  test(
+    'screenshots of the open account menu: every Site language and the pseudo-language, phone and desktop',
+    { tag: '@screenshots' },
+    async ({ page }) => {
+      test.setTimeout(120_000); // 20 Screens
+      const dictionaries = { ru, be, pl, en, 'en-XA': en };
+      for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'] as const) {
+        for (const [size, viewport] of Object.entries({
+          phone: { width: 390, height: 844 },
+          desktop: { width: 1280, height: 800 },
+        })) {
+          await page.setViewportSize(viewport);
+          for (const [screen, path] of Object.entries({
+            home: `/${locale}/edit`,
+            book: `/${locale}/edit/books/placeholder-one`,
+          })) {
+            await page.goto(path);
+            await hydrated(page);
+            await page.locator('.edit-bar [aria-haspopup="menu"]:has(.avatar)').click();
+            await expect(page.getByRole('menu')).toContainText(E2E_OWNER);
+            if (locale !== 'en-XA')
+              await expect(page.getByRole('menuitem', { name: dictionaries[locale].Edit.signOut })).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+            await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+            await page.screenshot({ path: `screenshots/account-${screen}-${locale}-${size}.png` });
+          }
         }
       }
-    }
-  });
+    },
+  );
 });
 
 test.describe('neighbouring fields (#260)', () => {
@@ -788,23 +876,38 @@ test.describe('neighbouring fields (#260)', () => {
 
   /** The fields in `scope` that are closer than 8 px to a neighbour, so their outlines (0.25rem outside) would touch. */
   const crowded = (page: Page, scope: string) =>
-    page.locator(scope).first().evaluate((root) => {
-      const boxes = [...root.querySelectorAll('.editable')].map((el) => [el.className, el.getBoundingClientRect()] as const);
-      const close: string[] = [];
-      for (const [i, [, a]] of boxes.entries())
-        for (const [, b] of boxes.slice(i + 1)) {
-          const gap = Math.max(Math.max(a.left, b.left) - Math.min(a.right, b.right), Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
-          if (gap < 8) close.push(`${Math.round(gap * 10) / 10} px: ${a.top}–${a.bottom} / ${b.top}–${b.bottom}`);
-        }
-      return close;
-    });
+    page
+      .locator(scope)
+      .first()
+      .evaluate((root) => {
+        const boxes = [...root.querySelectorAll('.editable')].map(
+          (el) => [el.className, el.getBoundingClientRect()] as const,
+        );
+        const close: string[] = [];
+        for (const [i, [, a]] of boxes.entries())
+          for (const [, b] of boxes.slice(i + 1)) {
+            const gap = Math.max(
+              Math.max(a.left, b.left) - Math.min(a.right, b.right),
+              Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom),
+            );
+            if (gap < 8) close.push(`${Math.round(gap * 10) / 10} px: ${a.top}–${a.bottom} / ${b.top}–${b.bottom}`);
+          }
+        return close;
+      });
 
   /** The boxes of the fields in `scope`, to check that a hovered or focused field moves nothing. */
   const boxes = (page: Page, scope: string) =>
-    page.locator(`${scope} .editable`).evaluateAll((els) => els.map((el) => JSON.stringify(el.getBoundingClientRect())));
+    page
+      .locator(`${scope} .editable`)
+      .evaluateAll((els) => els.map((el) => JSON.stringify(el.getBoundingClientRect())));
 
-  for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
-    test(`at ${size} size no two neighbouring fields are closer than 8 px, in every edit form, and focus moves nothing`, async ({ page }) => {
+  for (const [size, viewport] of Object.entries({
+    phone: { width: 390, height: 844 },
+    desktop: { width: 1280, height: 800 },
+  })) {
+    test(`at ${size} size no two neighbouring fields are closer than 8 px, in every edit form, and focus moves nothing`, async ({
+      page,
+    }) => {
       await page.setViewportSize(viewport);
       const check = async (scope: string, name: string) => {
         const fields = page.locator(`${scope} .editable`);
@@ -847,7 +950,10 @@ test.describe('neighbouring fields (#260)', () => {
 });
 
 // #294's before/after: the home screen right after a Discard, at both sizes (on a phone Discard is in the account menu)
-for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } })) {
+for (const [size, viewport] of Object.entries({
+  phone: { width: 390, height: 844 },
+  desktop: { width: 1280, height: 800 },
+})) {
   test(`after a Discard screenshot: ${size}`, { tag: '@screenshots' }, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/en');

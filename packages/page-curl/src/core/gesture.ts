@@ -299,10 +299,14 @@ export class TurnController {
             const t = ptr.turn;
             const from = t.s.x;
             this.setHeld(t, cx, cy);
-            ptr.lag = { s: { x: { x: from.x - t.s.x.x, y: from.y - t.s.x.y }, v: { x: 0, y: 0 } }, left: this.params.catchUp };
+            ptr.lag = {
+              s: { x: { x: from.x - t.s.x.x, y: from.y - t.s.x.y }, v: { x: 0, y: 0 } },
+              left: this.params.catchUp,
+            };
             t.s.x = from;
           }
-        } else if (!this.onVertical) return this.cancel(id); // vertical and nobody wants it
+        } else if (!this.onVertical)
+          return this.cancel(id); // vertical and nobody wants it
         else {
           if (ptr.turn) this.settleBack(ptr.turn);
           ptr.turn = null;
@@ -486,11 +490,14 @@ export class TurnController {
    */
   drawOrder(): Turn[] {
     const over = (t: Turn) => this.turnedPart(t) >= 0.5;
-    return [...this.turns].sort((a, b) => Number(over(a)) - Number(over(b)) || (over(a) ? a.sheet - b.sheet : b.sheet - a.sheet));
+    return [...this.turns].sort(
+      (a, b) => Number(over(a)) - Number(over(b)) || (over(a) ? a.sheet - b.sheet : b.sheet - a.sheet),
+    );
   }
 
   unfreeze(): void {
-    for (const t of this.turns) if (t.target === null && this.pointer?.turn !== t) this.settleTo(t, this.decide(t, { x: 0, y: 0 }));
+    for (const t of this.turns)
+      if (t.target === null && this.pointer?.turn !== t) this.settleTo(t, this.decide(t, { x: 0, y: 0 }));
   }
 
   /**
@@ -539,7 +546,8 @@ export class TurnController {
     if (ptr?.turn && !(ptr.catchUp && ptr.state === 'pressed')) {
       if (ptr.lag) {
         ptr.lag.left -= sdt;
-        if (ptr.lag.left <= 1e-6) ptr.lag = null; // 1e-6: frame times summing to catchUp end it
+        if (ptr.lag.left <= 1e-6)
+          ptr.lag = null; // 1e-6: frame times summing to catchUp end it
         else stepSpring(ptr.lag.s, ORIGIN, CATCH_UP_OMEGA_T / p.catchUp, 1, sdt);
       }
       let cx = ptr.x;

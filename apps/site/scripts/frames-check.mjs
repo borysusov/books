@@ -18,7 +18,8 @@ const STALL = 25; // ms: a rAF gap longer than this is a dropped frame the eye s
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }).trim();
+const sh = (cmd, args, cwd) =>
+  execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }).trim();
 
 const env = {
   ...process.env,
@@ -31,10 +32,21 @@ const env = {
 /** Builds the site in `site`, serves it on PORT, runs `measure`, stops the server. */
 async function served(site, measure) {
   execFileSync('pnpm', ['exec', 'next', 'build'], { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
-  const server = spawn('pnpm', ['exec', 'next', 'start', '-p', String(PORT)], { cwd: site, env, stdio: 'ignore', detached: true });
+  const server = spawn('pnpm', ['exec', 'next', 'start', '-p', String(PORT)], {
+    cwd: site,
+    env,
+    stdio: 'ignore',
+    detached: true,
+  });
   try {
     for (let i = 0; ; i++) {
-      if (await fetch(`${URL}/en`).then((r) => r.ok, () => false)) break;
+      if (
+        await fetch(`${URL}/en`).then(
+          (r) => r.ok,
+          () => false,
+        )
+      )
+        break;
       if (i > 120) throw new Error(`no server on ${URL}`);
       await wait(500);
     }
@@ -53,7 +65,10 @@ async function books(page) {
 
 /** rAF gaps across the Opening (a tap on a Shelf Cover), RUNS per Book: [{ longest, stalls }] per Book per size. */
 async function opening(browser, paths) {
-  const sizes = { desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } };
+  const sizes = {
+    desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
+    phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  };
   const out = {};
   for (const [size, options] of Object.entries(sizes)) {
     out[size] = [];
@@ -123,7 +138,11 @@ async function settle(browser, count) {
         const moved = box(A).map((v, i) => box(B)[i] - v);
         let changed = 0;
         for (let i = 0; i < A.data.length; i += 4) {
-          const d = (Math.abs(A.data[i] - B.data[i]) + Math.abs(A.data[i + 1] - B.data[i + 1]) + Math.abs(A.data[i + 2] - B.data[i + 2])) / 3;
+          const d =
+            (Math.abs(A.data[i] - B.data[i]) +
+              Math.abs(A.data[i + 1] - B.data[i + 1]) +
+              Math.abs(A.data[i + 2] - B.data[i + 2])) /
+            3;
           if (d > 40) changed++;
         }
         return { moved: Math.max(...moved.map(Math.abs)) / 2, changed }; // device px → CSS px
@@ -141,7 +160,10 @@ async function settle(browser, count) {
     for (const key of keys) {
       const to = key === 'ArrowDown' ? at + 1 : at - 1;
       await page.keyboard.press(key);
-      await page.waitForFunction(() => document.querySelector('.cube')?.hasAttribute('data-rest'), null, { polling: 'raf', timeout: 10_000 });
+      await page.waitForFunction(() => document.querySelector('.cube')?.hasAttribute('data-rest'), null, {
+        polling: 'raf',
+        timeout: 10_000,
+      });
       const face = await page.screenshot();
       await page.waitForFunction(() => !document.querySelector('.cube'), null, { polling: 'raf', timeout: 10_000 });
       await wait(600);
@@ -167,14 +189,18 @@ async function measure() {
   }
 }
 
-const head = sh('git', ['rev-parse', '--short', 'HEAD'], SITE) + (sh('git', ['status', '--porcelain'], SITE) ? '+changes' : '');
+const head =
+  sh('git', ['rev-parse', '--short', 'HEAD'], SITE) + (sh('git', ['status', '--porcelain'], SITE) ? '+changes' : '');
 const base = sh('git', ['rev-parse', '--short', BASE], SITE);
 const tree = mkdtempSync(join(tmpdir(), 'frames-check-'));
 let before;
 try {
   console.log(`Building and measuring ${BASE} (${base})…`);
   sh('git', ['worktree', 'add', '--detach', tree, BASE], SITE);
-  execFileSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
+    cwd: tree,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
   before = await served(join(tree, 'apps/site'), measure);
 } finally {
   sh('git', ['worktree', 'remove', '--force', tree], SITE);
@@ -192,11 +218,18 @@ console.log(`\nOpening: rAF gaps over its first 60 frames, ${RUNS} runs per Book
 for (const size of Object.keys(before.opening))
   before.opening[size].forEach((rs, i) => {
     const as = after.opening[size][i];
-    const flag = worse(median(rs, 'longest') + 12, median(as, 'longest')) || worse(median(rs, 'stalls') + 1, median(as, 'stalls'));
-    console.log(`  ${size.padEnd(7)} Book ${i + 1}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${flag}`);
+    const flag =
+      worse(median(rs, 'longest') + 12, median(as, 'longest')) || worse(median(rs, 'stalls') + 1, median(as, 'stalls'));
+    console.log(
+      `  ${size.padEnd(7)} Book ${i + 1}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${flag}`,
+    );
   });
-console.log(`\nSwitch: the settled cube face against the curl that takes over, desktop (${base} | ${head}); pass = 0 px`);
+console.log(
+  `\nSwitch: the settled cube face against the curl that takes over, desktop (${base} | ${head}); pass = 0 px`,
+);
 for (const [step, b] of Object.entries(before.settle)) {
   const a = after.settle[step] ?? { moved: NaN, changed: NaN };
-  console.log(`  ${step.padEnd(8)} Book moved px ${String(b.moved).padEnd(4)} | ${String(a.moved).padEnd(4)}  pixels changed ${String(b.changed).padEnd(7)} | ${a.changed}${worse(b.moved, a.moved)}`);
+  console.log(
+    `  ${step.padEnd(8)} Book moved px ${String(b.moved).padEnd(4)} | ${String(a.moved).padEnd(4)}  pixels changed ${String(b.changed).padEnd(7)} | ${a.changed}${worse(b.moved, a.moved)}`,
+  );
 }

@@ -47,7 +47,23 @@ export type PageCurlProps = {
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with next/dynamic({ ssr: false }) from a client component.
  */
-export function PageCurl({ pages, layout = 'single', index = 0, params, onPageChange, onTurning, onVerticalDrag, aspect, coverAspect, board, spine, end, className, style, ref }: PageCurlProps) {
+export function PageCurl({
+  pages,
+  layout = 'single',
+  index = 0,
+  params,
+  onPageChange,
+  onTurning,
+  onVerticalDrag,
+  aspect,
+  coverAspect,
+  board,
+  spine,
+  end,
+  className,
+  style,
+  ref,
+}: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const onChange = useRef(onPageChange);
@@ -132,7 +148,18 @@ export function PageCurl({ pages, layout = 'single', index = 0, params, onPageCh
   return (
     <div ref={box} className={className} style={{ position: 'relative', width: '100%', height: '100%', ...style }}>
       {end && endRect && drawn && (
-        <div style={{ position: 'absolute', zIndex: 0, left: endRect.x, top: endRect.y, width: endRect.w, height: endRect.h }}>{end}</div>
+        <div
+          style={{
+            position: 'absolute',
+            zIndex: 0,
+            left: endRect.x,
+            top: endRect.y,
+            width: endRect.w,
+            height: endRect.h,
+          }}
+        >
+          {end}
+        </div>
       )}
     </div>
   );

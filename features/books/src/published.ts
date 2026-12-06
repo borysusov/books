@@ -22,7 +22,10 @@ export async function readPublished(content: Storage, schema: Schema = manifestS
 }
 
 /** The Draft and the ETag to save it with; with no Draft yet, the published manifest and `etag` null. */
-export async function readDraftForEdit(content: Storage, schema: Schema = manifestSchema): Promise<{ draft: Manifest; etag: string | null }> {
+export async function readDraftForEdit(
+  content: Storage,
+  schema: Schema = manifestSchema,
+): Promise<{ draft: Manifest; etag: string | null }> {
   const raw = await content.getVersioned(DRAFT_KEY);
   if (!raw) return { draft: await readPublished(content, schema), etag: null };
   return { draft: schema.parse(JSON.parse(raw.body.toString('utf8'))), etag: raw.etag };
@@ -54,7 +57,9 @@ export async function setSiteText(
  * Edit mode's read: the Draft (the published manifest when there is none yet), the ETag to save it with (null then),
  * whether it differs from the published document and its Books on the Shelf, from one read of each document.
  */
-export async function readDraftShelf(content: Storage): Promise<{ draft: Manifest; etag: string | null; differs: boolean; shelf: Book[] }> {
+export async function readDraftShelf(
+  content: Storage,
+): Promise<{ draft: Manifest; etag: string | null; differs: boolean; shelf: Book[] }> {
   const [raw, published] = await Promise.all([content.getVersioned(DRAFT_KEY), readPublished(content)]);
   const draft = raw ? manifestSchema.parse(JSON.parse(raw.body.toString('utf8'))) : published;
   return { draft, etag: raw?.etag ?? null, differs: !isDeepStrictEqual(draft, published), shelf: onShelf(draft) };
@@ -84,7 +89,12 @@ export async function discardDraft(content: Storage): Promise<{ draft: Manifest;
  */
 export async function setBookText(
   content: Storage,
-  { slug, field, locale, value }: { slug: string; field: (typeof BOOK_FIELDS)[number]; locale: (typeof LOCALES)[number]; value: string },
+  {
+    slug,
+    field,
+    locale,
+    value,
+  }: { slug: string; field: (typeof BOOK_FIELDS)[number]; locale: (typeof LOCALES)[number]; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
   const { draft: current } = await readDraftForEdit(content);

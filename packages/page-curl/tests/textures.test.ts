@@ -51,7 +51,8 @@ describe('pickVariant (docs/plan.md "Textures")', () => {
 describe('place (#279)', () => {
   it('draws a Page that fills its texture up to every edge, at any DPR: no white strip at the spine', () => {
     for (const dpr of [1, 1.25, 1.5, 2])
-      for (let w = 500; w < 510; w++) expect(place(3 * 1000, 4 * 1000, w, (w * 4) / 3, false, dpr)).toEqual([0, 0, w, (w * 4) / 3]);
+      for (let w = 500; w < 510; w++)
+        expect(place(3 * 1000, 4 * 1000, w, (w * 4) / 3, false, dpr)).toEqual([0, 0, w, (w * 4) / 3]);
   });
 
   it('puts the inner edges of a fitted Page on whole CSS px, as object-fit does (#187)', () => {
@@ -92,7 +93,14 @@ describe('PageTextures.load (#241)', () => {
     const onLate = vi.fn();
     let done = false;
     const pages = ['p0.webp', 'p1.webp', 'p2.webp', 'p3.webp', 'p4.webp'];
-    const loading = t.load(pages, () => 600, (i) => i < 3, onLate).then(() => (done = true));
+    const loading = t
+      .load(
+        pages,
+        () => 600,
+        (i) => i < 3,
+        onLate,
+      )
+      .then(() => (done = true));
     await Promise.resolve();
     expect(requested.map((r) => r.fetchPriority)).toEqual(['high', 'high', 'high', 'low', 'low']);
 
@@ -157,7 +165,9 @@ describe('PageTextures.prepare (#254)', () => {
     await t.load(['https://books.test/p0.webp', 'https://books.test/p1.webp'], () => 600);
 
     await t.prepare(0, 450, 600, true);
-    expect(posted).toEqual([{ id: expect.any(Number), url: 'https://books.test/p0.webp', w: 450, h: 600, r: [0, 0, 450, 600] }]);
+    expect(posted).toEqual([
+      { id: expect.any(Number), url: 'https://books.test/p0.webp', w: 450, h: 600, r: [0, 0, 450, 600] },
+    ]);
     const tex = t.get(0, 450, 600, true)!;
     expect(tex.image).toBeInstanceOf(FakeBitmap);
     expect(tex.flipY).toBe(false); // the Worker drew it upside down
