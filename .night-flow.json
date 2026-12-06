@@ -1,0 +1,5 @@
+{
+  "requiredChecks": ["check", "e2e"],
+  "setup": "pnpm install",
+  "assetsBranch": "pr-assets"
+}
