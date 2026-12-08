@@ -96,6 +96,10 @@ _Avoid_: intro, zoom
 Moving from one Book to the next or previous one on the Book screen, in Shelf order.
 _Avoid_: flip, swipe, scroll
 
+**Position memory**:
+The Page each Book reopens on when the Visitor Switches away and back, kept in memory for the tab only; a fresh visit to a Book starts at the Cover, and opening a Book from the Shelf always starts again with the Opening.
+_Avoid_: bookmark, saved position, resume
+
 **Book info**:
 A Book's printed Title, Translated title, Book language and description, shown in a box in the middle of the Screen, over a white veil, when ⓘ is pressed on the Book screen or beside a Book on the Shelf. It isn't a Screen of its own.
 _Avoid_: sheet (a Sheet is a leaf of the Book), modal, About
