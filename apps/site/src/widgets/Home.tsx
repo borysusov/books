@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScreenFade } from '../app/[locale]/books/[slug]/BookViewer';
+import { ScreenFade } from '../opening/Opening';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 /**
