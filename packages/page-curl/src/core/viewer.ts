@@ -166,7 +166,7 @@ function takeRenderer(dprCap: number): WebGLRenderer {
 const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'curlArea', 'mesh', 'fov', 'dprCap'];
 
 export class Viewer {
-  readonly params: Params;
+  private readonly params: Params;
   readonly ctrl: TurnController;
   readonly renderer: WebGLRenderer;
   readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
@@ -195,9 +195,13 @@ export class Viewer {
    * A Page's width / height as the host knows it (the original image's). Without it, the loaded copy's, which is
    * rounded to whole px and can make `fitPage` round the Book a px apart from the host's own static image (#187).
    */
-  aspect: number | undefined;
+  private aspect: number | undefined;
   /** The Cover's width / height, the original image's: it keeps its own shape (`coverWidth`). Without it, the Board's outline. */
-  coverAspect: number | undefined;
+  private coverAspect: number | undefined;
+  /** Sheets turned to open at once the Pages are in: `setPages`'s, or a later `goTo` while they load. */
+  private openIndex = 0;
+  /** setPages is loading the Pages: a `goTo` meanwhile moves where it opens. */
+  private loading = false;
   private readonly opts: ViewerOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: Stage;
@@ -285,6 +289,8 @@ export class Viewer {
     const at = this.frontPage(index);
     const near = (i: number) => Math.abs(i - at) <= 2;
     this.opening = true;
+    this.loading = true;
+    this.openIndex = index;
     // a later Page drawn as it comes in, not while the first textures are made one a frame
     await this.textures.load(
       pages,
@@ -292,12 +298,30 @@ export class Viewer {
       near,
       () => this.opening || this.draw(),
     );
+    this.loading = false;
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
-    this.ctrl.reset(this.sheetCount, index);
+    this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(this.openIndex, this.sheetCount)));
     if (!(await this.ahead(at - 1, at + 3))) return;
     this.opening = false;
     this.layout();
     this.emitPage();
+  }
+
+  /** A Page's and the Cover's width / height, the original images': applied at the next layout. */
+  setAspect(aspect: number | undefined, coverAspect: number | undefined): void {
+    this.aspect = aspect;
+    this.coverAspect = coverAspect;
+  }
+
+  /** Overrides of the params, and the layout: re-lays the Book out and opens it at the Cover (`update('layout')`). */
+  setParams(params: Partial<Params> | undefined, layout: Params['layout']): void {
+    Object.assign(this.params, params, { layout });
+    this.update('layout');
+  }
+
+  /** Where a vertical drag goes; without one, vertical drags do nothing. */
+  setVerticalDrag(handler: ((drag: VerticalDrag) => void) | undefined): void {
+    this.ctrl.onVertical = handler;
   }
 
   /** Apply a changed parameter. */
@@ -326,9 +350,14 @@ export class Viewer {
     this.wake();
   }
 
-  /** Jump to a position without animation. */
+  /** Jump to a position without animation; while the Pages load, where they open. */
   goTo(index: number): void {
+    if (this.loading) {
+      this.openIndex = index;
+      return;
+    }
     this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(index, this.sheetCount)));
+    this.reportTurning(); // a Sheet in flight is gone: all lie flat
     this.draw();
     this.emitPage();
   }
