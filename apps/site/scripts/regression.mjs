@@ -11,3 +11,10 @@ export const median = (runs, key) => runs.map((r) => r[key]).sort((a, b) => a - 
  */
 export const regressed = (main, branch) =>
   median(branch, 'longest') > median(main, 'longest') + 12 || median(branch, 'stalls') > median(main, 'stalls');
+
+/**
+ * Whether `main`'s runs show a throttled or busy Mac: its median run (by frames over 25 ms) has more than half of the
+ * `frames` one run recorded over 25 ms (#307; PR #302's run had 59 of 60 at 34 ms). Such numbers don't count: a
+ * comparison against them would pass any change.
+ */
+export const throttled = (main, frames) => median(main, 'stalls') > frames / 2;
