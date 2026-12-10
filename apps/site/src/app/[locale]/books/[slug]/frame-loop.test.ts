@@ -27,12 +27,13 @@ test('runs a frame each frame while the step says more, then stops', () => {
   const { clock, flush } = fakeClock();
   let left = 3;
   const dts: number[] = [];
-  const loop = frameLoop((dt) => {
+  const step = (dt: number) => {
     dts.push(dt);
     return --left > 0;
-  }, clock);
-  loop.start();
-  loop.start(); // already running: no second loop
+  };
+  const loop = frameLoop(clock);
+  loop.start(step);
+  loop.start(step); // already running: no second loop
   for (let i = 0; i < 5; i++) flush();
   expect(dts).toEqual([0.016, 0.016, 0.016]);
 });
@@ -40,15 +41,16 @@ test('runs a frame each frame while the step says more, then stops', () => {
 test('frames run again after a stop mid-run (a Book screen hidden mid-Switch, then shown again)', () => {
   const { clock, flush, pending } = fakeClock();
   let frames = 0;
-  const loop = frameLoop(() => {
+  const step = () => {
     frames++;
     return true;
-  }, clock);
-  loop.start();
+  };
+  const loop = frameLoop(clock);
+  loop.start(step);
   flush();
   loop.stop(); // the effect cleanup while the cube turns
   expect(pending.size).toBe(0);
-  loop.start(); // the next Switch, back on that screen
+  loop.start(step); // the next Switch, back on that screen
   flush();
   flush();
   expect(frames).toBe(3);
