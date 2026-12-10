@@ -4,7 +4,7 @@ import { join } from 'node:path';
 // @ts-expect-error: a plain .mjs script, shared with `pnpm frames:check`
 import { booksStore } from './scripts/books-store.mjs';
 // @ts-expect-error: a plain .mjs script, shared with `pnpm e2e:stop`
-import { worktreePort } from './scripts/e2e-port.mjs';
+import { assertPortIsOurs, worktreePort } from './scripts/e2e-port.mjs';
 
 export const E2E_SESSION_SECRET = 'e2e-only-secret-e2e-only-secret-e2e-only';
 export const E2E_OWNER = 'owner@example.com';
@@ -18,6 +18,8 @@ export const E2E_GPU = process.platform === 'darwin' && !process.env.CI;
 const real = process.env.E2E_REAL ? (booksStore() as string) : undefined;
 // E2E_PORT, else 3100 (3200 for e2e:real) in the main checkout and a port from its path in a linked worktree (#310)
 const port = worktreePort(!!real) as number;
+// off CI, a server already on the port is reused: never another checkout's, which a hash collision can put there (#323)
+if (!process.env.CI) assertPortIsOurs(port);
 // a fresh copy of the committed placeholder store per run, as Edit mode tests write its Draft and Publish
 const store = join(tmpdir(), `books-e2e-store-${port}`);
 // the store the server reads, for tests that read a Book's stored tone or size (on `pnpm e2e:real`, the real Books')

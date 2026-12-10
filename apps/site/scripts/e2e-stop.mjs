@@ -1,19 +1,21 @@
-import { execFileSync } from 'node:child_process';
-import { worktreePort } from './e2e-port.mjs';
+import { portServers, worktreePort } from './e2e-port.mjs';
 
-// `pnpm e2e:stop` (#310): stops whatever listens on this worktree's `e2e` and `e2e:real` ports, and nothing else.
+// `pnpm e2e:stop` (#310): stops whatever listens on this worktree's `e2e` and `e2e:real` ports, and nothing else. A
+// server of another checkout on the same port (a hash collision) is left alone (#323).
 let stopped = 0;
 for (const port of new Set([worktreePort(false), worktreePort(true)])) {
-  let pids = [];
-  try {
-    const out = execFileSync('lsof', ['-t', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
-    pids = [...new Set(out.split('\n').filter(Boolean).map(Number))];
-  } catch {
-    // lsof exits 1 when nothing listens
-  }
-  for (const pid of pids) {
-    process.kill(pid, 'SIGTERM');
-    console.log(`Stopped the e2e server on port ${port} (pid ${pid}).`);
+  for (const { pid, checkout, ours } of portServers(port)) {
+    if (!ours) {
+      console.log(`Left the server on port ${port} (pid ${pid}) alone: it belongs to ${checkout}.`);
+      continue;
+    }
+    try {
+      process.kill(pid, 'SIGTERM');
+      console.log(`Stopped the e2e server on port ${port} (pid ${pid}).`);
+    } catch (error) {
+      if (error?.code !== 'ESRCH') throw error;
+      console.log(`The e2e server on port ${port} (pid ${pid}) had already ended.`);
+    }
     stopped++;
   }
 }
