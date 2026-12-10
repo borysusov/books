@@ -1,5 +1,5 @@
-// `pnpm frames:check [base]` (#273, #288): the frame gaps of the Opening, the Cover Turn and Page Turns forward and
-// back, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
+// `pnpm frames:check [base]` (#273, #288, #307): the frame gaps of the Opening, the Cover Turn and Page Turns forward
+// and back, and the Switch cube between every neighbouring pair of Books, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
 // `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints
 // numbers only, and Books by Shelf position: never a slug or a Title.
 import { execFileSync, spawn } from 'node:child_process';
@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
-import { regressed } from './regression.mjs';
+import { regressed, throttled } from './regression.mjs';
 
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
 const SITE = resolve(import.meta.dirname, '..');
@@ -18,6 +18,7 @@ const BASE = process.argv[2] ?? 'origin/main';
 const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
 const PAGE_TURNS = 2; // forward, then as many back: a short run of each, after the Cover Turn
 const TURN_SETTLE = 1500; // ms after a Turn's counter moves before the next: its spring at rest
+const FRAMES = 60; // rAF gaps one run of a motion records
 const STALL = 25; // ms: a rAF gap longer than this is a dropped frame the eye sees
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
@@ -72,21 +73,21 @@ const SIZES = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
 };
 
-/** The rAF gaps over the 60 frames from `act` on: `{ longest, stalls }`. */
+/** The rAF gaps over the FRAMES frames from `act` on: `{ longest, stalls }`. */
 async function gaps(page, act) {
   // the recorder lives on the page's window, which a client-side navigation (the Opening) keeps
-  await page.evaluate(() => {
+  await page.evaluate((frames) => {
     window.__gaps = [];
     let last = performance.now();
     const frame = (t) => {
       window.__gaps.push(t - last);
       last = t;
-      if (window.__gaps.length < 60) requestAnimationFrame(frame);
+      if (window.__gaps.length < frames) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
-  });
+  }, FRAMES);
   await act();
-  await page.waitForFunction(() => window.__gaps.length >= 60, null, { timeout: 10_000 });
+  await page.waitForFunction((frames) => window.__gaps.length >= frames, FRAMES, { timeout: 10_000 });
   const gs = await page.evaluate(() => window.__gaps);
   return { longest: Math.round(Math.max(...gs)), stalls: gs.filter((g) => g > STALL).length };
 }
@@ -126,6 +127,40 @@ async function turns(page, path) {
   const back = [];
   for (let i = 0; i < PAGE_TURNS; i++) back.push(await turn('ArrowLeft'));
   return { cover, forward: joined(forward), back: joined(back) };
+}
+
+/** The Switch cube: down the Shelf from the first Book to the last, then back up, each Switch's gaps by its pair. */
+async function switches(page, paths) {
+  await page.goto(`${URL}${paths[0]}`);
+  await page.locator('.book-counter:visible').first().waitFor({ timeout: 10_000 });
+  await wait(3000); // hydrated and idle, its neighbours' Covers in, as a Visitor looks before a Switch
+  const keys = [...Array(paths.length - 1).fill('ArrowDown'), ...Array(paths.length - 1).fill('ArrowUp')];
+  const out = {};
+  let at = 1;
+  for (const key of keys) {
+    const to = key === 'ArrowDown' ? at + 1 : at - 1;
+    out[`${at}→${to}`] = await gaps(page, () => page.keyboard.press(key));
+    await page.waitForFunction(() => !document.querySelector('.cube'), null, { timeout: 10_000 });
+    await wait(TURN_SETTLE); // the curl in place and idle before the next Switch
+    at = to;
+  }
+  return out;
+}
+
+/** The Switch cube's rAF gaps, RUNS per neighbouring pair and size, each run in a fresh context. */
+async function cubes(browser, paths) {
+  const out = {}; // out[size][pair] = [{ longest, stalls }] per run
+  for (const [size, options] of Object.entries(SIZES))
+    for (let run = 0; run < RUNS; run++) {
+      const ctx = await browser.newContext(options);
+      try {
+        for (const [pair, r] of Object.entries(await switches(await ctx.newPage(), paths)))
+          ((out[size] ??= {})[pair] ??= []).push(r);
+      } finally {
+        await ctx.close();
+      }
+    }
+  return out;
 }
 
 /** rAF gaps across each motion, RUNS per Book and size, each run in a fresh context (no remembered position). */
@@ -226,7 +261,11 @@ async function measure() {
     const page = await browser.newPage();
     const paths = await books(page);
     await page.close();
-    return { motions: await motions(browser, paths), settle: await settle(browser, paths.length) };
+    return {
+      motions: await motions(browser, paths),
+      cubes: await cubes(browser, paths),
+      settle: await settle(browser, paths.length),
+    };
   } finally {
     await browser.close();
   }
@@ -260,15 +299,53 @@ const MOTIONS = {
   forward: `Page Turns forward: ${PAGE_TURNS} ArrowRight after the Cover Turn, the longest gap of any and their frames added`,
   back: `Page Turns back: ${PAGE_TURNS} ArrowLeft after those, the longest gap of any and their frames added`,
 };
-for (const [motion, title] of Object.entries(MOTIONS)) {
-  console.log(`\n${title}; rAF gaps over 60 frames, ${RUNS} runs per Book (${base} | ${head})`);
-  for (const [size, books] of Object.entries(before.motions[motion]))
-    books.forEach((rs, i) => {
-      const as = after.motions[motion][size][i];
-      console.log(
-        `  ${size.padEnd(7)} Book ${i + 1}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${regressed(rs, as) ? '  ← worse' : ''}`,
-      );
-    });
+const recorded = (motion) => (motion === 'forward' || motion === 'back' ? FRAMES * PAGE_TURNS : FRAMES);
+// every compared row: a title, then per size the rows' labels and runs, and the frames one run recorded
+const sections = [
+  ...Object.entries(MOTIONS).map(([motion, title]) => ({
+    title: `${title}; rAF gaps over ${recorded(motion)} frames, ${RUNS} runs per Book`,
+    frames: recorded(motion),
+    rows: Object.entries(before.motions[motion]).flatMap(([size, books]) =>
+      books.map((rs, i) => ({
+        label: `${size.padEnd(7)} Book ${i + 1}`,
+        main: rs,
+        branch: after.motions[motion][size][i],
+      })),
+    ),
+  })),
+  {
+    title: `Switch cube: ArrowDown down the Shelf, then ArrowUp back; rAF gaps over ${FRAMES} frames, ${RUNS} runs per pair`,
+    frames: FRAMES,
+    rows: Object.entries(before.cubes).flatMap(([size, pairs]) =>
+      Object.entries(pairs).map(([pair, rs]) => ({
+        label: `${size.padEnd(7)} Books ${pair}`,
+        main: rs,
+        branch: after.cubes[size]?.[pair] ?? [],
+      })),
+    ),
+  },
+];
+
+// ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts
+const busy = sections.flatMap(({ title, frames, rows }) =>
+  rows.filter((r) => throttled(r.main, frames)).map((r) => ({ title, frames, ...r })),
+);
+if (busy.length) {
+  console.log(
+    `\nThe Mac was throttled or busy: ${base}'s median run dropped most frames, so these numbers don't count.`,
+  );
+  for (const { title, frames, label, main } of busy)
+    console.log(`  ${title.split(':')[0]}  ${label}  frames > ${STALL} ms of ${frames}: ${runs(main, 'stalls')}`);
+  console.log('Run it again with nothing else building.');
+  process.exit(1);
+}
+
+for (const { title, rows } of sections) {
+  console.log(`\n${title} (${base} | ${head})`);
+  for (const { label, main: rs, branch: as } of rows)
+    console.log(
+      `  ${label}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${as.length && regressed(rs, as) ? '  ← worse' : ''}`,
+    );
 }
 console.log(
   `\nSwitch: the settled cube face against the curl that takes over, desktop (${base} | ${head}); pass = 0 px`,
