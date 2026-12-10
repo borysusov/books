@@ -10,7 +10,8 @@
     "./pick": "./src/core/pick.ts",
     "./frame": "./src/core/frame.ts",
     "./config": "./src/core/config.ts",
-    "./wheel": "./src/core/wheel.ts"
+    "./wheel": "./src/core/wheel.ts",
+    "./placeholders": "./scripts/placeholder-page.mjs"
   },
   "bin": {
     "page-curl-placeholders": "./scripts/make-placeholders.mjs"
