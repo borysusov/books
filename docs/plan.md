@@ -222,7 +222,7 @@ A size, shape or colour decision is checked against the real Books (`BOOKS_STORE
 | Step | Decision |
 |---|---|
 | Input | JPEG, PNG, TIFF, WebP |
-| Sizes | long side 1024 / 2048 / 4096, no upscaling (the Book viewer's textures); the Cover also 256 and 512 px wide for the Shelf (`thumbs`, #63). A copy already in the store is not made again |
+| Sizes | long side 1024 / 2048 / 4096, no upscaling (the Book viewer's textures); the Cover also 256 and 512 px wide for the Shelf (`thumbs`, #63), and 768 when its 1024 copy is wider, as a landscape Cover's is (#290). A copy already in the store is not made again |
 | Formats | AVIF + WebP. WebGL textures use WebP, `<picture>` uses AVIF with a WebP fallback (AVIF is supported by ~96.7%, [caniuse](https://caniuse.com/avif)) |
 | Colour | converted to sRGB before export |
 | Names | `<hash>-<w>.<ext>` (thumbnails `<hash>-<w>w.<ext>`), hash of the original's content; in production `Cache-Control: public, max-age=31536000, immutable` |
