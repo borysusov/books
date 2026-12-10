@@ -1,0 +1,191 @@
+import { expect, test } from 'vitest';
+import type { Box } from '@books/page-curl/frame';
+import type { VerticalDrag } from '@books/page-curl/react';
+import { SwitchController } from './switch-controller';
+
+/**
+ * The Switch controller, driven as the Book screen drives it: requests (with the Book's box, measured by the screen),
+ * vertical drags, frames of time, and the viewer's "ready". What to show is read back: the Book the screen is on
+ * (`index`), the Book in the viewer (`shown`), the running Switch (`switching`: from, to, dir, settled, box) and the
+ * cube's turn in quarter turns (`turn`).
+ */
+const BOX: Box = { w: 300, h: 400 };
+const make = (count: number, start = 0) => new SwitchController({ count, start });
+
+/** Frames at 60 fps until `done`, recording the cube's turn of each frame; throws if it takes longer than 5 s. */
+const until = (c: SwitchController, done: () => boolean) => {
+  const turns: number[] = [];
+  for (let i = 0; !done(); i++) {
+    if (i > 300) throw new Error('never got there');
+    c.tick(1 / 60);
+    turns.push(c.turn);
+  }
+  return turns;
+};
+const frames = (c: SwitchController, n: number) => {
+  const turns: number[] = [];
+  for (let i = 0; i < n; i++) {
+    c.tick(1 / 60);
+    turns.push(c.turn);
+  }
+  return turns;
+};
+const move = (dy: number, vy = 0): VerticalDrag => ({ phase: 'move', dy, vy });
+const release = (dy: number, vy = 0): VerticalDrag => ({ phase: 'release', dy, vy });
+
+test('one Switch at a time; a request back to its Book turns the cube back from where it is; a queued Switch keeps only the last request', () => {
+  // one at a time: a request for another Book while the cube turns starts no second Switch
+  let c = make(4);
+  c.request(1, BOX);
+  expect(c.index).toBe(1);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: 1, settled: false });
+  frames(c, 3);
+  c.request(2, BOX);
+  c.request(3, BOX); // the last request wins
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: 1 });
+  expect(c.index).toBe(1);
+  // the first Switch settles, then only the last request runs: from Book 1 straight to Book 3, never to Book 2
+  const seen: number[] = [];
+  for (let i = 0; i < 600 && !(c.index === 3 && c.switching?.settled); i++) {
+    c.tick(1 / 60);
+    if (c.switching) seen.push(c.switching.to);
+  }
+  expect(c.index).toBe(3);
+  expect(c.switching).toMatchObject({ from: 1, to: 3, dir: 1, settled: true });
+  expect(c.shown).toBe(3);
+  expect(seen).not.toContain(2);
+  c.ready();
+  expect(c.switching).toBeNull();
+
+  // reversal: back to the Book it came from, from where the cube is, with no jump
+  c = make(3);
+  c.request(1, BOX);
+  frames(c, 6);
+  const at = c.turn;
+  expect(at).toBeGreaterThan(0.02);
+  expect(at).toBeLessThan(1);
+  c.request(0, BOX);
+  expect(c.index).toBe(0);
+  expect(c.turn).toBe(at); // turned back from where it is, not restarted
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: 1, settled: false }); // the same Switch, not a new one
+  const back = until(c, () => c.switching === null);
+  expect(Math.max(...back)).toBeLessThan(1); // never settled on the next Book
+  expect(Math.min(...back)).toBeGreaterThan(-0.3); // and no Switch the other way
+  expect(back.at(-1)).toBe(0);
+  expect(c.index).toBe(0);
+  expect(c.shown).toBe(0);
+
+  // and to the other Book of the running Switch: the cube turns on to it again
+  c = make(3);
+  c.request(1, BOX);
+  frames(c, 6);
+  c.request(0, BOX);
+  frames(c, 2);
+  c.request(1, BOX);
+  expect(c.index).toBe(1);
+  until(c, () => !!c.switching?.settled);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, settled: true });
+  expect(c.shown).toBe(1);
+});
+
+test('past the first and last Book the cube bounces back and nothing Switches; no bounce while the incoming Book loads', () => {
+  // ↑ at the first Book: a small swing towards the missing previous Book, and back
+  let c = make(3);
+  c.request(-1, BOX);
+  expect(c.switching).toMatchObject({ from: 0, to: 0 });
+  let turns = until(c, () => c.switching === null);
+  expect(Math.min(...turns)).toBeLessThan(-0.02);
+  expect(Math.min(...turns)).toBeGreaterThan(-0.3);
+  expect(turns.at(-1)).toBe(0);
+  expect([c.index, c.shown]).toEqual([0, 0]);
+
+  // ↓ at the last Book: the same, the other way
+  c = make(3, 2);
+  c.request(3, BOX);
+  expect(c.switching).toMatchObject({ from: 2, to: 2 });
+  turns = until(c, () => c.switching === null);
+  expect(Math.max(...turns)).toBeGreaterThan(0.02);
+  expect(Math.max(...turns)).toBeLessThan(0.3);
+  expect([c.index, c.shown]).toEqual([2, 2]);
+
+  // pulling past the first Book: the cube is held back, not following the finger all the way, and bounces back
+  c = make(3);
+  turns = [];
+  for (let i = 1; i <= 10; i++) {
+    c.drag(move(0.06 * i * BOX.h), BOX); // down: towards the missing previous Book
+    turns.push(c.turn);
+  }
+  c.drag(release(0.6 * BOX.h, 2 * BOX.h), BOX);
+  turns.push(...until(c, () => c.switching === null));
+  expect(Math.min(...turns)).toBeLessThan(-0.02);
+  expect(Math.min(...turns)).toBeGreaterThan(-0.5);
+  expect([c.index, c.shown]).toEqual([0, 0]);
+
+  // no bounce while the incoming Book loads: its face stays in place until the viewer has it
+  c = make(2);
+  c.request(1, BOX);
+  until(c, () => !!c.switching?.settled);
+  const loading = { ...c.switching };
+  c.request(2, BOX);
+  frames(c, 10);
+  expect(c.switching).toEqual(loading);
+  expect(c.turn).toBe(1);
+  expect(c.index).toBe(1);
+  // once it is in, the last Book bounces again
+  c.ready();
+  c.request(2, BOX);
+  expect(c.switching).toMatchObject({ from: 1, to: 1 });
+});
+
+test('a vertical drag that starts during a Switch or its loading is skipped until its release', () => {
+  // starts during a Switch
+  let c = make(3);
+  c.request(1, BOX);
+  frames(c, 2);
+  c.drag(move(-0.1 * BOX.h), BOX); // up: would be the next Book
+  expect(c.switching).toMatchObject({ from: 0, to: 1, settled: false });
+  until(c, () => !!c.switching?.settled);
+  c.ready();
+  // the same drag goes on after the Switch is over: still skipped, even a release that would complete a Switch
+  for (let i = 2; i <= 6; i++) {
+    c.drag(move(-0.1 * i * BOX.h), BOX);
+    expect(c.switching).toBeNull();
+  }
+  c.drag(release(-0.6 * BOX.h, -2 * BOX.h), BOX);
+  frames(c, 60);
+  expect(c.switching).toBeNull();
+  expect([c.index, c.shown]).toEqual([1, 1]);
+  // the next drag owns the cube: it follows the finger
+  c.drag(move(-0.2 * BOX.h), BOX);
+  expect(c.switching).toMatchObject({ from: 1, to: 2, dir: 1 });
+  expect(c.turn).toBeCloseTo(0.2);
+
+  // starts while the incoming Book loads (the cube has settled, the viewer is not ready)
+  c = make(3);
+  c.request(1, BOX);
+  until(c, () => !!c.switching?.settled);
+  const loading = { ...c.switching };
+  c.drag(move(-0.3 * BOX.h), BOX);
+  expect(c.switching).toEqual(loading);
+  c.ready();
+  c.drag(move(-0.5 * BOX.h), BOX);
+  c.drag(release(-0.6 * BOX.h, -2 * BOX.h), BOX);
+  frames(c, 60);
+  expect(c.switching).toBeNull();
+  expect(c.index).toBe(1);
+});
+
+test('a 0×0 box never leaves a queued Switch fitted wrong (#291)', () => {
+  const c = make(3, 2);
+  c.request(1, BOX);
+  frames(c, 3);
+  // measured the frame the canvas is gone: nothing to measure
+  c.request(0, { w: 0, h: 0 });
+  until(c, () => c.switching?.to === 0);
+  expect(c.switching).toMatchObject({ from: 1, to: 0 });
+  expect(c.switching!.box.w).toBeGreaterThan(0);
+  expect(c.switching!.box.h).toBeGreaterThan(0);
+  expect(c.switching!.box).toEqual(BOX);
+  until(c, () => !!c.switching?.settled);
+  expect([c.index, c.shown]).toEqual([0, 0]);
+});
