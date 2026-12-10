@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
 import { regressed, throttled } from './regression.mjs';
+import { shelfWalk } from './shelf-walk.mjs';
 
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
 const SITE = resolve(import.meta.dirname, '..');
@@ -134,15 +135,11 @@ async function switches(page, paths) {
   await page.goto(`${URL}${paths[0]}`);
   await page.locator('.book-counter:visible').first().waitFor({ timeout: 10_000 });
   await wait(3000); // hydrated and idle, its neighbours' Covers in, as a Visitor looks before a Switch
-  const keys = [...Array(paths.length - 1).fill('ArrowDown'), ...Array(paths.length - 1).fill('ArrowUp')];
   const out = {};
-  let at = 1;
-  for (const key of keys) {
-    const to = key === 'ArrowDown' ? at + 1 : at - 1;
+  for (const { key, at, to } of shelfWalk(paths.length)) {
     out[`${at}→${to}`] = await gaps(page, () => page.keyboard.press(key));
     await page.waitForFunction(() => !document.querySelector('.cube'), null, { timeout: 10_000 });
     await wait(TURN_SETTLE); // the curl in place and idle before the next Switch
-    at = to;
   }
   return out;
 }
@@ -233,10 +230,7 @@ async function settle(browser, count) {
     await page.goto(`${URL}/${locale}${(await books(page))[0].replace(/^\/en/, '')}`);
     await wait(3000);
     // down the Shelf to the last Book, then back up to the first: every neighbouring pair, both ways
-    const keys = [...Array(count - 1).fill('ArrowDown'), ...Array(count - 1).fill('ArrowUp')];
-    let at = 1;
-    for (const key of keys) {
-      const to = key === 'ArrowDown' ? at + 1 : at - 1;
+    for (const { key, at, to } of shelfWalk(count)) {
       await page.keyboard.press(key);
       await page.waitForFunction(() => document.querySelector('.cube')?.hasAttribute('data-rest'), null, {
         polling: 'raf',
@@ -246,7 +240,6 @@ async function settle(browser, count) {
       await page.waitForFunction(() => !document.querySelector('.cube'), null, { polling: 'raf', timeout: 10_000 });
       await wait(600);
       out[`${locale} ${at}→${to}`] = await compare(face, await page.screenshot());
-      at = to;
       await wait(800);
     }
   }
