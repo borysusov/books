@@ -574,7 +574,7 @@
   }
 
   /*
-   * A Cover's blur placeholder until its image is in (CoverPicture in BookViewer.tsx): the 16 px copy blurred
+   * A Cover's blur placeholder until its image is in (CoverPicture in src/opening/Opening.tsx): the 16 px copy blurred
    * behind the image, soft like frosted glass rather than stretched into blocks (#153). Scaled up so the
    * blur's faded edges stay outside the Cover.
    */
