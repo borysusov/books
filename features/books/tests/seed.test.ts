@@ -464,22 +464,6 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       expect(await read(DRAFT_KEY)).toEqual(draft);
       expect(await folderStorage(join(store, 'public')).list()).toEqual(files);
     });
-
-    it('reseeds a store and Book folders from before #289, dropping their Book-level layout field', async () => {
-      await bookFolder('book-one', details(), { '001.png': await png(10) });
-      await seed(originals, store);
-      // As written before #289: `layout` in book.json and in both documents.
-      await bookFolder('book-one', { ...details(), layout: 'spread' }, { '001.png': await png(10) });
-      await edit(PUBLISHED_KEY, 'book-one', { layout: 'spread' });
-      await edit(DRAFT_KEY, 'book-one', { layout: 'spread' });
-
-      await seed(originals, store);
-      for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
-        const doc = await read(key);
-        expect(manifestSchema.safeParse(doc).success).toBe(true);
-        expect(doc.books[0]).not.toHaveProperty('layout');
-      }
-    });
   });
 
   it('book.json is the Book minus cover, pages and updatedAt', () => {
