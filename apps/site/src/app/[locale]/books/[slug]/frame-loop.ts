@@ -12,14 +12,14 @@ const browser = (): Clock => ({
 });
 
 /**
- * The Switch cube's frames: `start` runs `step(seconds since the last frame)` each frame while it returns true, and
- * does nothing while frames already run; `stop` ends them (a Book screen hidden mid-Switch), and a later `start` runs
- * them again.
+ * The Switch cube's frames: `start(step)` runs `step(seconds since the last frame)` each frame while it returns true,
+ * and does nothing while frames already run; `stop` ends them (a Book screen hidden mid-Switch), and a later `start`
+ * runs them again.
  */
-export function frameLoop(step: (dt: number) => boolean, clock: Clock = browser()) {
+export function frameLoop(clock: Clock = browser()) {
   let id = 0;
   return {
-    start() {
+    start(step: (dt: number) => boolean) {
       if (id) return;
       let last = clock.now();
       const frame = (now: number) => {
@@ -32,6 +32,7 @@ export function frameLoop(step: (dt: number) => boolean, clock: Clock = browser(
     },
     stop() {
       clock.cancel(id);
+      id = 0;
     },
   };
 }
