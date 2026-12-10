@@ -80,8 +80,8 @@ for (const [name, viewport, dpr] of [
         return [el.currentSrc, file.naturalWidth, el.getBoundingClientRect().width * dpr] as const;
       }, dpr);
       expect(w, `${src} for ${need} device px`).toBeGreaterThanOrEqual(need);
-      // a landscape Cover's next copy after the 512w thumbnail is the viewer's 1024 px wide one: up to ~1.8x on a phone
-      expect(w, `${src} for ${need} device px`).toBeLessThan(need * 1.8);
+      // the landscape Cover on a phone too (#290): a copy between the 512w thumbnail and 1024w keeps it under 1.6x
+      expect(w, `${src} for ${need} device px`).toBeLessThan(need * 1.6);
     }
     await ctx.close();
   });
