@@ -22,6 +22,8 @@ const screens = new Set<() => void>();
 let seen = false;
 /** The Visitor has just left the Shelf, and no viewer has taken the Opening yet. */
 let pending = false;
+/** Openings so far in this tab (times the Visitor left the Shelf). */
+let openings = 0;
 /** The viewer that took the current Opening: it alone Turns the Cover (docs/plan.md "Opening", #161). */
 let taker: object | undefined;
 
@@ -55,9 +57,13 @@ export function showShelf() {
 
 /** The Visitor left the Shelf: the next Book screen came by an Opening. */
 export function leaveShelf() {
+  openings++;
   pending = true;
   taker = undefined;
 }
+
+/** Which Opening is the current one: a viewer acts on `takeOpening`'s answer once per Opening. */
+export const openingNumber = () => openings;
 
 /** The Shelf has been on screen in this tab. */
 export const shelfSeen = () => seen;
