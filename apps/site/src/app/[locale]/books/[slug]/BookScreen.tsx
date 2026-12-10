@@ -13,6 +13,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -28,7 +29,8 @@ import { copyUrl } from '../../../../opening/face';
 import { REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
 import { pageOf, registerScreen } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
-import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
+import { wheelSwitch } from './switch';
+import { SwitchController, type Switching } from './switch-controller';
 import { wheelGesture } from '@books/page-curl/wheel';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
@@ -48,13 +50,6 @@ export type ScreenBook = {
   aspect: number;
   end: End;
 };
-
-/**
- * A Switch in progress: the cube turns from Book `from` to Book `to` (`to === from`: the bounce at the first or last
- * Book). Once `settled`, the incoming face stays in place of the viewer until the viewer has that Book's pages in.
- * `box`: the Book's box (the viewer's) when the Switch starts; the faces are fitted in it.
- */
-type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box: Box };
 
 /**
  * The Book screen: top bar, Title rows, the Book, and the Book dots; on a phone only the Book and the back arrow show
@@ -82,6 +77,8 @@ export function BookScreen({
   // in Edit mode the Book dots speak each printed Title as the Owner last left it
   const latest = useLatestText();
   const wide = useMedia(WIDE);
+  /** The Switch's rules (switch-controller.ts); the screen keeps the frames, the cube's styles, the URL and title. */
+  const [ctl] = useState(() => new SwitchController({ count: books.length, start }));
   /** The Book the screen is on (Title rows, dots, URL). */
   const [index, setIndex] = useState(start);
   /** The Book in the viewer: it changes only once the cube has settled, so the rest of a Book loads after it. */
@@ -89,14 +86,19 @@ export function BookScreen({
   const [switching, setSwitching] = useState<Switching | null>(null);
   /** The last Switch left an open Book: the Book it landed on opens as it arrives, if it is closed (#238). */
   const [opens, setOpens] = useState(false);
+  /** The Book of the URL and title, and the Book in the viewer, as last written. */
+  const at = useRef({ index: start, shown: start });
   // back on the Book of its URL whenever the Shelf shows (showShelf); in render, as a hidden Screen has no effects
   const [reset] = useState(() => () => {
+    ctl.reset();
+    at.current = { index: start, shown: start };
     setIndex(start);
     setShown(start);
     setSwitching(null);
     setOpens(false);
   });
   registerScreen(reset);
+  useEffect(() => ctl.setReduce(reduce), [ctl, reduce]);
   const cube = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
   // the canvas, else the cube in its place: the frame a Switch settles the viewer of its Book has no canvas yet, and a
@@ -108,109 +110,71 @@ export function BookScreen({
   const raf = useRef(0);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
-  /** The running spring's target, so a reversal can turn the cube back from where it is. */
-  const target = useRef(0);
+  /** The Switch the cube shows (its faces), as React last committed it. */
+  const drawn = useRef<Switching | null>(null);
+  // a new cube (other faces): its turn once React has drawn it, never on the faces of the one before
+  useLayoutEffect(() => {
+    drawn.current = switching;
+    if (switching && !switching.settled) cube.current?.style.setProperty('--turn', String(ctl.turn));
+  }, [ctl, switching]);
 
-  /**
-   * Run the cube on the spring from `s` to `to` (0: back to `sw.from`, `sw.dir`: on to `sw.to`). Under reduced
-   * motion the cube jumps there: on a change, the incoming face stands in until the viewer is ready.
-   */
-  const spin = (sw: Omit<Switching, 'settled'>, s: Spring, to: number) => {
-    target.current = to;
-    const settle = () => {
-      if (target.current === 0) return setSwitching(null);
-      setSwitching({ ...sw, settled: true });
-      setShown(sw.to);
-      setOpens(pageOf(books[sw.from]!.slug) > 0);
-    };
-    if (reduce) return settle();
-    setSwitching({ ...sw, settled: false });
+  /** Show what the controller says: the URL and title, the Books, the cube; Next.js keeps its router in step. */
+  const sync = () => {
+    const sw = ctl.switching;
+    if (ctl.index !== at.current.index) {
+      at.current.index = ctl.index;
+      history.replaceState(null, '', `/${locale}${edit ? '/edit' : ''}/books/${books[ctl.index]!.slug}`);
+      document.title = books[ctl.index]!.title;
+    }
+    if (ctl.shown !== at.current.shown) {
+      at.current.shown = ctl.shown;
+      if (sw) setOpens(pageOf(books[sw.from]!.slug) > 0);
+    }
+    setIndex(ctl.index);
+    setShown(ctl.shown);
+    setSwitching(sw);
+  };
+
+  /** The cube's frames, while its spring runs or a queued Switch waits. */
+  const run = () => {
+    if (raf.current || !ctl.moving) return;
     let last = performance.now();
     const frame = (now: number) => {
-      const done = stepSwitch(s, target.current, (now - last) / 1000);
+      raf.current = 0;
+      ctl.tick((now - last) / 1000);
       last = now;
-      cube.current?.style.setProperty('--turn', String(s.x));
-      if (!done) {
-        raf.current = requestAnimationFrame(frame);
-        return;
+      const was = drawn.current;
+      const sw = ctl.switching;
+      const el = cube.current;
+      // the cube React shows, still the same faces: its turn now
+      if (el && was && (!sw || (sw.from === was.from && sw.to === was.to && sw.dir === was.dir))) {
+        el.style.setProperty('--turn', String(ctl.turn));
+        // flat in this very frame: a 3D layer at rest is still resampled, a px off and soft, so the change to the
+        // flat Book would show a frame after the motion ends (#187)
+        if (!sw || sw.settled) el.dataset.rest = sw ? 'to' : 'from';
       }
-      // flat in this very frame: a 3D layer at rest is still resampled, a px off and soft, so the change to the
-      // flat Book would show a frame after the motion ends (#187)
-      if (cube.current) cube.current.dataset.rest = target.current === 0 ? 'from' : 'to';
-      settle();
+      sync();
+      if (ctl.moving) raf.current = requestAnimationFrame(frame);
     };
     raf.current = requestAnimationFrame(frame);
   };
 
-  /** The screen moves to Book `to`; Next.js keeps its router in step with a direct `replaceState`. */
-  const go = (to: number) => {
-    setIndex(to);
-    history.replaceState(null, '', `/${locale}${edit ? '/edit' : ''}/books/${books[to]!.slug}`);
-    document.title = books[to]!.title;
-  };
-
-  /** A Switch asked for while the cube turns: it runs once the cube settles. Only the last one is kept. */
-  const pending = useRef<number | null>(null);
-
-  /**
-   * Switch to Book `to`; past the first or last Book, bounce. One Switch at a time: while the cube turns, going back
-   * to either of its Books turns it there from where it is, anything else waits for it to settle.
-   */
+  /** Switch to Book `to`; past the first or last Book, bounce (switch-controller.ts). */
   const switchTo = (to: number) => {
-    if (drag.current === 'own' || to === index) return;
-    if (switching && !switching.settled) {
-      const { from, to: next, dir } = switching;
-      if (from === next || (to !== from && to !== next)) return void (pending.current = to);
-      pending.current = null;
-      target.current = to === next ? dir : 0;
-      return go(to);
-    }
-    const dir = to > index ? 1 : -1;
-    const sw = { from: index, to, dir, box: viewBox() } as const;
-    // no bounce while the incoming Book loads: its static face must stay until the viewer has it
-    if (!books[to]) return switching ? undefined : spin({ ...sw, to: index }, { x: 0, v: dir * BOUNCE }, 0);
-    go(to);
-    spin(sw, { x: 0, v: 0 }, dir);
+    ctl.request(to, viewBox());
+    sync();
+    run();
   };
 
-  /**
-   * A vertical drag owns the cube from its first move to its release; one that starts during a Switch or its loading
-   * is skipped to its release, also once the Switch is over.
-   */
-  const drag = useRef<'own' | 'skip' | null>(null);
-  /** The cube follows the finger: a drag of the Book's height is a quarter turn, held back past the first or last Book. */
   const onVerticalDrag = (d: VerticalDrag) => {
-    const owner = drag.current ?? (switching ? 'skip' : 'own');
-    drag.current = d.phase === 'move' ? owner : null;
-    if (owner === 'skip') return;
-    const box = viewBox();
-    // up: the next Book comes up from below; at most a quarter turn, however far the finger goes
-    const x = Math.max(-1, Math.min(1, -d.dy / box.h));
-    const v = -d.vy / box.h;
-    const dir = x < 0 ? -1 : 1;
-    const to = books[index + dir] ? index + dir : index;
-    const done = d.phase === 'release' && to !== index && completes(x, v);
-    if (reduce) return done ? switchTo(to) : undefined; // no following the finger: an instant change on release
-    const sw = { from: index, to, dir, box } as const;
-    const turn = to === index ? x / (3 + Math.abs(x)) : x;
-    if (d.phase === 'move') {
-      setSwitching((s) => (s && s.to === to && s.dir === dir ? s : { ...sw, settled: false }));
-      cube.current?.style.setProperty('--turn', String(turn));
-      return;
+    ctl.drag(d, viewBox());
+    sync();
+    // following the finger: the cube React shows takes the turn now
+    if (d.phase === 'move' && ctl.switching === drawn.current) {
+      cube.current?.style.setProperty('--turn', String(ctl.turn));
     }
-    if (done) go(to);
-    spin(sw, { x: turn, v: to === index ? 0 : v }, done ? dir : 0);
+    run();
   };
-
-  // a Switch asked for while the cube turned runs once it settles
-  const flush = useEffectEvent(() => {
-    const to = pending.current;
-    pending.current = null;
-    if (to !== null) switchTo(to);
-  });
-  useEffect(() => {
-    if (!switching || switching.settled) flush();
-  }, [switching]);
 
   // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
   const wheel = useRef(wheelGesture());
@@ -248,7 +212,10 @@ export function BookScreen({
   }, [books, index, wide]);
 
   // the viewer has the incoming Book's pages in: the curl takes over from the cube's static face
-  const onReady = useCallback(() => setSwitching((s) => (s?.settled ? null : s)), []);
+  const onReady = useCallback(() => {
+    ctl.ready();
+    setSwitching(ctl.switching);
+  }, [ctl]);
 
   const book = books[index]!;
   const translated = book.texts.titleTranslation[content];
