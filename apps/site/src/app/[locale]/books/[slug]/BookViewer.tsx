@@ -23,6 +23,7 @@ import { ownerLocale } from '../../../../i18n/routing';
 import { CoverPicture, loadCurl, loadedCurl, Opening, REDUCE, useMedia, WIDE } from '../../../../opening/Opening';
 import {
   hasPage,
+  openingNumber,
   pageOf,
   registerViewer,
   rememberPage,
@@ -327,12 +328,13 @@ export function BookViewer({
   const openCover = useRef(false);
   // the Sheets turned the curl last reported; -1 before its Pages are in
   const shownIndex = useRef(-1);
-  // the Opening this viewer has acted on, so Strict Mode's second run of the effect does not Turn again
-  const tookOpening = useRef(false);
+  // the Opening this viewer acted on: a second run of the effect (Strict Mode), or the Screen shown again with no
+  // Shelf between, does not Turn again
+  const actedOn = useRef(0);
   const onShown = useEffectEvent(() => {
     // the first viewer after the Visitor left the Shelf; a Switch never Turns the Cover
-    if (tookOpening.current || !takeOpening(reset)) return;
-    tookOpening.current = true;
+    if (!takeOpening(reset) || actedOn.current === openingNumber()) return;
+    actedOn.current = openingNumber();
     openCover.current = pagesShown === 0;
     if (openCover.current && shownIndex.current === 0) {
       openCover.current = false;
@@ -340,9 +342,7 @@ export function BookViewer({
     }
   });
   useEffect(() => {
-    // hidden (Next keeps the Screen) and shown again: a new Opening may be this viewer's
-    if (!afterTransition) tookOpening.current = false;
-    else onShown();
+    if (afterTransition) onShown();
   }, [afterTransition]);
   // after a Switch from an open Book, the closed Book opens as it arrives (#238): once the curl shows it, not while a
   // Switch queued behind this one still hides it
