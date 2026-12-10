@@ -23,19 +23,10 @@ import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import Link from 'next/link';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { ownerLocale } from '../../../../i18n/routing';
-import {
-  BookViewer,
-  EndCard,
-  forBook,
-  REDUCE,
-  remembered,
-  ScreenFade,
-  screenResets,
-  useMedia,
-  WIDE,
-  type End,
-} from './BookViewer';
-import { copyUrl } from './face';
+import { BookViewer, EndCard, forBook, type End } from './BookViewer';
+import { copyUrl } from '../../../../opening/face';
+import { REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
+import { pageOf, registerScreen } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
 import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
 import { wheelGesture } from '@books/page-curl/wheel';
@@ -98,14 +89,14 @@ export function BookScreen({
   const [switching, setSwitching] = useState<Switching | null>(null);
   /** The last Switch left an open Book: the Book it landed on opens as it arrives, if it is closed (#238). */
   const [opens, setOpens] = useState(false);
-  // back on the Book of its URL whenever the Shelf shows (ForgetPositions); in render, as a hidden Screen has no effects
+  // back on the Book of its URL whenever the Shelf shows (showShelf); in render, as a hidden Screen has no effects
   const [reset] = useState(() => () => {
     setIndex(start);
     setShown(start);
     setSwitching(null);
     setOpens(false);
   });
-  screenResets.add(reset);
+  registerScreen(reset);
   const cube = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
   // the canvas, else the cube in its place: the frame a Switch settles the viewer of its Book has no canvas yet, and a
@@ -130,7 +121,7 @@ export function BookScreen({
       if (target.current === 0) return setSwitching(null);
       setSwitching({ ...sw, settled: true });
       setShown(sw.to);
-      setOpens((remembered.get(books[sw.from]!.slug) ?? 0) > 0);
+      setOpens(pageOf(books[sw.from]!.slug) > 0);
     };
     if (reduce) return settle();
     setSwitching({ ...sw, settled: false });
@@ -433,7 +424,7 @@ function SeeThrough({ children }: { children: ReactNode }) {
  * curl places it: its root is the Board's outline. A cube face, or (`still`) the Book's still image under the curl.
  */
 function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean; box: Box; still?: boolean }) {
-  const { left, right, seeThrough } = openAt(remembered.get(book.slug) ?? 0, book.pages.length, spread);
+  const { left, right, seeThrough } = openAt(pageOf(book.slug), book.pages.length, spread);
   const { w, h, x, y, board, pageW } = fitPage(book.aspect, box, spread);
   // the Cover: as tall as the Board's outline, the whole image across from the spine (#198), never short of the Board (#295)
   const coverW = coverWidth(h, board, book.cover.w / book.cover.h, pageW);

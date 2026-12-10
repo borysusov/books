@@ -1,10 +1,11 @@
 import type { Book } from '@books/books';
 import Link from 'next/link';
 import { BookInfo } from '../components/BookInfo';
-import { CoverPicture, ForgetPositions, Opening } from '../app/[locale]/books/[slug]/BookViewer';
+import { pageAspect, viewerCopies } from '../opening/face';
+import { CoverPicture, Opening } from '../opening/Opening';
 import type { CSSProperties } from 'react';
+import { ForgetPositions } from './ForgetPositions';
 import { ShelfList } from './ShelfList';
-import { screenBooks } from '../app/[locale]/books/[slug]/screen-books';
 
 /**
  * The Shelf Widget: each of `books` (the Shelf's, in Shelf order) as its Cover and printed Title, linking to its Book screen (`edit`: its edit Book screen),
@@ -17,9 +18,9 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
     <>
       {/* the Pages each Cover Turn shows (#241) */}
       <ForgetPositions
-        preload={screenBooks(books).map(({ aspect, pages }) => ({
-          aspect,
-          pages: pages.slice(0, 3),
+        preload={books.map((b) => ({
+          aspect: pageAspect(b),
+          pages: [b.cover, ...b.pages.slice(0, 2)].map(viewerCopies),
         }))}
       />
       <ShelfList className="shelf">

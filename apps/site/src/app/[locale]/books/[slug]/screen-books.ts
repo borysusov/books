@@ -1,8 +1,6 @@
-import type { Book, Manifest, PageImage } from '@books/books';
+import type { Book, Manifest } from '@books/books';
+import { pageAspect, viewerCopies } from '../../../../opening/face';
 import type { ScreenBook } from './BookScreen';
-
-// every web copy: the viewer picks one for the device (docs/plan.md "Textures")
-const copies = (img: PageImage) => img.variants.map(({ w, h, webp }) => ({ w, h, url: webp }));
 
 /**
  * `shelf` as the Book screen needs it, with `endNote` (the End card's note, one for every Book), the Owner text in
@@ -17,10 +15,9 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     language: b.language,
     texts: { titleTranslation: b.titleTranslation, description: b.description },
     cover: b.cover,
-    pages: [b.cover, ...b.pages].map(copies),
+    pages: [b.cover, ...b.pages].map(viewerCopies),
     blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
-    // the Pages' shape: the Cover may be a little larger (#67)
-    aspect: (b.pages[0] ?? b.cover).w / (b.pages[0] ?? b.cover).h,
+    aspect: pageAspect(b),
     end: {
       tone: b.tone,
       spine: b.spine,
