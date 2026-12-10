@@ -1,19 +1,22 @@
-// `pnpm frames:check [base]` (#273): the Opening's frame gaps and the px a Book moves after a Switch settles, on the
-// real Books (BOOKS_STORE), for this checkout and for `base` (default origin/main), side by side. Each is a production
-// build served on one port, one at a time. It prints numbers only, and Books by Shelf position: never a slug or a Title.
+// `pnpm frames:check [base]` (#273, #288): the frame gaps of the Opening, the Cover Turn and Page Turns forward and
+// back, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
+// `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints numbers only, and Books by Shelf position: never a slug or a Title.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
+import { regressed } from './regression.mjs';
 
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
 const SITE = resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
 const BASE = process.argv[2] ?? 'origin/main';
-const RUNS = 3; // Openings per Book and size: one stall can be chance, the same one three times is not
+const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
+const PAGE_TURNS = 2; // forward, then as many back: a short run of each, after the Cover Turn
+const TURN_SETTLE = 1500; // ms after a Turn's counter moves before the next: its spring at rest
 const STALL = 25; // ms: a rAF gap longer than this is a dropped frame the eye sees
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
@@ -63,43 +66,82 @@ async function books(page) {
   return [...new Set(hrefs)];
 }
 
-/** rAF gaps across the Opening (a tap on a Shelf Cover), RUNS per Book: [{ longest, stalls }] per Book per size. */
-async function opening(browser, paths) {
-  const sizes = {
-    desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
-    phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+const SIZES = {
+  desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+};
+
+/** The rAF gaps over the 60 frames from `act` on: `{ longest, stalls }`. */
+async function gaps(page, act) {
+  // the recorder lives on the page's window, which a client-side navigation (the Opening) keeps
+  await page.evaluate(() => {
+    window.__gaps = [];
+    let last = performance.now();
+    const frame = (t) => {
+      window.__gaps.push(t - last);
+      last = t;
+      if (window.__gaps.length < 60) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await act();
+  await page.waitForFunction(() => window.__gaps.length >= 60, null, { timeout: 10_000 });
+  const gs = await page.evaluate(() => window.__gaps);
+  return { longest: Math.round(Math.max(...gs)), stalls: gs.filter((g) => g > STALL).length };
+}
+
+/** Several Turns one way as one run: the longest gap of any, and their frames over 25 ms added up. */
+const joined = (rs) => ({
+  longest: Math.max(...rs.map((r) => r.longest)),
+  stalls: rs.reduce((n, r) => n + r.stalls, 0),
+});
+
+/** The Opening: a tap on a Shelf Cover. */
+async function opening(page, path, size) {
+  await page.goto(`${URL}/en`);
+  await wait(3000); // the Shelf idle, its preload in, as a Visitor looks before a tap
+  const cover = page.locator(`a[href$="${path.replace(/^\/en/, '')}"]`).first();
+  return { opening: await gaps(page, () => (size === 'phone' ? cover.tap() : cover.click())) };
+}
+
+/** The Turns on a directly visited Book (closed, the Cover not yet Turned): the Cover Turn, then Page Turns. */
+async function turns(page, path) {
+  await page.goto(`${URL}${path}`);
+  await page.locator('.book-counter:visible').filter({ hasText: '1 /' }).waitFor({ timeout: 10_000 });
+  await wait(2000); // hydrated and idle, its first Pages in, as a Visitor looks before the first Turn
+  const counter = page.locator('.book-counter:visible span[aria-hidden]');
+  // a Turn counts only once the counter moved, and the next one waits for it to settle: a key during a Turn's spring
+  // can be dropped, and a run that measured a still Book would pass any change
+  const turn = async (key) => {
+    const at = await counter.textContent();
+    const r = await gaps(page, () => page.keyboard.press(key));
+    await counter.filter({ hasNotText: new RegExp(`^\\s*${at.trim()}\\s*$`) }).waitFor({ timeout: 10_000 });
+    await wait(TURN_SETTLE);
+    return r;
   };
-  const out = {};
-  for (const [size, options] of Object.entries(sizes)) {
-    out[size] = [];
-    for (const path of paths) {
-      const runs = [];
-      for (let run = 0; run < RUNS; run++) {
-        const ctx = await browser.newContext(options);
-        const page = await ctx.newPage();
-        await page.goto(`${URL}/en`);
-        await wait(3000); // the Shelf idle, its preload in, as a Visitor looks before a tap
-        // the recorder lives on the Shelf's window, which the client-side navigation keeps
-        await page.evaluate(() => {
-          window.__gaps = [];
-          let last = performance.now();
-          const frame = (t) => {
-            window.__gaps.push(t - last);
-            last = t;
-            if (window.__gaps.length < 60) requestAnimationFrame(frame);
-          };
-          requestAnimationFrame(frame);
-        });
-        const cover = page.locator(`a[href$="${path.replace(/^\/en/, '')}"]`).first();
-        await (size === 'phone' ? cover.tap() : cover.click());
-        await page.waitForFunction(() => window.__gaps.length >= 60, null, { timeout: 10_000 });
-        const gaps = await page.evaluate(() => window.__gaps);
-        runs.push({ longest: Math.round(Math.max(...gaps)), stalls: gaps.filter((g) => g > STALL).length });
-        await ctx.close();
-      }
-      out[size].push(runs);
-    }
-  }
+  const cover = await turn('ArrowRight');
+  const forward = [];
+  for (let i = 0; i < PAGE_TURNS; i++) forward.push(await turn('ArrowRight'));
+  const back = [];
+  for (let i = 0; i < PAGE_TURNS; i++) back.push(await turn('ArrowLeft'));
+  return { cover, forward: joined(forward), back: joined(back) };
+}
+
+/** rAF gaps across each motion, RUNS per Book and size, each run in a fresh context (no remembered position). */
+async function motions(browser, paths) {
+  const out = {}; // out[motion][size][book] = [{ longest, stalls }] per run
+  for (const [size, options] of Object.entries(SIZES))
+    for (const [book, path] of paths.entries())
+      for (let run = 0; run < RUNS; run++)
+        for (const play of [opening, turns]) {
+          const ctx = await browser.newContext(options);
+          try {
+            for (const [motion, r] of Object.entries(await play(await ctx.newPage(), path, size)))
+              (((out[motion] ??= {})[size] ??= [])[book] ??= []).push(r);
+          } finally {
+            await ctx.close();
+          }
+        }
   return out;
 }
 
@@ -183,7 +225,7 @@ async function measure() {
     const page = await browser.newPage();
     const paths = await books(page);
     await page.close();
-    return { opening: await opening(browser, paths), settle: await settle(browser, paths.length) };
+    return { motions: await motions(browser, paths), settle: await settle(browser, paths.length) };
   } finally {
     await browser.close();
   }
@@ -210,20 +252,23 @@ console.log(`Building and measuring this checkout (${head})…`);
 const after = await served(SITE, measure);
 
 const runs = (rs, key) => rs.map((r) => r[key]).join(' ');
-const median = (rs, key) => rs.map((r) => r[key]).sort((a, b) => a - b)[rs.length >> 1];
-// one run of three can catch a stray slow frame on either build, so the median runs are compared: between two builds
-// of the same code they differed by up to 8 ms, and a 50 ms task in the grow raised them by 16 ms or more (#273)
 const worse = (a, b) => (b > a ? '  ← worse' : '');
-console.log(`\nOpening: rAF gaps over its first 60 frames, ${RUNS} runs per Book (${base} | ${head})`);
-for (const size of Object.keys(before.opening))
-  before.opening[size].forEach((rs, i) => {
-    const as = after.opening[size][i];
-    const flag =
-      worse(median(rs, 'longest') + 12, median(as, 'longest')) || worse(median(rs, 'stalls') + 1, median(as, 'stalls'));
-    console.log(
-      `  ${size.padEnd(7)} Book ${i + 1}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${flag}`,
-    );
-  });
+const MOTIONS = {
+  opening: 'Opening: a tap on a Shelf Cover',
+  cover: 'Cover Turn: ArrowRight on a closed Book',
+  forward: `Page Turns forward: ${PAGE_TURNS} ArrowRight after the Cover Turn, the longest gap of any and their frames added`,
+  back: `Page Turns back: ${PAGE_TURNS} ArrowLeft after those, the longest gap of any and their frames added`,
+};
+for (const [motion, title] of Object.entries(MOTIONS)) {
+  console.log(`\n${title}; rAF gaps over 60 frames, ${RUNS} runs per Book (${base} | ${head})`);
+  for (const [size, books] of Object.entries(before.motions[motion]))
+    books.forEach((rs, i) => {
+      const as = after.motions[motion][size][i];
+      console.log(
+        `  ${size.padEnd(7)} Book ${i + 1}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${regressed(rs, as) ? '  ← worse' : ''}`,
+      );
+    });
+}
 console.log(
   `\nSwitch: the settled cube face against the curl that takes over, desktop (${base} | ${head}); pass = 0 px`,
 );
