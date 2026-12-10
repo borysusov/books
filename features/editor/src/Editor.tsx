@@ -18,55 +18,32 @@ import {
 } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { usePathname } from 'next/navigation';
-import { createContext, use, useId, useRef, useState, type ElementType, type ReactNode } from 'react';
-import type { DiscardResult, DoneResult, PublishedTexts, Refused, SaveInput, SaveResult } from './server.ts';
+import {
+  createContext,
+  use,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ElementType,
+  type ReactNode,
+} from 'react';
+import { createDraftSession, type DraftSession, type Target } from './draft-session.ts';
+import type { DiscardResult, DoneResult, SaveInput, SaveResult } from './server.ts';
 
 type Locale = (typeof LOCALES)[number];
-/** The last save's state; an error is the Server Action's code ("Edit mode" in docs/plan.md, Errors). */
-type Status = 'idle' | 'saving' | 'saved' | Extract<SaveResult, { error: string }>['error'];
-/** Queues a save; resolves to whether it reached the Draft. */
-type Text = Omit<SaveInput, 'etag'>;
-type Save = (text: Text) => Promise<boolean>;
 /**
- * `texts`: what the Owner last left in each field, by `key`, so a field that mounts again (a Switch back, the Book info
- * reopened) shows it rather than the text the Screen was rendered with; after a Discard, the published text of every
- * field. `discards` counts the Discards: every field mounts again with that text.
+ * The Draft session, and `version`, which changes on each of its changes so every reader re-renders: a field that
+ * mounts again (a Switch back, the Book info reopened) shows the text the Owner last left in it rather than the text
+ * the Screen was rendered with; after a Discard (`session.discards`), every field mounts again with the published text.
  */
-type Editing = {
-  save: Save;
-  status: Status;
-  retry: () => void;
-  differs: boolean;
-  publish: () => Promise<void>;
-  discard: () => Promise<void>;
-  texts: Map<string, string>;
-  discards: number;
-};
-// the printed Title is one for every Site language
-const key = ({ slug, field, locale }: Omit<Text, 'value'>) =>
-  `${slug ?? ''}/${field}/${field === 'title' ? '' : locale}`;
+type Editing = { session: DraftSession; version: number };
 const EditorContext = createContext<Editing | null>(null);
-
-const refused = (result: unknown): result is Refused => result === 'unauthorized' || result === 'failed';
-
-/** The published text of every field in every Site language, by `key`; '' where it has none. */
-function byKey({ books, ...site }: PublishedTexts) {
-  const texts = new Map<string, string>();
-  const add = (slug: string | undefined, field: Text['field'], values: Partial<Record<Locale, string>> = {}) =>
-    LOCALES.forEach((locale) => texts.set(key({ slug, field, locale }), values[locale] ?? ''));
-  for (const [field, values] of Object.entries(site)) add(undefined, field as Text['field'], values);
-  for (const { slug, title, titleTranslation, description } of books) {
-    texts.set(key({ slug, field: 'title', locale: 'en' }), title);
-    add(slug, 'titleTranslation', titleTranslation);
-    add(slug, 'description', description);
-  }
-  return texts;
-}
 
 function useEditor() {
   const editor = use(EditorContext);
   if (!editor) throw new Error('EditableText and EditBar go inside <Editor>');
-  return editor;
+  return editor.session;
 }
 
 /**
@@ -75,12 +52,11 @@ function useEditor() {
  */
 export function useLatestText() {
   const editor = use(EditorContext);
-  return (target: Omit<Text, 'value'>, initial: string) => editor?.texts.get(key(target)) ?? initial;
+  return (target: Target, initial: string) => editor?.session.text(target) ?? initial;
 }
 
 /**
- * Edit mode on a Screen: saves one at a time, each with the Draft's latest ETag, so an Owner's own saves never
- * conflict with each other; Publish and Discard wait their turn behind them. `etag` is the ETag the Draft was read with,
+ * Edit mode on a Screen, around a Draft session (`./draft-session.ts`). `etag` is the ETag the Draft was read with,
  * `differs` whether it differs from the published document; `action`, `publish` and `discard` are the app's Server Actions.
  */
 export function Editor(props: {
@@ -91,65 +67,17 @@ export function Editor(props: {
   discard: () => Promise<DiscardResult>;
   children: ReactNode;
 }) {
-  const { etag, action, children } = props;
-  const [status, setStatus] = useState<Status>('idle');
-  // ponytail: any saved change counts as a difference, even text typed back to the published one; a reload recounts
-  const [differs, setDiffers] = useState(props.differs);
-  const latest = useRef(etag);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const lastSave = useRef<Promise<boolean>>(undefined);
-  /** Saves the last refused text again, for "Try again". */
-  const failed = useRef(() => {});
-  const [texts] = useState(() => new Map<string, string>());
-  const [discards, setDiscards] = useState(0);
-
-  const enqueue = <T,>(work: () => Promise<T>) => {
-    const job = queue.current.then(work);
-    queue.current = job;
-    return job;
-  };
-
-  const save: Save = (text) => {
-    setStatus('saving');
-    const job: Promise<boolean> = enqueue(async () => {
-      const result = await action({ ...text, etag: latest.current }).catch((): SaveResult => ({ error: 'failed' }));
-      if ('etag' in result) {
-        latest.current = result.etag;
-        setDiffers(true);
-      } else failed.current = () => void save(text);
-      // the status of the last save only
-      if (lastSave.current === job) setStatus('etag' in result ? 'saved' : result.error);
-      return 'etag' in result;
-    });
-    lastSave.current = job;
-    return job;
-  };
-
-  /** Runs Publish or Discard after the saves before it; a refusal shows as a save's would, and "Try again" repeats it. */
-  const run = <T,>(server: () => Promise<T | Refused>, done: (result: T) => void): Promise<void> =>
-    enqueue(async () => {
-      const result = await server().catch(() => 'failed' as const);
-      if (!refused(result)) return done(result as T);
-      failed.current = () => void run(server, done);
-      setStatus(result);
-    });
-  const publish = () => run(props.publish, () => setDiffers(false));
-  // the published text into every field and the Draft's new ETag, in place: the page keeps its scroll, focus and Book
-  const discard = () =>
-    run(props.discard, (result: Exclude<DiscardResult, Refused>) => {
-      latest.current = result.etag;
-      texts.clear();
-      byKey(result.texts).forEach((value, k) => texts.set(k, value));
-      setDiffers(false);
-      setStatus('idle');
-      setDiscards((n) => n + 1);
-    });
-
-  return (
-    <EditorContext value={{ save, status, retry: () => failed.current(), differs, publish, discard, texts, discards }}>
-      {children}
-    </EditorContext>
-  );
+  // `changes` counts the session's changes, counted before React's own listener reads it
+  const [{ session, changes }] = useState(() => {
+    const { etag, differs, action, publish, discard } = props;
+    const session = createDraftSession({ etag, differs, save: action, publish, discard });
+    const changes = { count: 0 };
+    session.subscribe(() => changes.count++);
+    return { session, changes };
+  });
+  const read = () => changes.count;
+  const version = useSyncExternalStore(session.subscribe, read, read);
+  return <EditorContext value={{ session, version }}>{props.children}</EditorContext>;
 }
 
 /**
@@ -171,7 +99,7 @@ export function EditableText(props: Omit<EditableTextProps, 'locale'> & { locale
 
 type EditableTextProps = {
   as: ElementType;
-  field: SaveInput['field'];
+  field: Target['field'];
   slug?: string;
   locale: Locale;
   lang?: string;
@@ -185,7 +113,7 @@ function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker
   const target = { field, slug, locale };
   const t = useTranslations('Edit');
   const markerId = useId();
-  const [text] = useState(() => editor.texts.get(key(target)) ?? texts[locale] ?? '');
+  const [text] = useState(() => editor.text(target) ?? texts[locale] ?? '');
   /** The text in the Draft; null after a failed save, so leaving the field again retries. */
   const saved = useRef<string | null>(text);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -209,7 +137,6 @@ function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker
     const value = el.innerText.trim();
     if (value === saved.current) return;
     saved.current = value;
-    editor.texts.set(key(target), value);
     void editor.save({ ...target, value }).then((ok) => {
       if (!ok && saved.current === value) saved.current = null;
     });
