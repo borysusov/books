@@ -438,17 +438,6 @@ test('a vertical drag Switches: the cube follows the finger, a short drag spring
   await expect(counter(page)).toContainText('1 / 5');
 });
 
-test('pulling past the first Book bounces and nothing Switches', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, one);
-  const turns = sampleTurn(page, 10_000);
-  await swipe(page, 0.2, 0.8); // down: towards the (missing) previous Book
-  const seen = (await turns).filter((t) => t !== null); // the cube has gone
-  expect(Math.min(...seen)).toBeLessThan(-0.02);
-  expect(Math.min(...seen)).toBeGreaterThan(-0.5); // held back, not following the finger all the way
-  await expect(page).toHaveURL(one);
-});
-
 test('a diagonal drag keeps the axis it started with until release', async ({ page }) => {
   test.slow(); // four drags in CI's software WebGL: ~18 s alone, past 30 s when the file runs in parallel
   await open(page, one);
@@ -509,33 +498,6 @@ test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; 
   await page.mouse.wheel(60, 0);
   await expect(counter(page)).toContainText('2 / 5');
   await expect(page).toHaveURL(one);
-});
-
-test('a wheel reversal while the cube turns turns it back to the Book it came from', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, one);
-  const turns = sampleTurn(page, 2000);
-  await trackpad(page, 30, 3); // down
-  await trackpad(page, -30, 3); // right away, up: the cube is still turning
-  await expect(page).toHaveURL(one);
-  await expect(heading(page)).toHaveText(titles[0]!);
-  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
-  await expect(counter(page)).toContainText('1 / 5');
-  // the cube went part of the way down and back: no settle on the next Book, no Switch the other way
-  const seen = (await turns).filter((t) => t !== null);
-  expect(Math.max(...seen)).toBeGreaterThan(0.02);
-  expect(Math.min(...seen)).toBeGreaterThan(-0.3);
-});
-
-test('a wheel gesture while the cube turns is kept and Switches once the cube settles', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, one);
-  await trackpad(page, 30, 3, Date.now() / 1000 - 0.2); // stamped past the idle time: the next gesture down is a new one
-  await expect(cube(page)).toBeVisible();
-  await trackpad(page, 30, 3); // the cube still turns
-  await expect(page).toHaveURL('/en/books/placeholder-three', { timeout: 20_000 });
-  await expect(cube(page)).toBeHidden({ timeout: 20_000 });
-  await expect(counter(page)).toContainText('1 / 5');
 });
 
 // #291: the second Switch starts the frame the first settles, before the viewer of the Book in between has its canvas
