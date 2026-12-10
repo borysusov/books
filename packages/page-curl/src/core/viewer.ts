@@ -167,7 +167,7 @@ const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'curlArea', 'mesh', 'fov', 'dpr
 
 export class Viewer {
   private readonly params: Params;
-  readonly ctrl: TurnController;
+  private readonly ctrl: TurnController;
   readonly renderer: WebGLRenderer;
   readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
   readonly textures: PageTextures;
