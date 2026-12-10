@@ -177,3 +177,14 @@ describe('Viewer: a Turn (#285)', () => {
     v.dispose();
   });
 });
+
+describe('Viewer: the TurnController is private (#352)', () => {
+  it('cannot be reached from outside the Viewer except through bracket access', () => {
+    const v = new Viewer({ container: container() });
+    // typecheck fails with "unused @ts-expect-error" while `ctrl` is still public
+    // @ts-expect-error `ctrl` is private
+    const direct = v.ctrl;
+    expect(direct).toBe(v['ctrl']);
+    v.dispose();
+  });
+});
