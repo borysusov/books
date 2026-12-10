@@ -1,6 +1,7 @@
 // `pnpm frames:check [base]` (#273, #288): the frame gaps of the Opening, the Cover Turn and Page Turns forward and
 // back, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
-// `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints numbers only, and Books by Shelf position: never a slug or a Title.
+// `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints
+// numbers only, and Books by Shelf position: never a slug or a Title.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
