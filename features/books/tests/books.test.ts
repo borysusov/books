@@ -205,6 +205,19 @@ describe('public-files check and storage', () => {
     expect(manifestSchema.safeParse(manifest(book({ cover: img }))).success).toBe(true);
   });
 
+  it('a landscape Cover also gets a 768 px thumbnail, between 512 and its 1024 px wide viewer copy (#290)', async () => {
+    const landscape = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#808080' } })
+      .png()
+      .toBuffer();
+    const img = await processImage(landscape, { id: 'cover', slug: 'book-1', store: pub, thumbs: true });
+    expect(img.variants.map((v) => v.w)).toEqual([1024]);
+    expect(img.thumbs?.map((t) => [t.w, t.h])).toEqual([
+      [256, 192],
+      [512, 384],
+      [768, 576],
+    ]);
+  });
+
   it('a Page gets no thumbnails', async () => {
     expect((await processImage(await portrait(), { id: 'p1', slug: 'book-1', store: pub })).thumbs).toBeUndefined();
   });
