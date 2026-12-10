@@ -31,6 +31,7 @@ import { pageOf, registerScreen } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
 import { wheelSwitch } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
+import { frameLoop } from './frame-loop';
 import { wheelGesture } from '@books/page-curl/wheel';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
@@ -107,8 +108,9 @@ export function BookScreen({
     const r = main.current?.querySelector('.book-view, .cube')?.getBoundingClientRect();
     return { w: r?.width ?? 0, h: r?.height ?? 0 };
   };
-  const raf = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  /** The cube's frames; a Book screen hidden mid-Switch stops them, and the next Switch there runs them again. */
+  const [frames] = useState(frameLoop);
+  useEffect(() => () => frames.stop(), [frames]);
 
   /** The Switch the cube shows (its faces), as React last committed it. */
   const drawn = useRef<Switching | null>(null);
@@ -137,12 +139,9 @@ export function BookScreen({
 
   /** The cube's frames, while its spring runs or a queued Switch waits. */
   const run = () => {
-    if (raf.current || !ctl.moving) return;
-    let last = performance.now();
-    const frame = (now: number) => {
-      raf.current = 0;
-      ctl.tick((now - last) / 1000);
-      last = now;
+    if (!ctl.moving) return;
+    frames.start((dt) => {
+      ctl.tick(dt);
       const was = drawn.current;
       const sw = ctl.switching;
       const el = cube.current;
@@ -154,9 +153,8 @@ export function BookScreen({
         if (!sw || sw.settled) el.dataset.rest = sw ? 'to' : 'from';
       }
       sync();
-      if (ctl.moving) raf.current = requestAnimationFrame(frame);
-    };
-    raf.current = requestAnimationFrame(frame);
+      return ctl.moving;
+    });
   };
 
   /** Switch to Book `to`; past the first or last Book, bounce (switch-controller.ts). */
