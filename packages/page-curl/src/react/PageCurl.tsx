@@ -135,14 +135,12 @@ export function PageCurl({
     if (!v) return;
     v.setParams(params, layout);
     v.goTo(sheets(start.current));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sheets` reads refs
   }, [layout, params]);
 
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
     void v.setPages(pages, sheets(start.current));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sheets` reads refs
   }, [pages, aspect, coverAspect]);
 
   // a new "open at": jump there in place, no remount and no animation, unless it is where the curl already stands
@@ -153,7 +151,6 @@ export function PageCurl({
     const at = sheets(openAt);
     if (reported.current !== null && sheets(reported.current) === at) return;
     v.goTo(at);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sheets` reads refs
   }, [openAt]);
 
   useEffect(() => {
