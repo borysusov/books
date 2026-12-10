@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import sharp, { type ResizeOptions } from 'sharp';
-import { SIZES, THUMB_WIDTHS, type PageImage } from './manifest.ts';
+import { SIZES, THUMB_WIDTHS, WIDE_THUMB_WIDTH, type PageImage } from './manifest.ts';
 import type { Storage } from './storage.ts';
 
 // The image pipeline (docs/plan.md, "Image pipeline"): web copies at long side 1024/2048/4096 without
 // upscaling, AVIF + WebP in sRGB, named by a hash of the original, plus a 16 px WebP blur placeholder.
-// A Cover also gets Shelf thumbnails 256 and 512 px wide. A copy already in the store is not made again:
+// A Cover also gets Shelf thumbnails 256 and 512 px wide, and 768 when its smallest viewer copy is wider. A copy already in the store is not made again:
 // names are content hashes, so an existing file is the same copy. A Paper tint is multiplied into every copy and the
 // hash, so a tinted copy never takes an untinted one's name; an untinted Book keeps the hash of its original alone.
 
@@ -59,7 +59,8 @@ export async function processImage(
   for (const s of SIZES.filter((s, i) => i === 0 || s <= long))
     variants.push(await copy(`${s}`, { width: s, height: s, fit: 'inside' }));
   const thumbs = [];
-  if (opts.thumbs) for (const s of THUMB_WIDTHS) thumbs.push(await copy(`${s}w`, { width: s }));
+  const widths = [...THUMB_WIDTHS, ...(variants[0]!.w > WIDE_THUMB_WIDTH ? [WIDE_THUMB_WIDTH] : [])];
+  if (opts.thumbs) for (const s of widths) thumbs.push(await copy(`${s}w`, { width: s }));
 
   const blur = await base
     .clone()

@@ -9,6 +9,11 @@ export const BOOK_LANGUAGES = ['be', 'ru'] as const;
 export const SIZES = [1024, 2048, 4096] as const;
 /** Width of each Cover thumbnail for the Shelf, in px: a 176 CSS px slot at DPR 1 and 2–3. */
 export const THUMB_WIDTHS = [256, 512] as const;
+/**
+ * Width of the Shelf thumbnail a landscape Cover also gets, between 512 and its 1024 px wide viewer copy, for a phone
+ * at DPR 2 (#290). Made only when narrower than the Cover's smallest viewer copy: a portrait Cover's is already 768 wide.
+ */
+export const WIDE_THUMB_WIDTH = 768;
 
 const l10n = z.partialRecord(z.enum(LOCALES), z.string().min(1));
 
