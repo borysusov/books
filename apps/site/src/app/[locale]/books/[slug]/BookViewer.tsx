@@ -2,7 +2,7 @@
 
 import { EditableText, type SaveInput } from '@books/editor';
 import { localizeElement, type PageImage } from '@books/books';
-import { coverWidth, fitPage, openAt, pagesShown as shownAt, type Box } from '@books/page-curl/frame';
+import { coverWidth, fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
@@ -301,21 +301,15 @@ export function BookViewer({
   const afterTransition = useAfterTransition();
   const started = useNextFrame();
   const curlLoaded = useCurlLoaded();
-  // a new curl, at the remembered position
-  const [curlKey, setCurlKey] = useState(0);
-  const [reset] = useState(() => () => {
-    setPagesShown(0);
-    setCurlKey((k) => k + 1);
-  });
+  // back to the Cover: the curl jumps there in place when its "open at" changes (#327)
+  const [reset] = useState(() => () => setPagesShown(0));
   // in render, not an effect: a hidden Screen's effects are torn down, and it is a hidden one the Shelf must reach
   registerViewer(slug, reset);
   // Next shows a Screen it kept hidden as it was, but the Book may have moved since on another one (a Switch to it
   // from another Book's Screen): before paint, catch up with the remembered position
   const catchUp = useEffectEvent(() => {
     const n = pageOf(slug);
-    if (n === pagesShown) return;
-    setPagesShown(n);
-    setCurlKey((k) => k + 1);
+    if (n !== pagesShown) setPagesShown(n);
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
   useLayoutEffect(() => catchUp(), []);
@@ -326,7 +320,7 @@ export function BookViewer({
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
   // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
   const openCover = useRef(false);
-  // the Sheets turned the curl last reported; -1 before its Pages are in
+  // the Pages shown the curl last reported; -1 before its Pages are in
   const shownIndex = useRef(-1);
   // the Opening this viewer acted on: a second run of the effect (Strict Mode), or the Screen shown again with no
   // Shelf between, does not Turn again
@@ -357,19 +351,18 @@ export function BookViewer({
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
 
   const onPageChange = useCallback(
-    (i: number) => {
-      const n = shownAt(i, pages.length, spread);
+    (n: number) => {
       rememberPage(slug, n);
       setPagesShown(n);
       setReady(true);
       onReady?.();
-      shownIndex.current = i;
+      shownIndex.current = n;
       if (openCover.current) {
         openCover.current = false;
-        if (i === 0) curl.current?.next();
+        if (n === 0) curl.current?.next();
       }
     },
-    [spread, pages.length, slug, onReady],
+    [slug, onReady],
   );
 
   // while the Switch's cube stands in for the Book, nothing Turns it; read when the key comes, so a key right after
@@ -399,12 +392,11 @@ export function BookViewer({
       {/* from the frame after the Screen shows (useNextFrame), hidden while a View Transition runs (useAfterTransition) */}
       {started && curlLoaded && (
         <PageCurl
-          key={curlKey}
           ref={curl}
           className="book-view"
           pages={pages}
           layout={spread ? 'spread' : 'single'}
-          index={turned}
+          openAt={pagesShown}
           params={params}
           onPageChange={onPageChange}
           onTurning={setTurning}

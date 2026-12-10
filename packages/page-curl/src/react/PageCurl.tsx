@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { DEFAULTS, type Params } from '../core/config';
+import { openAt as openFrame, pagesShown } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
 import type { PageSource } from '../core/textures';
 import { Viewer, type Rect } from '../core/viewer';
@@ -9,20 +10,24 @@ import { Viewer, type Rect } from '../core/viewer';
 export type PageCurlHandle = {
   next(): void;
   prev(): void;
-  /** Jump without animation: 0 = Cover showing, pages.length (single) = end reached. */
-  goTo(index: number): void;
+  /** Jump without animation to a number of Pages shown: 0 = the Cover, the page count = the End card. */
+  goTo(shown: number): void;
 };
 
 export type PageCurlProps = {
   /** Page images in order, Cover first: a URL, or the web copies (smallest first) to pick from for the device. */
   pages: PageSource[];
   layout?: Params['layout'];
-  /** Sheets turned to open at; applied whenever the pages, the layout or the params change (they reset the viewer). */
-  index?: number;
+  /**
+   * The Pages shown to open at: 0 = the Cover, the page count = the End card. When it changes to a position other than
+   * the one last reported, the curl jumps there in place, with no animation; the pages, the layout or the params
+   * changing (they reset the viewer) open it here again.
+   */
+  openAt?: number;
   /** Overrides of the tuned defaults. Pass a stable object (memoise it) to avoid re-applying. */
   params?: Partial<Params>;
-  /** Number of Sheets turned, counted when a Turn is committed (not when it lands); equals the Sheet count when the end is reached. */
-  onPageChange?(index: number): void;
+  /** The Pages shown, counted when a Turn is committed (not when it lands): 0 = the Cover, the page count = the End card. */
+  onPageChange?(shown: number): void;
   /** A Sheet is in flight, or all lie flat again (`ViewerOptions.onTurning`). */
   onTurning?(turning: boolean): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
@@ -50,7 +55,7 @@ export type PageCurlProps = {
 export function PageCurl({
   pages,
   layout = 'single',
-  index = 0,
+  openAt = 0,
   params,
   onPageChange,
   onTurning,
@@ -69,19 +74,27 @@ export function PageCurl({
   const onChange = useRef(onPageChange);
   const onVertical = useRef(onVerticalDrag);
   const onTurn = useRef(onTurning);
-  const start = useRef(index);
+  const start = useRef(openAt);
+  // what the Sheets ↔ Pages conversion needs: the page count, and whether a Sheet shows two Pages
+  const book = useRef({ count: pages.length, spread: layout === 'spread' });
+  // the Pages shown the viewer last reported; null before its first report
+  const reported = useRef<number | null>(null);
   const hasVertical = !!onVerticalDrag;
   const [endRect, setEndRect] = useState<Rect | null>(null);
   // the canvas is blank (transparent) until the first Page is drawn; the first report comes once it is (#68)
   const [drawn, setDrawn] = useState(false);
 
-  // before the effects below, so a layout change and its new index arrive together
+  // before the effects below, so a layout change and its new position arrive together
   useEffect(() => {
     onChange.current = onPageChange;
     onVertical.current = onVerticalDrag;
     onTurn.current = onTurning;
-    start.current = index;
-  }, [onPageChange, onVerticalDrag, onTurning, index]);
+    start.current = openAt;
+    book.current = { count: pages.length, spread: layout === 'spread' };
+  }, [onPageChange, onVerticalDrag, onTurning, openAt, pages.length, layout]);
+
+  /** The Sheets turned at a number of Pages shown. */
+  const sheets = (shown: number) => openFrame(shown, book.current.count, book.current.spread).turned;
 
   useEffect(() => {
     const v = new Viewer({
@@ -92,13 +105,16 @@ export function PageCurl({
       onPageChange: (i) => {
         if (viewer.current !== v) return; // disposed while its pages loaded: a newer one reports
         setDrawn(true);
-        onChange.current?.(i);
+        const shown = pagesShown(i, book.current.count, book.current.spread);
+        reported.current = shown;
+        onChange.current?.(shown);
       },
     });
     viewer.current = v;
     return () => {
       v.dispose();
       viewer.current = null;
+      reported.current = null;
       // a hidden <Activity> (Next keeps a Screen it left) keeps the state: the next viewer starts blank again
       setDrawn(false);
     };
@@ -106,30 +122,39 @@ export function PageCurl({
 
   useEffect(() => {
     const v = viewer.current;
-    if (v) v.ctrl.onVertical = hasVertical ? (d) => onVertical.current?.(d) : undefined;
+    v?.setVerticalDrag(hasVertical ? (d) => onVertical.current?.(d) : undefined);
   }, [hasVertical]);
 
   // before the first layout, which builds the Sheets' geometry to the Page's shape: not twice on a mount (#254)
   useEffect(() => {
-    const v = viewer.current;
-    if (!v) return;
-    v.aspect = aspect;
-    v.coverAspect = coverAspect;
+    viewer.current?.setAspect(aspect, coverAspect);
   }, [aspect, coverAspect]);
 
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
-    Object.assign(v.params, params, { layout });
-    v.update('layout');
-    v.goTo(start.current);
+    v.setParams(params, layout);
+    v.goTo(sheets(start.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sheets` reads refs
   }, [layout, params]);
 
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
-    void v.setPages(pages, start.current);
+    void v.setPages(pages, sheets(start.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sheets` reads refs
   }, [pages, aspect, coverAspect]);
+
+  // a new "open at": jump there in place, no remount and no animation, unless it is where the curl already stands
+  // (the host passing back what it was told, perhaps mid-Turn); while the Pages load, they open there (#327)
+  useEffect(() => {
+    const v = viewer.current;
+    if (!v) return;
+    const at = sheets(openAt);
+    if (reported.current !== null && sheets(reported.current) === at) return;
+    v.goTo(at);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sheets` reads refs
+  }, [openAt]);
 
   useEffect(() => {
     if (board) viewer.current?.setBoard(board, spine);
@@ -140,7 +165,7 @@ export function PageCurl({
     () => ({
       next: () => viewer.current?.next(),
       prev: () => viewer.current?.prev(),
-      goTo: (i) => viewer.current?.goTo(i),
+      goTo: (shown) => viewer.current?.goTo(sheets(shown)),
     }),
     [],
   );
