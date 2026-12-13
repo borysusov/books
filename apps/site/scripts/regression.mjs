@@ -1,6 +1,18 @@
 // The "← worse" rule from ADR-0009 for `pnpm frames:check` (#288): one motion, one Book, one size, `main`'s runs
 // against the branch's, each run `{ longest, stalls }` (the longest rAF gap in ms, and the frames over 25 ms).
 
+/** The frames over this many ms in one run are frames the eye sees dropped. */
+export const STALL = 25;
+
+/**
+ * One run's rAF gaps as `{ longest, stalls }`, both in whole ms as the table prints them (#339): a frame one vsync late
+ * on a 120 Hz screen is 25.0 ms give or take 0.1, and counted at a finer grain it flipped between runs of one build.
+ */
+export const summary = (gaps) => {
+  const ms = gaps.map(Math.round);
+  return { longest: Math.max(...ms), stalls: ms.filter((g) => g > STALL).length };
+};
+
 /** The middle value of `key` over the runs: one run of three can catch a stray slow frame on either build. */
 export const median = (runs, key) => runs.map((r) => r[key]).sort((a, b) => a - b)[runs.length >> 1];
 
