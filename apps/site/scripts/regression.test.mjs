@@ -88,3 +88,32 @@ describe('throttled', () => {
     expect(rules.throttled(main, 120)).toBe(true);
   });
 });
+
+// #339: one run's rAF gaps become `{ longest, stalls }` through `summary(gaps)`, both in whole ms, as the table prints
+// them. On the Mac's 120 Hz screen a frame one vsync late is three vsyncs, 25.0 ms give or take 0.1, and the Opening
+// has one at its navigation: counted at a hundredth of a ms it flipped between 0 and 1 frame over 25 ms between runs
+// of the same code, and printed as "longest 25" with one frame "over 25 ms".
+describe('summary', () => {
+  const frames = (...odd) => [...Array(60 - odd.length).fill(16.7), ...odd];
+
+  it('does not count a 25.1 ms gap (a frame one vsync late at 120 Hz) as a frame over 25 ms', () => {
+    expect(rules.summary(frames(25.1))).toEqual({ longest: 25, stalls: 0 });
+  });
+
+  it('counts a 26 ms gap as a frame over 25 ms', () => {
+    expect(rules.summary(frames(26))).toEqual({ longest: 26, stalls: 1 });
+  });
+
+  it('marks the Opening with a 50 ms task in it as worse than main’s, whose runs had a 25 ms frame or none', () => {
+    const main = [rules.summary(frames(25.1)), rules.summary(frames()), rules.summary(frames(25.04))];
+    const branch = [1, 2, 3].map(() => rules.summary(frames(25.1, 50.2)));
+    expect(regressed(main, branch)).toBe(true);
+  });
+
+  it('does not mark same-code Opening runs that differ only by a 25 ms frame', () => {
+    // the phone Opening measured on one build: 25.1 ms in two runs of five, 24.9 to 25.0 ms in the rest
+    const main = [rules.summary(frames(24.9)), rules.summary(frames(25.0)), rules.summary(frames(24.95))];
+    const branch = [rules.summary(frames(25.1)), rules.summary(frames(25.08)), rules.summary(frames(25.0))];
+    expect(regressed(main, branch)).toBe(false);
+  });
+});
