@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
-import { regressed, throttled } from './regression.mjs';
+import { regressed, STALL, summary, throttled } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
 
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
@@ -20,7 +20,6 @@ const RUNS = 3; // runs of each motion per Book and size: one stall can be chanc
 const PAGE_TURNS = 2; // forward, then as many back: a short run of each, after the Cover Turn
 const TURN_SETTLE = 1500; // ms after a Turn's counter moves before the next: its spring at rest
 const FRAMES = 60; // rAF gaps one run of a motion records
-const STALL = 25; // ms: a rAF gap longer than this is a dropped frame the eye sees
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -89,8 +88,7 @@ async function gaps(page, act) {
   }, FRAMES);
   await act();
   await page.waitForFunction((frames) => window.__gaps.length >= frames, FRAMES, { timeout: 10_000 });
-  const gs = await page.evaluate(() => window.__gaps);
-  return { longest: Math.round(Math.max(...gs)), stalls: gs.filter((g) => g > STALL).length };
+  return summary(await page.evaluate(() => window.__gaps));
 }
 
 /** Several Turns one way as one run: the longest gap of any, and their frames over 25 ms added up. */
