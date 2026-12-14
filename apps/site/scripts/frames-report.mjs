@@ -1,0 +1,116 @@
+// The table `pnpm frames:check` prints (#356): `main`'s runs (`before`) paired with the branch's (`after`) in every
+// section, the motions, the Switch cube and the Switch settle, with ADR-0009's marks. A row that one side has no runs
+// for is printed as "missing on branch" or "missing on main", and the check then fails once every section is printed:
+// a comparison that leaves out a row can pass any change.
+import { regressed, STALL, throttled } from './regression.mjs';
+
+export const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
+export const PAGE_TURNS = 1; // forward, then as many back: a short run of each, after the Cover Turn
+export const FRAMES = 60; // rAF gaps one run of a motion records
+
+const MOTIONS = (pageTurns) => ({
+  opening: 'Opening: a tap on a Shelf Cover',
+  cover: 'Cover Turn: ArrowRight on a closed Book',
+  forward: `Page Turns forward: ${pageTurns} ArrowRight after the Cover Turn, the longest gap of any and their frames added`,
+  back: `Page Turns back: ${pageTurns} ArrowLeft after those, the longest gap of any and their frames added`,
+});
+/** The rAF gaps a motion's rows cover: one recording, or `pageTurns` joined for the Page Turns rows. */
+const recorded = (motion, pageTurns) => (motion === 'forward' || motion === 'back' ? FRAMES * pageTurns : FRAMES);
+
+/** The heading of a motion's table, with the frames its rows really cover (#340). */
+export const heading = (motion, pageTurns) =>
+  `${MOTIONS(pageTurns)[motion]}; rAF gaps over ${recorded(motion, pageTurns)} frames, ${RUNS} runs per Book`;
+
+/** The keys of `a` in their order, then those only `b` has: a row on either side gets printed. */
+const keys = (a = {}, b = {}) => [...new Set([...Object.keys(a), ...Object.keys(b)])];
+/** Runs recorded for a row, or none: `undefined` and `[]` both mean the side never measured it. */
+const got = (rs) => (rs?.length ? rs : undefined);
+
+/** The rows of one motion: per size, one per Book on either side. */
+const motionRows = (before = {}, after = {}) =>
+  keys(before, after).flatMap((size) => {
+    const [bs = [], as = []] = [before[size], after[size]];
+    return Array.from({ length: Math.max(bs.length, as.length) }, (_, i) => ({
+      label: `${size.padEnd(7)} Book ${i + 1}`,
+      main: got(bs[i]),
+      branch: got(as[i]),
+    }));
+  });
+
+/** The Switch cube's rows: per size, one per neighbouring pair on either side. */
+const cubeRows = (before = {}, after = {}) =>
+  keys(before, after).flatMap((size) =>
+    keys(before[size], after[size]).map((pair) => ({
+      label: `${size.padEnd(7)} Books ${pair}`,
+      main: got(before[size]?.[pair]),
+      branch: got(after[size]?.[pair]),
+    })),
+  );
+
+const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  missing on branch' : '');
+
+/**
+ * The lines `frames:check` prints and its exit code: 1 when `main` was throttled (nothing compared, ADR-0009) or when a
+ * row is missing on either side (after every section), else 0. "← worse" marks a regression but doesn't fail the check.
+ */
+export function report(before, after, { base, head }) {
+  const sections = [
+    ...Object.keys(MOTIONS(PAGE_TURNS)).map((motion) => ({
+      title: heading(motion, PAGE_TURNS),
+      frames: recorded(motion, PAGE_TURNS),
+      rows: motionRows(before.motions?.[motion], after.motions?.[motion]),
+    })),
+    {
+      title: `Switch cube: ArrowDown down the Shelf, then ArrowUp back; rAF gaps over ${FRAMES} frames, ${RUNS} runs per pair`,
+      frames: FRAMES,
+      rows: cubeRows(before.cubes, after.cubes),
+    },
+  ];
+
+  // ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts
+  const busy = sections.flatMap(({ title, frames, rows }) =>
+    rows.filter((r) => r.main && throttled(r.main, frames)).map((r) => ({ title, frames, ...r })),
+  );
+  const runs = (rs, key) => (rs ?? []).map((r) => r[key]).join(' ');
+  if (busy.length)
+    return {
+      exitCode: 1,
+      lines: [
+        `\nThe Mac was throttled or busy: ${base}'s median run dropped most frames, so these numbers don't count.`,
+        ...busy.map(
+          ({ title, frames, label, main }) =>
+            `  ${title.split(':')[0]}  ${label}  frames > ${STALL} ms of ${frames}: ${runs(main, 'stalls')}`,
+        ),
+        'Run it again with nothing else building.',
+      ],
+    };
+
+  const lines = [];
+  let gaps = 0;
+  for (const { title, rows } of sections) {
+    lines.push(`\n${title} (${base} | ${head})`);
+    for (const { label, main: rs, branch: as } of rows) {
+      const mark = missing(rs, as) || (regressed(rs, as) ? '  ← worse' : '');
+      if (!rs || !as) gaps++;
+      lines.push(
+        `  ${label}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${mark}`,
+      );
+    }
+  }
+  lines.push(
+    `\nSwitch: the settled cube face against the curl that takes over, desktop (${base} | ${head}); pass = 0 px`,
+  );
+  for (const step of keys(before.settle, after.settle)) {
+    const [b, a] = [before.settle?.[step], after.settle?.[step]];
+    const mark = missing(b, a) || (a.moved > b.moved ? '  ← worse' : '');
+    if (!b || !a) gaps++;
+    lines.push(
+      `  ${step.padEnd(8)} Book moved px ${String(b?.moved ?? '').padEnd(4)} | ${String(a?.moved ?? '').padEnd(4)}  pixels changed ${String(b?.changed ?? '').padEnd(7)} | ${a?.changed ?? ''}${mark}`,
+    );
+  }
+  if (gaps)
+    lines.push(
+      `\n${gaps} row${gaps === 1 ? '' : 's'} measured on one side only: ${base} and ${head} measured different Books, sizes or steps, so this comparison doesn't count. Run it again.`,
+    );
+  return { lines, exitCode: gaps ? 1 : 0 };
+}
