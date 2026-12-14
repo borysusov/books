@@ -8,13 +8,18 @@ export const RUNS = 3; // runs of each motion per Book and size: one stall can b
 export const PAGE_TURNS = 1; // forward, then as many back: a short run of each, after the Cover Turn
 export const FRAMES = 60; // rAF gaps one run of a motion records
 
-const MOTIONS = {
+const MOTIONS = (pageTurns) => ({
   opening: 'Opening: a tap on a Shelf Cover',
   cover: 'Cover Turn: ArrowRight on a closed Book',
-  forward: `Page Turns forward: ${PAGE_TURNS} ArrowRight after the Cover Turn, the longest gap of any and their frames added`,
-  back: `Page Turns back: ${PAGE_TURNS} ArrowLeft after those, the longest gap of any and their frames added`,
-};
-const recorded = (motion) => (motion === 'forward' || motion === 'back' ? FRAMES * PAGE_TURNS : FRAMES);
+  forward: `Page Turns forward: ${pageTurns} ArrowRight after the Cover Turn, the longest gap of any and their frames added`,
+  back: `Page Turns back: ${pageTurns} ArrowLeft after those, the longest gap of any and their frames added`,
+});
+/** The rAF gaps a motion's rows cover: one recording, or `pageTurns` joined for the Page Turns rows. */
+const recorded = (motion, pageTurns) => (motion === 'forward' || motion === 'back' ? FRAMES * pageTurns : FRAMES);
+
+/** The heading of a motion's table, with the frames its rows really cover (#340). */
+export const heading = (motion, pageTurns) =>
+  `${MOTIONS(pageTurns)[motion]}; rAF gaps over ${recorded(motion, pageTurns)} frames, ${RUNS} runs per Book`;
 
 /** The keys of `a` in their order, then those only `b` has: a row on either side gets printed. */
 const keys = (a = {}, b = {}) => [...new Set([...Object.keys(a), ...Object.keys(b)])];
@@ -50,9 +55,9 @@ const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  mi
  */
 export function report(before, after, { base, head }) {
   const sections = [
-    ...Object.entries(MOTIONS).map(([motion, title]) => ({
-      title: `${title}; rAF gaps over ${recorded(motion)} frames, ${RUNS} runs per Book`,
-      frames: recorded(motion),
+    ...Object.keys(MOTIONS(PAGE_TURNS)).map((motion) => ({
+      title: heading(motion, PAGE_TURNS),
+      frames: recorded(motion, PAGE_TURNS),
       rows: motionRows(before.motions?.[motion], after.motions?.[motion]),
     })),
     {
