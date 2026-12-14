@@ -188,3 +188,86 @@ describe('Viewer: the TurnController is private (#352)', () => {
     v.dispose();
   });
 });
+
+describe('Viewer.setPages: overlapping loads (#354)', () => {
+  const PAGES = Array.from({ length: 12 }, (_, i) => `p${i}`);
+
+  /** A viewer whose `textures.load` calls each wait until the test lets them finish, in any order. */
+  function overlapping() {
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+    const onPageChange = vi.fn();
+    const v = new Viewer({ container: container(), onPageChange });
+    v.layout();
+    const finish: (() => void)[] = [];
+    vi.spyOn(v.textures, 'load').mockImplementation(
+      () =>
+        new Promise<void>((r) =>
+          finish.push(() => {
+            v.textures.urls = [...PAGES];
+            r();
+          }),
+        ),
+    );
+    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
+    vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
+    const ctrl = v['ctrl'] as unknown as { index: number };
+    const done = () => {
+      vi.stubGlobal('requestAnimationFrame', () => 1);
+      v.dispose();
+    };
+    return { v, onPageChange, finish, ctrl, done };
+  }
+
+  it('opens where the last goTo said, when the goTo comes after the first of two loads finishes', async () => {
+    const { v, onPageChange, finish, ctrl, done } = overlapping();
+    const a = v.setPages(PAGES, 1);
+    const b = v.setPages(PAGES, 2); // an aspect change while the first load runs
+    finish[0]!();
+    await a;
+    v.goTo(4); // the second load is still running
+    finish[1]!();
+    await b;
+
+    expect(ctrl.index).toBe(4);
+    expect(onPageChange).toHaveBeenLastCalledWith(4);
+    done();
+  });
+
+  it('an earlier load finishing first leaves the open position, the Page change and the opening alone', async () => {
+    const { v, onPageChange, finish, ctrl, done } = overlapping();
+    const start = ctrl.index;
+    const a = v.setPages(PAGES, 1);
+    const b = v.setPages(PAGES, 3);
+    finish[0]!();
+    await a;
+
+    expect(ctrl.index).toBe(start);
+    expect(onPageChange).not.toHaveBeenCalled();
+    expect(v['opening']).toBe(true);
+
+    finish[1]!();
+    await b;
+    expect(ctrl.index).toBe(3);
+    expect(onPageChange.mock.calls).toEqual([[3]]);
+    expect(v['opening']).toBe(false);
+    done();
+  });
+
+  it('an earlier load finishing after the latest one changes nothing', async () => {
+    const { v, onPageChange, finish, ctrl, done } = overlapping();
+    const a = v.setPages(PAGES, 1);
+    const b = v.setPages(PAGES, 3);
+    finish[1]!();
+    await b;
+    expect(ctrl.index).toBe(3);
+    expect(onPageChange.mock.calls).toEqual([[3]]);
+    v.goTo(5); // the Visitor moves on in the opened Book
+
+    finish[0]!();
+    await a;
+    expect(ctrl.index).toBe(5);
+    expect(onPageChange.mock.calls).toEqual([[3], [5]]);
+    expect(v['opening']).toBe(false);
+    done();
+  });
+});
