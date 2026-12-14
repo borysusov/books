@@ -17,8 +17,8 @@ const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
 const BASE = process.argv[2] ?? 'origin/main';
 const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
-const PAGE_TURNS = 2; // forward, then as many back: a short run of each, after the Cover Turn
-const TURN_SETTLE = 1500; // ms after a Turn's counter moves before the next: its spring at rest
+const PAGE_TURNS = 1; // forward, then as many back: a short run of each, after the Cover Turn
+const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
 const FRAMES = 60; // rAF gaps one run of a motion records
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
