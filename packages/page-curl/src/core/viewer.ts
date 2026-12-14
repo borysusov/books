@@ -202,6 +202,8 @@ export class Viewer {
   private openIndex = 0;
   /** setPages is loading the Pages: a `goTo` meanwhile moves where it opens. */
   private loading = false;
+  /** The latest setPages call's number: only that call opens the Book, so an earlier one finishing changes nothing (#354). */
+  private loadId = 0;
   private readonly opts: ViewerOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: Stage;
@@ -288,6 +290,7 @@ export class Viewer {
     // Cover Turns without waiting for the rest (#241)
     const at = this.frontPage(index);
     const near = (i: number) => Math.abs(i - at) <= 2;
+    const id = ++this.loadId;
     this.opening = true;
     this.loading = true;
     this.openIndex = index;
@@ -298,10 +301,11 @@ export class Viewer {
       near,
       () => this.opening || this.draw(),
     );
+    if (id !== this.loadId) return; // a later setPages started meanwhile: it opens the Book (#354)
     this.loading = false;
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(this.openIndex, this.sheetCount)));
-    if (!(await this.ahead(at - 1, at + 3))) return;
+    if (!(await this.ahead(at - 1, at + 3)) || id !== this.loadId) return;
     this.opening = false;
     this.layout();
     this.emitPage();
