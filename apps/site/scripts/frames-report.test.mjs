@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { report } from './frames-report.mjs';
+import { heading, PAGE_TURNS, report } from './frames-report.mjs';
 
 // `pnpm frames:check` (#356): `report(before, after, { base, head })` pairs main's runs (`before`) with the branch's
 // (`after`) in every section (the motions, the Switch cube, the Switch settle) and returns the lines to print and the
@@ -111,5 +111,29 @@ describe('report', () => {
     const after = side();
     after.settle['be 1→2'] = still();
     expect(report(side(), after, LABELS).exitCode).not.toBe(0);
+  });
+});
+
+// `heading(motion, pageTurns)` (#340): the heading text of a motion's table, with the frames its rows really cover:
+// 60 per recording, and the Page Turns rows join `pageTurns` recordings.
+describe('heading', () => {
+  it('says 120 frames for the Page Turns forward and back while pageTurns is 2, and 60 for the Opening and Cover Turn', () => {
+    expect(heading('forward', 2)).toContain('over 120 frames');
+    expect(heading('back', 2)).toContain('over 120 frames');
+    expect(heading('opening', 2)).toContain('over 60 frames');
+    expect(heading('cover', 2)).toContain('over 60 frames');
+  });
+
+  it('follows pageTurns, so changing PAGE_TURNS keeps the heading right', () => {
+    expect(heading('forward', 3)).toContain('over 180 frames');
+    expect(heading('back', 1)).toContain('over 60 frames');
+    expect(heading('opening', 3)).toContain('over 60 frames');
+  });
+
+  it('prints the same heading in the report as heading() gives for PAGE_TURNS', () => {
+    const { lines } = report(side(), side(), LABELS);
+    for (const motion of ['opening', 'cover', 'forward', 'back']) {
+      expect(lines.some((l) => l.includes(heading(motion, PAGE_TURNS)))).toBe(true);
+    }
   });
 });
