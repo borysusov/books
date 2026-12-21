@@ -1,20 +1,21 @@
 import type { Metadata } from 'next';
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
-import Link from 'next/link';
 import { use } from 'react';
+import type { ScreenProps } from '../../../screen-props';
 
 export const metadata: Metadata = { robots: { index: false } };
 
-/** Where the callback sends a Google account that is not on the Allow-list. No cookie was set. */
-export default function DeniedScreen({ params }: PageProps<'/[locale]/sign-in/denied'>) {
+/** Where the callback sends a sign-in that broke off: expired, refused at Google, or a `state` mismatch. */
+export default function FailedScreen({ params }: ScreenProps<{ locale: string }>) {
   const { locale } = use(params);
   setRequestLocale(locale as Parameters<typeof setRequestLocale>[0]);
   const t = useTranslations('SignIn');
   return (
     <main className="screen message">
-      <h1>{t('denied')}</h1>
-      <Link href={`/${locale}`}>{t('home')}</Link>
+      <h1>{t('failed')}</h1>
+      {/* a plain link: a next/link would prefetch the sign-in route, and that starts a Google sign-in */}
+      <a href={`/${locale}/sign-in`}>{t('retry')}</a>
     </main>
   );
 }

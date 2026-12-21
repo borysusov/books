@@ -20,7 +20,9 @@
     "frames:check": "pnpm --filter @books/site frames:check",
     "e2e:real": "pnpm --filter @books/site e2e:real",
     "e2e:stop": "pnpm --filter @books/site e2e:stop",
-    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
+    "release": "pnpm --filter @books/site release",
+    "e2e:release": "pnpm --filter @books/site e2e:release"
   },
   "devDependencies": {
     "eslint": "10.15.0",

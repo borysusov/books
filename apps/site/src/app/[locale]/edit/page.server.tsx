@@ -10,11 +10,12 @@ import { routing } from '../../../i18n/routing';
 import { Home } from '../../../widgets/Home';
 import { Shelf } from '../../../widgets/Shelf';
 import { discardDraft, publishDraft, saveDraftText, signOutOwner } from './actions';
+import type { ScreenProps } from '../../screen-props';
 
 export const metadata: Metadata = { robots: { index: false } };
 
 /** The edit home screen: the home screen rendered from the Draft, its site title, intro, Podcasts link text and © line editable in place. */
-export default function EditScreen({ params }: PageProps<'/[locale]/edit'>) {
+export default function EditScreen({ params }: ScreenProps<{ locale: string }>) {
   return (
     <Suspense>
       <Edit params={params} />
@@ -22,7 +23,7 @@ export default function EditScreen({ params }: PageProps<'/[locale]/edit'>) {
   );
 }
 
-async function Edit({ params }: Pick<PageProps<'/[locale]/edit'>, 'params'>) {
+async function Edit({ params }: ScreenProps<{ locale: string }>) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   const email = await getOwner();
