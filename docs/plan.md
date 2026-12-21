@@ -4,7 +4,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 
 ## Summary
 
-- **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed → (4) sign-in + Edit mode (launch does not wait for it) → (5) Switch, Opening + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
+- **Order of work:** (0) scaffold ✔ → (1) page-curl PoC ✔ → grill-me ✔ → (2) feature packages + Turborepo → (3) public site, deployed as a static site (ADR-0010, #365) → (4) sign-in + Edit mode, with a server again (launch does not wait for it) → (5) Switch, Opening + polish → (6) shop stubs on. Phases 2+ are provisional; four topics get their own grilling session first (see "Open questions").
 - **Architecture (ADR-0001):** a modular monolith. One Next.js app is a thin shell over feature packages (`features/books`, `features/editor`, `features/auth`, `packages/page-curl`, `packages/ui` with shadcn/ui components, ADR-0006) with public entry points only and lint-enforced boundaries; pnpm workspaces + Turborepo. A future personal hub app imports the same packages. No micro-frontends.
 - **Site stack:** Next.js 16.4.6 (App Router) + React 19.3.1 + TypeScript 6.0.3 + Tailwind 4.3.5 + shadcn/ui (ADR-0006), Node 24 LTS, pnpm 12.21.0.
 - **Page turn:** a custom viewer on three.js r187 (`WebGLRenderer` + `ShaderMaterial`, WebGL2). The page is a mesh; the cylinder bend is computed in the vertex shader; the curl axis is derived from the grab point and the pointer position. Ready-made flipbook libraries do not give this kind of pointer-following bend.
@@ -15,7 +15,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 - **Languages:** Site language ru, be, pl, en in every URL (`/be/books/<slug>`), negotiated from `Accept-Language` with fallback en; each Book keeps its own Book language (Belarusian or Russian), and its Title is always the printed one (ADR-0005). Layouts take labels of any length; errors follow the Site language. Details in "Languages" under Decisions.
 - **Selling:** planned from day one as stubs only: `buyUrl` on a Book and a feature flag; the End card shows an e-mail button now.
 - **Quality:** Vitest, Playwright on real gestures, motion measured on a real GPU and judged by eye; the seams, what each catches and what is not tested are in ADR-0009 (no Storybook).
-- **Hosting:** Railway (EU West, Amsterdam) for the app, R2 for content and images.
+- **Hosting:** the first Release is a static site on Cloudflare Pages, built on the Owner's Mac, images in the build (ADR-0010). With Edit mode: Railway (EU West, Amsterdam) for the app, R2 for content and images.
 
 ## Decisions
 

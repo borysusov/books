@@ -118,7 +118,11 @@ _Avoid_: staging, unsaved changes
 
 **Publish**:
 Making the Draft what Visitors see; it replaces the published version as a whole.
-_Avoid_: deploy, release, save
+_Avoid_: deploy, release (that is a **Release**), save
+
+**Release**:
+A version of the public site, built on the Owner's Mac from the seeded content and put online; Visitors get it as a whole. Not Publish, which makes the Draft live from Edit mode.
+_Avoid_: deploy, publish, version
 
 **Owner**:
 A person allowed to sign in and use Edit mode; Visitors never sign in.
