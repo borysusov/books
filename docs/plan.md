@@ -44,6 +44,7 @@ Status as of 2026-11-22; updated 2026-11-23 after the grill-me session (decision
 | @aws-sdk/client-s3 + s3-request-presigner | 3.1175.0 | Phase 6: presigned PUT to R2 (alternative: aws4fetch 1.0.20) | [R2 docs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) |
 | iron-session | 9.1.1 | Phase 4: the Owner session as an encrypted httpOnly cookie (ADR-0007). v9 types reads as `Partial<T>` and throws on a `Date`, so store `signedInAt` as a number. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/iron-session) |
 | openid-client | 6.9.1 | Phase 4: Google sign-in (discovery, PKCE, `state`, ID token validation), ADR-0007. Looked up 2026-12-01 | [npm](https://registry.npmjs.org/openid-client) |
+| wrangler | 4.176.2 | The Release's upload to Cloudflare Pages (`pnpm release`, ADR-0010); run as `pnpm dlx wrangler@4.176.2`, not a dependency. Looked up 2026-12-21 | [npm](https://registry.npmjs.org/wrangler) |
 
 
 ### Rejected
@@ -95,6 +96,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] Frequent security releases: stay on the latest 16.4.x patch.
 - [ ] App Router: components in `app/` are server components by default. `'use client'` goes on the first line of a file that uses state, effects or browser APIs; everything such a file imports goes into the client bundle. three.js is imported only from client files and only by a dynamic `import()` run in an effect (`useCurlLoaded` in BookViewer.tsx), never at a module's top: not `next/dynamic` or `lazy`, which suspend on their first render even when the code is in, and React holds a Suspense reveal back ~300 ms (the Cover sat still after the Opening, #209). The Shelf starts that import, so the Book screen has the curl's code ready. Edit mode's `features/editor` is small and renders the real text on the server, so it is imported directly.
 - [ ] A server component can pass only serialisable props to a client component: no functions, no class instances.
+- [ ] The release build (`pnpm release`, ADR-0010, #365) is a static export (`RELEASE=1`, `output: 'export'`), which Next 16.4 refuses with Cache Components ("PPR cannot be enabled in export mode"): that build alone runs without them, keeping `'use cache'` through `experimental.useCache`. A route file that needs a server is `*.server.ts(x)` and left out of it by `pageExtensions`; a route whose segment config exists only under Cache Components (`ensureStatic`, `instant`) has a `page.release.tsx` twin over shared code. Next's route types count only files named `page.tsx`, so such pages take `ScreenProps` (`src/app/screen-props.ts`), not `PageProps`. A Route Handler there needs a static marker, and under Cache Components only `generateStaticParams` is allowed (`robots.ts`, `sitemap.ts`). `<Link prefetch>` (true) in an export build asks the page's own URL, which a static host answers with HTML, and the tap then hangs: the Shelf passes it only outside the release build (`releaseBuild`). Check a release change with `pnpm e2e:release`.
 
 **TypeScript, Tailwind, npm tags**
 - [ ] TypeScript 6.0.3. Do not install `typescript@latest` (that is 7.0.2).

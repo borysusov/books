@@ -11,5 +11,5 @@ The first Release goes online without Edit mode, as plain files with no server, 
 
 ## Consequences
 
-- Static export with `cacheComponents: true` is not confirmed in Next.js's docs; #365 checks it with a test build first.
+- Static export with `cacheComponents: true` is not confirmed in Next.js's docs; #365 checks it with a test build first. It fails (Next 16.4.6 stops with "PPR cannot be enabled in export mode"), so the release build runs without Cache Components, keeping `'use cache'` through `experimental.useCache`; dev, e2e and Edit mode stay on them.
 - `frames:check` compares the static build against `main`'s server build once, in #365's PR (ADR-0009).

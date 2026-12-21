@@ -18,7 +18,16 @@ export const firstVisitPage = () =>
   `<script>${firstVisitScript()}</script>` +
   `<noscript><meta http-equiv="refresh" content="0; url=/en"></noscript></head><body></body></html>\n`;
 
-/** Exports the site from `store` into `out` with Next's release build, adds `/` and copies the public Web copies. */
+/**
+ * Cloudflare Pages' `_headers`: files whose names change with their content stay in the browser's cache, as the server
+ * build's Web copies do. Pages' default (`max-age=0, must-revalidate`) asks again for every one, and on a slow
+ * connection a tap then waits for the Shelf's preloaded Pages and the route's code once more (#365).
+ */
+export const HEADERS = ['/_next/static/*', '/books/*']
+  .map((path) => `${path}\n  Cache-Control: public, max-age=31536000, immutable\n`)
+  .join('');
+
+/** Exports the site from `store` into `out` with Next's release build, adds `/`, `_headers` and the public Web copies. */
 export function build(store, run, { env = process.env, out = OUT } = {}) {
   if (store === 'r2' || !existsSync(join(store, 'public/books')))
     throw new Error(`BOOKS_STORE must be a local store folder with public/books; it is ${store}.`);
@@ -29,6 +38,7 @@ export function build(store, run, { env = process.env, out = OUT } = {}) {
     env: { ...env, RELEASE: '1', BOOKS_STORE: store, SITE_URL: env.SITE_URL ?? SITE_URL },
   });
   writeFileSync(join(out, 'index.html'), firstVisitPage());
+  writeFileSync(join(out, '_headers'), HEADERS);
   // the paths the manifest names, `/books/<slug>/<hash>-<w>.<ext>`; the seed keeps only what the published Books use
   cpSync(join(store, 'public/books'), join(out, 'books'), { recursive: true });
 }
