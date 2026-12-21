@@ -6,6 +6,10 @@ Instructions for coding agents working in this repository. The plan, decisions a
 
 Before changing any of these, read "Pitfalls for the coding agent" in `docs/plan.md`: Next.js routing, proxy, caching, images, Server Actions or Route Handlers; dependency versions (TypeScript, Tailwind, npm tags); three.js or the page-curl viewer; browser specifics (Safari, Strict Mode); Railway or R2.
 
+## Choosing a tool
+
+Before you recommend or adopt a service, library, CLI, approach or pattern, check its current official docs and changelog: is it deprecated, replaced, or no longer the vendor's recommended way for new projects? Never decide from memory which tool is current. Say what you checked, with links and the date, in the recommendation, the ticket or the PR. Example: Cloudflare's `cf` CLI replaced `wrangler` as its default in December 2026.
+
 ## UI components
 
 Every UI building block (dropdown, dialog, sheet, popover, button, tooltip, …) comes from `packages/ui` and is imported as `@books/ui` (ADR-0006). If one is missing, add it there with the shadcn CLI (`pnpm dlx shadcn@<pinned version> add <component> -c packages/ui`, version in `docs/plan.md`; `packages/ui/components.json` sends it to `src/components/`), export it from `src/index.ts`, then restyle it to the Design decisions in the plan. Never hand-roll one inside a feature or the app.
