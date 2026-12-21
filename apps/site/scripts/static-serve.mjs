@@ -1,7 +1,8 @@
 // `node scripts/static-serve.mjs <folder> <port>` (#365, #381): serves the release build as Workers static assets
 // does with cloudflare.config.ts's `htmlHandling: 'auto-trailing-slash'` and `notFoundHandling: '404-page'`, for e2e
 // and `frames:check` on the static build. Only the rules the site meets: `/en` is `en.html` and `/en.html` or `/en/`
-// redirect to it (307, query string kept), `/` is `index.html`, a query string is ignored, a missing file gets the
+// redirect to it (307, query string kept), as does any path not spelled as encodeURIComponent spells it (`$` →
+// `%24`), `/` is `index.html`, a query string is ignored, a missing file gets the
 // nearest `404.html` up its path with status 404, and caching follows Workers: `_headers` rules (on a 404 too), else
 // `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates.
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -32,9 +33,32 @@ const isFile = (path) => existsSync(path) && statSync(path).isFile();
  * `{ location, status: 307 }`, or the nearest 404.html, `{ file, status: 404 }` (`{ status: 404 }` with none).
  */
 export function resolveStatic(root, pathname) {
-  const path = normalize(decodeURIComponent(pathname));
+  const path = normalize(decodePath(pathname));
   // never outside the folder, and never Workers' own config
   if (!resolve(root, `.${path}`).startsWith(resolve(root)) || CONFIG.has(path)) return notFound(root, '/');
+  const answer = pick(root, path);
+  // Workers answers only the canonical spelling of a path: each segment through encodeURIComponent. A browser sends
+  // `$` as it is, so Next's segment files (`__next.$d$locale.txt`) take a redirect to `%24` first.
+  const canonical = encodePath(answer.location ?? path);
+  return answer.location || (answer.file && canonical !== pathname) ? { location: canonical, status: 307 } : answer;
+}
+
+// the asset Worker's own: per segment, a segment it cannot decode stays as it is
+const decodePath = (pathname) =>
+  pathname
+    .split('/')
+    .map((x) => {
+      try {
+        return decodeURIComponent(x);
+      } catch {
+        return x;
+      }
+    })
+    .join('/')
+    .replace(/\/+/g, '/');
+const encodePath = (pathname) => pathname.split('/').map(encodeURIComponent).join('/');
+
+function pick(root, path) {
   const has = (p) => isFile(join(root, p));
   const serve = (p) => ({ file: join(root, p), status: 200 });
   const redirect = (location) => ({ location, status: 307 });
