@@ -67,3 +67,24 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
     });
   }
 }
+
+// the server build's proxy reads Accept-Language, the release build's `/` the browser's languages (#365): both follow
+// `negotiate`, and Playwright's `locale` sets both
+for (const [browser, cookie, to] of [
+  ['pl-PL', undefined, '/pl'],
+  ['uk-UA', undefined, '/en'], // no neighbouring language: not ru
+  ['ru-RU', 'be', '/be'], // the language cookie beats the browser's languages
+] as const) {
+  test(`a first visit to / in a ${browser} browser${cookie ? ` with the ${cookie} cookie` : ''} lands on ${to}`, async ({
+    browser: chromium,
+    baseURL,
+  }) => {
+    const context = await chromium.newContext({ locale: browser });
+    if (cookie) await context.addCookies([{ name: 'NEXT_LOCALE', value: cookie, url: baseURL! }]);
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page).toHaveURL(to);
+    await expect(page.locator('html')).toHaveAttribute('lang', to.slice(1));
+    await context.close();
+  });
+}

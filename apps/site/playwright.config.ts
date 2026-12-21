@@ -16,6 +16,10 @@ export const E2E_GPU = process.platform === 'darwin' && !process.env.CI;
 // (`scripts/real-store.mjs`), so every spec runs on their images and shapes. Its own port, so neither run reuses the
 // other's server; no `@screenshots` tests, and test output (traces, failure screenshots) outside the repo.
 const real = process.env.E2E_REAL ? (booksStore() as string) : undefined;
+// `pnpm e2e:release` (#365): the specs on the release build (`pnpm release`), plain files served as Cloudflare Pages
+// serves them (`scripts/static-serve.mjs`), so without Edit mode and sign-in, whose specs are left out. With E2E_REAL
+// too, on the real Books. Never a reused server: one on the port is a server build.
+const release = !!process.env.E2E_RELEASE;
 // E2E_PORT, else 3100 (3200 for e2e:real) in the main checkout and a port from its path in a linked worktree (#310)
 const port = worktreePort(!!real) as number;
 // off CI, a server already on the port is reused: never another checkout's, which a hash collision can put there (#323)
@@ -30,6 +34,7 @@ const screenshots = process.env.CI || real ? /@screenshots/ : undefined;
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
+  testIgnore: release ? ['edit.e2e.ts', 'sign-in.e2e.ts'] : undefined,
   // tests of one file spread over the workers, so the long files are not one worker's queue; edit.e2e.ts opts out
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -57,7 +62,7 @@ export default defineConfig({
   webServer: {
     // a fresh copy of the placeholder Books (`pnpm --filter @books/books placeholders` regenerates them), then a
     // production build with the pseudo-language switched on
-    command: `${real ? `node scripts/real-store.mjs '${real}' ${placeholders} ${store}` : `rm -rf ${store} && cp -R ${placeholders} ${store}`} && next build && next start -p ${port}`,
+    command: `${real ? `node scripts/real-store.mjs '${real}' ${placeholders} ${store}` : `rm -rf ${store} && cp -R ${placeholders} ${store}`} && ${release ? `node scripts/release.mjs --build-only && node scripts/static-serve.mjs out ${port}` : `next build && next start -p ${port}`}`,
     // a throwaway session secret and a placeholder Allow-list, so e2e can seal its own session; no Google client;
     // a placeholder contact address (the End card without one is checked by hand: it is baked into the static build);
     // always the placeholder store, even when .env.local points BOOKS_STORE at the Owner's private Books
@@ -69,7 +74,7 @@ export default defineConfig({
       BOOKS_STORE: store,
     },
     url: `http://localhost:${port}/en`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !process.env.CI && !release,
     timeout: 300_000, // a production build, on a loaded machine
   },
 });

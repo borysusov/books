@@ -1,8 +1,7 @@
 import { defineRouting } from 'next-intl/routing';
+import { defaultLocale, localeCookie, siteLocales, type SiteLocale } from './negotiate';
 
-/** The four Site languages, in the switcher's order. */
-export const siteLocales = ['ru', 'be', 'pl', 'en'] as const;
-export type SiteLocale = (typeof siteLocales)[number];
+export { defaultLocale, negotiate, siteLocales, type SiteLocale } from './negotiate';
 
 /** Dev-only pseudo-language: English, bracketed and ~50% longer, to catch clipped labels. */
 export const pseudoLocale = 'en-XA' as const;
@@ -13,8 +12,6 @@ export const pseudoEnabled = process.env.NODE_ENV !== 'production' || process.en
  * Its language still routes, but the switcher hides it.
  */
 export const draft: Record<SiteLocale, boolean> = { ru: true, be: true, pl: true, en: false };
-
-export const defaultLocale: SiteLocale = 'en';
 
 export type Locale = SiteLocale | typeof pseudoLocale;
 
@@ -44,32 +41,10 @@ export const routing = defineRouting({
   defaultLocale,
   localePrefix: 'always',
   // strictly necessary: remembers the switcher's choice, so no consent banner
-  localeCookie: { maxAge: 60 * 60 * 24 * 365 },
+  localeCookie: { name: localeCookie, maxAge: 60 * 60 * 24 * 365 },
   // `hreflang` comes from each Screen's metadata (see `alternates`), so the pseudo-language never leaks into it
   alternateLinks: false,
 });
-
-/**
- * First visit: the language cookie wins, else the first exact `Accept-Language` match (by descending q, primary
- * subtag only, so `en-GB` → en), else en. No neighbouring-language mapping (`uk` → en, not ru).
- */
-export function negotiate(acceptLanguage: string | null, cookie: string | undefined): SiteLocale {
-  if (isSiteLocale(cookie)) return cookie;
-  const ranked = (acceptLanguage ?? '')
-    .split(',')
-    .map((part, i) => {
-      const [tag = '', ...params] = part.trim().split(';');
-      const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
-      return { lang: tag.split('-')[0]!.toLowerCase(), q: q ? Number(q.slice(2)) : 1, i };
-    })
-    .filter((e) => e.q > 0)
-    .sort((a, b) => b.q - a.q || a.i - b.i);
-  return (ranked.find((e) => isSiteLocale(e.lang))?.lang as SiteLocale | undefined) ?? defaultLocale;
-}
-
-function isSiteLocale(value: string | undefined): value is SiteLocale {
-  return (siteLocales as readonly string[]).includes(value ?? '');
-}
 
 /** `hreflang` alternates for a Screen; `path` is the part after the locale, e.g. `''` or `/books/x`. */
 export function alternates(locale: string, path: string) {

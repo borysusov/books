@@ -38,5 +38,5 @@ export default defineConfig(
   boundaries,
   sharedTest,
   neutral,
-  globalIgnores(['.next/**', 'next-env.d.ts', 'public/**']),
+  globalIgnores(['.next/**', 'out/**', 'next-env.d.ts', 'public/**']),
 );

@@ -16,3 +16,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   );
 }
+
+// the release build's static export wants a Route Handler marked static, and under Cache Components only this
+// marker is allowed (`dynamic` and `revalidate` are refused, #365)
+export function generateStaticParams() {
+  return [{}];
+}

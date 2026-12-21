@@ -1,7 +1,8 @@
 import { devSignIn, devSignOut, SESSION_COOKIE } from '@books/auth';
 import createMiddleware from 'next-intl/middleware';
 import { NextResponse, type NextRequest } from 'next/server';
-import { negotiate, routing } from './i18n/routing';
+import { localeCookie, negotiate } from './i18n/negotiate';
+import { routing } from './i18n/routing';
 
 const intl = createMiddleware(routing);
 
@@ -28,7 +29,7 @@ export default async function proxy(request: NextRequest) {
     return intl(request);
   }
   // next-intl's own detection maps neighbouring languages (best fit); the plan wants exact matches only
-  const locale = negotiate(request.headers.get('accept-language'), request.cookies.get('NEXT_LOCALE')?.value);
+  const locale = negotiate(request.headers.get('accept-language'), request.cookies.get(localeCookie)?.value);
   const url = request.nextUrl.clone();
   url.pathname = `/${locale}${url.pathname === '/' ? '' : url.pathname}`;
   return NextResponse.redirect(url, 307);
