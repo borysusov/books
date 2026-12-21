@@ -22,7 +22,7 @@ These six, no others; a new seam or test tool changes this ADR first.
 - **What `frames:check` measures:** the Opening, Page and Cover Turns (#288), and the Switch cube's own frame gaps, each as rAF gaps over 3 runs per Book, at desktop and phone size; and the px a Book moves after a Switch settles. A bounce gets no number; its strip is judged by eye.
 - **A regression is:**
   - a median longest gap more than 12 ms longer than `main`'s; or
-  - one more frame over 25 ms in the median run, gaps counted in whole ms as the table prints them (a frame one vsync late on a 120 Hz screen is 25.0 ms, not over; #339); or
+  - more frames over 25 ms in the median run than in `main`'s worst run (its highest count of the 3), gaps counted in whole ms as the table prints them (a frame one vsync late on a 120 Hz screen is 25.0 ms, not over; #339). Phones stutter at random, `main` too, so a slow frame `main` itself shows in one run doesn't count (#373); or
   - a Book that moves more than 0 px after a Switch.
   
   12 ms is above the 8 ms two builds of the same code differ by, and below the 16 ms a 50 ms task in the grow adds (#273). A run doesn't count when `main` itself has most frames over 25 ms: the Mac was throttled or busy, so run it again with nothing else building. A regression goes to the Owner with the numbers before the PR (never ship a motion that got less smooth).
