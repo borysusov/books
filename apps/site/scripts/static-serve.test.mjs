@@ -21,6 +21,7 @@ for (const file of [
   'books/x/a.webp',
   '_next/static/chunks/a.js',
   'folder/index.html',
+  'en/__next.$d$locale.txt', // a Next segment file
 ]) {
   mkdirSync(join(root, file, '..'), { recursive: true });
   writeFileSync(join(root, file), file);
@@ -35,12 +36,13 @@ it.each([
   ['/books/x/a.webp', 'books/x/a.webp', 200],
   ['/_next/static/chunks/a.js', '_next/static/chunks/a.js', 200],
   ['/folder/', 'folder/index.html', 200],
+  ['/en/__next.%24d%24locale.txt', 'en/__next.$d$locale.txt', 200],
   ['/en/missing', 'en/404.html', 404], // the nearest 404.html up the path
   ['/en/books/missing', 'en/404.html', 404],
   ['/pl/missing', 'pl/404.html', 404], // the Polish not-found screen
   ['/missing.txt', '404.html', 404],
   ['/books/x/missing.webp', '404.html', 404],
-  ['/../../etc/passwd', '404.html', 404], // never outside the folder
+  ['/etc/passwd', '404.html', 404],
   ['/_headers', '404.html', 404], // Workers' own config is never served
 ])('%s → %s (%i)', (path, file, status) => {
   expect(resolveStatic(root, path)).toEqual({ file: join(root, file), status });
@@ -59,6 +61,10 @@ it.each([
   ['/folder.html', '/folder/'],
   ['/folder/index.html', '/folder/'],
   ['/folder/index', '/folder/'],
+  // a path whose encodeURIComponent spelling differs goes there first, as the browser sends `$` as it is
+  ['/en/__next.$d$locale.txt', '/en/__next.%24d%24locale.txt'],
+  ['/en/missing$', '/en/missing%24'],
+  ['/../../etc/passwd', '/etc/passwd'], // never outside the folder
 ])('%s redirects to %s (307)', (path, location) => {
   expect(resolveStatic(root, path)).toEqual({ location, status: 307 });
 });
