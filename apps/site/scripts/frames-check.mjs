@@ -1,7 +1,8 @@
 // `pnpm frames:check [base]` (#273, #288, #307): the frame gaps of the Opening, the Cover Turn and Page Turns forward
 // and back, and the Switch cube between every neighbouring pair of Books, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
 // `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints
-// numbers only, and Books by Shelf position: never a slug or a Title.
+// numbers only, and Books by Shelf position: never a slug or a Title. FRAMES_RELEASE=1 measures this checkout's release
+// build instead (`pnpm release`, plain files served as Cloudflare Pages serves them, #365) against `base`'s server build.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,6 +18,7 @@ const SITE = resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
 const BASE = process.argv[2] ?? 'origin/main';
+const RELEASE = !!process.env.FRAMES_RELEASE;
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
@@ -32,10 +34,19 @@ const env = {
   NEXT_TELEMETRY_DISABLED: '1',
 };
 
-/** Builds the site in `site`, serves it on PORT, runs `measure`, stops the server. */
-async function served(site, measure) {
-  execFileSync('pnpm', ['exec', 'next', 'build'], { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
-  const server = spawn('pnpm', ['exec', 'next', 'start', '-p', String(PORT)], {
+/** Builds the site in `site` (its release build with `release`), serves it on PORT, runs `measure`, stops the server. */
+async function served(site, measure, release = false) {
+  const [build, start] = release
+    ? [
+        ['node', ['scripts/release.mjs', '--build-only']],
+        ['node', ['scripts/static-serve.mjs', 'out', String(PORT)]],
+      ]
+    : [
+        ['pnpm', ['exec', 'next', 'build']],
+        ['pnpm', ['exec', 'next', 'start', '-p', String(PORT)]],
+      ];
+  execFileSync(...build, { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
+  const server = spawn(...start, {
     cwd: site,
     env,
     stdio: 'ignore',
@@ -277,8 +288,8 @@ try {
   sh('git', ['worktree', 'remove', '--force', tree], SITE);
   rmSync(tree, { recursive: true, force: true });
 }
-console.log(`Building and measuring this checkout (${head})…`);
-const after = await served(SITE, measure);
+console.log(`Building and measuring this checkout (${head}${RELEASE ? ', release build' : ''})…`);
+const after = await served(SITE, measure, RELEASE);
 
 const { lines, exitCode } = report(before, after, { base, head });
 for (const line of lines) console.log(line);

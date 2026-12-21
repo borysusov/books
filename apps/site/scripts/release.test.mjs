@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { build, firstVisitPage, OUT, upload } from './release.mjs';
+import { build, firstVisitPage, HEADERS, OUT, upload } from './release.mjs';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 
 // `pnpm release` (#365): the build around Next's export, and the upload that waits for the Cloudflare project (#377)
@@ -24,6 +24,7 @@ describe('build', () => {
     expect([cmd, ...args]).toEqual(['pnpm', 'exec', 'next', 'build']);
     expect(env).toMatchObject({ RELEASE: '1', SITE_URL: 'https://gotopole.by' });
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toBe(firstVisitPage());
+    expect(readFileSync(join(out, '_headers'), 'utf8')).toBe(HEADERS);
     expect(readFileSync(join(out, 'books/example/abc-1024.webp'), 'utf8')).toBe('webp');
   });
 

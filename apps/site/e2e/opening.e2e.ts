@@ -365,8 +365,11 @@ test('on a slow connection, after the Shelf has been idle a moment, the Cover st
     'requestfinished',
     (r) => r.url().includes(`/books/${one.slug}/`) && r.url().endsWith('.webp') && webp.push(r.url()),
   );
-  const data = new Set<string>(); // the Book's prefetched segments, by URL
-  page.on('requestfinished', (r) => r.url().includes(`/books/${one.slug}?_rsc`) && data.add(r.url()));
+  // the Book's prefetched segments, by URL: `/en/books/<slug>?_rsc=…` from a server, its segment files
+  // (`/en/books/<slug>/__next.….txt?_rsc=…`) from the release build's plain files (#365)
+  const data = new Set<string>();
+  const prefetch = new RegExp(`/books/${one.slug}(/__next[^?]*)?\\?_rsc`);
+  page.on('requestfinished', (r) => prefetch.test(r.url()) && data.add(r.url()));
   // ms since the last request other than a prefetch started or ended; 0 while one is on its way
   let inFlight = 0;
   let changed = Date.now();
