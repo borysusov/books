@@ -17,6 +17,8 @@ playwright-report/
 apps/site/screenshots/
 # the release build (`pnpm release`, #365): it holds the real Books' Web copies
 apps/site/out/
+# `cf deploy`'s copy of it, written before the upload (#381)
+apps/site/.cloudflare/
 
 # secrets: only the placeholders in .env.example are committed
 .env*

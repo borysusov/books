@@ -1,15 +1,14 @@
 // `pnpm release` (ADR-0010, #365): builds the Release, the public site as plain files in apps/site/out, from the
-// published Books in BOOKS_STORE, and uploads it to Cloudflare Pages with wrangler. `--build-only` stops after the
-// build (e2e and `frames:check` serve it with scripts/static-serve.mjs). Never run on CI: the real Books stay here.
+// published Books in BOOKS_STORE, and deploys it as an assets-only Cloudflare Worker with `cf deploy` (#381), which
+// reads cloudflare.config.ts. `--build-only` stops after the build (e2e and `frames:check` serve it with
+// scripts/static-serve.mjs). Never run on CI: the real Books stay here.
 import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
-import { booksStore, envLocal } from './books-store.mjs';
+import { booksStore } from './books-store.mjs';
 
-const SITE = resolve(import.meta.dirname, '..');
+export const SITE = resolve(import.meta.dirname, '..');
 export const OUT = join(SITE, 'out');
-// pinned like every tool (docs/plan.md, Versions); run with `pnpm dlx`, so it is not a dependency
-const WRANGLER = 'wrangler@4.176.2';
 const SITE_URL = 'https://gotopole.by'; // docs/plan.md, "Deploy": the bare domain
 
 /** `/`: a white page whose first script goes to the Site language `negotiate` picks; nothing shows first. */
@@ -19,8 +18,8 @@ export const firstVisitPage = () =>
   `<noscript><meta http-equiv="refresh" content="0; url=/en"></noscript></head><body></body></html>\n`;
 
 /**
- * Cloudflare Pages' `_headers`: files whose names change with their content stay in the browser's cache, as the server
- * build's Web copies do. Pages' default (`max-age=0, must-revalidate`) asks again for every one, and on a slow
+ * Workers static assets' `_headers`: files whose names change with their content stay in the browser's cache, as the
+ * server build's Web copies do. Workers' default (`max-age=0, must-revalidate`) asks again for every one, and on a slow
  * connection a tap then waits for the Shelf's preloaded Pages and the route's code once more (#365).
  */
 export const HEADERS = ['/_next/static/*', '/books/*']
@@ -43,19 +42,23 @@ export function build(store, run, { env = process.env, out = OUT } = {}) {
   cpSync(join(store, 'public/books'), join(out, 'books'), { recursive: true });
 }
 
-/** Uploads OUT to the Cloudflare Pages project, or says why not: none is set up until #377. */
-export function upload(project, run) {
-  if (!project) {
+/**
+ * Deploys OUT with the project's pinned `cf` (a dev dependency, docs/plan.md, Versions), or says why not: `cf` is not
+ * signed in to Cloudflare until the owner's setup (#377). `run` is `execFileSync`.
+ */
+export function upload(run) {
+  // nothing about the Release leaves this machine but the upload itself
+  const options = { cwd: SITE, env: { ...process.env, CF_SEND_TELEMETRY: 'false' } };
+  // `--json` prints only the JSON on stdout, signed in or not
+  const whoami = run('pnpm', ['exec', 'cf', 'auth', 'whoami', '--json'], { ...options, encoding: 'utf8' });
+  if (!JSON.parse(whoami).authenticated) {
     console.error(
-      'The Release is built in apps/site/out, but not uploaded: no Cloudflare Pages project is set up (#377). ' +
-        'Once it is, put CLOUDFLARE_PAGES_PROJECT=<its name> in apps/site/.env.local and run `pnpm release` again.',
+      'The Release is built in apps/site/out, but not uploaded: cf is not signed in to Cloudflare (#377). ' +
+        'Once the owner has run `pnpm exec cf auth login` in apps/site, run `pnpm release` again.',
     );
     return false;
   }
-  run('pnpm', ['dlx', WRANGLER, 'pages', 'deploy', OUT, '--project-name', project, '--branch', 'main'], {
-    cwd: SITE,
-    stdio: 'inherit',
-  });
+  run('pnpm', ['exec', 'cf', 'deploy', OUT], { ...options, stdio: 'inherit' });
   return true;
 }
 
@@ -65,5 +68,5 @@ if (import.meta.main) {
   // a Release never ships the pseudo-language, even if .env.local turns it on; e2e (`--build-only`) passes it on
   const env = buildOnly ? process.env : { ...process.env, NEXT_PUBLIC_PSEUDO_LOCALE: '' };
   build(resolve(SITE, booksStore()), execFileSync, { env });
-  if (!buildOnly && !upload(envLocal('CLOUDFLARE_PAGES_PROJECT'), execFileSync)) process.exitCode = 1;
+  if (!buildOnly && !upload(execFileSync)) process.exitCode = 1;
 }

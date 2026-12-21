@@ -1,11 +1,12 @@
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { build, firstVisitPage, HEADERS, OUT, upload } from './release.mjs';
+import { build, firstVisitPage, HEADERS, OUT, SITE, upload } from './release.mjs';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 
-// `pnpm release` (#365): the build around Next's export, and the upload that waits for the Cloudflare project (#377)
+// `pnpm release` (#365): the build around Next's export, and the upload that waits for the owner's Cloudflare sign-in (#377)
 
 describe('build', () => {
   const store = () => {
@@ -45,22 +46,45 @@ describe('firstVisitPage', () => {
 });
 
 describe('upload', () => {
-  it('without a Cloudflare Pages project, uploads nothing and says the project is not set up', () => {
-    const run = vi.fn();
+  const signedIn = (authenticated) =>
+    vi.fn((cmd, args) => (args.includes('whoami') ? JSON.stringify({ authenticated }) : ''));
+
+  it('when cf is not signed in to Cloudflare, uploads nothing and names the owner’s setup (#377)', () => {
+    const run = signedIn(false);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(upload(undefined, run)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
-    expect(error.mock.calls[0][0]).toMatch(/not uploaded: no Cloudflare Pages project is set up \(#377\)/);
+    expect(upload(run)).toBe(false);
+    expect(run).toHaveBeenCalledOnce();
+    expect(error.mock.calls[0][0]).toMatch(/not uploaded: cf is not signed in to Cloudflare \(#377\)/);
     error.mockRestore();
   });
 
-  it('with one, deploys the build folder with a pinned wrangler', () => {
-    const run = vi.fn();
-    expect(upload('books-site', run)).toBe(true);
-    const [cmd, args] = run.mock.calls[0];
-    expect([cmd, ...args]).toEqual(
-      expect.arrayContaining(['pnpm', 'dlx', 'pages', 'deploy', OUT, '--project-name', 'books-site']),
+  it('when it is, deploys the build folder as an assets-only Worker with the project’s pinned cf', () => {
+    const run = signedIn(true);
+    expect(upload(run)).toBe(true);
+    const [whoami, deploy] = run.mock.calls;
+    expect([whoami[0], ...whoami[1]]).toEqual(['pnpm', 'exec', 'cf', 'auth', 'whoami', '--json']);
+    expect([deploy[0], ...deploy[1]]).toEqual(['pnpm', 'exec', 'cf', 'deploy', OUT]);
+    // from apps/site, where cf reads cloudflare.config.ts; telemetry off, as nothing about the Release leaves here
+    for (const [, , options] of run.mock.calls)
+      expect(options).toMatchObject({ cwd: SITE, env: { CF_SEND_TELEMETRY: 'false' } });
+    const { devDependencies } = JSON.parse(readFileSync(join(SITE, 'package.json'), 'utf8'));
+    expect(devDependencies.cf).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe('the Release has one host', () => {
+  it('no code, test or doc outside docs/retros names the host or CLI it replaced (#381)', () => {
+    // spelled in pieces, so this file does not match itself
+    const terms = ['wran' + 'gler', 'cloudflare ' + 'pages', 'CLOUDFLARE_' + 'PAGES'];
+    const grep = spawnSync(
+      'git',
+      ['grep', '-i', '-l', ...terms.flatMap((t) => ['-e', t]), '--', '.', ':!docs/retros'],
+      {
+        cwd: join(SITE, '../..'),
+        encoding: 'utf8',
+      },
     );
-    expect(args[1]).toMatch(/^wrangler@\d+\.\d+\.\d+$/);
+    expect(grep.stdout).toBe('');
+    expect(grep.status).toBe(1); // git grep: no match
   });
 });
