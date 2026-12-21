@@ -2,7 +2,7 @@
 // and back, and the Switch cube between every neighbouring pair of Books, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
 // `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints
 // numbers only, and Books by Shelf position: never a slug or a Title. FRAMES_RELEASE=1 measures this checkout's release
-// build instead (`pnpm release`, plain files served as Cloudflare Pages serves them, #365) against `base`'s server build.
+// build instead (`pnpm release`, plain files served by Workers static assets' rules, #365, #381) against `base`'s server build.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';

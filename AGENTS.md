@@ -8,7 +8,7 @@ Before changing any of these, read "Pitfalls for the coding agent" in `docs/plan
 
 ## Choosing a tool
 
-Before you recommend or adopt a service, library, CLI, approach or pattern, check its current official docs and changelog: is it deprecated, replaced, or no longer the vendor's recommended way for new projects? Never decide from memory which tool is current. Say what you checked, with links and the date, in the recommendation, the ticket or the PR. Example: Cloudflare's `cf` CLI replaced `wrangler` as its default in December 2026.
+Before you recommend or adopt a service, library, CLI, approach or pattern, check its current official docs and changelog: is it deprecated, replaced, or no longer the vendor's recommended way for new projects? Never decide from memory which tool is current. Say what you checked, with links and the date, in the recommendation, the ticket or the PR. Example: Cloudflare's `cf` CLI became its default for new projects in December 2026, replacing the older one.
 
 ## UI components
 

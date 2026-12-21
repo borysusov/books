@@ -1,7 +1,9 @@
-// `node scripts/static-serve.mjs <folder> <port>` (#365): serves the release build as Cloudflare Pages does, for e2e
-// and `frames:check` on the static build. Only the rules the site meets: `/en` is `en.html`, `/` is `index.html`, a
-// query string is ignored, a missing file gets the nearest `404.html` up its path with status 404, and caching follows
-// Pages: `_headers` rules, else `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates.
+// `node scripts/static-serve.mjs <folder> <port>` (#365, #381): serves the release build as Workers static assets
+// does with cloudflare.config.ts's `htmlHandling: 'auto-trailing-slash'` and `notFoundHandling: '404-page'`, for e2e
+// and `frames:check` on the static build. Only the rules the site meets: `/en` is `en.html` and `/en.html` or `/en/`
+// redirect to it (307, query string kept), `/` is `index.html`, a query string is ignored, a missing file gets the
+// nearest `404.html` up its path with status 404, and caching follows Workers: `_headers` rules (on a 404 too), else
+// `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -20,17 +22,40 @@ const TYPES = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 };
-const DEFAULT_CACHE = 'public, max-age=0, must-revalidate'; // Pages' own, for a file no `_headers` rule names
+const DEFAULT_CACHE = 'public, max-age=0, must-revalidate'; // Workers' own, for a file no `_headers` rule names
+const CONFIG = new Set(['/_headers', '/_redirects']); // Workers reads them and never serves them
 
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
 
-/** The file for a URL path, as Cloudflare Pages picks it: `{ file, status }`, or `{ status: 404 }` with no 404.html. */
+/**
+ * The answer for a URL path, as Workers static assets picks it with `auto-trailing-slash`: `{ file, status: 200 }`,
+ * `{ location, status: 307 }`, or the nearest 404.html, `{ file, status: 404 }` (`{ status: 404 }` with none).
+ */
 export function resolveStatic(root, pathname) {
   const path = normalize(decodeURIComponent(pathname));
-  // never outside the folder, and never Pages' own config
-  if (!resolve(root, `.${path}`).startsWith(resolve(root)) || path === '/_headers') return notFound(root, '/');
-  const at = join(root, path);
-  for (const file of [at, `${at}.html`, join(at, 'index.html')]) if (isFile(file)) return { file, status: 200 };
+  // never outside the folder, and never Workers' own config
+  if (!resolve(root, `.${path}`).startsWith(resolve(root)) || CONFIG.has(path)) return notFound(root, '/');
+  const has = (p) => isFile(join(root, p));
+  const serve = (p) => ({ file: join(root, p), status: 200 });
+  const redirect = (location) => ({ location, status: 307 });
+  // `/x/index` and `/x/index.html` → `/x/` (a folder's index.html) or `/x` (x.html)
+  for (const suffix of ['/index', '/index.html']) {
+    if (!path.endsWith(suffix)) continue;
+    const base = path.slice(0, -suffix.length);
+    if (has(`${base}/index.html`)) return redirect(`${base}/`);
+    if (base && has(`${base}.html`)) return redirect(base);
+  }
+  if (path.endsWith('/')) {
+    if (has(`${path}index.html`)) return serve(`${path}index.html`);
+    if (has(`${path.slice(0, -1)}.html`)) return redirect(path.slice(0, -1));
+  } else if (path.endsWith('.html')) {
+    if (has(path)) return redirect(path.slice(0, -'.html'.length));
+    if (has(`${path.slice(0, -'.html'.length)}/index.html`)) return redirect(`${path.slice(0, -'.html'.length)}/`);
+  } else {
+    if (has(`${path}.html`)) return serve(`${path}.html`);
+    if (has(`${path}/index.html`)) return redirect(`${path}/`);
+    if (has(path)) return serve(path);
+  }
   return notFound(root, path);
 }
 
@@ -42,7 +67,7 @@ function notFound(root, path) {
   }
 }
 
-/** Pages' `_headers` file: `[{ pattern, headers }]`, a path line then its indented `Name: value` lines; `*` is a splat. */
+/** The `_headers` file: `[{ pattern, headers }]`, a path line then its indented `Name: value` lines; `*` is a splat. */
 export function parseHeaders(text) {
   const rules = [];
   for (const line of text.split('\n')) {
@@ -61,7 +86,7 @@ export function parseHeaders(text) {
   return rules;
 }
 
-/** The headers Pages sends for `pathname`: every matching `_headers` rule over its defaults. */
+/** The headers Workers sends for `pathname`: every matching `_headers` rule over its defaults. */
 export function headersFor(rules, pathname) {
   return Object.assign(
     { 'cache-control': DEFAULT_CACHE },
@@ -69,19 +94,26 @@ export function headersFor(rules, pathname) {
   );
 }
 
+/** The whole answer for a request: `{ status, headers, file }`, `file` absent for a redirect or a bare 404. */
+export function responseFor(root, rules, pathname, search = '') {
+  const { file, status, location } = resolveStatic(root, pathname);
+  if (location) return { status, headers: { location: `${location}${search}` } };
+  if (!file) return { status, headers: {} };
+  const type = TYPES[extname(file)] ?? 'application/octet-stream';
+  return { status, file, headers: { 'content-type': type, ...headersFor(rules, pathname) } };
+}
+
 if (import.meta.main) {
   const [root, port] = process.argv.slice(2);
   const rules = isFile(join(root, '_headers')) ? parseHeaders(readFileSync(join(root, '_headers'), 'utf8')) : [];
   createServer((req, res) => {
-    const { pathname } = new URL(req.url, 'http://x');
-    const { file, status } = resolveStatic(root, pathname);
-    const type = (file && TYPES[extname(file)]) ?? 'application/octet-stream';
-    if (!file) return res.writeHead(404).end();
+    const { pathname, search } = new URL(req.url, 'http://x');
+    const { status, headers, file } = responseFor(root, rules, pathname, search);
+    if (!file) return res.writeHead(status, headers).end();
     const { size, mtimeMs } = statSync(file);
     const etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
-    const headers = { 'content-type': type, etag, ...(status === 200 && headersFor(rules, pathname)) };
-    if (status === 200 && req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
-    res.writeHead(status, headers);
+    if (status === 200 && req.headers['if-none-match'] === etag) return res.writeHead(304, { ...headers, etag }).end();
+    res.writeHead(status, { ...headers, etag });
     res.end(req.method === 'HEAD' ? undefined : readFileSync(file));
   }).listen(Number(port), () => console.log(`Serving ${root} on http://localhost:${port}`));
 }

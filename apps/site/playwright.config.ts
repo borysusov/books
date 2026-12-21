@@ -16,8 +16,8 @@ export const E2E_GPU = process.platform === 'darwin' && !process.env.CI;
 // (`scripts/real-store.mjs`), so every spec runs on their images and shapes. Its own port, so neither run reuses the
 // other's server; no `@screenshots` tests, and test output (traces, failure screenshots) outside the repo.
 const real = process.env.E2E_REAL ? (booksStore() as string) : undefined;
-// `pnpm e2e:release` (#365): the specs on the release build (`pnpm release`), plain files served as Cloudflare Pages
-// serves them (`scripts/static-serve.mjs`), so without Edit mode and sign-in, whose specs are left out. With E2E_REAL
+// `pnpm e2e:release` (#365): the specs on the release build (`pnpm release`), plain files served by Workers static assets'
+// rules (`scripts/static-serve.mjs`), so without Edit mode and sign-in, whose specs are left out. With E2E_REAL
 // too, on the real Books. Never a reused server: one on the port is a server build.
 const release = !!process.env.E2E_RELEASE;
 // E2E_PORT, else 3100 (3200 for e2e:real) in the main checkout and a port from its path in a linked worktree (#310)

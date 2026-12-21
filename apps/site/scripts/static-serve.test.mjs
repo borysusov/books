@@ -3,47 +3,86 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { HEADERS } from './release.mjs';
-import { headersFor, parseHeaders, resolveStatic } from './static-serve.mjs';
+import { headersFor, parseHeaders, resolveStatic, responseFor } from './static-serve.mjs';
 
-// The e2e stand-in for Cloudflare Pages (#365): which file a path gets, and with which status
+// The e2e stand-in for Workers static assets (#381), with cloudflare.config.ts's `auto-trailing-slash` and `404-page`:
+// which file a path gets, with which status, or where it redirects. Every row is what Cloudflare's own asset Worker
+// answered for the same folder, run locally in Miniflare 5.20261216.0 (the one cf 1.2.0 installs) on 2026-12-21.
 const root = mkdtempSync(join(tmpdir(), 'static-serve-'));
 for (const file of [
   'index.html',
   '404.html',
   'en.html',
   'en/404.html',
+  'pl.html',
+  'pl/404.html',
   'en/books/x.html',
   'en/books/x.txt',
   'books/x/a.webp',
+  '_next/static/chunks/a.js',
+  'folder/index.html',
 ]) {
   mkdirSync(join(root, file, '..'), { recursive: true });
   writeFileSync(join(root, file), file);
 }
+writeFileSync(join(root, '_headers'), HEADERS);
 
 it.each([
   ['/', 'index.html', 200],
   ['/en', 'en.html', 200],
-  ['/en/books/x', 'en/books/x.html', 200],
+  ['/en/books/x', 'en/books/x.html', 200], // a Book screen
   ['/en/books/x.txt', 'en/books/x.txt', 200],
   ['/books/x/a.webp', 'books/x/a.webp', 200],
+  ['/_next/static/chunks/a.js', '_next/static/chunks/a.js', 200],
+  ['/folder/', 'folder/index.html', 200],
   ['/en/missing', 'en/404.html', 404], // the nearest 404.html up the path
   ['/en/books/missing', 'en/404.html', 404],
+  ['/pl/missing', 'pl/404.html', 404], // the Polish not-found screen
   ['/missing.txt', '404.html', 404],
+  ['/books/x/missing.webp', '404.html', 404],
   ['/../../etc/passwd', '404.html', 404], // never outside the folder
+  ['/_headers', '404.html', 404], // Workers' own config is never served
 ])('%s → %s (%i)', (path, file, status) => {
   expect(resolveStatic(root, path)).toEqual({ file: join(root, file), status });
 });
 
-it('never serves Pages’ own _headers file', () => {
-  writeFileSync(join(root, '_headers'), '/books/*\n  X: y\n');
-  expect(resolveStatic(root, '/_headers')).toEqual({ file: join(root, '404.html'), status: 404 });
+it.each([
+  ['/index.html', '/'],
+  ['/index', '/'],
+  ['/en/', '/en'],
+  ['/en.html', '/en'],
+  ['/en/index.html', '/en'],
+  ['/en/books/x.html', '/en/books/x'],
+  ['/en/books/x/', '/en/books/x'],
+  ['/404.html', '/404'],
+  ['/folder', '/folder/'],
+  ['/folder.html', '/folder/'],
+  ['/folder/index.html', '/folder/'],
+  ['/folder/index', '/folder/'],
+])('%s redirects to %s (307)', (path, location) => {
+  expect(resolveStatic(root, path)).toEqual({ location, status: 307 });
 });
 
-it('applies the _headers rules the release writes, over Pages’ own revalidate-every-time default', () => {
+it('applies the _headers rules the release writes, over Workers’ own revalidate-every-time default', () => {
   const rules = parseHeaders(HEADERS);
   const immutable = 'public, max-age=31536000, immutable';
+  const revalidate = 'public, max-age=0, must-revalidate';
   expect(headersFor(rules, '/books/x/abc-1024.webp')['cache-control']).toBe(immutable);
   expect(headersFor(rules, '/_next/static/chunks/a.js')['cache-control']).toBe(immutable);
-  expect(headersFor(rules, '/en/books/x')['cache-control']).toBe('public, max-age=0, must-revalidate');
-  expect(headersFor(rules, '/booksx/a.webp')['cache-control']).toBe('public, max-age=0, must-revalidate');
+  expect(headersFor(rules, '/')['cache-control']).toBe(revalidate);
+  expect(headersFor(rules, '/en')['cache-control']).toBe(revalidate);
+  expect(headersFor(rules, '/en/books/x')['cache-control']).toBe(revalidate);
+  expect(headersFor(rules, '/pl/missing')['cache-control']).toBe(revalidate);
+  expect(headersFor(rules, '/booksx/a.webp')['cache-control']).toBe(revalidate);
+});
+
+it('sends the _headers rules on a 404 too, and keeps the query string on a redirect, as Workers does', () => {
+  const rules = parseHeaders(HEADERS);
+  expect(responseFor(root, rules, '/books/x/missing.webp')).toMatchObject({
+    status: 404,
+    file: join(root, '404.html'),
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable' },
+  });
+  expect(responseFor(root, rules, '/pl/missing').headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+  expect(responseFor(root, rules, '/en/', '?q=1')).toEqual({ status: 307, headers: { location: '/en?q=1' } });
 });
