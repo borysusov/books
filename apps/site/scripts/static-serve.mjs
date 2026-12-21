@@ -40,7 +40,8 @@ export function resolveStatic(root, pathname) {
   // Workers answers only the canonical spelling of a path: each segment through encodeURIComponent. A browser sends
   // `$` as it is, so Next's segment files (`__next.$d$locale.txt`) take a redirect to `%24` first.
   const canonical = encodePath(answer.location ?? path);
-  return answer.location || (answer.file && canonical !== pathname) ? { location: canonical, status: 307 } : answer;
+  const respelled = answer.file && canonical !== pathname;
+  return answer.location || respelled ? { location: canonical, status: 307 } : answer;
 }
 
 // the asset Worker's own: per segment, a segment it cannot decode stays as it is
@@ -70,11 +71,13 @@ function pick(root, path) {
     if (base && has(`${base}.html`)) return redirect(base);
   }
   if (path.endsWith('/')) {
+    const bare = path.slice(0, -1);
     if (has(`${path}index.html`)) return serve(`${path}index.html`);
-    if (has(`${path.slice(0, -1)}.html`)) return redirect(path.slice(0, -1));
+    if (has(`${bare}.html`)) return redirect(bare);
   } else if (path.endsWith('.html')) {
-    if (has(path)) return redirect(path.slice(0, -'.html'.length));
-    if (has(`${path.slice(0, -'.html'.length)}/index.html`)) return redirect(`${path.slice(0, -'.html'.length)}/`);
+    const bare = path.slice(0, -'.html'.length);
+    if (has(path)) return redirect(bare);
+    if (has(`${bare}/index.html`)) return redirect(`${bare}/`);
   } else {
     if (has(`${path}.html`)) return serve(`${path}.html`);
     if (has(`${path}/index.html`)) return redirect(`${path}/`);
