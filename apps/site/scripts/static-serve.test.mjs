@@ -82,6 +82,20 @@ it('applies the _headers rules the release writes, over Workers’ own revalidat
   expect(headersFor(rules, '/booksx/a.webp')['cache-control']).toBe(revalidate);
 });
 
+it.each([
+  ['/', 200, 'text/html; charset=utf-8', 'public, max-age=0, must-revalidate'],
+  ['/en', 200, 'text/html; charset=utf-8', 'public, max-age=0, must-revalidate'],
+  ['/en/books/x', 200, 'text/html; charset=utf-8', 'public, max-age=0, must-revalidate'],
+  ['/pl/missing', 404, 'text/html; charset=utf-8', 'public, max-age=0, must-revalidate'],
+  ['/_next/static/chunks/a.js', 200, 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable'],
+  ['/books/x/a.webp', 200, 'image/webp', 'public, max-age=31536000, immutable'],
+])('%s: status %i, %s, %s, as Workers answered', (path, status, type, cache) => {
+  expect(responseFor(root, parseHeaders(HEADERS), path)).toMatchObject({
+    status,
+    headers: { 'content-type': type, 'cache-control': cache },
+  });
+});
+
 it('sends the _headers rules on a 404 too, and keeps the query string on a redirect, as Workers does', () => {
   const rules = parseHeaders(HEADERS);
   expect(responseFor(root, rules, '/books/x/missing.webp')).toMatchObject({

@@ -58,6 +58,14 @@ describe('upload', () => {
     error.mockRestore();
   });
 
+  it('when cf answers anything but JSON that says signed in, uploads nothing either', () => {
+    const run = vi.fn(() => 'Not logged in');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(upload(run)).toBe(false);
+    expect(error.mock.calls[0][0]).toMatch(/\(#377\)/);
+    error.mockRestore();
+  });
+
   it('when it is, deploys the build folder as an assets-only Worker with the project’s pinned cf', () => {
     const run = signedIn(true);
     expect(upload(run)).toBe(true);

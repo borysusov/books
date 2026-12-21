@@ -42,6 +42,15 @@ export function build(store, run, { env = process.env, out = OUT } = {}) {
   cpSync(join(store, 'public/books'), join(out, 'books'), { recursive: true });
 }
 
+/** `cf auth whoami --json`'s answer: signed in only if it says so in JSON. */
+const signedIn = (whoami) => {
+  try {
+    return JSON.parse(whoami).authenticated === true;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Deploys OUT with the project's pinned `cf` (a dev dependency, docs/plan.md, Versions), or says why not: `cf` is not
  * signed in to Cloudflare until the owner's setup (#377). `run` is `execFileSync`.
@@ -51,7 +60,7 @@ export function upload(run) {
   const options = { cwd: SITE, env: { ...process.env, CF_SEND_TELEMETRY: 'false' } };
   // `--json` prints only the JSON on stdout, signed in or not
   const whoami = run('pnpm', ['exec', 'cf', 'auth', 'whoami', '--json'], { ...options, encoding: 'utf8' });
-  if (!JSON.parse(whoami).authenticated) {
+  if (!signedIn(whoami)) {
     console.error(
       'The Release is built in apps/site/out, but not uploaded: cf is not signed in to Cloudflare (#377). ' +
         'Once the owner has run `pnpm exec cf auth login` in apps/site, run `pnpm release` again.',
