@@ -5,7 +5,7 @@ import * as rules from './regression.mjs';
 // `pnpm frames:check` (#288): the "← worse" rule from ADR-0009 as one function. It takes `main`'s runs and the branch's
 // runs of one motion for one Book at one size, each run `{ longest, stalls }` (the longest rAF gap in ms, and the
 // frames over 25 ms), and says whether the branch regressed: its median longest gap is more than 12 ms longer than
-// `main`'s, or its median run has one more frame over 25 ms.
+// `main`'s, or its median run has more frames over 25 ms than `main`'s worst run (#373).
 
 const run = (longest, stalls = 0) => ({ longest, stalls });
 
@@ -30,10 +30,36 @@ describe('regressed', () => {
     expect(regressed(main, branch)).toBe(false);
   });
 
-  it('is a regression when the median run has one more frame over 25 ms than main’s', () => {
+  it('is a regression when the median run has one more frame over 25 ms than main’s worst run', () => {
     const main = [run(30, 2), run(30, 2), run(30, 2)];
     const branch = [run(30, 3), run(30, 3), run(30, 3)];
     expect(regressed(main, branch)).toBe(true);
+  });
+});
+
+// #373: phones stutter at random, a 33 ms frame in about half the Opening runs, `main`'s too. So the branch's median
+// run is compared against `main`'s worst run (its highest count of frames over 25 ms), not against `main`'s median:
+// a stutter `main` itself shows doesn't flip the result.
+describe('regressed, on frames over 25 ms against main’s worst run', () => {
+  const stalls = (...counts) => counts.map((n) => run(33, n));
+
+  it('is not a regression when main’s runs have 0, 0, 1 frames over 25 ms and the branch’s 0, 1, 1', () => {
+    expect(regressed(stalls(0, 0, 1), stalls(0, 1, 1))).toBe(false);
+  });
+
+  it('is a regression when main’s runs have 0, 0, 0 frames over 25 ms and the branch’s 0, 1, 1', () => {
+    expect(regressed(stalls(0, 0, 0), stalls(0, 1, 1))).toBe(true);
+  });
+
+  it('is a regression when main’s runs have 0, 0, 1 frames over 25 ms and the branch’s 2, 2, 2', () => {
+    expect(regressed(stalls(0, 0, 1), stalls(2, 2, 2))).toBe(true);
+  });
+
+  it('still judges the longest gap against main’s median run, not its worst', () => {
+    // main's worst run has 90 ms; its median is 20, so a branch median of 33 is worse and 32 is not
+    const main = [run(20), run(17), run(90)];
+    expect(regressed(main, [run(33), run(40), run(10)])).toBe(true);
+    expect(regressed(main, [run(32), run(40), run(10)])).toBe(false);
   });
 });
 
