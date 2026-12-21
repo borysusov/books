@@ -3,12 +3,12 @@ import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import Link from 'next/link';
 import { use } from 'react';
-import type { ScreenProps } from '../../../screen-props';
+import type { LocaleParams, ScreenProps } from '../../../screen-props';
 
 export const metadata: Metadata = { robots: { index: false } };
 
 /** Where the callback sends a Google account that is not on the Allow-list. No cookie was set. */
-export default function DeniedScreen({ params }: ScreenProps<{ locale: string }>) {
+export default function DeniedScreen({ params }: ScreenProps<LocaleParams>) {
   const { locale } = use(params);
   setRequestLocale(locale as Parameters<typeof setRequestLocale>[0]);
   const t = useTranslations('SignIn');

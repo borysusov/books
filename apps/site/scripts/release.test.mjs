@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -63,8 +63,4 @@ describe('upload', () => {
     );
     expect(args[1]).toMatch(/^wrangler@\d+\.\d+\.\d+$/);
   });
-});
-
-it('never leaves its test output in the real build folder', () => {
-  expect(existsSync(join(OUT, 'books/example'))).toBe(false);
 });

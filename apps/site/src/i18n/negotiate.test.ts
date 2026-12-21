@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
 import { expect, test } from 'vitest';
 import { firstVisitScript, negotiate } from './negotiate';
@@ -32,4 +33,20 @@ test('a browser without navigator.languages falls back to navigator.language', (
 test('the browser runs the same rule as proxy.ts: its languages in order, as Accept-Language lists them', () => {
   for (const languages of [['uk', 'pl'], ['de', 'en-US', 'ru'], ['be'], ['fr']])
     expect(firstVisit(languages)).toBe(`/${negotiate(languages.join(','), undefined)}`);
+});
+
+test('the script works as `pnpm release` makes it: from this file loaded by Node, which strips its types', () => {
+  // vitest compiles TypeScript itself; the release script imports this file into plain Node (scripts/release.mjs)
+  const program = `
+    import { runInNewContext } from 'node:vm';
+    import { firstVisitScript } from ${JSON.stringify(new URL('./negotiate.ts', import.meta.url).pathname)};
+    let to;
+    runInNewContext(firstVisitScript(), {
+      navigator: { languages: ['uk', 'pl'] }, document: { cookie: '' },
+      location: { search: '', hash: '', replace: (url) => (to = url) },
+    });
+    console.log(to);`;
+  expect(execFileSync(process.execPath, ['--input-type=module', '-e', program], { encoding: 'utf8' }).trim()).toBe(
+    '/pl',
+  );
 });

@@ -61,7 +61,9 @@ export function upload(project, run) {
 
 if (import.meta.main) {
   const { execFileSync } = await import('node:child_process');
-  build(resolve(SITE, booksStore()), execFileSync);
-  if (!process.argv.includes('--build-only') && !upload(envLocal('CLOUDFLARE_PAGES_PROJECT'), execFileSync))
-    process.exitCode = 1;
+  const buildOnly = process.argv.includes('--build-only');
+  // a Release never ships the pseudo-language, even if .env.local turns it on; e2e (`--build-only`) passes it on
+  const env = buildOnly ? process.env : { ...process.env, NEXT_PUBLIC_PSEUDO_LOCALE: '' };
+  build(resolve(SITE, booksStore()), execFileSync, { env });
+  if (!buildOnly && !upload(envLocal('CLOUDFLARE_PAGES_PROJECT'), execFileSync)) process.exitCode = 1;
 }
