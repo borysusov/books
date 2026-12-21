@@ -9,12 +9,12 @@ import { routing } from '../../../../../i18n/routing';
 import { BookScreen } from '../../../books/[slug]/BookScreen';
 import { screenBooks } from '../../../books/[slug]/screen-books';
 import { discardDraft, publishDraft, saveDraftText, signOutOwner } from '../../actions';
-import type { ScreenProps } from '../../../../screen-props';
+import type { BookParams, ScreenProps } from '../../../../screen-props';
 
 export const metadata: Metadata = { robots: { index: false } };
 
 /** The edit Book screen: the Book screen rendered from the Draft, its Titles and description editable in place. */
-export default function EditBookScreen({ params }: ScreenProps<{ locale: string; slug: string }>) {
+export default function EditBookScreen({ params }: ScreenProps<BookParams>) {
   return (
     <Suspense>
       <EditBook params={params} />
@@ -22,7 +22,7 @@ export default function EditBookScreen({ params }: ScreenProps<{ locale: string;
   );
 }
 
-async function EditBook({ params }: ScreenProps<{ locale: string; slug: string }>) {
+async function EditBook({ params }: ScreenProps<BookParams>) {
   const { locale, slug } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   const email = await getOwner();

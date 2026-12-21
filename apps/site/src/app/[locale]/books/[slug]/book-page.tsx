@@ -5,7 +5,7 @@ import { getBook, getShelf, getSiteText } from '../../../../books';
 import { alternates, type Locale } from '../../../../i18n/routing';
 import { BookScreen } from './BookScreen';
 import { screenBooks } from './screen-books';
-import type { ScreenProps } from '../../../screen-props';
+import type { BookParams, ScreenProps } from '../../../screen-props';
 
 // The Book screen, shared by the server build (`page.server.tsx`) and the release build (`page.release.tsx`, #365):
 // the two differ only in route segment config that exists under Cache Components alone.
@@ -16,14 +16,14 @@ export async function generateStaticParams() {
   return slugs.length ? slugs : [{ slug: '_' }];
 }
 
-export async function generateMetadata({ params }: ScreenProps<{ locale: string; slug: string }>): Promise<Metadata> {
+export async function generateMetadata({ params }: ScreenProps<BookParams>): Promise<Metadata> {
   const { locale, slug } = await params;
   const book = await getBook(slug);
   return book ? { title: book.title, alternates: alternates(locale, `/books/${slug}`) } : {};
 }
 
 /** The Book screen: a fixed layout, the same for every Book, that never scrolls (docs/plan.md "Design"). */
-export default async function BookScreenPage({ params }: ScreenProps<{ locale: string; slug: string }>) {
+export default async function BookScreenPage({ params }: ScreenProps<BookParams>) {
   const { locale, slug } = await params;
   setRequestLocale(locale as Locale);
   const shelf = await getShelf();

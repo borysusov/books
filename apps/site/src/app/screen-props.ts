@@ -3,3 +3,8 @@
  * named `page.tsx`, so `PageProps<'/…'>` does not know their routes; `P` is the route's params.
  */
 export type ScreenProps<P> = { params: Promise<P> };
+
+/** A Screen's params under `[locale]`. */
+export type LocaleParams = { locale: string };
+/** A Book screen's params. */
+export type BookParams = LocaleParams & { slug: string };
