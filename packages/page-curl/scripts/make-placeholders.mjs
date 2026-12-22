@@ -11,7 +11,7 @@ const out = resolve(dir ?? 'public/pages');
 const width = Number(w ?? 1536);
 const height = Number(h ?? 2048);
 if (!(width > 0 && height > 0)) throw new Error('usage: page-curl-placeholders <out-dir> [<width> <height>]');
-const PAGES = 6; // a Preview of 3 Spreads, as every real Book has (#272)
+const PAGES = 6; // 3 Spreads, enough for the curl lab; the placeholder Books take their length from `shapes.json` (#364)
 
 mkdirSync(out, { recursive: true });
 for (let n = 0; n <= PAGES; n++) {
