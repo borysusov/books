@@ -16,12 +16,14 @@ declare global {
  * Runs on the Shelf's list `ul` as soon as the browser has it, before the site's code has loaded: an inline script
  * right after it (#384). A tap on a Book before the Shelf has hydrated is held, its Cover lifted (globals.css
  * `[data-held]`), not followed as a plain link, which reloaded the page with no Opening; the hydrated Shelf plays it
- * (`playHeldTap`). A modified click (a new tab or window) stays the browser's. Self-contained, as it is sent as its
- * own source: it reads nothing from its module.
+ * (`playHeldTap`), or after 10 s without the site's code, follows. A modified click (a new tab or window) stays the
+ * browser's. Self-contained, as it is sent as its own source: it reads nothing from its module.
  */
 export function holdEarlyTaps(ul: Element | null): void {
   if (!ul) return;
   const state: ShelfEarly = (window.__shelf ??= {});
+  // a document listener for the page's life, not an effect's: it has to be in before React is, and once the Shelf
+  // has hydrated (`live`) it does nothing
   document.addEventListener(
     'click',
     (e) => {
@@ -29,8 +31,11 @@ export function holdEarlyTaps(ul: Element | null): void {
       const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
       if (!a || !ul.contains(a)) return;
       e.preventDefault();
-      state.tap = a.getAttribute('href') ?? undefined;
+      const href = a.getAttribute('href') ?? undefined;
+      state.tap = href;
       for (const li of Array.from(ul.children)) li.toggleAttribute('data-held', li.contains(a));
+      // the site's code never came (blocked, failed): the plain link after all, as before
+      setTimeout(() => !state.live && state.tap === href && href && location.assign(href), 10_000);
     },
     true,
   );

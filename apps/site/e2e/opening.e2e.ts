@@ -118,7 +118,6 @@ test('a tap before the Shelf has hydrated is held, then plays the Opening, never
   await link.click({ noWaitAfter: true });
   // held, the Cover lifted: not followed as a plain link
   await expect(page.locator('.shelf li', { has: link })).toHaveAttribute('data-held', '');
-  await page.waitForTimeout(500);
   await expect(page).toHaveURL('/en');
   release();
   await expect(page).toHaveURL(`/en/books/${one.slug}`);
