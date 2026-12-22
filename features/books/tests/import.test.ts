@@ -80,7 +80,7 @@ const bledSpread: PdfPage = {
 };
 const single = (w: number, rgb: RGB): PdfPage => ({ w, h: TH, rects: [{ x: 0, y: 0, w, h: TH, rgb }] });
 const back = single(TW, GREY);
-const PREVIEW = 3; // the default Preview: the Cover and the first 3 Spreads, 7 Pages
+const PREVIEW = 4; // the default Preview: the Cover and the first 4 Spreads, 9 Pages
 
 async function pixel(file: string, x: number, y: number): Promise<number[]> {
   return [
@@ -105,7 +105,7 @@ describe('import: Print PDF → Book folder → store', () => {
   const pdf = (name: string, pages: PdfPage[]) =>
     writeFile(join(dir, name), printPdf(pages)).then(() => join(dir, name));
   const page = (n: number) => join(bookDir, 'pages', `${String(n).padStart(3, '0')}.png`);
-  const PAGES = ['001.png', '002.png', '003.png', '004.png', '005.png', '006.png', '007.png'];
+  const PAGES = Array.from({ length: 1 + 2 * PREVIEW }, (_, i) => `00${i + 1}.png`);
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'import-'));
@@ -119,13 +119,19 @@ describe('import: Print PDF → Book folder → store', () => {
     await mkdir(join(bookDir, 'pages'), { recursive: true });
     await writeFile(join(bookDir, 'pages', '999.png'), 'stale');
 
-    // 4 Spreads: the 4th and the Back cover are past the Preview and never rendered.
-    const spreads = [stripedSpread(YELLOW, GREEN), bledSpread, spread(GREEN, YELLOW), spread(RED, RED)];
+    // 5 Spreads: the 5th and the Back cover are past the Preview and never rendered.
+    const spreads = [
+      stripedSpread(YELLOW, GREEN),
+      bledSpread,
+      spread(GREEN, YELLOW),
+      spread(PURPLE, ORANGE),
+      spread(RED, RED),
+    ];
     await importPrintPdf(await pdf('print.pdf', [cover, ...spreads, back]), bookDir);
   }, 60_000);
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
-  it('renders only the Cover and the Preview Spreads, 001 to 007, the Cover at its own size, every Page at exactly the trim size', async () => {
+  it('renders only the Cover and the Preview Spreads, 001 to 009, the Cover at its own size, every Page at exactly the trim size', async () => {
     expect(await readdir(join(bookDir, 'pages'))).toEqual(PAGES);
     for (const [i, f] of PAGES.entries()) {
       const m = await sharp(join(bookDir, 'pages', f)).metadata();
@@ -134,6 +140,8 @@ describe('import: Print PDF → Book folder → store', () => {
     }
     near(await pixel(page(6), 0, 0), GREEN);
     near(await pixel(page(7), PX.w - 1, PX.h - 1), YELLOW);
+    near(await pixel(page(8), 0, 0), PURPLE);
+    near(await pixel(page(9), PX.w - 1, PX.h - 1), ORANGE);
   });
 
   it('keeps the whole Cover page, its edge marks included', async () => {
@@ -155,13 +163,7 @@ describe('import: Print PDF → Book folder → store', () => {
       ],
     };
     const book = join(dir, 'trim-cover');
-    const file = await pdf('trim-cover.pdf', [
-      trimCover,
-      spread(YELLOW, GREEN),
-      spread(YELLOW, GREEN),
-      spread(YELLOW, GREEN),
-      back,
-    ]);
+    const file = await pdf('trim-cover.pdf', [trimCover, ...Array<PdfPage>(PREVIEW).fill(spread(YELLOW, GREEN)), back]);
     await importPrintPdf(file, book);
     const { stdout } = await run('pdftoppm', ['-r', '600', '-f', '1', '-l', '1', '-png', '-singlefile', file], {
       encoding: 'buffer',
@@ -228,7 +230,10 @@ describe('import: Print PDF → Book folder → store', () => {
     const { books } = published;
     expect(books.map((b) => [b.slug, b.pages.length])).toEqual([['placeholder-book', previewPageLimit(json)]]);
     const [b] = books;
-    expect([b!.cover, ...b!.pages].map((i) => [i.w, i.h])).toEqual([[CPX.w, CPX.h], ...Array(6).fill([PX.w, PX.h])]);
+    expect([b!.cover, ...b!.pages].map((i) => [i.w, i.h])).toEqual([
+      [CPX.w, CPX.h],
+      ...Array(2 * PREVIEW).fill([PX.w, PX.h]),
+    ]);
     expect((await folderStorage(join(store, 'public')).list()).sort()).toEqual([...referencedKeys(published)].sort());
 
     // a re-import keeps an edited book.json and renders the Preview it asks for
@@ -251,7 +256,7 @@ describe('import: Print PDF → Book folder → store', () => {
       [cover, spread(YELLOW, GREEN), { ...spread(YELLOW, GREEN), h: TH - 5 }, back],
       /page 3 .*smaller than/,
     ],
-    ['has fewer Spreads than the Preview', [cover, spread(YELLOW, GREEN), back], /1 Spread.*Preview needs 3/],
+    ['has fewer Spreads than the Preview', [cover, spread(YELLOW, GREEN), back], /1 Spread.*Preview needs 4/],
     ['has a rotated page', [cover, { ...spread(YELLOW, GREEN), rotate: 90 }, back], /page 2 is rotated/],
   ])('rejects a PDF that %s', async (_, pages, message) => {
     await expect(importPrintPdf(await pdf('bad.pdf', pages), join(dir, 'bad'))).rejects.toThrow(message);

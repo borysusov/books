@@ -1,7 +1,6 @@
 // #331: each placeholder Cover and Page is drawn in its Book's own shape, not stretched from a 3:4 drawing, and the
-// light Cover's ink, grid and ring read on its background. The scripts run as the `placeholders` package script runs
-// them: `page-curl-placeholders <svg-dir>`, then `scripts/placeholders.ts <svg-dir> <originals-dir>`; the tests read
-// the SVGs those write into each Book folder.
+// light Cover's ink, grid and ring read on its background. The script runs as the `placeholders` package script runs
+// it, `scripts/placeholders.ts <originals-dir>`; the tests read the SVGs it writes into each Book folder.
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,11 +10,10 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const run = promisify(execFile);
-const drawScript = fileURLToPath(new URL('../../../packages/page-curl/scripts/make-placeholders.mjs', import.meta.url));
 const placeholdersScript = fileURLToPath(new URL('../scripts/placeholders.ts', import.meta.url));
 const booksDir = fileURLToPath(new URL('..', import.meta.url));
 
-type Shape = { cover: [number, number]; page: [number, number] };
+type Shape = { previewCount: number; pages: number; cover: [number, number]; page: [number, number] };
 const SLUGS = ['placeholder-one', 'placeholder-two', 'placeholder-three'];
 const LANDSCAPE = 'placeholder-three';
 const LIGHT = 'placeholder-three'; // the light Cover
@@ -122,10 +120,8 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'placeholders-'));
-    const svgDir = join(dir, 'svgs');
     const originals = join(dir, 'originals');
-    await run(process.execPath, [drawScript, svgDir], { cwd: booksDir });
-    await run(process.execPath, [placeholdersScript, svgDir, originals], { cwd: booksDir });
+    await run(process.execPath, [placeholdersScript, originals], { cwd: booksDir });
     shapes = JSON.parse(await readFile(join(booksDir, 'shapes.json'), 'utf8'));
     for (const slug of SLUGS) {
       const pages = join(originals, slug, 'pages');
@@ -139,6 +135,17 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
   const cover = (slug: string) => files.get(slug)![0]!.svg;
+
+  it('gives each Book a Cover and its whole Preview, in the store too: 4 Spreads (#364)', async () => {
+    const store = JSON.parse(await readFile(join(booksDir, 'placeholder-store/content/published.json'), 'utf8'));
+    for (const [i, slug] of SLUGS.entries()) {
+      const { previewCount, pages } = shapes[i]!;
+      expect([previewCount, pages], slug).toEqual([4, 8]);
+      expect(files.get(slug)!.length, slug).toBe(1 + pages);
+      const book = store.books.find((b: { slug: string }) => b.slug === slug);
+      expect([book.previewCount, book.pages.length], `${slug} in the store`).toEqual([previewCount, pages]);
+    }
+  });
 
   it('draws each Cover and Page SVG in its Book shape, with no preserveAspectRatio="none"', () => {
     for (const [i, slug] of SLUGS.entries()) {

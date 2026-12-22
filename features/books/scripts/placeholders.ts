@@ -1,16 +1,15 @@
-// Usage: node scripts/placeholders.ts <placeholder-svg-dir> <originals-dir>
+// Usage: node scripts/placeholders.ts <originals-dir>
 // Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/`), and `site.json`, in the shapes of
-// the real Books from `shapes.json` (scripts/shapes.ts, #272): Page and Cover size, empty text fields, Paper tint. The
-// SVGs `page-curl-placeholders` generated name the Pages (placeholder-00 is the Cover); each is drawn again in its
-// Book's own shape, so nothing is stretched (#331). Placeholders only: real Books never go in this repo.
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+// the real Books from `shapes.json` (scripts/shapes.ts, #272): Preview length, Page and Cover size, empty text fields,
+// Paper tint. Each Page is an SVG (placeholder-00 is the Cover) drawn in its Book's own shape, so nothing is stretched
+// (#331). Placeholders only: real Books never go in this repo.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { placeholderPage, type PlaceholderCover } from '@books/page-curl/placeholders';
 import { bookJsonSchema, siteJsonSchema } from '../src/index.ts';
 
-const [svgDir, originalsDir] = process.argv.slice(2);
-if (!svgDir || !originalsDir) throw new Error('usage: placeholders.ts <placeholder-svg-dir> <originals-dir>');
-const svgs = (await readdir(svgDir)).filter((f) => /^placeholder-\d+\.svg$/.test(f));
+const [originalsDir] = process.argv.slice(2);
+if (!originalsDir) throw new Error('usage: placeholders.ts <originals-dir>');
 type Shape = {
   previewCount: number;
   pages: number;
@@ -91,10 +90,7 @@ for (const [i, book] of BOOKS.entries()) {
   await writeFile(join(dir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
   // the real sizes scaled so the Pages' long side is 2048 px, the largest Web copy most Pages get
   const fit = 2048 / Math.max(...shape.page);
-  for (const [n, f] of svgs
-    .sort()
-    .slice(0, 1 + shape.pages)
-    .entries()) {
+  for (let n = 0; n <= shape.pages; n++) {
     // placeholder-one's Cover original is declared at twice the size (the drawing is vector), so it alone also gets
     // a 4096 px copy (one, as AVIF at that size is slow); its Pages stop at 2048.
     const k = n === 0 && b.slug === 'placeholder-one' ? 2 : 1;
@@ -110,7 +106,7 @@ for (const [i, book] of BOOKS.entries()) {
     });
     const svg =
       n === 0 && spine ? drawn.replace('</svg>', `<rect width="14%" height="100%" fill="${spine}"/>\n</svg>`) : drawn;
-    await writeFile(join(dir, 'pages', f), svg);
+    await writeFile(join(dir, 'pages', `placeholder-${String(n).padStart(2, '0')}.svg`), svg);
   }
 }
 // a placeholder Podcasts link URL, so the link shows in development and e2e; the real one is never in this repo (#115)
