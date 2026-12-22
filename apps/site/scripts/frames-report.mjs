@@ -2,7 +2,7 @@
 // section, the motions, the Switch cube and the Switch settle, with ADR-0009's marks. A row that one side has no runs
 // for is printed as "missing on branch" or "missing on main", and the check then fails once every section is printed:
 // a comparison that leaves out a row can pass any change.
-import { regressed, STALL, throttled } from './regression.mjs';
+import { median, regressed, STALL, throttled } from './regression.mjs';
 
 export const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
 export const PAGE_TURNS = 1; // forward, then as many back: a short run of each, after the Cover Turn
@@ -13,7 +13,7 @@ export const COLD_FRAMES = 60; // after the Opening's View Transition finishes: 
 export const COLD_NET = { rtt: 150, down: 9, up: 1.5 };
 const COLD_LINE = `${COLD_NET.down} Mbit/s, ${COLD_NET.rtt} ms line`;
 /** A first visit's run whose tap reloaded the page instead of playing the Opening: every frame counted dropped. */
-export const reloaded = () => ({ longest: 9999, stalls: COLD_FRAMES, reload: true });
+export const reloaded = () => ({ longest: 9999, stalls: COLD_FRAMES, rise: 0, reload: true });
 
 const MOTIONS = (pageTurns) => ({
   opening: 'Opening: a tap on a Shelf Cover',
@@ -66,6 +66,12 @@ const coldRows = (before = {}, after = {}) =>
     mainWarm: got(before[row]?.warm?.filter((r) => !r.reload)),
   }));
 
+/**
+ * Whether a first visit's Covers rise in fewer than half the frames of `than`'s (#384): the median run's, as a rise is
+ * whole or lost, not a frame short.
+ */
+const lostRise = (rs, than) => median(rs, 'rise') < median(than, 'rise') / 2;
+
 const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  missing on branch' : '');
 
 /**
@@ -85,7 +91,7 @@ export function report(before, after, { base, head }) {
       rows: cubeRows(before.cubes, after.cubes),
     },
     {
-      title: `Opening on a first visit: a fresh browser through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps from its View Transition to ${COLD_FRAMES} frames after, ${RUNS} runs, Book 1, against the branch's second visit (warm)`,
+      title: `Opening on a first visit: a new browser (nothing cached, no compiled GPU programs) through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps from its View Transition to ${COLD_FRAMES} frames after, ${RUNS} runs, Book 1, against the branch's second visit (warm)`,
       frames: COLD_FRAMES,
       rows: coldRows(before.cold, after.cold),
     },
@@ -120,11 +126,15 @@ export function report(before, after, { base, head }) {
     for (const { label, main: rs, branch: as, warm } of rows) {
       const mark =
         missing(rs, as) ||
-        (regressed(rs, as) ? '  ← worse' : '') + (warm && regressed(warm, as) ? '  ← worse than a second visit' : '');
+        (regressed(rs, as) || lostRise(as, rs) ? '  ← worse' : '') +
+          (warm && (regressed(warm, as) || lostRise(as, warm)) ? '  ← worse than a second visit' : '');
       if (!rs || !as) gaps++;
-      const second = warm ? `  warm ${runs(warm, 'longest')} ms, ${runs(warm, 'stalls')} frames` : '';
+      const rise = warm ? `  rise in frames ${runs(rs, 'rise').padEnd(8)} | ${runs(as, 'rise')}` : '';
+      const second = warm
+        ? `  warm ${runs(warm, 'longest')} ms, ${runs(warm, 'stalls')} frames, rise ${runs(warm, 'rise')}`
+        : '';
       lines.push(
-        `  ${label}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${second}${mark}`,
+        `  ${label}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${rise}${second}${mark}`,
       );
     }
   }

@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { hydrated } from './hydrated';
 // @ts-expect-error: a plain .mjs script, shared with `pnpm frames:check`
 import { COLD_NET } from '../scripts/frames-report.mjs';
+// @ts-expect-error: the same
+import { clearMetalCache } from '../scripts/metal-cache.mjs';
 
 // Run by `pnpm frames` (playwright.frames.config.ts), not by e2e. The placeholder Books from
 // `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes (#272): all Spreads; placeholder-three has
@@ -75,6 +77,61 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>, star
   await sheet.close();
 }
 
+// first in the file: no other test browser may run when it starts (`clearMetalCache`)
+test('frame strip of the Opening on a first visit: nothing cached, a slow line, a tap soon after the Shelf shows (#384)', async ({
+  playwright,
+  browserName,
+  launchOptions,
+  baseURL,
+}) => {
+  // a new browser: one that has drawn the site before keeps its compiled GPU programs, and macOS for the next one too
+  clearMetalCache(playwright[browserName].executablePath());
+  const browser = await playwright[browserName].launch(launchOptions);
+  try {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 1280, height: 800 },
+      deviceScaleFactor: 2,
+      reducedMotion: 'no-preference',
+    });
+    // when the Opening's View Transition starts, ms since the epoch
+    await context.addInitScript(() => {
+      const start = Document.prototype.startViewTransition;
+      Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
+        const t = start.call(this, arg);
+        // not the Shelf's own, unseen (rehearsal.ts)
+        if (!('rehearsal' in document.documentElement.dataset))
+          (window as unknown as { openingAt?: number }).openingAt ??= performance.timeOrigin + performance.now();
+        return t;
+      };
+    });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    // frames:check's first-visit line (COLD_NET): a phone on 4G
+    const { rtt, down, up } = COLD_NET as { rtt: number; down: number; up: number };
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: rtt,
+      downloadThroughput: (down * 1e6) / 8,
+      uploadThroughput: (up * 1e6) / 8,
+    });
+    await page.goto('/en', { waitUntil: 'commit' });
+    await page.waitForTimeout(500);
+    await strip(
+      page,
+      'opening-cold',
+      () => page.getByRole('link', { name: 'Книга-заглушка' }).click({ noWaitAfter: true }),
+      () =>
+        page
+          .waitForFunction(() => (window as unknown as { openingAt?: number }).openingAt, null, { timeout: 30_000 })
+          .then((at) => at.jsonValue() as Promise<number>),
+    );
+  } finally {
+    await browser.close();
+  }
+});
+
 test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both bounces and the Book info opening and closing', async ({
   page,
 }) => {
@@ -118,54 +175,4 @@ test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both b
   // the landscape Book's Cover lands as its left Board, no wider than while it turned (#295)
   await visit(page, '/en/books/placeholder-three');
   await strip(page, 'cover-turn-landscape', () => page.keyboard.press('ArrowRight'));
-});
-
-test('frame strip of the Opening on a first visit: nothing cached, a slow line, a tap soon after the Shelf shows (#384)', async ({
-  playwright,
-  browserName,
-  launchOptions,
-  baseURL,
-}) => {
-  // a browser of its own: one that has drawn the curl before keeps its compiled shaders, across contexts too
-  const browser = await playwright[browserName].launch(launchOptions);
-  try {
-    const context = await browser.newContext({
-      baseURL,
-      viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
-      reducedMotion: 'no-preference',
-    });
-    // when the Opening's View Transition starts, ms since the epoch
-    await context.addInitScript(() => {
-      const start = Document.prototype.startViewTransition;
-      Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
-        (window as unknown as { openingAt?: number }).openingAt ??= performance.timeOrigin + performance.now();
-        return start.call(this, arg);
-      };
-    });
-    const page = await context.newPage();
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Network.enable');
-    // frames:check's first-visit line (COLD_NET): a phone on 4G
-    const { rtt, down, up } = COLD_NET as { rtt: number; down: number; up: number };
-    await cdp.send('Network.emulateNetworkConditions', {
-      offline: false,
-      latency: rtt,
-      downloadThroughput: (down * 1e6) / 8,
-      uploadThroughput: (up * 1e6) / 8,
-    });
-    await page.goto('/en', { waitUntil: 'commit' });
-    await page.waitForTimeout(500);
-    await strip(
-      page,
-      'opening-cold',
-      () => page.getByRole('link', { name: 'Книга-заглушка' }).click({ noWaitAfter: true }),
-      () =>
-        page
-          .waitForFunction(() => (window as unknown as { openingAt?: number }).openingAt, null, { timeout: 30_000 })
-          .then((at) => at.jsonValue() as Promise<number>),
-    );
-  } finally {
-    await browser.close();
-  }
 });

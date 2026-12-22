@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
+import { clearMetalCache } from './metal-cache.mjs';
 import { COLD_FRAMES, COLD_NET, FRAMES, PAGE_TURNS, reloaded, report, RUNS } from './frames-report.mjs';
 import { summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
@@ -39,6 +40,13 @@ const env = {
   NEXT_TELEMETRY_DISABLED: '1',
 };
 
+/** Whether a server answers on PORT. */
+const up = () =>
+  fetch(`${URL}/en`).then(
+    (r) => r.ok,
+    () => false,
+  );
+
 /** Builds the site in `site` (its release build with `release`), serves it on PORT, runs `measure`, stops the server. */
 async function served(site, measure, release = false) {
   const [build, start] = release
@@ -51,6 +59,8 @@ async function served(site, measure, release = false) {
         ['pnpm', ['exec', 'next', 'start', '-p', String(PORT)]],
       ];
   execFileSync(...build, { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
+  // another checkout's server there would answer for this build, and be measured as it
+  if (await up()) throw new Error(`something already serves ${URL}: wait for it to end, or set FRAMES_PORT`);
   const server = spawn(...start, {
     cwd: site,
     env,
@@ -59,19 +69,14 @@ async function served(site, measure, release = false) {
   });
   try {
     for (let i = 0; ; i++) {
-      if (
-        await fetch(`${URL}/en`).then(
-          (r) => r.ok,
-          () => false,
-        )
-      )
-        break;
+      if (await up()) break;
+      if (server.exitCode !== null) throw new Error(`the server on ${URL} stopped (exit ${server.exitCode})`);
       if (i > 120) throw new Error(`no server on ${URL}`);
       await wait(500);
     }
     return await measure();
   } finally {
-    process.kill(-server.pid); // the whole group: pnpm and next
+    if (server.exitCode === null) process.kill(-server.pid); // the whole group: pnpm and next
   }
 }
 
@@ -261,7 +266,7 @@ async function settle(browser, count) {
 
 /**
  * The Opening on a first visit (#384): per run a fresh browser, so nothing is cached, not even the GPU's compiled
- * shaders, which a browser keeps across its contexts; through a throttled line (COLD_NET), the tap `TAPS` ms after
+ * programs, which macOS keeps for the next browser too (`clearMetalCache`); through a throttled line (COLD_NET), the tap `TAPS` ms after
  * the Shelf's first byte, before it has hydrated or not. Then the same in that browser again: a second visit, warm.
  * First Book only: a first visit's cost is the site's, not one Book's.
  */
@@ -273,6 +278,7 @@ async function cold(paths) {
     for (const [size, options] of Object.entries(SIZES))
       for (const tap of TAPS)
         for (let run = 0, tries = 0; run < RUNS; run++) {
+          clearMetalCache(chromium.executablePath());
           const browser = await chromium.launch({ headless: false, args: GPU });
           try {
             const context = await browser.newContext(options);
@@ -312,15 +318,25 @@ async function cold(paths) {
 
 /**
  * An init script: the rAF gaps from the Opening's View Transition on, a held tap's included, until `frames` frames
- * after it finishes (the Cover Turn), in `window.__opening`.
+ * after it finishes (the Cover Turn), in `window.__opening`; and `rise`, the frames the first Cover's rise was drawn
+ * in: one that jumps to its end, or never plays, has next to none.
  */
 function recordOpening(frames) {
-  const o = (window.__opening = { gaps: [], started: false, finished: false, done: false });
+  const o = (window.__opening = { gaps: [], rise: 0, started: false, finished: false, done: false });
+  let at;
+  const rising = () => {
+    const cover = document.querySelector('.shelf li');
+    const now = cover && getComputedStyle(cover).opacity;
+    if (now && at && now !== at) o.rise++;
+    at = now;
+    if (!o.started && performance.now() < 5000) requestAnimationFrame(rising);
+  };
+  requestAnimationFrame(rising);
   const start = Document.prototype.startViewTransition;
   if (!start) return;
   Document.prototype.startViewTransition = function (arg) {
     const t = start.call(this, arg);
-    if (o.started) return t;
+    if (o.started || 'rehearsal' in document.documentElement.dataset) return t; // not the Shelf's own, unseen
     o.started = true;
     let last = performance.now();
     let after = 0;
@@ -342,7 +358,7 @@ async function openingGaps(page) {
   for (const t0 = Date.now(); Date.now() - t0 < 20_000; await wait(100)) {
     // a reload destroys the context an evaluate runs in: try again on the new document
     const o = await page.evaluate(() => ({ ...window.__opening, tapped: !!window.__tapped })).catch(() => undefined);
-    if (o?.done) return summary(o.gaps);
+    if (o?.done) return { ...summary(o.gaps), rise: o.rise };
     if (o && !o.tapped) return reloaded();
   }
   throw new Error('the Opening did not finish in 20 s');
@@ -351,21 +367,23 @@ async function openingGaps(page) {
 async function measure() {
   // headed, as the owner's trusted runs were: rAF timing in a headless window is not what the owner sees
   const browser = await chromium.launch({ headless: false, args: GPU });
+  let paths;
+  let warm = {};
   try {
     const page = await browser.newPage();
-    const paths = await books(page);
+    paths = await books(page);
     await page.close();
     // FRAMES_ONLY=cold: the first visit's Opening alone, on both sides
-    if (ONLY === 'cold') return { cold: await cold(paths) };
-    return {
-      motions: await motions(browser, paths),
-      cubes: await cubes(browser, paths),
-      settle: await settle(browser, paths.length),
-      cold: await cold(paths),
-    };
+    if (ONLY !== 'cold')
+      warm = {
+        motions: await motions(browser, paths),
+        cubes: await cubes(browser, paths),
+        settle: await settle(browser, paths.length),
+      };
   } finally {
-    await browser.close();
+    await browser.close(); // before the first visits: no other test browser may run then (`clearMetalCache`)
   }
+  return { ...warm, cold: await cold(paths) };
 }
 
 const head =
