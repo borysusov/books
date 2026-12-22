@@ -4,9 +4,11 @@
 // redirect to it (307, query string kept), as does any path not spelled as encodeURIComponent spells it (`$` →
 // `%24`), `/` is `index.html`, a query string is ignored, a missing file gets the
 // nearest `404.html` up its path with status 404, and caching follows Workers: `_headers` rules (on a 404 too), else
-// `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates.
+// `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates. Text goes compressed, as Cloudflare
+// sends it (brotli, else gzip), so a throttled first visit downloads what it would from Workers (#384).
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const TYPES = {
@@ -121,6 +123,16 @@ export function headersFor(rules, pathname) {
   );
 }
 
+/** The text types Cloudflare compresses; images and fonts are compressed already. */
+const COMPRESSED = /^(text\/|application\/(json|xml)|image\/svg)/;
+
+/** How to encode a file of `type` for a request's Accept-Encoding: `'br'`, `'gzip'` or nothing. */
+export function encodingFor(type, accept = '') {
+  if (!COMPRESSED.test(type)) return undefined;
+  const offered = accept.split(',').map((e) => e.split(';')[0].trim());
+  return offered.includes('br') ? 'br' : offered.includes('gzip') ? 'gzip' : undefined;
+}
+
 /** The whole answer for a request: `{ status, headers, file }`, `file` absent for a redirect or a bare 404. */
 export function responseFor(root, rules, pathname, search = '') {
   const { file, status, location } = resolveStatic(root, pathname);
@@ -140,7 +152,15 @@ if (import.meta.main) {
     const { size, mtimeMs } = statSync(file);
     const etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
     if (status === 200 && req.headers['if-none-match'] === etag) return res.writeHead(304, { ...headers, etag }).end();
-    res.writeHead(status, { ...headers, etag });
-    res.end(req.method === 'HEAD' ? undefined : readFileSync(file));
+    const encoding = encodingFor(headers['content-type'], req.headers['accept-encoding']);
+    const body = readFileSync(file);
+    res.writeHead(status, {
+      ...headers,
+      etag,
+      vary: 'accept-encoding',
+      ...(encoding && { 'content-encoding': encoding }),
+    });
+    if (req.method === 'HEAD') return res.end();
+    res.end(encoding === 'br' ? brotliCompressSync(body) : encoding === 'gzip' ? gzipSync(body) : body);
   }).listen(Number(port), () => console.log(`Serving ${root} on http://localhost:${port}`));
 }

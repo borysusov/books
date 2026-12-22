@@ -17,7 +17,9 @@ const motions = (n) => ({
 });
 const pairs = () => ({ '1→2': runs(), '2→1': runs() });
 const still = () => ({ moved: 0, changed: 0 });
+const cold = () => ({ cold: runs(), warm: runs() });
 const side = () => ({
+  cold: { 'desktop tap 0.5 s': cold(), 'phone tap 3 s': cold() },
   motions: motions(2),
   cubes: { desktop: pairs(), phone: pairs() },
   settle: { 'en 1→2': still(), 'en 2→1': still() },
@@ -111,6 +113,25 @@ describe('report', () => {
     const after = side();
     after.settle['be 1→2'] = still();
     expect(report(side(), after, LABELS).exitCode).not.toBe(0);
+  });
+
+  it('marks a first visit worse than a second one, and prints a tap that reloaded the page (#384)', () => {
+    const after = side();
+    const reload = { longest: 9999, stalls: 240, reload: true };
+    after.cold['desktop tap 0.5 s'].cold = [reload, run(300, 3), reload];
+    const { lines, exitCode } = report(side(), after, LABELS);
+    const row = lines.find((l) => l.includes('desktop tap 0.5 s'));
+    expect(row).toContain('reload 300 reload');
+    expect(row).toContain('← worse than a second visit');
+    expect(row).toContain('← worse');
+    expect(lines.find((l) => l.includes('phone tap 3 s'))).not.toContain('←');
+    expect(exitCode).toBe(0);
+  });
+
+  it('reads a busy Mac from main’s second visits, not from its first ones, which can reload (#384)', () => {
+    const before = side();
+    before.cold['desktop tap 0.5 s'].cold = [0, 1, 2].map(() => ({ longest: 9999, stalls: 240, reload: true }));
+    expect(report(before, side(), LABELS).lines.join('\n')).not.toContain('throttled or busy');
   });
 });
 

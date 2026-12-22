@@ -1,4 +1,5 @@
-// `pnpm frames:check [base]` (#273, #288, #307): the frame gaps of the Opening, the Cover Turn and Page Turns forward
+// `pnpm frames:check [base]` (#273, #288, #307, #384): the frame gaps of the Opening (also on a throttled first
+// visit), the Cover Turn and Page Turns forward
 // and back, and the Switch cube between every neighbouring pair of Books, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
 // `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints
 // numbers only, and Books by Shelf position: never a slug or a Title. FRAMES_RELEASE=1 measures this checkout's release
@@ -9,9 +10,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
-import { FRAMES, PAGE_TURNS, report, RUNS } from './frames-report.mjs';
+import { COLD_FRAMES, COLD_NET, FRAMES, PAGE_TURNS, report, RUNS } from './frames-report.mjs';
 import { summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
+import { throttle } from './throttle.mjs';
 
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
 const SITE = resolve(import.meta.dirname, '..');
@@ -19,6 +21,8 @@ const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
 const BASE = process.argv[2] ?? 'origin/main';
 const RELEASE = !!process.env.FRAMES_RELEASE;
+const SLOW = PORT + 1; // the throttled line in front of the server, for the first visit's Opening (#384)
+const TAPS = [500, 3000]; // ms from the Shelf's first byte to the tap: a quick one, and one after a look
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
@@ -254,6 +258,61 @@ async function settle(browser, count) {
   return out;
 }
 
+/**
+ * The Opening on a first visit (#384): per run a fresh browser, so nothing is cached, not even the GPU's compiled
+ * shaders, which a browser keeps across its contexts; through a throttled line (COLD_NET), the tap `TAPS` ms after
+ * the Shelf's first byte, before it has hydrated or not. Then the same in that browser again: a second visit, warm.
+ * A tap that reloads the page instead of playing the Opening is recorded as a run dropping every frame (`reload`).
+ */
+async function cold(paths) {
+  const out = {}; // out[row] = { cold: [{ longest, stalls }], warm: [...] } per run
+  const line = await throttle({ port: SLOW, target: PORT, ...COLD_NET });
+  const path = paths[0].replace(/^\/en/, '');
+  try {
+    for (const [size, options] of Object.entries(SIZES))
+      for (const tap of TAPS)
+        for (let run = 0; run < RUNS; run++) {
+          const browser = await chromium.launch({ headless: false, args: GPU });
+          try {
+            const page = await (await browser.newContext(options)).newPage();
+            for (const visit of ['cold', 'warm']) {
+              await page.goto(`http://localhost:${SLOW}/en`, { waitUntil: 'commit' });
+              await wait(tap);
+              const cover = page.locator(`.shelf a[href$="${path}"]`).first();
+              const r = await firstVisitGaps(page, () => (size === 'phone' ? cover.tap() : cover.click()));
+              ((out[`${size.padEnd(7)} tap ${tap / 1000} s`] ??= { cold: [], warm: [] })[visit] ??= []).push(r);
+              await page.waitForURL(/\/books\//, { timeout: 20_000 });
+            }
+          } finally {
+            await browser.close();
+          }
+        }
+  } finally {
+    line.close();
+  }
+  return out;
+}
+
+/** `gaps` over COLD_FRAMES frames, or a reload: the page the recorder lived on is gone. */
+async function firstVisitGaps(page, act) {
+  await page.evaluate((frames) => {
+    window.__gaps = [];
+    let last = performance.now();
+    const frame = (t) => {
+      window.__gaps.push(t - last);
+      last = t;
+      if (window.__gaps.length < frames) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }, COLD_FRAMES);
+  await act();
+  await page.waitForFunction((frames) => !window.__gaps || window.__gaps.length >= frames, COLD_FRAMES, {
+    timeout: 20_000,
+  });
+  const gaps = await page.evaluate(() => window.__gaps);
+  return gaps ? summary(gaps) : { longest: 9999, stalls: COLD_FRAMES, reload: true };
+}
+
 async function measure() {
   // headed, as the owner's trusted runs were: rAF timing in a headless window is not what the owner sees
   const browser = await chromium.launch({ headless: false, args: GPU });
@@ -265,6 +324,7 @@ async function measure() {
       motions: await motions(browser, paths),
       cubes: await cubes(browser, paths),
       settle: await settle(browser, paths.length),
+      cold: await cold(paths),
     };
   } finally {
     await browser.close();

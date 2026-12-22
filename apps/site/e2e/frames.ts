@@ -19,7 +19,7 @@ const visit = async (page: Page, path: string) => {
 };
 
 /** Plays `act` while Chrome streams every painted frame, then saves a strip to `screenshots/frames/<name>.png`. */
-async function strip(page: Page, name: string, act: () => Promise<unknown>) {
+async function strip(page: Page, name: string, act: () => Promise<unknown>, until?: () => Promise<unknown>) {
   const cdp = await page.context().newCDPSession(page);
   const frames: { t: number; data: string }[] = [];
   cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
@@ -41,6 +41,7 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>) {
   });
   await act();
   const t0 = await page.evaluate(() => (window as unknown as { framesInput: Promise<number> }).framesInput);
+  await until?.(); // a motion that starts later than its input: a tap held until the Shelf hydrates (#384)
   await expect.poll(() => Date.now() - Math.max(t0, frames.at(-1)!.t), { timeout: 10_000 }).toBeGreaterThan(QUIET_MS);
   await cdp.send('Page.stopScreencast');
   await cdp.detach();
@@ -112,4 +113,42 @@ test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both b
   // the landscape Book's Cover lands as its left Board, no wider than while it turned (#295)
   await visit(page, '/en/books/placeholder-three');
   await strip(page, 'cover-turn-landscape', () => page.keyboard.press('ArrowRight'));
+});
+
+test('frame strip of the Opening on a first visit: nothing cached, a slow line, a tap soon after the Shelf shows (#384)', async ({
+  playwright,
+  browserName,
+  launchOptions,
+  baseURL,
+}) => {
+  // a browser of its own: one that has drawn the curl before keeps its compiled shaders, across contexts too
+  const browser = await playwright[browserName].launch(launchOptions);
+  try {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 1280, height: 800 },
+      deviceScaleFactor: 2,
+      reducedMotion: 'no-preference',
+    });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    // a phone on 4G: 150 ms round trip, 9 Mbit/s down, 1.5 up (frames:check's COLD_NET)
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: 150,
+      downloadThroughput: (9e6 / 8) | 0,
+      uploadThroughput: (1.5e6 / 8) | 0,
+    });
+    await page.goto('/en', { waitUntil: 'commit' });
+    await page.waitForTimeout(500);
+    await strip(
+      page,
+      'opening-cold',
+      () => page.getByRole('link', { name: 'Книга-заглушка' }).click({ noWaitAfter: true }),
+      () => page.waitForURL(/\/books\//, { timeout: 30_000 }),
+    );
+  } finally {
+    await browser.close();
+  }
 });

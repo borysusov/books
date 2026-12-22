@@ -7,6 +7,11 @@ import { regressed, STALL, throttled } from './regression.mjs';
 export const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
 export const PAGE_TURNS = 1; // forward, then as many back: a short run of each, after the Cover Turn
 export const FRAMES = 60; // rAF gaps one run of a motion records
+// the Opening on a first visit (#384): a held tap's Opening starts once the Shelf has hydrated, so a run records more
+export const COLD_FRAMES = 240;
+/** The throttled connection of a first visit's runs: a phone on 4G. */
+export const COLD_NET = { rtt: 150, down: 9, up: 1.5 };
+const COLD_LINE = `${COLD_NET.down} Mbit/s, ${COLD_NET.rtt} ms line`;
 
 const MOTIONS = (pageTurns) => ({
   opening: 'Opening: a tap on a Shelf Cover',
@@ -47,6 +52,18 @@ const cubeRows = (before = {}, after = {}) =>
     })),
   );
 
+/** The first-visit Opening's rows: per size and tap time, main's and the branch's cold runs, and the branch's warm ones. */
+const coldRows = (before = {}, after = {}) =>
+  keys(before, after).map((row) => ({
+    label: row,
+    main: got(before[row]?.cold),
+    branch: got(after[row]?.cold),
+    // a second visit in the same browser: what a first one has to match (ADR-0009's rule, cold against warm)
+    warm: got(after[row]?.warm),
+    // the Mac's state shows in the warm runs: a cold run can drop frames, or reload, on its own
+    busy: got(before[row]?.warm),
+  }));
+
 const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  missing on branch' : '');
 
 /**
@@ -65,13 +82,22 @@ export function report(before, after, { base, head }) {
       frames: FRAMES,
       rows: cubeRows(before.cubes, after.cubes),
     },
+    {
+      title: `Opening on a first visit: a fresh browser through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps over ${COLD_FRAMES} frames, ${RUNS} runs, against the branch's second visit (warm)`,
+      frames: COLD_FRAMES,
+      rows: coldRows(before.cold, after.cold),
+    },
   ];
 
   // ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts
   const busy = sections.flatMap(({ title, frames, rows }) =>
-    rows.filter((r) => r.main && throttled(r.main, frames)).map((r) => ({ title, frames, ...r })),
+    rows
+      .map((r) => ({ ...r, main: r.busy ?? r.main }))
+      .filter((r) => r.main && throttled(r.main, frames))
+      .map((r) => ({ title, frames, ...r })),
   );
-  const runs = (rs, key) => (rs ?? []).map((r) => r[key]).join(' ');
+  // a run whose tap reloaded the page instead of playing the Opening (#384)
+  const runs = (rs, key) => (rs ?? []).map((r) => (r.reload ? 'reload' : r[key])).join(' ');
   if (busy.length)
     return {
       exitCode: 1,
@@ -89,11 +115,14 @@ export function report(before, after, { base, head }) {
   let gaps = 0;
   for (const { title, rows } of sections) {
     lines.push(`\n${title} (${base} | ${head})`);
-    for (const { label, main: rs, branch: as } of rows) {
-      const mark = missing(rs, as) || (regressed(rs, as) ? '  ← worse' : '');
+    for (const { label, main: rs, branch: as, warm } of rows) {
+      const mark =
+        missing(rs, as) ||
+        (regressed(rs, as) ? '  ← worse' : '') + (warm && regressed(warm, as) ? '  ← worse than a second visit' : '');
       if (!rs || !as) gaps++;
+      const second = warm ? `  warm ${runs(warm, 'longest')} ms, ${runs(warm, 'stalls')} frames` : '';
       lines.push(
-        `  ${label}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${mark}`,
+        `  ${label}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${second}${mark}`,
       );
     }
   }
