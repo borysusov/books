@@ -21,6 +21,7 @@ const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
 const BASE = process.argv[2] ?? 'origin/main';
 const RELEASE = !!process.env.FRAMES_RELEASE;
+const ONLY = process.env.FRAMES_ONLY;
 const SLOW = PORT + 1; // the throttled line in front of the server, for the first visit's Opening (#384)
 const TAPS = [500, 3000]; // ms from the Shelf's first byte to the tap: a quick one, and one after a look
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
@@ -271,7 +272,7 @@ async function cold(paths) {
   try {
     for (const [size, options] of Object.entries(SIZES))
       for (const tap of TAPS)
-        for (let run = 0; run < RUNS; run++) {
+        for (let run = 0, tries = 0; run < RUNS; run++) {
           const browser = await chromium.launch({ headless: false, args: GPU });
           try {
             const context = await browser.newContext(options);
@@ -280,9 +281,12 @@ async function cold(paths) {
             for (const visit of ['cold', 'warm']) {
               await page.goto(`http://localhost:${SLOW}/en`, { waitUntil: 'commit' });
               const committed = Date.now();
-              const box = await page.locator(`.shelf a[href$="${path}"]`).first().boundingBox();
-              const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+              const cover = page.locator(`.shelf a[href$="${path}"]`).first();
+              await cover.waitFor({ state: 'attached' });
               await wait(tap - (Date.now() - committed));
+              // where it is now: before the styles are in, the Shelf is laid out elsewhere
+              const box = await cover.boundingBox();
+              const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
               await page.evaluate(() => (window.__tapped = true)); // gone with the document if the tap reloads it
               // sent as it is, at its time: a locator's click waits for the rising Cover to stand still
               await (size === 'phone' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
@@ -290,6 +294,12 @@ async function cold(paths) {
               ((out[`${size.padEnd(7)} tap ${tap / 1000} s`] ??= { cold: [], warm: [] })[visit] ??= []).push(r);
               await page.waitForURL(/\/books\//, { timeout: 20_000 });
             }
+          } catch (e) {
+            // a headed window closed under the run (by hand, or a crash): that run once more, from a fresh browser
+            if (!/has been closed/.test(String(e)) || tries++) throw e;
+            const row = out[`${size.padEnd(7)} tap ${tap / 1000} s`];
+            for (const visit of ['cold', 'warm']) if (row?.[visit]?.length > run) row[visit].pop();
+            run--;
           } finally {
             await browser.close();
           }
@@ -345,6 +355,8 @@ async function measure() {
     const page = await browser.newPage();
     const paths = await books(page);
     await page.close();
+    // FRAMES_ONLY=cold: the first visit's Opening alone, on both sides
+    if (ONLY === 'cold') return { cold: await cold(paths) };
     return {
       motions: await motions(browser, paths),
       cubes: await cubes(browser, paths),
