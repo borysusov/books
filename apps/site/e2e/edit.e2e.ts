@@ -640,7 +640,7 @@ test.describe('the edit Book screen', () => {
 
   // Publish copies the whole Draft, so it starts with Discard: the tests above leave edits in it. It changes
   // placeholder-three's English description, which no other test reads, and publishes the seed text back at the end.
-  test('after Publish the public Book screen shows the new description', async ({ page }) => {
+  test('after Publish the public Book screen shows the new description', { tag: '@publish' }, async ({ page }) => {
     const three = '/en/edit/books/placeholder-three';
     const description = page.getByRole('dialog').locator('[contenteditable]');
     const publish = page.getByRole('button', { name: en.Edit.publish });
