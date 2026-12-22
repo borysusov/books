@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
-import { COLD_FRAMES, COLD_NET, FRAMES, PAGE_TURNS, report, RUNS } from './frames-report.mjs';
+import { COLD_FRAMES, COLD_NET, FRAMES, PAGE_TURNS, reloaded, report, RUNS } from './frames-report.mjs';
 import { summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
 import { throttle } from './throttle.mjs';
@@ -262,7 +262,7 @@ async function settle(browser, count) {
  * The Opening on a first visit (#384): per run a fresh browser, so nothing is cached, not even the GPU's compiled
  * shaders, which a browser keeps across its contexts; through a throttled line (COLD_NET), the tap `TAPS` ms after
  * the Shelf's first byte, before it has hydrated or not. Then the same in that browser again: a second visit, warm.
- * A tap that reloads the page instead of playing the Opening is recorded as a run dropping every frame (`reload`).
+ * First Book only: a first visit's cost is the site's, not one Book's.
  */
 async function cold(paths) {
   const out = {}; // out[row] = { cold: [{ longest, stalls }], warm: [...] } per run
@@ -274,12 +274,19 @@ async function cold(paths) {
         for (let run = 0; run < RUNS; run++) {
           const browser = await chromium.launch({ headless: false, args: GPU });
           try {
-            const page = await (await browser.newContext(options)).newPage();
+            const context = await browser.newContext(options);
+            await context.addInitScript(recordOpening, COLD_FRAMES);
+            const page = await context.newPage();
             for (const visit of ['cold', 'warm']) {
               await page.goto(`http://localhost:${SLOW}/en`, { waitUntil: 'commit' });
-              await wait(tap);
-              const cover = page.locator(`.shelf a[href$="${path}"]`).first();
-              const r = await firstVisitGaps(page, () => (size === 'phone' ? cover.tap() : cover.click()));
+              const committed = Date.now();
+              const box = await page.locator(`.shelf a[href$="${path}"]`).first().boundingBox();
+              const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+              await wait(tap - (Date.now() - committed));
+              await page.evaluate(() => (window.__tapped = true)); // gone with the document if the tap reloads it
+              // sent as it is, at its time: a locator's click waits for the rising Cover to stand still
+              await (size === 'phone' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+              const r = await openingGaps(page);
               ((out[`${size.padEnd(7)} tap ${tap / 1000} s`] ??= { cold: [], warm: [] })[visit] ??= []).push(r);
               await page.waitForURL(/\/books\//, { timeout: 20_000 });
             }
@@ -293,24 +300,42 @@ async function cold(paths) {
   return out;
 }
 
-/** `gaps` over COLD_FRAMES frames, or a reload: the page the recorder lived on is gone. */
-async function firstVisitGaps(page, act) {
-  await page.evaluate((frames) => {
-    window.__gaps = [];
+/**
+ * An init script: the rAF gaps from the Opening's View Transition on, a held tap's included, until `frames` frames
+ * after it finishes (the Cover Turn), in `window.__opening`.
+ */
+function recordOpening(frames) {
+  const o = (window.__opening = { gaps: [], started: false, finished: false, done: false });
+  const start = Document.prototype.startViewTransition;
+  if (!start) return;
+  Document.prototype.startViewTransition = function (arg) {
+    const t = start.call(this, arg);
+    if (o.started) return t;
+    o.started = true;
     let last = performance.now();
-    const frame = (t) => {
-      window.__gaps.push(t - last);
-      last = t;
-      if (window.__gaps.length < frames) requestAnimationFrame(frame);
+    let after = 0;
+    const frame = (now) => {
+      o.gaps.push(now - last);
+      last = now;
+      if (o.finished) after++;
+      if (after < frames) requestAnimationFrame(frame);
+      else o.done = true;
     };
     requestAnimationFrame(frame);
-  }, COLD_FRAMES);
-  await act();
-  await page.waitForFunction((frames) => !window.__gaps || window.__gaps.length >= frames, COLD_FRAMES, {
-    timeout: 20_000,
-  });
-  const gaps = await page.evaluate(() => window.__gaps);
-  return gaps ? summary(gaps) : { longest: 9999, stalls: COLD_FRAMES, reload: true };
+    void t.finished.finally(() => (o.finished = true));
+    return t;
+  };
+}
+
+/** The Opening's gaps (`recordOpening`), or a reload: the document the tap was made on is gone, with no Opening. */
+async function openingGaps(page) {
+  for (const t0 = Date.now(); Date.now() - t0 < 20_000; await wait(100)) {
+    // a reload destroys the context an evaluate runs in: try again on the new document
+    const o = await page.evaluate(() => ({ ...window.__opening, tapped: !!window.__tapped })).catch(() => undefined);
+    if (o?.done) return summary(o.gaps);
+    if (o && !o.tapped) return reloaded();
+  }
+  throw new Error('the Opening did not finish in 20 s');
 }
 
 async function measure() {

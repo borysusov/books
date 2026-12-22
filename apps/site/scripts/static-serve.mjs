@@ -8,7 +8,7 @@
 // sends it (brotli, else gzip), so a throttled first visit downloads what it would from Workers (#384).
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const TYPES = {
@@ -126,6 +126,19 @@ export function headersFor(rules, pathname) {
 /** The text types Cloudflare compresses; images and fonts are compressed already. */
 const COMPRESSED = /^(text\/|application\/(json|xml)|image\/svg)/;
 
+// brotli at a CDN's on-the-fly level, not Node's default 11 (~1 s for the largest chunk, per request)
+const ENCODERS = {
+  br: (body) => brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }),
+  gzip: (body) => gzipSync(body),
+};
+/** Each file's compressed bytes by encoding, made once: the build never changes under a running server. */
+const encoded = new Map();
+const compressed = (file, encoding, body) => {
+  const key = `${encoding} ${file}`;
+  if (!encoded.has(key)) encoded.set(key, ENCODERS[encoding](body));
+  return encoded.get(key);
+};
+
 /** How to encode a file of `type` for a request's Accept-Encoding: `'br'`, `'gzip'` or nothing. */
 export function encodingFor(type, accept = '') {
   if (!COMPRESSED.test(type)) return undefined;
@@ -161,6 +174,6 @@ if (import.meta.main) {
       ...(encoding && { 'content-encoding': encoding }),
     });
     if (req.method === 'HEAD') return res.end();
-    res.end(encoding === 'br' ? brotliCompressSync(body) : encoding === 'gzip' ? gzipSync(body) : body);
+    res.end(encoding ? compressed(file, encoding, body) : body);
   }).listen(Number(port), () => console.log(`Serving ${root} on http://localhost:${port}`));
 }

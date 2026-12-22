@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heading, PAGE_TURNS, report } from './frames-report.mjs';
+import { heading, PAGE_TURNS, reloaded, report } from './frames-report.mjs';
 
 // `pnpm frames:check` (#356): `report(before, after, { base, head })` pairs main's runs (`before`) with the branch's
 // (`after`) in every section (the motions, the Switch cube, the Switch settle) and returns the lines to print and the
@@ -117,8 +117,7 @@ describe('report', () => {
 
   it('marks a first visit worse than a second one, and prints a tap that reloaded the page (#384)', () => {
     const after = side();
-    const reload = { longest: 9999, stalls: 240, reload: true };
-    after.cold['desktop tap 0.5 s'].cold = [reload, run(300, 3), reload];
+    after.cold['desktop tap 0.5 s'].cold = [reloaded(), run(300, 3), reloaded()];
     const { lines, exitCode } = report(side(), after, LABELS);
     const row = lines.find((l) => l.includes('desktop tap 0.5 s'));
     expect(row).toContain('reload 300 reload');
@@ -130,7 +129,8 @@ describe('report', () => {
 
   it('reads a busy Mac from main’s second visits, not from its first ones, which can reload (#384)', () => {
     const before = side();
-    before.cold['desktop tap 0.5 s'].cold = [0, 1, 2].map(() => ({ longest: 9999, stalls: 240, reload: true }));
+    before.cold['desktop tap 0.5 s'].cold = [reloaded(), reloaded(), reloaded()];
+    before.cold['desktop tap 0.5 s'].warm = [reloaded(), run(), run()];
     expect(report(before, side(), LABELS).lines.join('\n')).not.toContain('throttled or busy');
   });
 });

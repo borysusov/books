@@ -7,11 +7,13 @@ import { regressed, STALL, throttled } from './regression.mjs';
 export const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
 export const PAGE_TURNS = 1; // forward, then as many back: a short run of each, after the Cover Turn
 export const FRAMES = 60; // rAF gaps one run of a motion records
-// the Opening on a first visit (#384): a held tap's Opening starts once the Shelf has hydrated, so a run records more
-export const COLD_FRAMES = 240;
+// the Opening on a first visit (#384): its rAF gaps from its View Transition's start, and this many frames after it ends
+export const COLD_FRAMES = 60; // after the Opening's View Transition finishes: the Cover Turn
 /** The throttled connection of a first visit's runs: a phone on 4G. */
 export const COLD_NET = { rtt: 150, down: 9, up: 1.5 };
 const COLD_LINE = `${COLD_NET.down} Mbit/s, ${COLD_NET.rtt} ms line`;
+/** A first visit's run whose tap reloaded the page instead of playing the Opening: every frame counted dropped. */
+export const reloaded = () => ({ longest: 9999, stalls: COLD_FRAMES, reload: true });
 
 const MOTIONS = (pageTurns) => ({
   opening: 'Opening: a tap on a Shelf Cover',
@@ -60,8 +62,8 @@ const coldRows = (before = {}, after = {}) =>
     branch: got(after[row]?.cold),
     // a second visit in the same browser: what a first one has to match (ADR-0009's rule, cold against warm)
     warm: got(after[row]?.warm),
-    // the Mac's state shows in the warm runs: a cold run can drop frames, or reload, on its own
-    busy: got(before[row]?.warm),
+    // the Mac's state shows in main's warm runs: a cold run can drop frames, or reload, on its own
+    mainWarm: got(before[row]?.warm?.filter((r) => !r.reload)),
   }));
 
 const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  missing on branch' : '');
@@ -83,7 +85,7 @@ export function report(before, after, { base, head }) {
       rows: cubeRows(before.cubes, after.cubes),
     },
     {
-      title: `Opening on a first visit: a fresh browser through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps over ${COLD_FRAMES} frames, ${RUNS} runs, against the branch's second visit (warm)`,
+      title: `Opening on a first visit: a fresh browser through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps from its View Transition to ${COLD_FRAMES} frames after, ${RUNS} runs, Book 1, against the branch's second visit (warm)`,
       frames: COLD_FRAMES,
       rows: coldRows(before.cold, after.cold),
     },
@@ -92,7 +94,7 @@ export function report(before, after, { base, head }) {
   // ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts
   const busy = sections.flatMap(({ title, frames, rows }) =>
     rows
-      .map((r) => ({ ...r, main: r.busy ?? r.main }))
+      .map((r) => ({ ...r, main: r.mainWarm ?? r.main }))
       .filter((r) => r.main && throttled(r.main, frames))
       .map((r) => ({ title, frames, ...r })),
   );

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated } from './hydrated';
+// @ts-expect-error: a plain .mjs script, shared with `pnpm frames:check`
+import { COLD_NET } from '../scripts/frames-report.mjs';
 
 // Run by `pnpm frames` (playwright.frames.config.ts), not by e2e. The placeholder Books from
 // `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes (#272): all Spreads; placeholder-three has
@@ -18,8 +20,11 @@ const visit = async (page: Page, path: string) => {
   await expect(counter(page)).toContainText('1 /'); // the viewer reports once its pages are in
 };
 
-/** Plays `act` while Chrome streams every painted frame, then saves a strip to `screenshots/frames/<name>.png`. */
-async function strip(page: Page, name: string, act: () => Promise<unknown>, until?: () => Promise<unknown>) {
+/**
+ * Plays `act` while Chrome streams every painted frame, then saves a strip to `screenshots/frames/<name>.png`. With
+ * `start`, the strip starts at the epoch ms it resolves to rather than at the input: a motion that starts later.
+ */
+async function strip(page: Page, name: string, act: () => Promise<unknown>, start?: () => Promise<number>) {
   const cdp = await page.context().newCDPSession(page);
   const frames: { t: number; data: string }[] = [];
   cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
@@ -40,8 +45,8 @@ async function strip(page: Page, name: string, act: () => Promise<unknown>, unti
     });
   });
   await act();
-  const t0 = await page.evaluate(() => (window as unknown as { framesInput: Promise<number> }).framesInput);
-  await until?.(); // a motion that starts later than its input: a tap held until the Shelf hydrates (#384)
+  const input = await page.evaluate(() => (window as unknown as { framesInput: Promise<number> }).framesInput);
+  const t0 = start ? await start() : input; // a tap held until the Shelf hydrates starts its Opening later (#384)
   await expect.poll(() => Date.now() - Math.max(t0, frames.at(-1)!.t), { timeout: 10_000 }).toBeGreaterThan(QUIET_MS);
   await cdp.send('Page.stopScreencast');
   await cdp.detach();
@@ -130,15 +135,24 @@ test('frame strip of the Opening on a first visit: nothing cached, a slow line, 
       deviceScaleFactor: 2,
       reducedMotion: 'no-preference',
     });
+    // when the Opening's View Transition starts, ms since the epoch
+    await context.addInitScript(() => {
+      const start = Document.prototype.startViewTransition;
+      Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
+        (window as unknown as { openingAt?: number }).openingAt ??= performance.timeOrigin + performance.now();
+        return start.call(this, arg);
+      };
+    });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.enable');
-    // a phone on 4G: 150 ms round trip, 9 Mbit/s down, 1.5 up (frames:check's COLD_NET)
+    // frames:check's first-visit line (COLD_NET): a phone on 4G
+    const { rtt, down, up } = COLD_NET as { rtt: number; down: number; up: number };
     await cdp.send('Network.emulateNetworkConditions', {
       offline: false,
-      latency: 150,
-      downloadThroughput: (9e6 / 8) | 0,
-      uploadThroughput: (1.5e6 / 8) | 0,
+      latency: rtt,
+      downloadThroughput: (down * 1e6) / 8,
+      uploadThroughput: (up * 1e6) / 8,
     });
     await page.goto('/en', { waitUntil: 'commit' });
     await page.waitForTimeout(500);
@@ -146,7 +160,10 @@ test('frame strip of the Opening on a first visit: nothing cached, a slow line, 
       page,
       'opening-cold',
       () => page.getByRole('link', { name: 'Книга-заглушка' }).click({ noWaitAfter: true }),
-      () => page.waitForURL(/\/books\//, { timeout: 30_000 }),
+      () =>
+        page
+          .waitForFunction(() => (window as unknown as { openingAt?: number }).openingAt, null, { timeout: 30_000 })
+          .then((at) => at.jsonValue() as Promise<number>),
     );
   } finally {
     await browser.close();

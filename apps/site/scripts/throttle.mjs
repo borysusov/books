@@ -15,15 +15,30 @@ export const link = (mbps) => ({ free: 0, bytesPerMs: (mbps * 1e6) / 8 / 1000 })
 /** Starts the forward; resolves to its server once it listens. */
 export function throttle({ port, target, rtt, down, up }) {
   const links = { down: link(down), up: link(up) };
-  // each chunk in order, at its arrival time, never ahead of the one before it on the same connection
+  // each connection's chunks in a queue, written in order at their arrival times: one timer per chunk could fire out
+  // of order, as Node rounds timer delays to whole ms
   const pipe = (from, to, l) => {
-    let last = 0;
+    const queue = [];
+    let timer;
+    let ended = false;
+    const flush = () => {
+      timer = undefined;
+      while (queue.length && queue[0].at <= performance.now()) {
+        const { chunk } = queue.shift();
+        if (to.writable) to.write(chunk);
+      }
+      if (queue.length) timer = setTimeout(flush, queue[0].at - performance.now());
+      else if (ended) to.end();
+    };
     from.on('data', (chunk) => {
       const now = performance.now();
-      last = Math.max(last, arrival(l, now, chunk.length, rtt));
-      setTimeout(() => to.writable && to.write(chunk), last - now);
+      queue.push({ at: Math.max(queue.at(-1)?.at ?? 0, arrival(l, now, chunk.length, rtt)), chunk });
+      timer ??= setTimeout(flush, queue[0].at - now);
     });
-    from.on('end', () => setTimeout(() => to.end(), Math.max(0, last - performance.now()) + 1));
+    from.on('end', () => {
+      ended = true;
+      timer ??= setTimeout(flush, 0);
+    });
     from.on('error', () => to.destroy());
   };
   const server = createServer((client) => {
