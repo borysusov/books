@@ -17,7 +17,8 @@ const motions = (n) => ({
 });
 const pairs = () => ({ '1→2': runs(), '2→1': runs() });
 const still = () => ({ moved: 0, changed: 0 });
-const cold = () => ({ cold: runs(), warm: runs() });
+const visits = (rise = 33) => runs().map((r) => ({ ...r, rise }));
+const cold = () => ({ cold: visits(), warm: visits() });
 const side = () => ({
   cold: { 'desktop tap 0.5 s': cold(), 'phone tap 3 s': cold() },
   motions: motions(2),
@@ -125,6 +126,16 @@ describe('report', () => {
     expect(row).toContain('← worse');
     expect(lines.find((l) => l.includes('phone tap 3 s'))).not.toContain('←');
     expect(exitCode).toBe(0);
+  });
+
+  it('marks a first visit whose Covers do not rise, though its Opening is smooth (#384)', () => {
+    const after = side();
+    after.cold['desktop tap 0.5 s'].cold = visits(2);
+    const { lines } = report(side(), after, LABELS);
+    const row = lines.find((l) => l.includes('desktop tap 0.5 s'));
+    expect(row).toContain('33 33 33 | 2 2 2');
+    expect(row).toContain('← worse than a second visit');
+    expect(lines.find((l) => l.includes('phone tap 3 s'))).not.toContain('←');
   });
 
   it('reads a busy Mac from main’s second visits, not from its first ones, which can reload (#384)', () => {
