@@ -1,11 +1,13 @@
-// `node scripts/static-serve.mjs <folder> <port>` (#365, #381): serves the release build as Workers static assets
+// `node scripts/static-serve.mjs <folder> <port> [--compress]` (#365, #381): serves the release build as Workers static assets
 // does with cloudflare.config.ts's `htmlHandling: 'auto-trailing-slash'` and `notFoundHandling: '404-page'`, for e2e
 // and `frames:check` on the static build. Only the rules the site meets: `/en` is `en.html` and `/en.html` or `/en/`
 // redirect to it (307, query string kept), as does any path not spelled as encodeURIComponent spells it (`$` →
 // `%24`), `/` is `index.html`, a query string is ignored, a missing file gets the
 // nearest `404.html` up its path with status 404, and caching follows Workers: `_headers` rules (on a 404 too), else
-// `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates. Text goes compressed, as Cloudflare
-// sends it (brotli, else gzip), so a throttled first visit downloads what it would from Workers (#384).
+// `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates. With `--compress` text goes compressed,
+// as Cloudflare sends it (brotli, else gzip), so frames:check's throttled first visit downloads what it would from
+// Workers (#384); e2e leaves it off, as its timing bounds were set without it (a slow-line Opening test failed 2 in 15
+// runs with it, 0 in 20 without).
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
@@ -156,7 +158,8 @@ export function responseFor(root, rules, pathname, search = '') {
 }
 
 if (import.meta.main) {
-  const [root, port] = process.argv.slice(2);
+  const [root, port, flag] = process.argv.slice(2);
+  const compress = flag === '--compress';
   const rules = isFile(join(root, '_headers')) ? parseHeaders(readFileSync(join(root, '_headers'), 'utf8')) : [];
   createServer((req, res) => {
     const { pathname, search } = new URL(req.url, 'http://x');
@@ -165,7 +168,7 @@ if (import.meta.main) {
     const { size, mtimeMs } = statSync(file);
     const etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
     if (status === 200 && req.headers['if-none-match'] === etag) return res.writeHead(304, { ...headers, etag }).end();
-    const encoding = encodingFor(headers['content-type'], req.headers['accept-encoding']);
+    const encoding = compress ? encodingFor(headers['content-type'], req.headers['accept-encoding']) : undefined;
     const body = readFileSync(file);
     res.writeHead(status, {
       ...headers,

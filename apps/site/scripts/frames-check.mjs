@@ -43,7 +43,7 @@ async function served(site, measure, release = false) {
   const [build, start] = release
     ? [
         ['node', ['scripts/release.mjs', '--build-only']],
-        ['node', ['scripts/static-serve.mjs', 'out', String(PORT)]],
+        ['node', ['scripts/static-serve.mjs', 'out', String(PORT), '--compress']],
       ]
     : [
         ['pnpm', ['exec', 'next', 'build']],
