@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+/** The GPU: `busy` while it still works on what it was sent, so a fence is not signalled (#384). */
+const gpu = vi.hoisted(() => ({ busy: false }));
+
 // No WebGL in Node: a renderer that throws once its context is released, as the browser's does (#210)
 vi.mock('three', async (actual) => ({
   ...(await actual<typeof import('three')>()),
@@ -11,8 +14,17 @@ vi.mock('three', async (actual) => ({
       (this.constructor as unknown as { made: number }).made++;
     }
     getContext() {
-      return { isContextLost: () => this.lost };
+      return {
+        isContextLost: () => this.lost,
+        fenceSync: () => ({}),
+        flush: () => {},
+        getSyncParameter: () => (gpu.busy ? 'unsignalled' : 'signalled'),
+        deleteSync: () => {},
+        SIGNALED: 'signalled',
+      };
     }
+    setScissorTest() {}
+    setScissor() {}
     compileAsync() {
       return Promise.resolve();
     }
@@ -97,6 +109,47 @@ describe('Viewer.setPages (#210)', () => {
 
     await expect(opening).resolves.toBeUndefined();
     expect(onPageChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('a new browser: the shaders are ready before a Book is drawn (#384)', () => {
+  const later = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+  afterEach(() => void (gpu.busy = false));
+
+  it('warmUp resolves only once the GPU has drawn with them', async () => {
+    gpu.busy = true;
+    const ready = vi.fn();
+    const warm = warmUp().then(ready);
+    await later();
+    expect(ready).not.toHaveBeenCalled();
+    gpu.busy = false;
+    await warm;
+    expect(ready).toHaveBeenCalledOnce();
+    new Viewer({ container: container() }).dispose(); // takes the spare one
+  });
+
+  it('a viewer opened before that draws nothing, then opens its Book', async () => {
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+    gpu.busy = true;
+    const onFrame = vi.fn();
+    const onPageChange = vi.fn();
+    const v = new Viewer({ container: container(), onFrame, onPageChange });
+    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
+      v.textures.urls = ['p0', 'p1'];
+    });
+    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
+    vi.spyOn(v.textures, 'get').mockReturnValue(null);
+    const opening = v.setPages(['p0.webp', 'p1.webp']);
+    v.layout();
+    await later();
+    expect(onFrame).not.toHaveBeenCalled();
+    expect(onPageChange).not.toHaveBeenCalled();
+    gpu.busy = false;
+    await opening;
+    expect(onFrame).toHaveBeenCalled();
+    expect(onPageChange).toHaveBeenCalledWith(0);
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    v.dispose();
   });
 });
 

@@ -17,8 +17,10 @@ vi.mock('three', async (actual) => ({
       renderers.made++;
     }
     getContext() {
-      return { isContextLost: () => this.lost };
+      return { isContextLost: () => this.lost, fenceSync: () => null }; // null: nothing to wait for (#384)
     }
+    setScissorTest() {}
+    setScissor() {}
     compileAsync() {
       return Promise.resolve();
     }

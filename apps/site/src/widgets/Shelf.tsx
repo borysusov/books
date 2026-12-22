@@ -6,7 +6,7 @@ import { CoverPicture, Opening } from '../opening/Opening';
 import { releaseBuild } from '../release';
 import type { CSSProperties } from 'react';
 import { ForgetPositions } from './ForgetPositions';
-import { holdEarlyTaps } from './shelf-early';
+import { holdEarlyTaps, holdRise } from './shelf-early';
 import { ShelfList } from './ShelfList';
 
 /**
@@ -18,18 +18,23 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
   if (!books.length) return null;
   return (
     <>
-      {/* the Pages each Cover Turn shows (#241) */}
-      <ForgetPositions
+      <ForgetPositions />
+      <ShelfList
+        className="shelf"
+        // the Pages each Cover Turn shows (#241)
         preload={books.map((b) => ({
           aspect: pageAspect(b),
           pages: [b.cover, ...b.pages.slice(0, 2)].map(viewerCopies),
         }))}
-      />
-      <ShelfList className="shelf">
+      >
         {books.map(({ id, slug, title, language, cover, titleTranslation, description }, i) => {
           const href = `/${locale}${edit ? '/edit' : ''}/books/${slug}`;
           return (
-            <li key={id} style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}>
+            <li
+              key={id}
+              style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}
+              suppressHydrationWarning // the early script's `data-drawn` and `data-held`
+            >
               {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
               {/* the whole Book screen ahead of a tap (#197). Under Cache Components that takes `prefetch`; the release
                   build has none, where `prefetch` asks the page's own URL, which a static host answers with HTML and
@@ -55,10 +60,11 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           );
         })}
       </ShelfList>
-      {/* right after the list, before the site's code: a tap waits for the Opening rather than reloading the page (#384) */}
+      {/* right after the list, before the site's code: the Covers rise once their pictures are in, and a tap waits for
+          the Opening rather than reloading the page (#384) */}
       <script
         dangerouslySetInnerHTML={{
-          __html: `(${holdEarlyTaps.toString()})(document.currentScript.previousElementSibling)`,
+          __html: `for (const f of [${holdRise.toString()}, ${holdEarlyTaps.toString()}]) f(document.currentScript.previousElementSibling)`,
         }}
       />
     </>

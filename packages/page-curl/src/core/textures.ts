@@ -70,7 +70,7 @@ const stop = () => {
 };
 
 /** Page `url` drawn on a `w`×`h` texture at `r`, made in the Worker; null where there is none, or it failed. */
-function raster(url: string, w: number, h: number, r: Rect): Promise<ImageBitmap | null> {
+export function raster(url: string, w: number, h: number, r: Rect): Promise<ImageBitmap | null> {
   if (worker === undefined) {
     try {
       worker =
