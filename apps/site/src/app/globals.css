@@ -419,17 +419,179 @@
       animation: shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards;
     }
 
-    /* a tap before the Shelf has hydrated: its Cover stays lifted until the Opening plays (shelf-early.ts, #384) */
+    /* until the Covers' pictures are in, a second at most (shelf-early.ts `holdRise`, #384) */
+    .shelf[data-rise][data-wait] li {
+      animation-play-state: paused;
+    }
+
+    /* the title and the rest of the home screen come with the Covers, not before them: a blank page for a second at most
+       (`holdRise`), as `data-wait` is only ever set by the script that takes it away */
+    .home:has(> .shelf[data-wait]) > :not(.shelf, .edit-bar) {
+      visibility: hidden;
+    }
+
+    /* nothing of them is drawn before the pictures are in: a new browser then builds its programs in one go, not two */
+    .shelf[data-wait] li:not([data-drawn]) picture {
+      visibility: hidden;
+    }
+
+    /* the placeholder's live blur would cost it more programs, for nothing seen */
+    .shelf li[data-drawn] .cover-picture::before,
+    :root[data-covers] .book-closed .cover-picture::before {
+      content: none;
+    }
+
+    /* a tap before the Opening can play: its Cover stays lifted until it does (shelf-early.ts, #384) */
     .shelf li[data-held] picture {
       translate: 0 -0.375rem;
     }
   }
 
+  /* from 1 %, not 0: a browser draws nothing at 0, and the held Covers are drawn once unseen (`holdRise`, #384) */
   @keyframes shelf-rise {
     from {
-      opacity: 0;
+      opacity: 0.01;
       translate: 0 1.5rem;
     }
+  }
+
+  :root {
+    /* the Board's and the endpaper's faint grain; the curl draws its own (shaders.ts) */
+    --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  /*
+   * The Opening's fade between two pictures of one thing: the new one over the old, not the browser's own sum of both
+   * (`plus-lighter`), which costs a new browser more GPU programs (#384). The new one is whole halfway; only then does the
+   * old one go, so nothing shows through the two, and the Shelf's shadow, which the closed Book has not, fades with it.
+   * Under reduced motion two different Screens crossfade, and that is left to the browser.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    ::view-transition-old(*) {
+      animation-name: picture-out;
+      mix-blend-mode: normal;
+    }
+
+    /* its own fade: the browser's comes with a second animation that sets `plus-lighter` */
+    ::view-transition-new(*) {
+      animation-name: picture-in;
+      mix-blend-mode: normal;
+    }
+
+    /* one with no new picture fades out as ever (`:not(:only-child)` is not valid here) */
+    ::view-transition-old(*):only-child {
+      animation: revert;
+    }
+  }
+
+  @keyframes picture-in {
+    from {
+      opacity: 0;
+    }
+
+    50% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes picture-out {
+    50% {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
+  }
+
+  /*
+   * Two specks of an endpaper, too faint to see, for the rehearsal (rehearsal.ts, #384): they build the GPU programs of
+   * the grain, of the Cover's spine, of a View Transition's pictures on whole pixels, faded and not, and of two shadows: one
+   * apart from its box, and one between a Cover's still and lifted ones (its blur no whole px, which is drawn another way).
+   */
+  :root[data-rehearsal] .shelf::before,
+  :root[data-rehearsal] .shelf::after {
+    content: '';
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: 64px;
+    height: 64px;
+    border-radius: 0 1px 1px 0;
+    opacity: 0.01;
+    pointer-events: none;
+    background: var(--grain), #fff;
+    box-shadow:
+      inset 6px 0 10px -6px rgb(0 0 0 / 0.35),
+      120px 0 4px rgb(0 0 0 / 0.1),
+      0 13.3px 25.3px rgb(0 0 0 / 0.24);
+  }
+
+  /* square, with the spine's shading (`.cover-picture::after`): a big Cover's middle has no corner in it */
+  :root[data-rehearsal] .shelf::before {
+    border-radius: 0;
+    background: linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18) 55%, rgb(0 0 0 / 0.08));
+    view-transition-name: speck-opaque;
+  }
+
+  :root[data-rehearsal] .shelf::after {
+    left: 72px;
+    height: 90vh; /* too tall for one piece, as a Cover is */
+    view-transition-name: speck-faded;
+  }
+
+  :root[data-rehearsal]::view-transition-new(speck-opaque) {
+    animation: none;
+  }
+
+  /* a px smaller: the Opening's first frame is a big Cover drawn small, just where the Shelf's was; the old one too,
+     whole, which on a Cover itself would show */
+  :root[data-rehearsal]::view-transition-old(speck-faded),
+  :root[data-rehearsal]::view-transition-new(speck-faded) {
+    width: calc(100% - 1px);
+    height: calc(100% - 1px);
+  }
+
+  :root[data-rehearsal]::view-transition-new(rehearsal-grown) {
+    scale: 1.006;
+  }
+
+  /* as React leaves the page out of the Opening's: a snapshot of it would have the Cover drawn another way */
+  :root[data-rehearsal] {
+    view-transition-name: none;
+  }
+
+  /* cut at the page's margins, as the Shelf cuts a Cover that peeks in */
+  :root[data-rehearsal]::view-transition {
+    pointer-events: none;
+    clip-path: inset(0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)));
+  }
+
+  :root[data-rehearsal]::view-transition-group(*),
+  :root[data-rehearsal]::view-transition-image-pair(*),
+  :root[data-rehearsal]::view-transition-old(*),
+  :root[data-rehearsal]::view-transition-new(*) {
+    animation-duration: 2s; /* cut short once drawn */
+    animation-delay: -0.5s; /* already faded */
+  }
+
+  /* faded, but too faint to see: a second shadow over the first would show */
+  :root[data-rehearsal]::view-transition-new(*) {
+    animation-name: rehearsal-in;
+  }
+
+  @keyframes rehearsal-in {
+    from {
+      opacity: 0.01;
+    }
+
+    to {
+      opacity: 0.02;
+    }
+  }
+
+  /* whole under them all the while: every kind the Opening draws is there from the first frame */
+  :root[data-rehearsal]::view-transition-old(*) {
+    animation-name: none;
   }
 
   /*
@@ -438,8 +600,6 @@
    * overlay the Book; on a phone the public screen is the Book and the back arrow only (#211, at the end).
    */
   .book-screen {
-    /* the Board's and the endpaper's faint grain; the curl draws its own (shaders.ts) */
-    --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
     box-sizing: border-box;
     height: 100dvh;
     overflow: hidden;

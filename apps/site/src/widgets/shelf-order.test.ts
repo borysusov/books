@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holdRise } from './shelf-early';
+import { HOLD, loadInOrder, riseOver } from './shelf-order';
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** A promise and its resolve and reject. */
+const step = () => {
+  let resolve!: () => void;
+  let reject!: (e: Error) => void;
+  const promise = new Promise<void>((...f) => ([resolve, reject] = f));
+  return { promise, resolve, reject };
+};
+const tick = () => vi.advanceTimersByTimeAsync(0);
+
+/** The loading order with every step in the test's hands. */
+function order(tap?: string) {
+  const [risen, graphics, one, two] = [step(), step(), step(), step()];
+  const early: { tap?: string; onTap?: () => void } = { tap };
+  const loadGraphics = vi.fn(() => graphics.promise);
+  const loadPictures = vi.fn(() => [one.promise, two.promise]);
+  const play = vi.fn();
+  const stop = loadInOrder(early, {
+    risen: risen.promise,
+    graphics: loadGraphics,
+    pictures: loadPictures,
+    held: () => 1, // the second Book
+    play,
+  });
+  return { risen, graphics, one, two, early, loadGraphics, loadPictures, play, stop };
+}
+
+describe('the first visit’s loading order (#384)', () => {
+  it('loads nothing while the Covers rise, then the graphics and the pictures, then the links open Books', async () => {
+    const o = order();
+    await tick();
+    expect(o.loadGraphics).not.toHaveBeenCalled();
+    expect(o.loadPictures).not.toHaveBeenCalled();
+    o.risen.resolve();
+    await tick();
+    expect(o.loadGraphics).toHaveBeenCalledOnce();
+    expect(o.loadPictures).toHaveBeenCalledOnce();
+    o.graphics.resolve();
+    o.one.resolve();
+    await tick();
+    expect(o.play).not.toHaveBeenCalled();
+    o.two.resolve();
+    await tick();
+    expect(o.play).toHaveBeenCalledOnce();
+  });
+
+  it('with no tap waits as long as the line takes: the cap is a tap’s', async () => {
+    const o = order();
+    o.risen.resolve();
+    await vi.advanceTimersByTimeAsync(10 * HOLD);
+    expect(o.play).not.toHaveBeenCalled();
+  });
+
+  it('a tap waits for the graphics and its own Book’s pictures, not the other Books’', async () => {
+    const o = order();
+    o.early.onTap!();
+    o.risen.resolve();
+    o.graphics.resolve();
+    await tick();
+    expect(o.play).not.toHaveBeenCalled();
+    o.two.resolve();
+    await tick();
+    expect(o.play).toHaveBeenCalledOnce();
+  });
+
+  it('a tap waits at most HOLD from the rise’s end, however early it came', async () => {
+    const o = order('/en/books/two');
+    await vi.advanceTimersByTimeAsync(2 * HOLD); // still rising: let go now, the Opening would be what stops
+    expect(o.play).not.toHaveBeenCalled();
+    o.risen.resolve();
+    await vi.advanceTimersByTimeAsync(HOLD - 1);
+    expect(o.play).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(o.play).toHaveBeenCalledOnce();
+  });
+
+  it('the curl’s code failing to load holds no tap', async () => {
+    const o = order('/en/books/two');
+    o.risen.resolve();
+    o.graphics.reject(new Error('offline'));
+    o.two.resolve();
+    await tick();
+    expect(o.play).toHaveBeenCalledOnce();
+  });
+
+  it('once stopped (the Shelf is left) nothing more loads or plays', async () => {
+    const o = order('/en/books/two');
+    o.stop();
+    o.risen.resolve();
+    await vi.advanceTimersByTimeAsync(HOLD);
+    expect(o.loadGraphics).not.toHaveBeenCalled();
+    expect(o.play).not.toHaveBeenCalled();
+    expect(o.early.onTap).toBeUndefined();
+  });
+
+  it('riseOver waits for the Covers’ rise alone, and also ends when it is cut short', async () => {
+    const [cover, cut] = [step(), step()];
+    const animations = [
+      { animationName: 'shelf-rise', finished: cover.promise },
+      { animationName: 'shelf-rise', finished: cut.promise },
+      { animationName: 'other', finished: new Promise(() => {}) },
+    ];
+    const over = vi.fn();
+    void riseOver({ getAnimations: () => animations } as unknown as Element).then(over);
+    cover.resolve();
+    await tick();
+    expect(over).not.toHaveBeenCalled();
+    cut.reject(new Error('the Shelf was hidden'));
+    await tick();
+    expect(over).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the rise waits for the Covers’ pictures (#384)', () => {
+  /** The Shelf's list with a Cover on the screen and one past its edge. */
+  function shelf({ reduce = false, timing = true } = {}) {
+    let onScreen: (covers: unknown[]) => void = () => {};
+    vi.stubGlobal(
+      'PerformanceObserver',
+      class {
+        static supportedEntryTypes = timing ? ['element'] : [];
+        constructor(seen: (list: unknown, self: unknown) => void) {
+          onScreen = (covers) => seen({ getEntries: () => covers.map((element) => ({ element })) }, this);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 16));
+    vi.stubGlobal('matchMedia', () => ({ matches: reduce }));
+    vi.stubGlobal('innerWidth', 390);
+    const [first, second] = [step(), step()];
+    const waits = new Set<string>();
+    const cover = (left: number, s: typeof first) => ({
+      getBoundingClientRect: () => ({ left }),
+      decode: () => s.promise,
+      closest: () => null,
+    });
+    const covers = [cover(40, first), cover(500, second)];
+    holdRise({
+      setAttribute: (k: string) => waits.add(k),
+      removeAttribute: (k: string) => waits.delete(k),
+      querySelectorAll: () => covers,
+    } as unknown as Element);
+    return { first, held: () => waits.has('data-wait'), draw: () => onScreen(covers.slice(0, 1)) };
+  }
+
+  it('starts once those on the screen are decoded and drawn, unseen', async () => {
+    const s = shelf();
+    s.first.resolve();
+    await tick();
+    expect(s.held()).toBe(true); // the GPU may still be building what it needs to draw them
+    s.draw();
+    expect(s.held()).toBe(false);
+  });
+
+  it('starts two frames after they are decoded in a browser that does not say when they are drawn', async () => {
+    const s = shelf({ timing: false });
+    s.first.resolve();
+    await tick();
+    expect(s.held()).toBe(true);
+    await vi.advanceTimersByTimeAsync(32);
+    expect(s.held()).toBe(false);
+  });
+
+  it('starts anyway when a picture fails, or after a second on a slow line', async () => {
+    const failed = shelf();
+    failed.first.reject(new Error('404'));
+    await tick();
+    expect(failed.held()).toBe(false);
+    const slow = shelf();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(slow.held()).toBe(false);
+  });
+
+  it('holds nothing under reduced motion', () => {
+    expect(shelf({ reduce: true }).held()).toBe(false);
+  });
+});

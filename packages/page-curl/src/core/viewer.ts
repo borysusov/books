@@ -19,7 +19,7 @@ import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage } from './frame';
 import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
-import { PageTextures, type PageSource } from './textures';
+import { PageTextures, raster, type PageSource } from './textures';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type PointerKind = 'down' | 'move' | 'up' | 'cancel';
@@ -124,6 +124,96 @@ function makeRenderer(aa: boolean): WebGLRenderer {
   return r;
 }
 
+/** Resolves once the GPU has done all `gl` was sent, without holding the page meanwhile, as `gl.finish()` would. */
+function gpuDone(gl: WebGL2RenderingContext): Promise<void> {
+  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!sync) return Promise.resolve(); // the context is lost
+  gl.flush();
+  return new Promise((done) => {
+    const check = () => {
+      if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
+        setTimeout(check, 10);
+        return;
+      }
+      gl.deleteSync(sync);
+      done();
+    };
+    check();
+  });
+}
+
+/** A Book is never kept waiting for its shaders longer than this, ms: past it, the first draw waits for the GPU itself. */
+const PRIME_CAP = 3000;
+/** Each renderer's shader programs, compiled and drawn with once (`prime`). */
+const primed = new WeakMap<WebGLRenderer, Promise<void>>();
+
+/**
+ * Makes one texture as a Page's is made, of a picture that has to be enlarged, and hands it to the GPU: the browser's
+ * own drawing needs a GPU program for that too, built only once the texture is used.
+ */
+async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
+  const from = document.createElement('canvas');
+  from.width = from.height = 300; // a small canvas is not drawn on the GPU
+  from.getContext('2d')?.fillRect(0, 0, 300, 300);
+  const picture = await new Promise<Blob | null>((done) => from.toBlob(done, 'image/jpeg'));
+  if (!picture) return;
+  const url = URL.createObjectURL(picture);
+  const bm = await raster(url, 400, 400, [0, 0, 400, 400]);
+  URL.revokeObjectURL(url);
+  if (!bm || gl.isContextLost()) return;
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
+  gl.deleteTexture(tex);
+  bm.close();
+}
+
+/**
+ * Compiles the viewer's two shader programs on `r` and draws with them once; resolves when the GPU has done both. In a
+ * new browser nothing is compiled yet, and the first draw with a program stops the page until it is (#384). Compiling
+ * runs in parallel where the GPU driver can (KHR_parallel_shader_compile); the draw builds what the driver leaves
+ * until a program is used. The viewer draws nothing before this resolves: the host's still image stays.
+ */
+function prime(r: WebGLRenderer): Promise<void> {
+  const known = primed.get(r);
+  if (known) return known;
+  const scene = new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1)));
+  const camera = new PerspectiveCamera();
+  camera.position.z = 1;
+  let late = false; // past the cap a Book may be on this canvas, which the draw below would wipe
+  const work = r
+    .compileAsync(scene, camera)
+    .then(() => {
+      const gl = r.getContext() as WebGL2RenderingContext; // three.js makes no other
+      if (late || gl.isContextLost()) return;
+      // one pixel, cleared at once: the canvas stays see-through
+      r.setScissorTest(true);
+      r.setScissor(0, 0, 1, 1);
+      r.render(scene, camera);
+      r.clear();
+      r.setScissorTest(false);
+      // a phone's Pages are enlarged, a laptop's are not
+      if (!(globalThis.devicePixelRatio > 2)) return gpuDone(gl);
+      return primeTexture(gl)
+        .catch(() => {})
+        .then(() => {
+          r.resetState(); // three.js did not see the texture bound
+          return gpuDone(gl);
+        });
+    })
+    .catch(() => {});
+  let timer: ReturnType<typeof setTimeout>;
+  const cap = new Promise<void>((done) => {
+    timer = setTimeout(() => {
+      late = true;
+      done();
+    }, PRIME_CAP);
+  });
+  const done = Promise.race([work, cap]).finally(() => clearTimeout(timer));
+  primed.set(r, done);
+  return done;
+}
+
 /** A renderer made ahead (`warmUp`), its shaders compiled; the next viewer takes it. */
 let spare: { renderer: WebGLRenderer; aa: boolean } | undefined;
 const release = (r: WebGLRenderer | undefined) => {
@@ -135,11 +225,12 @@ const usable = (aa: boolean) => spare?.aa === aa && !spare.renderer.getContext()
 /**
  * Makes the next viewer's WebGL renderer now and compiles its shaders, off the critical path: setting them up is a
  * long task (~35 ms on a laptop) that would otherwise come between a host's animation and the viewer's first frame
- * (the Opening's grow and the Cover Turn, #239). Call it while the page is idle; it keeps one.
+ * (the Opening's grow and the Cover Turn, #239). Call it while the page is idle; it keeps one. Resolves once that viewer
+ * can draw without waiting for the GPU (`prime`).
  */
-export function warmUp(dprCap = DEFAULTS.dprCap): void {
+export function warmUp(dprCap = DEFAULTS.dprCap): Promise<void> {
   const aa = antialias(dprCap);
-  if (usable(aa)) return;
+  if (usable(aa)) return prime(spare!.renderer);
   release(spare?.renderer);
   const r = makeRenderer(aa);
   spare = { renderer: r, aa };
@@ -148,10 +239,7 @@ export function warmUp(dprCap = DEFAULTS.dprCap): void {
   r.capabilities.getMaxAnisotropy();
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   r.setSize(window.innerWidth + 1, window.innerHeight + 1, false);
-  // in parallel where the GPU driver can (KHR_parallel_shader_compile), so the page keeps its frames meanwhile
-  void r
-    .compileAsync(new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1))), new PerspectiveCamera())
-    .catch(() => {});
+  return prime(r);
 }
 
 function takeRenderer(dprCap: number): WebGLRenderer {
@@ -228,6 +316,8 @@ export class Viewer {
   private disposed = false;
   /** setPages is making its first textures: a Page coming in later waits for its layout to be drawn. */
   private opening = false;
+  /** Its shader programs are ready (`prime`): until then it draws nothing (#384). */
+  private primed = false;
 
   constructor(opts: ViewerOptions) {
     this.opts = opts;
@@ -251,6 +341,10 @@ export class Viewer {
     });
     c.append(this.canvas);
     this.textures = new PageTextures(this.renderer);
+    void prime(this.renderer).then(() => {
+      this.primed = true;
+      if (!this.opening && !this.disposed) this.draw();
+    });
 
     const camera = this.camera;
     const view = this.view;
@@ -306,6 +400,8 @@ export class Viewer {
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(this.openIndex, this.sheetCount)));
     if (!(await this.ahead(at - 1, at + 3)) || id !== this.loadId) return;
+    await prime(this.renderer);
+    if (this.disposed || id !== this.loadId) return;
     this.opening = false;
     this.layout();
     this.emitPage();
@@ -611,7 +707,7 @@ export class Viewer {
   }
 
   draw(): void {
-    if (!this.view.cssW) return;
+    if (!this.view.cssW || !this.primed) return;
     const p = this.params;
     const turns = [...this.ctrl.turns].sort((a, b) => b.sheet - a.sheet);
     const { left, right } = this.ctrl.underSheets();

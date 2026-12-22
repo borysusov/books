@@ -25,7 +25,7 @@ type Run = {
   closed?: { w: number; h: number; radius: string };
 };
 
-/** Records every View Transition the page starts: its groups (with their first and last width) once it is ready. */
+/** Records every View Transition a Visitor sees: its groups (with their first and last width) once it is ready. */
 const recordTransitions = (page: Page) =>
   page.addInitScript(() => {
     const runs: Run[] = ((window as unknown as { runs: Run[] }).runs = []);
@@ -33,6 +33,7 @@ const recordTransitions = (page: Page) =>
     if (!start) return;
     Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
       const t = start.call(this, arg);
+      if ('rehearsal' in document.documentElement.dataset) return t; // the Shelf's own, unseen (rehearsal.ts, #384)
       const run: Run = { groups: [], finished: false, startedAt: performance.now() };
       runs.push(run);
       void t.ready.then(() => {
@@ -179,6 +180,34 @@ test('without View Transitions support a Cover is plain navigation', async ({ pa
   await page.getByRole('link', { name: one.title }).click();
   await page.waitForURL(`/en/books/${one.slug}`);
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
+});
+
+test('a Book opened in the middle of the Shelf’s rehearsal opens as ever, and the rehearsal leaves nothing behind (#384)', async ({
+  page,
+}) => {
+  await recordTransitions(page);
+  // the moment it starts, the links open Books, as for a tap let go after the longest wait
+  await page.addInitScript(() => {
+    const w = window as unknown as { left?: string[] };
+    new MutationObserver(() => {
+      if (w.left || !('rehearsal' in document.documentElement.dataset)) return;
+      const covers = [...document.querySelectorAll<HTMLElement>('.shelf picture')];
+      w.left = [];
+      requestAnimationFrame(() => {
+        window.__shelf!.live = true;
+        covers[0]!.closest('a')!.click();
+        w.left = covers.map((c) => c.style.cssText.replace(/--blur:.*?\);?/, '').trim());
+        w.left.push(String('rehearsal' in document.documentElement.dataset));
+      });
+    }).observe(document, { subtree: true, attributeFilter: ['data-rehearsal'] });
+  });
+  await page.goto('/en');
+  await expect(page).toHaveURL(`/en/books/${one.slug}`);
+  await expect(counter(page)).toContainText(stepAt(2, one.slug));
+  const left = await page.evaluate(() => (window as unknown as { left: string[] }).left);
+  expect(left).toEqual(['', '', '', 'false']);
+  const [run] = await runs(page);
+  expect(run!.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
 });
 
 test('the Opening starts on the click, no WebGL set-up runs during it (#157), and the Cover Turns as it lands (#239)', async ({

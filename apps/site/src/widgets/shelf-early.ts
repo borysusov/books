@@ -1,8 +1,10 @@
-/** What the Shelf's early script (`holdEarlyTaps`) and the hydrated Shelf share, on `window.__shelf`. */
+/** What the Shelf's early script (`holdRise`, `holdEarlyTaps`) and the hydrated Shelf share, on `window.__shelf`. */
 export type ShelfEarly = {
-  /** The Book link a tap chose before the Shelf hydrated, played once it has. */
+  /** The Book link a tap chose before the Opening could play, played once it can. */
   tap?: string;
-  /** The Shelf has hydrated: its links open Books themselves. */
+  /** Called on each such tap, once the Shelf has hydrated (`loadInOrder`). */
+  onTap?: () => void;
+  /** The Opening can play: the Shelf's links open Books themselves. */
   live?: boolean;
 };
 
@@ -13,27 +15,69 @@ declare global {
 }
 
 /**
+ * Runs with `holdEarlyTaps`, in the same inline script: holds the Covers' rise at its start (globals.css `[data-wait]`)
+ * until those on the screen are loaded and drawn once, so pictures rise and not empty places (#384), or 1 s on a slow
+ * line: then they rise as their blurred placeholders. The home screen's text waits with them (globals.css), so nothing
+ * may keep `data-wait` longer: not a picture that fails or never comes, nor a browser without Element Timing. Without
+ * the script, or under reduced motion, nothing waits. Self-contained too.
+ */
+export function holdRise(ul: Element | null): void {
+  if (!ul || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  ul.setAttribute('data-wait', '');
+  const rise = () => ul.removeAttribute('data-wait');
+  setTimeout(rise, 1000); // first of all: whatever fails below, the page does not stay blank
+  const covers = Array.from(ul.querySelectorAll('img')).filter((i) => i.getBoundingClientRect().left < innerWidth);
+  // the pictures drawn once unseen, as a new browser's GPU stops for its first drawing of them: the browser says when
+  // they reached the screen (Element Timing); one without it rises two frames on
+  const drawn = () => {
+    for (const i of covers) i.closest('li')?.setAttribute('data-drawn', ''); // one past the edge may still be on its way
+    if (!PerformanceObserver.supportedEntryTypes.includes('element')) {
+      requestAnimationFrame(() => requestAnimationFrame(rise));
+      return;
+    }
+    const left = new Set<Element | null>(covers);
+    new PerformanceObserver((list, seen) => {
+      for (const e of list.getEntries()) left.delete((e as PerformanceEntry & { element: Element | null }).element);
+      if (left.size) return;
+      seen.disconnect();
+      rise();
+    }).observe({ type: 'element', buffered: true });
+  };
+  void Promise.all(covers.map((i) => i.decode())).then(drawn, rise);
+}
+
+/**
  * Runs on the Shelf's list `ul` as soon as the browser has it, before the site's code has loaded: an inline script
- * right after it (#384). A tap on a Book before the Shelf has hydrated is held, its Cover lifted (globals.css
- * `[data-held]`), not followed as a plain link, which reloaded the page with no Opening; the hydrated Shelf plays it
- * (`playHeldTap`), or after 10 s without the site's code, follows. A modified click (a new tab or window) stays the
- * browser's. Self-contained, as it is sent as its own source: it reads nothing from its module.
+ * right after it (#384). A tap on a Book before its Opening can play smoothly is held, its Cover lifted (globals.css
+ * `[data-held]`), not followed: before the Shelf has hydrated it is a plain link, which reloaded the page with no
+ * Opening. The hydrated Shelf plays it once it can (`loadInOrder`, `playHeldTap`), or after 10 s without the site's
+ * code, follows. A modified click (a new tab or window) stays the browser's. Self-contained, as it is sent as its own
+ * source: it reads nothing from its module.
  */
 export function holdEarlyTaps(ul: Element | null): void {
   if (!ul) return;
   const state: ShelfEarly = (window.__shelf ??= {});
-  // a document listener for the page's life, not an effect's: it has to be in before React is, and once the Shelf
-  // has hydrated (`live`) it does nothing
+  // a document listener for the page's life, not an effect's: it has to be in before React is, and once the Opening
+  // can play (`live`) it does nothing
   document.addEventListener(
     'click',
     (e) => {
       if (state.live || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      // under a View Transition (`rehearse`) the page itself takes the click: the link is found by its place
+      const under = (l: Element) => {
+        const r = l.getBoundingClientRect();
+        return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+      };
+      const a =
+        e.target === document.documentElement
+          ? Array.from(ul.querySelectorAll('a[href]')).find(under)
+          : e.target instanceof Element && e.target.closest('a[href]');
       if (!a || !ul.contains(a)) return;
       e.preventDefault();
       const href = a.getAttribute('href') ?? undefined;
       state.tap = href;
       for (const li of Array.from(ul.children)) li.toggleAttribute('data-held', li.contains(a));
+      state.onTap?.();
       // the site's code never came (blocked, failed): the plain link after all, as before
       setTimeout(() => !state.live && state.tap === href && href && location.assign(href), 10_000);
     },

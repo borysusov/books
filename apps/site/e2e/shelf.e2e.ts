@@ -1,4 +1,4 @@
-import { expect, test } from './test';
+import { expect, test, type Page } from './test';
 import { hydrated } from './hydrated';
 import en from '../messages/en.json' with { type: 'json' };
 
@@ -9,6 +9,8 @@ const shelf = [
   { slug: 'placeholder-two', title: 'Кніга-заглушка', lang: 'be' },
   { slug: 'placeholder-three', title: 'Ещё одна заглушка', lang: 'ru' },
 ];
+const phone = { width: 390, height: 844 };
+const desktop = { width: 1280, height: 800 };
 
 test('the Shelf shows the published Books in Shelf order, linking to their Book screens', async ({ page }) => {
   await page.goto('/pl');
@@ -118,6 +120,141 @@ test('the Covers rise in once on the first load and lift on hover and press', as
   expect(await rise()).toEqual(shelf.map(() => 'none'));
 });
 
+test('on a first visit every Cover rises, and the curl is set up only after (#384)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // the order of what happens: the rise's start and end, and each WebGL context
+  await page.addInitScript(() => {
+    const order: string[] = ((window as unknown as { order: string[] }).order = []);
+    for (const type of ['animationstart', 'animationend'])
+      addEventListener(type, (e) => (e as AnimationEvent).animationName === 'shelf-rise' && order.push(type), true);
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
+      if (String(a[0]).startsWith('webgl')) order.push('webgl');
+      return get.apply(this, a);
+    } as typeof get;
+  });
+  const order = () => page.evaluate(() => (window as unknown as { order: string[] }).order);
+  await page.goto('/en');
+  await expect.poll(order, { timeout: 15_000 }).toContain('webgl');
+  const all = await order();
+  expect(all.filter((s) => s === 'animationstart')).toHaveLength(shelf.length);
+  expect(all.lastIndexOf('animationend')).toBeLessThan(all.indexOf('webgl'));
+  expect(all.filter((s) => s === 'animationend')).toHaveLength(shelf.length);
+});
+
+for (const [size, viewport] of Object.entries({ desktop, phone }))
+  test(`the rehearsal of the Opening cannot be seen on the Shelf, ${size} (#384)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    // held as it is drawn: `steady` gets no frames, so it does not end, and its transition stands still
+    await page.addInitScript(() => {
+      const w = window as unknown as { held?: boolean; letGo?: () => void };
+      const frame = window.requestAnimationFrame;
+      new MutationObserver(async () => {
+        if (w.letGo || !('rehearsal' in document.documentElement.dataset)) return;
+        const waiting: FrameRequestCallback[] = [];
+        window.requestAnimationFrame = (f) => waiting.push(f);
+        w.letGo = () => {
+          window.requestAnimationFrame = frame;
+          waiting.forEach((f) => frame(f));
+        };
+        while (!document.getAnimations().some((a) => (a.effect as KeyframeEffect).pseudoElement?.includes('new(')))
+          await new Promise((done) => setTimeout(done, 5));
+        document.getAnimations().forEach((a) => a.pause());
+        w.held = true;
+      }).observe(document, { subtree: true, attributeFilter: ['data-rehearsal'] });
+    });
+    await page.goto('/en');
+    await page.waitForFunction(() => (window as unknown as { held?: boolean }).held);
+    const during = await page.screenshot({ animations: 'allow' });
+    await page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+    await expect(page.locator('html[data-rehearsal]')).toHaveCount(0);
+    const after = await page.screenshot({ animations: 'allow' });
+    // how far any pixel is from the Shelf's own, of 255
+    const far = await page.evaluate(
+      async (shots) => {
+        const [a, b] = await Promise.all(
+          shots.map(async (shot) => {
+            const img = new Image();
+            img.src = `data:image/png;base64,${shot}`;
+            await img.decode();
+            const canvas = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
+            canvas.drawImage(img, 0, 0);
+            return canvas.getImageData(0, 0, img.width, img.height).data;
+          }),
+        );
+        return a!.reduce((most, v, i) => Math.max(most, Math.abs(v - b![i]!)), 0);
+      },
+      [during.toString('base64'), after.toString('base64')],
+    );
+    expect(far).toBeLessThanOrEqual(8);
+  });
+
+test('the home screen’s text comes with the Covers, not before them, on a first visit (#384)', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/\/books\/.+\.(avif|webp)$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  // what shows at the moment the wait ends, and before it
+  await page.addInitScript(() => {
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+    new MutationObserver(() => {
+      const [title, list] = [document.querySelector('.home > h1'), document.querySelector('.shelf')];
+      if (title && list) seen.push(`${list.hasAttribute('data-wait')} ${getComputedStyle(title).visibility}`);
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-wait'] });
+  });
+  await page.goto('/en', { waitUntil: 'domcontentloaded' });
+  release();
+  await expect(page.locator('.home > h1')).toBeVisible();
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect([...new Set(seen)]).toEqual(['true hidden', 'false visible']);
+});
+
+test.describe('nothing leaves the home screen blank (#384)', () => {
+  const shows = async (page: Page) => {
+    await expect(page.locator('.home > h1')).toBeVisible();
+    await expect(page.locator('.home > footer')).toBeVisible();
+    const first = page.getByRole('list', { name: 'Shelf' }).locator('li').first();
+    await expect(first).toHaveCSS('opacity', '1');
+    await expect(first.locator('picture')).toBeVisible();
+  };
+
+  test('Covers that never come: their placeholders show', async ({ page }) => {
+    await page.route(/\/books\/.+\.(avif|webp)$/, () => {});
+    await page.goto('/en', { waitUntil: 'domcontentloaded' });
+    await shows(page);
+  });
+
+  test('a browser that never says when a Cover is drawn', async ({ page }) => {
+    await page.addInitScript(() => (PerformanceObserver.prototype.observe = () => {}));
+    await page.goto('/en');
+    await shows(page);
+  });
+
+  test('no JavaScript', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto('/en');
+    await shows(page);
+    await context.close();
+  });
+
+  test('reduced motion waits for nothing', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route(/\/books\/.+\.(avif|webp)$/, () => {});
+    await page.addInitScript(() =>
+      new MutationObserver(() => ((window as unknown as { waited: boolean }).waited = true)).observe(document, {
+        subtree: true,
+        attributeFilter: ['data-wait'],
+      }),
+    );
+    await page.goto('/en', { waitUntil: 'commit' });
+    await shows(page);
+    expect(await page.evaluate(() => (window as unknown as { waited?: boolean }).waited)).toBeUndefined();
+  });
+});
+
 test('a Cover has its final size before its image loads and keeps it (#153)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // hold the Cover files, as a slow network would
@@ -136,9 +273,6 @@ test('a Cover has its final size before its image loads and keeps it (#153)', as
   await expect(cover.locator('img')).toHaveJSProperty('complete', true);
   expect(await width()).toBe(before);
 });
-
-const phone = { width: 390, height: 844 };
-const desktop = { width: 1280, height: 800 };
 
 // #255: placeholder-three's landscape Cover is shorter than the others; at the bottom line (#245) it sat ~75 px lower
 test('a shorter Cover is centred vertically in the row with the taller ones', async ({ page }) => {

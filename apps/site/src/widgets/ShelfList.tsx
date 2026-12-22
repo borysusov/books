@@ -1,20 +1,68 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
+import { loadCurl, REDUCE } from '../opening/Opening';
+import { endRehearsal, rehearse } from '../opening/rehearsal';
 import { playHeldTap } from './shelf-early';
+import { loadInOrder, openingPictures, riseOver, type Preload } from './shelf-order';
 
 let risen = false; // the entrance runs once per page load
 
-/** The Shelf's list, labelled in the Site language: `data-rise` gives the Covers their entrance on the first load only (globals.css). */
-export function ShelfList(props: ComponentProps<'ul'>) {
+/** The curl's code (#209) and its WebGL set-up (#239), so neither lands in the Opening; again for each next viewer. */
+const graphics = () => loadCurl().then((m) => m.warmUp());
+
+/**
+ * The Shelf's list, labelled in the Site language: `data-rise` gives the Covers their entrance on the first load only
+ * (globals.css). It loads what an Opening needs after that (`loadInOrder`, #384); `preload`: each Book's first Pages.
+ */
+export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preload: Preload[] }) {
   const t = useTranslations('Home');
   const [rise, setRise] = useState(!risen);
   const ul = useRef<HTMLUListElement>(null);
+  const pictures = useEffectEvent(() => openingPictures(preload));
   useEffect(() => {
     risen = true;
-    // a tap before hydration, held by the early script (#384)
-    playHeldTap(ul.current!);
+    const list = ul.current!;
+    const over = riseOver(list);
+    // dropped once the Covers are up, so a hidden-then-shown Shelf does not rise again
+    void over.then(() => setRise(false));
+    // no early script (the Shelf came by a link, not a page load), or the Opening has been made ready before
+    const early = window.__shelf;
+    if (!early || early.live) {
+      void graphics().catch(() => {});
+      void pictures();
+      return;
+    }
+    // every Cover's picture is here: the closed Book needs no placeholder under it (globals.css)
+    void Promise.all(Array.from(list.querySelectorAll('img'), (i) => i.decode())).then(
+      () => (document.documentElement.dataset.covers = ''),
+      () => {},
+    );
+    const play = () => {
+      endRehearsal(); // a tap let go at `HOLD` may come in the middle of it
+      playHeldTap(list);
+    };
+    const stop = loadInOrder(early, {
+      risen: over,
+      // one after the other: side by side, making the WebGL context stops the page until the rehearsal's programs are done
+      graphics: () => {
+        if (matchMedia(REDUCE).matches) return graphics(); // nothing grows
+        void loadCurl().catch(() => {}); // its code meanwhile
+        return rehearse(Array.from(list.querySelectorAll('picture')).slice(0, 3))
+          .catch(() => {})
+          .then(graphics);
+      },
+      pictures: () => pictures(),
+      held: () => Array.from(list.children).findIndex((li) => li.hasAttribute('data-held')),
+      play,
+    });
+    // reduced motion: no Opening to keep smooth, so a tap waits for hydration only
+    if (matchMedia(REDUCE).matches) play();
+    return () => {
+      stop();
+      endRehearsal();
+    };
   }, []);
   return (
     <ul
@@ -22,8 +70,7 @@ export function ShelfList(props: ComponentProps<'ul'>) {
       ref={ul}
       aria-label={t('shelf')}
       data-rise={rise || undefined}
-      // dropped once the last Cover is up, so a hidden-then-shown Shelf does not rise again
-      onAnimationEnd={(e) => e.currentTarget.lastElementChild?.contains(e.target as Node) && setRise(false)}
+      suppressHydrationWarning // the early script's `data-wait`
     />
   );
 }
