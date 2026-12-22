@@ -6,6 +6,7 @@ import { CoverPicture, Opening } from '../opening/Opening';
 import { releaseBuild } from '../release';
 import type { CSSProperties } from 'react';
 import { ForgetPositions } from './ForgetPositions';
+import { holdEarlyTaps } from './shelf-early';
 import { ShelfList } from './ShelfList';
 
 /**
@@ -54,6 +55,12 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           );
         })}
       </ShelfList>
+      {/* right after the list, before the site's code: a tap waits for the Opening rather than reloading the page (#384) */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `(${holdEarlyTaps.toString()})(document.currentScript.previousElementSibling)`,
+        }}
+      />
     </>
   );
 }

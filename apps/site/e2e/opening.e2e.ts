@@ -101,6 +101,34 @@ test('tapping a Cover grows it into the closed Book, then the Cover Turns once b
   await expect(counter(page)).toHaveText(/^2 \/ 5/);
 });
 
+test('a tap before the Shelf has hydrated is held, then plays the Opening, never reloading the page (#384)', async ({
+  page,
+}) => {
+  await recordTransitions(page);
+  // the site's code held back, as on a slow first visit: the Shelf shows from its HTML, its links not yet React's
+  let release!: () => void;
+  const code = new Promise<void>((done) => (release = done));
+  await page.route(/\/_next\/static\/chunks\/.+\.js$/, async (route) => {
+    await code;
+    await route.continue();
+  });
+  await page.goto('/en', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => ((window as unknown as { kept?: boolean }).kept = true));
+  const link = page.getByRole('link', { name: one.title });
+  await link.click({ noWaitAfter: true });
+  // held, the Cover lifted: not followed as a plain link
+  await expect(page.locator('.shelf li', { has: link })).toHaveAttribute('data-held', '');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL('/en');
+  release();
+  await expect(page).toHaveURL(`/en/books/${one.slug}`);
+  // the Opening, in the same document
+  await expect.poll(async () => (await runs(page)).at(-1)?.finished, { timeout: 15_000 }).toBe(true);
+  expect((await runs(page)).at(-1)!.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  await expect(counter(page)).toHaveText(/^2 \/ 5/);
+});
+
 test('a direct visit to a Book URL has no Opening', async ({ page }) => {
   await recordTransitions(page);
   await page.goto(`/en/books/${one.slug}`);
