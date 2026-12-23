@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import sharp, { type ResizeOptions } from 'sharp';
+import { contrast, hex, luminance, rgb } from './colour.ts';
 import { SIZES, THUMB_WIDTHS, WIDE_THUMB_WIDTH, type PageImage } from './manifest.ts';
 import type { Storage } from './storage.ts';
 
@@ -105,12 +106,8 @@ async function withoutEdgeFrame(original: Buffer): Promise<Buffer | undefined> {
     .toBuffer();
 }
 
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const hex = (rgb: number[]) => '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('');
-
 /** `colour` multiplied by `tint`, both `#rrggbb`: a colour of an image as the Paper tint shows it. */
-export const multiply = (colour: string, tint: string) =>
-  hex(rgb(colour).map((c, i) => Math.round((c * rgb(tint)[i]!) / 255)));
+export const multiply = (colour: string, tint: string) => hex(rgb(colour).map((c, i) => (c * rgb(tint)[i]!) / 255));
 
 /** The image's main colour as `#rrggbb` (sharp's most frequent colour bin): a Book's tone, from its Cover. */
 export async function mainColour(original: Buffer): Promise<string> {
@@ -143,4 +140,45 @@ export async function spineBand(
   while (x < W && edge.filter((_, y) => near(at(x, y))).length >= 0.6 * info.height) x++;
   if (x < 0.02 * W || x > 0.5 * W || near(rgb(main))) return undefined;
   return { colour: hex(colour), width: x / W };
+}
+
+/**
+ * The End card's endpaper colours (#392), from the Cover right of its spine band (`from`, a share of its width), each a
+ * colour that covers at least 0.5% of it and stands off its `main` colour. The leaf: the commonest middle tone. The dot:
+ * the most vivid light one, not near the leaf's. Either may be missing.
+ */
+export async function endpaperColours(
+  original: Buffer,
+  main: string,
+  from = 0,
+): Promise<{ leaf?: string; dot?: string }> {
+  const SIDE = 100;
+  const { data } = await sharp(original, { limitInputPixels: 50_000_000 })
+    .autoOrient()
+    .toColourspace('srgb')
+    .removeAlpha()
+    .resize({ width: SIDE, height: SIDE, fit: 'fill', kernel: 'nearest' }) // the Cover's own colours, none in between
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const bins = new Map<string, { n: number; sum: number[] }>(); // 8 levels a channel
+  let all = 0;
+  for (let i = 0; i < data.length; i += 3) {
+    if ((i / 3) % SIDE <= from * SIDE) continue;
+    const pixel = [...data.subarray(i, i + 3)];
+    const key = pixel.map((v) => v >> 5).join();
+    const bin = bins.get(key) ?? { n: 0, sum: [0, 0, 0] };
+    bins.set(key, { n: bin.n + 1, sum: bin.sum.map((v, c) => v + pixel[c]!) });
+    all++;
+  }
+  const colours = [...bins.values()]
+    .filter((b) => b.n >= 0.005 * all)
+    .sort((a, b) => b.n - a.n)
+    .map((b) => hex(b.sum.map((v) => v / b.n)))
+    .filter((c) => contrast(c, main) >= 1.3);
+  const vivid = (c: string) => Math.max(...rgb(c)) - Math.min(...rgb(c));
+  const leaf = colours.find((c) => contrast(c, main) <= 4.5);
+  const dot = colours
+    .filter((c) => luminance(c) >= 0.25 && (!leaf || Math.hypot(...rgb(c).map((v, i) => v - rgb(leaf)[i]!)) >= 40))
+    .sort((a, b) => vivid(b) - vivid(a))[0];
+  return { leaf, dot };
 }

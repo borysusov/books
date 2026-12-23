@@ -1,60 +1,42 @@
-// The End card's colours (#73, docs/plan.md "End card look"), from the Book's tone: the Cover's main colour, which the
-// seed stores with the Book. Mixed in sRGB in 5% steps until the text on them reads at WCAG AA (4.5:1) for any tone.
+// The End card's colours (#73, #392, docs/plan.md "End card look"), from what the seed takes from the Book's Cover.
+import { contrast, hex, luminance, rgb, type Book } from '@books/books';
 
 /** A Book stored before the seed took a tone gets a neutral warm grey. */
 export const FALLBACK_TONE = '#8a8178';
-const PAPER = '#f4efe6'; // warm paper
+/** The label, warm paper for every Book. */
+export const PAPER = '#f7f1e3';
 const DARK = '#1b1b1b';
-const INK = '#1d1d1f'; // heading, as on the rest of the site
-const SECONDARY = '#4a4a4f'; // text and note: darker than the site's grey, as the endpaper is not white
 
-type Rgb = number[];
-const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const hex = (c: Rgb) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 const mix = (a: string, b: string, t: number) => hex(rgb(a).map((v, i) => v + (rgb(b)[i]! - v) * t));
-const luminance = (c: string) => {
-  const [r, g, b] = rgb(c).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-};
 
-/** The WCAG contrast ratio of two `#rrggbb` colours. */
-export function contrast(a: string, b: string) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi! + 0.05) / (lo! + 0.05);
+/** `from` darkened by `start`, and further in 5% steps until it stands `ratio` off the label. */
+function darkened(from: string, start: number, ratio: number) {
+  for (let t = start; t < 1; t += 0.05) if (contrast(PAPER, mix(from, DARK, t)) >= ratio) return mix(from, DARK, t);
+  return DARK;
 }
 
-/** `from` mixed toward `to` by `start`, and further in 5% steps until `ok`. */
-function toward(from: string, to: string, start: number, ok: (c: string) => boolean) {
-  for (let t = start; t < 1; t += 0.05) if (ok(mix(from, to, t))) return mix(from, to, t);
-  return to;
-}
+/** The endpaper's 64px tile, leaves and dots by turns, over the Board's colour. */
+const tile = (ground: string, leaf: string, dot: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><path fill='${leaf}' d='M16 4c9 7 9 17 0 24c-9-7-9-17 0-24M48 36c9 7 9 17 0 24c-9-7-9-17 0-24'/><g fill='${dot}'><circle cx='48' cy='16' r='7'/><circle cx='16' cy='48' r='7'/></g><path stroke='${ground}' stroke-width='1.5' d='M16 8v18M48 40v18'/></svg>`,
+  )}")`;
 
 /**
- * The End card's custom properties for a Book's tone; `--primary` makes the e-mail button the deep tone. The board is
- * the Cover's exact colour, as round every Page (#208).
+ * The End card's custom properties for a Book's `tone` (the Board is the Cover's exact colour, as round every Page,
+ * #208) and `endpaper` colours; one the Cover has not is made from the tone. `--primary` colours the e-mail button.
  */
-export function endCardColours(cover = FALLBACK_TONE) {
-  const tone = mix(cover, FALLBACK_TONE, 0.2); // muted, so a loud Cover does not make a loud card
-  // the button: the tone deepened, further where its white label needs it
-  const deep = toward(tone, DARK, 0.2, (c) => contrast('#ffffff', c) >= 4.5);
-  // the endpaper: the tone softened toward warm paper, further where the text needs it
-  const paper = toward(tone, PAPER, 0.78, (c) => contrast(SECONDARY, c) >= 4.5);
+export function endCardColours(tone = FALLBACK_TONE, endpaper: Book['endpaper'] = {}) {
+  const light = luminance(tone) > 0.3;
+  const other = light ? DARK : PAPER;
+  const leaf = endpaper.leaf ?? mix(tone, other, 0.35);
+  // all the text, and the button under its white label: a light tone darkened this far is a mere grey, the leaf's is not
+  const ink = darkened(light ? leaf : tone, 0.4, 7);
   return {
-    '--end-board': cover,
-    '--end-paper': framed(paper, cover),
-    '--end-ink': INK,
-    '--end-secondary': SECONDARY,
-    '--primary': deep,
+    '--end-board': tone,
+    '--end-pattern': tile(tone, leaf, endpaper.dot ?? mix(tone, other, 0.6)),
+    '--end-paper': PAPER,
+    '--end-line': darkened(tone, 0, 1.5), // the Board's colour; a light Board's darkened until the line shows
+    '--end-ink': ink,
+    '--primary': ink,
   };
-}
-
-/**
- * `paper`, lightened as little as needed to stand off the board as a frame, or where no white is light enough (a light
- * board), darkened; its text still readable. Lightened first: a grey endpaper looks dull.
- */
-function framed(paper: string, board: string) {
-  const ok = (c: string) => contrast(board, c) >= 1.25 && contrast(SECONDARY, c) >= 4.5;
-  for (const to of ['#ffffff', DARK])
-    for (let t = 0; t <= 1; t += 0.05) if (ok(mix(paper, to, t))) return mix(paper, to, t);
-  return paper;
 }

@@ -269,11 +269,15 @@
       ],
       "previewCount": 4,
       "shelfOrder": 0,
-      "updatedAt": "2026-12-22T14:00:57.968Z",
+      "updatedAt": "2026-12-23T11:58:02.214Z",
       "tone": "#185888",
       "spine": {
         "colour": "#d9a441",
         "width": 0.14
+      },
+      "endpaper": {
+        "leaf": "#5184a6",
+        "dot": "#7ca3bc"
       }
     },
     {
@@ -506,8 +510,12 @@
       ],
       "previewCount": 4,
       "shelfOrder": 2,
-      "updatedAt": "2026-12-22T14:00:57.968Z",
-      "tone": "#deca87"
+      "updatedAt": "2026-12-23T11:58:02.214Z",
+      "tone": "#deca87",
+      "endpaper": {
+        "leaf": "#c2ab78",
+        "dot": "#a28f64"
+      }
     },
     {
       "id": "b2",
@@ -738,11 +746,14 @@
       ],
       "previewCount": 4,
       "shelfOrder": 1,
-      "updatedAt": "2026-12-22T14:00:57.968Z",
+      "updatedAt": "2026-12-23T11:58:02.214Z",
       "tone": "#688848",
       "spine": {
         "colour": "#c4572a",
         "width": 0.14
+      },
+      "endpaper": {
+        "leaf": "#516b3c"
       }
     }
   ]

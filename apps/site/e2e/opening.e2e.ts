@@ -242,6 +242,13 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
   const contexts = await page.evaluate(() => (window as unknown as { contexts: number[] }).contexts);
   const turnAt = await turnStart(page);
   expect(contexts.filter((t) => t >= run.startedAt && t <= run.finishedAt!)).toEqual([]);
+  // the End card's font loads once the Book is open, not on the Shelf nor during the Opening (#392)
+  const fonts = () =>
+    page.evaluate(() =>
+      performance.getEntriesByType('resource').flatMap((e) => (e.name.endsWith('.woff2') ? [e.startTime] : [])),
+    );
+  await expect.poll(async () => (await fonts()).length).toBeGreaterThan(0);
+  expect(Math.min(...(await fonts()))).toBeGreaterThan(turnAt);
   // no still moment between the grow and the Turn: the curl started during the Opening, with its Pages in by its end.
   // a few frames (frameBudget)
   expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);

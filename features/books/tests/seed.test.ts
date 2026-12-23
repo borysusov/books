@@ -122,6 +122,28 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     expect(two!.spine).toBeUndefined();
   });
 
+  it("takes the endpaper's leaf and dot from the Cover, not from its spine band; a Cover in one colour has neither (#392)", async () => {
+    const block = (width: number, height: number, background: string) => ({
+      create: { width, height, channels: 3 as const, background },
+    });
+    const cover = await sharp(block(300, 400, '#184858'))
+      .composite([
+        { input: block(45, 400, '#ec5a1c'), left: 0, top: 0 }, // the band
+        { input: block(100, 100, '#6e97b7'), left: 100, top: 50 }, // a middle tone
+        { input: block(60, 60, '#1b1b1b'), left: 220, top: 50 },
+        { input: block(40, 40, '#f7bba5'), left: 100, top: 250 }, // light and vivid
+        { input: block(60, 60, '#ffffff'), left: 200, top: 250 },
+      ])
+      .png()
+      .toBuffer();
+    await bookFolder('book-one', details(), { '001.png': cover });
+    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '001.png': await png(200) });
+    await seed(originals, store);
+    const [one, two] = (await readPublished(folderStorage(join(store, 'content')))).books;
+    expect(one!.endpaper).toEqual({ leaf: '#6e97b7', dot: '#f7bba5' });
+    expect(two!.endpaper).toEqual({});
+  });
+
   describe('Paper tint (#247): multiplied into every Web copy, so white reads as the tint and black stays black', () => {
     const TINT = '#f4eee2';
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

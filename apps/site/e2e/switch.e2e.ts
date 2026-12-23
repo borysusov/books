@@ -603,7 +603,9 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
           const face = document.querySelector('.cube [data-face=to] .cube-page');
           if (face) {
             cube = [...face.children].map((c) => box(c.getBoundingClientRect()));
-            end = !!face.querySelector('.end-card');
+            const label = face.querySelector('.end-label');
+            end = !!label;
+            if (label) cube.push(box(label.getBoundingClientRect())); // the End card's label (#392)
             seeThrough = !!face.querySelector('.see-through img');
           }
           const view = [...document.querySelectorAll('.book-view')].find((v) =>
@@ -613,7 +615,9 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
             const p = box(view.querySelector('.end-card')!.parentElement!.getBoundingClientRect());
             const c = view.getBoundingClientRect();
             const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;
-            return done({ cube, end, seeThrough, viewer: spread ? [{ ...p, x: p.x - p.w }, p] : [p] });
+            const viewer = spread ? [{ ...p, x: p.x - p.w }, p] : [p];
+            if (end) viewer.push(box(view.querySelector('.end-label')!.getBoundingClientRect()));
+            return done({ cube, end, seeThrough, viewer });
           }
           if (performance.now() - t0 > 20_000) return fail(new Error('no swap'));
           requestAnimationFrame(frame);

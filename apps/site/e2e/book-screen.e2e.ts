@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
+import ru from '../messages/ru.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { DEFAULTS } from '@books/page-curl';
@@ -171,6 +172,62 @@ test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by
   await expect(mail).toHaveAttribute('data-clicked');
 });
 
+for (const [name, path, viewport, view] of [
+  ['a portrait Book on a phone', one, sizes.phone, 'page'],
+  ['a landscape Book on a phone on its side', three, sizes.landscape, 'page'],
+  ['a landscape Book on a desktop', three, sizes.desktop, 'spread'],
+] as const)
+  test(`the End card's label fits its endpaper, and the still image under it is the same picture: ${name} (#392)`, async ({
+    page,
+  }) => {
+    await open(page, path, viewport);
+    const turns = steps(path, view) - 1;
+    await turn(page, 1, turns);
+    await expect(page.locator('.end-card')).toHaveCSS('font-family', /Literata/); // in before the End card shows
+    for (let i = 2; i <= turns; i++) await turn(page, i, turns);
+    const p = await pageBox(page);
+    const label = (await page.locator('.end-card .end-label').boundingBox())!;
+    expect(label.width).toBeLessThanOrEqual(0.8 * p.width);
+    // the Russian heading has the longest word: it stays inside the label's padding
+    const over = await page.locator('.end-card h2').evaluate((h2, title) => {
+      const was = h2.textContent;
+      h2.textContent = title;
+      const { paddingInline, width } = getComputedStyle(h2.parentElement!);
+      const over = h2.getBoundingClientRect().width - (parseFloat(width) - 2 * parseFloat(paddingInline));
+      h2.textContent = was;
+      return over;
+    }, ru.Book.endTitle);
+    expect(over).toBeLessThan(0.5); // a heading on several lines fills the column, give or take rounding
+    // its paper goes 7px past its box
+    expect(label.y - 7).toBeGreaterThanOrEqual(p.y);
+    expect(label.y + label.height + 7).toBeLessThanOrEqual(p.y + p.height);
+    const live = await pixels(page, p);
+    await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
+    const still = (await pixels(page, p)).flat();
+    const differ = live.flat().filter((c, i) => c.some((v, ch) => Math.abs(v - still[i]![ch]!) > 0.02));
+    expect(differ.length).toBe(0);
+  });
+
+test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392)', async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/*.woff2', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, one);
+  const turns = steps(one) - 1;
+  for (let i = 1; i <= turns; i++) await turn(page, i, turns);
+  release();
+  const loaded = () => page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').length);
+  await expect.poll(loaded).toBe(3); // Latin, Polish and Cyrillic letters
+  await expect(page.locator('.end-card')).not.toHaveCSS('font-family', /Literata/);
+  await prev(page).click();
+  await expect(page.locator('.end-card')).toHaveCSS('font-family', /Literata/);
+});
+
 const toneOf = (slug: string) => stored(slug).tone;
 
 for (const [name, path, slug, viewport, size] of [
@@ -320,14 +377,14 @@ for (const dpr of [1, 1.25, 2]) {
     });
     await open(page, two, sizes.desktop);
     const hex = endCardColours(toneOf('placeholder-two'))['--end-board'];
-    const check = async (at: string, spine = true) => {
+    const check = async (at: string) => {
       const e = await spreadEdges(page, hex);
       expect(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
-      if (spine) expect(e.seam, `${at}: ${JSON.stringify(e)}`).toBeLessThan(0.01);
+      expect(e.seam, `${at}: ${JSON.stringify(e)}`).toBeLessThan(0.01);
     };
     const turns = steps(two) - 1;
     for (let i = 1; i <= turns; i++) {
-      await turn(page, i, turns); // the Spreads, then the End card (a Page against the card: an edge of its own)
+      await turn(page, i, turns); // the Spreads, then the End card
       if (i === 1) {
         // the spine and the Board round it, for the PR's before/after
         const p = await pageBox(page);
@@ -336,7 +393,8 @@ for (const dpr of [1, 1.25, 2]) {
           clip: { x: p.x - 24, y: p.y - 24, width: 48, height: 72 },
         });
       }
-      await check(`Turn ${i}`, i < turns);
+      // the endpaper has the Board's own colour (#392): no edge to measure between them
+      if (i < turns) await check(`Turn ${i}`);
     }
     // an animated Turn back, once it has landed: the still image is shown again under the canvas
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -691,18 +749,10 @@ test('the Book info is a box in the middle of the Screen over a white veil: the 
 });
 
 for (const locale of ['ru', 'be', 'pl', 'en'])
-  test(`${locale}: the Book info loads its font only when asked for, opens with it in, and splits no word (#389)`, async ({
-    page,
-  }) => {
-    const fonts: string[] = [];
-    page.on('request', (r) => r.resourceType() === 'font' && fonts.push(r.url()));
+  test(`${locale}: the Book info opens with its font in, and splits no word (#389)`, async ({ page }) => {
     await page.setViewportSize(sizes.phone);
     await page.goto(`/${locale}`);
     await hydrated(page);
-    await page.locator('.shelf a').first().click(); // the Opening
-    await expect(counter(page)).toContainText('2 /', { timeout: 15_000 });
-    expect(fonts).toEqual([]);
-    await page.goBack();
     // the frame the box is first there: its font is in, so nothing changes in sight
     await page.evaluate(() => {
       new MutationObserver((_, seen) => {
