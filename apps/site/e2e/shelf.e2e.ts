@@ -240,7 +240,9 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
     await page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
     await expect(page.locator('html[data-rehearsal]')).toHaveCount(0);
     const after = await page.screenshot({ animations: 'allow' });
-    // how far any pixel is from the Shelf's own, of 255
+    // how much any patch or line of 25 px changes, on average over its pixels, of 255. Not a lone pixel: Chrome draws a Cover's
+    // round corner in either of two ways each time it paints it, 4 pixels up to 21 apart (#413). The test runs at 1x: at
+    // an emulated 2x the pictures of a View Transition are taken at 1x and look soft, as they do not on a real 2x screen.
     const far = await page.evaluate(
       async (shots) => {
         const [a, b] = await Promise.all(
@@ -250,14 +252,34 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
             await img.decode();
             const canvas = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
             canvas.drawImage(img, 0, 0);
-            return canvas.getImageData(0, 0, img.width, img.height).data;
+            return canvas.getImageData(0, 0, img.width, img.height);
           }),
         );
-        return a!.reduce((most, v, i) => Math.max(most, Math.abs(v - b![i]!)), 0);
+        const { width, height } = a!;
+        let most = 0;
+        // 25 px each: a square, and a piece of a line across and down
+        for (const [w, h] of [
+          [5, 5],
+          [25, 1],
+          [1, 25],
+        ] as const)
+          for (let channel = 0; channel < 3; channel++)
+            for (let y = 0; y <= height - h; y++)
+              for (let x = 0; x <= width - w; x++) {
+                let sum = 0;
+                for (let i = 0; i < w * h; i++) {
+                  const at = ((y + Math.floor(i / w)) * width + x + (i % w)) * 4 + channel;
+                  sum += Math.abs(a!.data[at]! - b!.data[at]!);
+                }
+                most = Math.max(most, sum / (w * h));
+              }
+        return most;
       },
       [during.toString('base64'), after.toString('base64')],
     );
-    expect(far).toBeLessThanOrEqual(8);
+    // twice the larger measurement (ADR-0009): 3.3 on the Mac's GPU with the real Books, 3 in CI's software drawing. A
+    // rehearsal broken on purpose is 11 or more
+    expect(far).toBeLessThanOrEqual(7);
   });
 
 test('the Covers wait in the page’s own HTML, and no Cover’s shadow fades in while it loads (#395)', async ({
@@ -475,6 +497,7 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
       await page.setViewportSize(viewport);
       await page.goto(`/${locale}`);
       await hydrated(page);
+      await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up: a rising ⓘ is still too low
       const title = page.locator('.shelf-title a').first();
       await title.evaluate((a) => (a.textContent = 'A long placeholder Title '.repeat(8)));
       expect(await title.evaluate((a) => a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow)).toBe(
