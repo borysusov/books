@@ -848,13 +848,15 @@ for (const [width, height] of [
     test.slow(); // animated Switches in CI's software WebGL
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    /** The counter at step `n`, from its first digit: "12 / 12" (the End card on a phone) also contains "2 / 12". */
+    const at = (n: number) => new RegExp(`^${n} / ${sheets + 1}`);
     await open(page, two);
     const wide = width > height; // Spreads on a wide screen, Pages on a phone
     const sheets = steps(two, wide ? 'spread' : 'page') - 1;
     // one at a time: a key during a Turn is dropped
     for (let i = 2; i <= sheets; i++) {
       await page.keyboard.press('ArrowRight');
-      await expect(counter(page)).toContainText(`${i} / ${sheets + 1}`, { timeout: 20_000 });
+      await expect(counter(page)).toHaveText(at(i), { timeout: 20_000 });
     }
     await page.keyboard.press('ArrowRight');
     const atEnd = () =>
@@ -865,7 +867,7 @@ for (const [width, height] of [
     await page.keyboard.press('ArrowDown');
     await landed(page);
     // left at the End card, so the closed Book arrives open (#390)
-    await expect(counter(page)).toContainText(`2 / ${sheets + 1}`, { timeout: 20_000 });
+    await expect(counter(page)).toHaveText(at(2), { timeout: 20_000 });
 
     // onto the End card, by wheel
     const s = await expectSeamlessSwap(page, () => trackpad(page, -30), true);
@@ -873,17 +875,17 @@ for (const [width, height] of [
     await atEnd();
     // onto a Page, by swipe
     await expectSeamlessSwap(page, () => swipe(page, 0.8, 0.3), false);
-    await expect(counter(page)).toContainText(`2 / ${sheets + 1}`, { timeout: 20_000 });
+    await expect(counter(page)).toHaveText(at(2), { timeout: 20_000 });
     // onto the End card, by Book dot
     // on a phone the dots are there for screen readers only (#211)
     await expectSeamlessSwap(page, () => dots(page).nth(1).dispatchEvent('click'), true);
     await atEnd();
     // onto a Spread (a Page on a phone) in the middle of the Book
     await page.keyboard.press('ArrowLeft');
-    await expect(counter(page)).toContainText(`${sheets} / ${sheets + 1}`, { timeout: 20_000 });
+    await expect(counter(page)).toHaveText(at(sheets), { timeout: 20_000 });
     await page.keyboard.press('ArrowDown');
     await landed(page);
-    await expect(counter(page)).toContainText(`2 / ${sheets + 1}`);
+    await expect(counter(page)).toHaveText(at(2));
     await expectSeamlessSwap(page, () => trackpad(page, -30), false);
   });
 }
