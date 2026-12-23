@@ -94,7 +94,7 @@ test('on a phone only the screen cuts the peeking Cover, and the page does not s
 // where the first Cover stood and how wide each was before the Shelf reached the screen's edges (#411)
 for (const [size, viewport, left, widths] of [
   ['phone', phone, 28, [292.5, 292.5, 292.5]],
-  ['desktop', desktop, 44, [382.4, 379.99, 397.33]],
+  ['desktop', desktop, 48.4, [378, 375.7, 397.33]], // a little smaller since the Title row grew (#428)
 ] as const)
   test(`${size}: the first Cover's place and every Cover's size`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -531,6 +531,98 @@ for (const [size, viewport] of Object.entries({ phone, desktop }))
     await hydrated(page);
     await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
     await page.screenshot({ path: `screenshots/shelf-${size}.png` });
+  });
+
+// #428: ⓘ's press area reached 4 px over the Cover, so a tap there opened the Book info, and 8 px over the Title's end
+for (const locale of ['ru', 'be', 'pl', 'en'])
+  test(`${locale}: at every size the Title and ⓘ stand clear of the Cover and of each other, and the home screen does not scroll`, async ({
+    page,
+  }) => {
+    await page.goto(`/${locale}`);
+    await hydrated(page);
+    await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
+    const books = page.locator('.shelf li');
+    for (const [width, height] of [
+      [320, 568],
+      [390, 664],
+      [390, 844],
+      [844, 390],
+      [1280, 800],
+      [1366, 650],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const at = `${width}×${height}`;
+      expect(
+        await page.evaluate(() =>
+          [document.documentElement, ...document.querySelectorAll('.home, .shelf')].map(
+            (el) => el.scrollHeight - el.clientHeight,
+          ),
+        ),
+        at,
+      ).toEqual([0, 0, 0]);
+      for (const book of await books.all()) {
+        await book.getByRole('button').scrollIntoViewIfNeeded();
+        await page.keyboard.press('Shift'); // the keyboard in use, so a focus shows its ring
+        await book.getByRole('button').focus();
+        // the ring fades in: read once nothing on the button moves
+        await expect
+          .poll(() => book.getByRole('button').evaluate((b) => b.getAnimations({ subtree: true }).length))
+          .toBe(0);
+        const seen = await book.evaluate((li) => {
+          const rect = (e: Element | Range) => e.getBoundingClientRect().toJSON() as DOMRect;
+          const link = li.querySelector('.shelf-title a')!;
+          const button = li.querySelector('button')!;
+          const text = document.createRange();
+          text.selectNodeContents(link);
+          // how far a focus ring, a shadow with no blur, reaches past its element
+          const ring = (e: Element) => {
+            const spreads = getComputedStyle(e).boxShadow.matchAll(/0px 0px 0px ([\d.]+)px/g);
+            return Math.max(0, ...[...spreads].map((m) => Number(m[1])));
+          };
+          const cover = rect(li.querySelector('picture')!);
+          // what a tap finds along the Cover's bottom edge and across it
+          const taps = [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((x) =>
+            [0.02, 0.5, 0.98, 1 - 1 / cover.height].map((y) => [
+              cover.left + cover.width * x,
+              cover.top + cover.height * y,
+            ]),
+          );
+          return {
+            cover,
+            title: rect(link),
+            text: rect(text),
+            button: { ...rect(button), ring: ring(button) },
+            icon: { ...rect(button.querySelector('svg')!), ring: ring(button.querySelector('svg')!) },
+            shelf: rect(li.closest('.shelf')!),
+            next: li.nextElementSibling && rect(li.nextElementSibling.querySelector('.shelf-title a')!),
+            missed: taps
+              .filter(([x]) => x! >= 0 && x! < innerWidth) // a Cover may peek
+              .filter(([x, y]) => !li.querySelector('a')!.contains(document.elementFromPoint(x!, y!))),
+          };
+        });
+        const { cover, title, text, button, icon, shelf, next } = seen;
+        expect(seen.missed, at).toEqual([]);
+        expect(Math.min(button.width, button.height), at).toBeGreaterThanOrEqual(44);
+        expect(title.top - cover.bottom, at).toBeCloseTo(16, 0);
+        expect(icon.width, at).toBe(20);
+        expect(icon.ring, at).toBeGreaterThan(0); // the ring is there
+        const textEnd = Math.min(title.right, text.right); // a cut Title ends where its box does
+        for (const area of [button, icon]) {
+          expect(area.top - area.ring, at).toBeGreaterThan(cover.bottom);
+          expect(area.left - area.ring, at).toBeGreaterThanOrEqual(textEnd);
+          expect(area.bottom + area.ring, at).toBeLessThanOrEqual(shelf.bottom);
+        }
+        // room for a few letters before the ellipsis: a phone on its side left 9 px, half a letter
+        expect(title.width, at).toBeGreaterThanOrEqual(Math.min(text.width, 64) - 0.5);
+        // whole, or cut by its ellipsis: never by its height, nor by the Shelf's edge
+        expect(text.height, at).toBeLessThanOrEqual(title.height + 0.5);
+        expect(title.bottom, at).toBeLessThanOrEqual(shelf.bottom);
+        // the row, wider than its Cover on a phone on its side, ends inside the screen and before the next Title
+        expect(title.left, at).toBeGreaterThanOrEqual(0);
+        expect(button.right, at).toBeLessThanOrEqual(Math.min(width, next?.left ?? width));
+      }
+    }
   });
 
 test('a click on a Title opens its Book screen', async ({ page }) => {

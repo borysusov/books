@@ -346,7 +346,7 @@
    * `sizes` in Shelf.tsx follows these widths.
    */
   .shelf {
-    --tall: min(60dvh, 100cqh - 2.25rem);
+    --tall: min(60dvh, 100cqh - 2.75rem);
     container-type: size;
     grid-row: 3; /* the room left, also without a site title or intro */
     display: grid;
@@ -354,7 +354,8 @@
     align-content: center;
     align-items: center;
     justify-content: safe center; /* safe: an overflowing row starts at the left edge, scrollable */
-    gap: 1rem;
+    --gap: 1rem;
+    gap: var(--gap);
     --room-left: calc(var(--side-left) + 0.75rem);
     --room-right: calc(var(--side-right) + 0.75rem);
     margin: 0 calc(-1 * var(--side-right)) 0 calc(-1 * var(--side-left));
@@ -366,7 +367,7 @@
   }
 
   .shelf li {
-    width: min(var(--tall) * var(--aspect), (100cqw - 2rem) / 3);
+    width: min(var(--tall) * var(--aspect), (100cqw - 2 * var(--gap)) / 3);
     scroll-snap-align: start;
   }
 
@@ -385,15 +386,27 @@
 
   /*
    * the printed Title on one line, ellipsis, then ⓘ right after it, never cut off: only the Title gives way (#259).
-   * Centred under the Cover (#292): the ⓘ button's box ends 0.875rem past its icon, so the same room on the left
+   * Centred under the Cover (#292): the ⓘ button's box ends 1.25rem past its icon, so the same room on the left
    * centres what shows, the Title to the icon; a cut Title then stands as far in from the left as the icon from the right.
    */
   .shelf-title {
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-top: 0.5rem;
-    padding-inline-start: 0.875rem;
+    margin-top: 1rem; /* clear of the darkest part of the Cover's shadow (#428) */
+    padding-inline-start: 1.25rem;
+  }
+
+  /* a phone on its side: the Covers are narrower than their Titles, so they stand further apart and a Title runs past its
+     Cover on both sides, short of the next one's (#428) */
+  @media (orientation: landscape) and (max-height: 499.98px) {
+    .shelf {
+      --gap: 5.75rem;
+    }
+
+    .shelf-title {
+      margin-inline: -2.75rem;
+    }
   }
 
   .shelf-title a {
@@ -403,15 +416,18 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: 0.875rem;
+    font-size: 1rem;
+    line-height: 1.25;
     color: inherit;
     text-decoration: none;
   }
 
-  /* a 44 px touch target that takes no more room than the Title's line, its icon close after the Title (so no fill on hover: it would cover the Title's end) */
+  /*
+   * a 44 px touch target that takes no more room than the Title's line and stops short of the Cover. It starts where
+   * the Title ends, its icon at that side of it, so it is close after the Title yet covers none of it (#428).
+   */
   .shelf-title button {
     margin-block: -0.75rem;
-    margin-inline-start: -0.5rem;
   }
 
   /* the Cover on the Shelf: an object (.cover-picture) with a soft shadow */

@@ -53,7 +53,9 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
                 <BookInfo
                   book={{ slug, title, language, titleTranslation, description }}
                   edit={edit}
-                  className="text-muted-foreground hover:bg-transparent aria-expanded:bg-transparent [&_svg]:size-4"
+                  // the icon 4 px after the Title, at the start of its press area; the focus ring goes round the icon, as
+                  // round the whole area it would touch the Title (#428)
+                  className="justify-start pl-[3px] text-muted-foreground hover:bg-transparent focus-visible:border-transparent focus-visible:ring-0 aria-expanded:bg-transparent [&_svg]:size-5 [&_svg]:rounded-full focus-visible:[&_svg]:ring-3 focus-visible:[&_svg]:ring-ring/50"
                 />
               </div>
             </li>
