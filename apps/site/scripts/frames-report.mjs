@@ -74,7 +74,7 @@ export function report(before, after, { base, head }) {
       rows: motionRows(before.motions?.[motion], after.motions?.[motion]),
     })),
     {
-      title: `Switch cube: ArrowDown down the Shelf, then ArrowUp back; rAF gaps over ${FRAMES} frames, ${RUNS} runs per pair`,
+      title: `Switch cube: ArrowDown round the Shelf, then ArrowUp back; rAF gaps over ${FRAMES} frames, ${RUNS} runs per pair`,
       rows: cubeRows(before.cubes, after.cubes),
     },
     {
