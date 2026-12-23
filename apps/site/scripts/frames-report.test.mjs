@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reloaded, report } from './frames-report.mjs';
+import { FRAMES, firstVisits, reloaded, report, RUNS } from './frames-report.mjs';
 
 // `pnpm frames:check` (#356): `report(before, after, { base, head })` pairs main's runs (`before`) with the branch's
 // (`after`) in every section (the motions, the Switch cube, the Switch settle) and returns the lines to print and the
@@ -142,4 +142,66 @@ describe('report', () => {
     before.cold['desktop tap 0.5 s'].warm = [reloaded(), run(), run()];
     expect(report(before, side(), LABELS).lines.join('\n')).not.toContain('throttled or busy');
   });
+});
+
+describe('firstVisits', () => {
+  const visit = (longest, stalls, rise) => ({ longest, stalls, rise });
+  const smooth = () => visit(17, 0, 72);
+  const visits = (cold, warm = cold.map(smooth)) => ({ 'phone   tap 0.5 s': { cold, warm } });
+  /** The lines of the first or second visits of one build. */
+  const part = (lines, build, name) => {
+    const at = lines.findIndex((l) => l.includes(build) && l.includes(name));
+    return lines.slice(at, at + 5).join('\n');
+  };
+
+  it('prints every run and the counts of the bad ones, per build, for the first and the second visit (#421)', () => {
+    const before = visits([smooth(), visit(100, 1, 72), visit(26, 2, 10), visit(25, 0, 11)]);
+    const after = visits(
+      [visit(99, 1, 72), reloaded(), visit(120, 3, 2), smooth()],
+      [smooth(), smooth(), visit(33, 1, 72), smooth()],
+    );
+    const { lines, exitCode } = firstVisits(before, after, LABELS);
+    expect(exitCode).toBe(0);
+
+    const main = part(lines, 'main0001', 'first visit');
+    expect(main).toMatch(/longest ms +17 100 26 25\n/);
+    expect(main).toMatch(/frames > 25 ms +0 1 2 0\n/);
+    expect(main).toMatch(/rise in frames +72 72 10 11\n/);
+    expect(main).toContain('a frame of 100 ms or more: 1 of 4');
+    expect(main).toContain('any frame > 25 ms: 2 of 4');
+    expect(main).toContain('rise in 10 frames or fewer: 1 of 4');
+
+    const branch = part(lines, 'branch01', 'first visit');
+    expect(branch).toMatch(/longest ms +99 reload 120 17\n/);
+    expect(branch).toContain('a frame of 100 ms or more: 2 of 4');
+    expect(branch).toContain('any frame > 25 ms: 3 of 4');
+    expect(branch).toContain('rise in 10 frames or fewer: 2 of 4');
+    expect(branch).toContain('reloaded: 1 of 4');
+
+    expect(part(lines, 'main0001', 'second visit')).toContain('any frame > 25 ms: 0 of 4');
+    expect(part(lines, 'branch01', 'second visit')).toContain('any frame > 25 ms: 1 of 4');
+  });
+
+  it('marks a regression by the same rules as the usual three runs (#421)', () => {
+    const good = visits([smooth(), smooth(), smooth()]);
+    const slow = visits([visit(60, 1, 72), visit(60, 1, 72), smooth()]);
+    expect(firstVisits(good, slow, LABELS).lines.join('\n')).toMatch(/← worse(?! than)/);
+    expect(firstVisits(good, good, LABELS).lines.join('\n')).not.toContain('←');
+  });
+
+  it('counts nothing when main’s second visits show a throttled or busy Mac (#421)', () => {
+    const busy = visits([smooth()], [visit(34, 59, 72)]);
+    const { lines, exitCode } = firstVisits(busy, visits([smooth()]), LABELS);
+    expect(exitCode).toBe(1);
+    expect(lines.join('\n')).toContain('throttled or busy');
+  });
+
+  it('prints numbers only: nothing else a run may carry (#421)', () => {
+    const named = visits([{ ...smooth(), path: '/books/a-real-slug', title: 'A real Title' }]);
+    expect(firstVisits(named, named, LABELS).lines.join('\n')).not.toMatch(/a-real-slug|A real Title/);
+  });
+});
+
+it('keeps the usual check at 3 runs of 60 frames (ADR-0009)', () => {
+  expect([RUNS, FRAMES]).toEqual([3, 60]);
 });
