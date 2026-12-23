@@ -147,6 +147,7 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
     });
     const covers = [cover(40, first), cover(500, second)];
     holdRise({
+      setAttribute: (k: string) => waits.add(k),
       removeAttribute: (k: string) => waits.delete(k),
       querySelectorAll: () => covers,
     } as unknown as Element);
@@ -157,6 +158,7 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
     const s = shelf();
     s.first.resolve();
     await tick();
+    await vi.advanceTimersByTimeAsync(1900);
     expect(s.held()).toBe(true); // the GPU may still be building what it needs to draw them
     s.draw();
     expect(s.held()).toBe(false);
@@ -179,5 +181,9 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
     const slow = shelf();
     await vi.advanceTimersByTimeAsync(1000);
     expect(slow.held()).toBe(false);
+    const undrawn = shelf();
+    undrawn.first.resolve();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(undrawn.held()).toBe(false);
   });
 });

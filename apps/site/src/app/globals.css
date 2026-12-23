@@ -442,12 +442,16 @@
       animation: shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards;
     }
 
-    /* until the Covers' pictures are in, a second at most (shelf-early.ts `holdRise`, #384). The page's HTML starts with
-       `data-wait`; if the script that takes it away never runs, the second animation shows them after 1.5 s (#395) */
+    /* until the Covers are drawn (shelf-early.ts `holdRise`, #384); the page's HTML starts with `data-wait` */
     .shelf[data-rise][data-wait] li {
+      animation-play-state: paused;
+    }
+
+    /* the script never came (`data-wait` still as in the HTML): all is shown after 3 s, with no rise (#395) */
+    .shelf[data-rise][data-wait=''] li {
       animation:
         shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards paused,
-        shelf-anyway 0s 1.5s forwards;
+        shelf-anyway 0s 3s forwards;
     }
 
     /* the title and the rest of the home screen come with the Covers, not before them; and nothing of a Cover is drawn
@@ -455,7 +459,11 @@
     .home:has(> .shelf[data-rise][data-wait]) > :not(.shelf, .edit-bar),
     .shelf[data-rise][data-wait] li:not([data-drawn]) picture {
       visibility: hidden;
-      animation: seen-anyway 0s 1.5s forwards;
+    }
+
+    .home:has(> .shelf[data-rise][data-wait='']) > :not(.shelf, .edit-bar),
+    .shelf[data-rise][data-wait=''] picture {
+      animation: seen-anyway 0s 3s forwards;
     }
 
     /* the placeholder's live blur would cost it more programs, for nothing seen */

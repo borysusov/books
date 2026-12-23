@@ -225,7 +225,7 @@ test('the home screen’s text comes with the Covers, not before them, on a firs
     await held;
     await route.continue();
   });
-  // what shows at the moment the wait ends
+  // what shows at the moment the wait ends, and before it
   await page.addInitScript(() => {
     const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
     new MutationObserver(() => {
@@ -238,7 +238,7 @@ test('the home screen’s text comes with the Covers, not before them, on a firs
   release();
   await expect(page.locator('.home > h1')).toBeVisible();
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-  expect([...new Set(seen)]).toEqual(['false visible']);
+  expect([...new Set(seen)]).toEqual(['true hidden', 'false visible']);
 });
 
 test.describe('nothing leaves the home screen blank (#384)', () => {
@@ -271,7 +271,7 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     const list = page.getByRole('list', { name: 'Shelf' });
     await expect(list.locator('li').first()).toHaveCSS('opacity', '1');
     await expect(list.locator('picture').first()).toBeVisible();
-    await expect(list).toHaveAttribute('data-wait');
+    await expect(list).toHaveAttribute('data-wait', '');
   });
 
   test('no JavaScript', async ({ browser }) => {
