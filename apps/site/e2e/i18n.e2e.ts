@@ -27,7 +27,9 @@ test('the home screen and its tab title show the site title, intro, © line and 
   for (const [locale, [title, intro, copyright, podcasts]] of Object.entries(text)) {
     await page.goto(`/${locale}`);
     await expect(page).toHaveTitle(title!);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title!);
+    // the logo stands in its place: the site title is what a screen reader says for it (#408)
+    await expect(page.getByRole('heading', { level: 1 }).getByRole('img')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(title!);
     await expect(page.getByText(intro!)).toBeVisible();
     await expect(page.getByText(copyright!)).toBeVisible();
     // the placeholder URL from features/books/scripts/placeholders.ts, in a new tab

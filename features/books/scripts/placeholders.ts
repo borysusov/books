@@ -109,13 +109,17 @@ for (const [i, book] of BOOKS.entries()) {
     await writeFile(join(dir, 'pages', `placeholder-${String(n).padStart(2, '0')}.svg`), svg);
   }
 }
-// placeholder Podcasts and Instagram link URLs, so the links show in development and e2e; the real ones are never in this repo (#115)
+// a placeholder logo, ~3.6 times as wide as tall like the real one: shapes, no letters, as the site title is its text alternative
+const LOGO =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 100" fill="none" stroke="#1d1d1f" stroke-width="8"><path d="M10 10h80v80h-80zM190 90l45-80 45 80z"/><circle cx="140" cy="50" r="40"/><circle cx="315" cy="50" r="40"/></svg>';
+// placeholder Podcasts and Instagram link URLs and logo, so they show in development and e2e; the real ones are never in this repo (#115, #408)
 await writeFile(
   join(originalsDir, 'site.json'),
   JSON.stringify(
     siteJsonSchema.parse({
       podcastsUrl: 'https://example.com/podcasts',
       instagramUrl: 'https://example.com/instagram',
+      logo: `data:image/svg+xml,${encodeURIComponent(LOGO)}`,
     }),
     null,
     2,
