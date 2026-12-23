@@ -41,10 +41,15 @@ describe('contrast', () => {
     ['muted-foreground', 'muted'],
     ['accent-foreground', 'accent'], // focused menu item
     ['destructive', 'background'],
+    ['success', 'background'],
     ['destructive', 'secondary'], // destructive button
     ['destructive', 'accent'], // focused destructive menu item
   ])('--%s on --%s is at least 4.5:1', (text, background) => {
     expect(contrast(token(text), token(background))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test.each(['control', 'primary', 'ring'])('--%s, a control, on --background is at least 3:1', (control) => {
+    expect(contrast(token(control), token('background'))).toBeGreaterThanOrEqual(3);
   });
 });
 

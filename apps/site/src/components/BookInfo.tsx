@@ -9,7 +9,7 @@ import { ownerLocale } from '../i18n/routing';
 import { literata, loadLiterata } from '../literata';
 
 /**
- * ⓘ and the Book info it opens in the middle of the Screen, over a white veil: the printed Title (in the Book language, ADR-0005), the Translated
+ * ⓘ and the Book info it opens in the middle of the Screen, over a veil in the site's colour: the printed Title (in the Book language, ADR-0005), the Translated
  * title for the Site language, the Book language, and the description with its fallback, set like a page of a printed
  * book (#389). The box opens once its font is in, else in the system's serif for that opening, so no text changes font in sight. `edit`: the description is edited in place; the Titles show the Owner's latest edit. Without a
  * description to show, and outside Edit mode, there is no ⓘ.

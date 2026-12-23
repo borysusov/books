@@ -63,7 +63,7 @@ A resized, public image of a Cover or Preview Page, made from its Original and s
 _Avoid_: thumbnail, derivative, asset
 
 **Paper tint**:
-A faint paper colour the site lays over a whole Book (its Cover and Pages) so a mostly white Book stands off the white site; the Originals keep their own colours.
+A faint paper colour the site lays over a whole Book (its Cover and Pages) so a mostly white Book stands off the site's background; the Originals keep their own colours.
 _Avoid_: filter, overlay, background
 
 **Title**:
@@ -101,7 +101,7 @@ The Page each Book reopens on when the Visitor Switches away and back, kept in m
 _Avoid_: bookmark, saved position, resume
 
 **Book info**:
-A Book's printed Title, Translated title, Book language and description, shown in a box in the middle of the Screen, over a white veil, when ⓘ is pressed on the Book screen or beside a Book on the Shelf. It isn't a Screen of its own.
+A Book's printed Title, Translated title, Book language and description, shown in a box in the middle of the Screen, over a veil in the site's colour, when ⓘ is pressed on the Book screen or beside a Book on the Shelf. It isn't a Screen of its own.
 _Avoid_: sheet (a Sheet is a leaf of the Book), modal, About
 
 **Widget**:

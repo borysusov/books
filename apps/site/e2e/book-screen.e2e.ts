@@ -44,7 +44,7 @@ const open = async (page: Page, path: string, viewport = sizes.desktop) => {
   await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
 };
 
-/** The open Book info: a box in the middle of the viewport, clear of its edges, over a white veil. */
+/** The open Book info: a box in the middle of the viewport, clear of its edges, over a veil. */
 const expectCentredOverVeil = async (page: Page, viewport: { width: number; height: number }) => {
   const box = (await page.getByRole('dialog').boundingBox())!;
   expect(box.width).toBeLessThan(viewport.width);
@@ -718,7 +718,7 @@ test('ⓘ opens the Book info in the Site language; keys do not Turn while it is
   await expect(info).toBeHidden();
 });
 
-test('the Book info is a box in the middle of the Screen over a white veil: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({
+test('the Book info is a box in the middle of the Screen over a veil: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({
   page,
 }) => {
   await page.setViewportSize(sizes.desktop);
