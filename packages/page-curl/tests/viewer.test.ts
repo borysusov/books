@@ -131,22 +131,22 @@ describe('a new browser: the shaders are ready before a Book is drawn (#384)', (
   it('a viewer opened before that draws nothing, then opens its Book', async () => {
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
     gpu.busy = true;
-    const onFrame = vi.fn();
     const onPageChange = vi.fn();
-    const v = new Viewer({ container: container(), onFrame, onPageChange });
+    const v = new Viewer({ container: container(), onPageChange });
     vi.spyOn(v.textures, 'load').mockImplementation(async () => {
       v.textures.urls = ['p0', 'p1'];
     });
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockReturnValue(null);
+    const drawn = vi.spyOn(v.renderer, 'clearDepth'); // before each Sheet of a drawn frame
     const opening = v.setPages(['p0.webp', 'p1.webp']);
     v.layout();
     await later();
-    expect(onFrame).not.toHaveBeenCalled();
+    expect(drawn).not.toHaveBeenCalled();
     expect(onPageChange).not.toHaveBeenCalled();
     gpu.busy = false;
     await opening;
-    expect(onFrame).toHaveBeenCalled();
+    expect(drawn).toHaveBeenCalled();
     expect(onPageChange).toHaveBeenCalledWith(0);
     vi.stubGlobal('requestAnimationFrame', () => 1);
     v.dispose();

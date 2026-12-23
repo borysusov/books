@@ -6,7 +6,6 @@ dist
 apps/site/content/originals/
 .claude/
 .turbo
-apps/site/public/lab/pages/
 next-env.d.ts
 *.tsbuildinfo
 features/books/.placeholders/

@@ -8,6 +8,7 @@ import {
   localize,
   localizeElement,
   manifestSchema,
+  previewPageLimit,
   type Book,
   type Manifest,
   type PageImage,
@@ -116,6 +117,7 @@ describe('Preview invariant (ADR-0004)', () => {
   const pages = (n: number) => Array.from({ length: n }, (_, i) => image('book-1', `a${i}`));
 
   it('at most 2 × previewCount Pages (a Spread is 2 Pages)', () => {
+    expect(previewPageLimit({ previewCount: 2 })).toBe(4);
     expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(4) }))).success).toBe(true);
     expect(manifestSchema.safeParse(manifest(book({ previewCount: 2, pages: pages(5) }))).success).toBe(false);
     expect(manifestSchema.safeParse(manifest(book({ previewCount: 0, pages: pages(1) }))).success).toBe(false);

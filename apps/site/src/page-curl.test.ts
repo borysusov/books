@@ -1,4 +1,4 @@
-// PageCurl, the curl's React interface, as its hosts (the Book viewer, the lab viewer) use it: it takes and reports
+// PageCurl, the curl's React interface, as its hosts (the Book viewer) use it: it takes and reports
 // Pages shown (0 = the Cover, the page count = the End card), and an "open at" prop jumps it in place (#327).
 // Here rather than in packages/page-curl, as react-dom is the site's. No browser in Node: a small fake DOM, Image and
 // canvas stand in for the browser's, and a WebGL renderer as the viewer's own tests mock it.

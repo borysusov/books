@@ -4,8 +4,8 @@ import { expect, test } from './test';
 // `pnpm e2e:release` only (#365): what the release build leaves out, and every public Screen from its plain files
 test.skip(!process.env.E2E_RELEASE, 'the release build only');
 
-test('the release build has no Edit mode, sign-in, api or lab route', async ({ page }) => {
-  for (const path of ['/en/edit', '/en/edit/books/placeholder-one', '/en/sign-in', '/api/auth/callback', '/lab/viewer'])
+test('the release build has no Edit mode, sign-in or api route', async ({ page }) => {
+  for (const path of ['/en/edit', '/en/edit/books/placeholder-one', '/en/sign-in', '/api/auth/callback'])
     expect((await page.goto(path))?.status(), path).toBe(404);
 });
 

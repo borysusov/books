@@ -1,23 +1,15 @@
 // GLSL for the turning sheet and the pages underneath. The vertex deformation mirrors
-// deformPoint()/localRadius() in math.ts; the fragment shader recomputes d per pixel from the
+// deformPoint() in math.ts; the fragment shader recomputes d per pixel from the
 // flat position (d is linear in it), so shading is exact and shows no mesh facets.
 
 const common = /* glsl */ `
   #define PI 3.141592653589793
   uniform vec2 uP0;      // axis point
   uniform vec2 uN;       // axis normal (towards the lifted part)
-  uniform float uR;      // radius at the grab line
-  uniform float uTaper;  // cone: R varies linearly along the axis
-  uniform vec2 uG;       // grab point
+  uniform float uR;      // the cylinder's radius
   uniform vec2 uSize;    // sheet size (W, H) in sheet coordinates
   uniform float uLift;   // sin(π · turn progress): 0 flat, 1 half turned, 0 fully turned
   uniform float uStiff;  // the Cover, a stiff board: its angle about the spine (boardAngle); < 0 for a Page's curl
-
-  float localR(vec2 v) {
-    if (uTaper == 0.0) return uR;
-    float s = dot(v - uG, vec2(-uN.y, uN.x)) / uSize.y;
-    return uR * max(0.0, 1.0 + uTaper * s);
-  }
 `;
 
 // fragment shaders only
@@ -120,7 +112,7 @@ export const sheetVertex = /* glsl */ `
     vXY = position.xy;
     vec2 v = position.xy;
     float d = dot(v - uP0, uN);
-    float r = localR(v);
+    float r = uR;
     vec3 p = vec3(v, 0.0);
     if (uStiff >= 0.0) {
       p = vec3(v.x * cos(uStiff), v.y, v.x * sin(uStiff));
@@ -172,7 +164,7 @@ export const sheetFragment = /* glsl */ `
     bool coverFront = gl_FrontFacing && uSpine > 0.0;
     float a = inOutline(vXY, coverFront ? uCoverW : uRect.x, coverFront ? uCorner : vec2(0.0, uCorner.y));
     float d = dot(vXY - uP0, uN);
-    float r = localR(vXY);
+    float r = uR;
     float t = uStiff >= 0.0 ? uStiff : d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
     vec3 c;
     float m;
@@ -243,7 +235,7 @@ export const underFragment = /* glsl */ `
     float s = 0.0;
     if (uActive > 0.5) {
       float d = dot(vXY - uP0, uN);
-      float r = localR(vXY);
+      float r = uR;
       s = uStiff >= 0.0 ? boardShadow(vXY.x) : d > 0.0 ? curlShadow(vXY, d, r) : flapShadow(vXY, d, r);
     }
     if (uFrame < 0.5 && !onPage) {

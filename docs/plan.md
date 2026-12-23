@@ -257,7 +257,7 @@ for (const s of [1024, 2048, 4096]) {
 | Cloudflare proxy | `gotopole.by` and `www` are proxied (orange cloud), SSL mode Full (strict): Cloudflare caches JS, CSS and fonts (less Railway egress) and runs the redirect rules. Railway issues its own certificate; if that fails behind the proxy, the proxy goes off for that record. `files.gotopole.by` is the public bucket's R2 custom domain. |
 | Budget | Hosting at most $5/month; the domain and R2 (free tier, 10 GB) are on top. A cold start of a few seconds after a quiet spell is acceptable; about a minute is not. |
 | Host | Railway Hobby ($5 flat, includes $5 of usage), one always-on service in EU West, serverless sleep off. Cloudflare Workers was checked locally on 2026-12-02 and rejected: the OpenNext build fits, but every page hung under Cache Components and sharp is pulled into the runtime; worth a recheck once OpenNext supports Cache Components. |
-| Sitemap, robots | The sitemap lists the home screen and every published Book screen in all four Site languages, with `hreflang` alternates. robots allows everything but `/*/edit`, `/*/sign-in`, `/api`, `/lab`, and names the sitemap. `/lab` stays until issue #1. |
+| Sitemap, robots | The sitemap lists the home screen and every published Book screen in all four Site languages, with `hreflang` alternates. robots allows everything but `/*/edit`, `/*/sign-in`, `/api`, and names the sitemap. |
 
 ### Viewer
 
@@ -311,7 +311,6 @@ As R → 0 this becomes a plain flat fold along the perpendicular bisector of G�
 | Highlight (Blinn-Phong) | 0.1 | 0.05–0.15 |
 | Self-shadow near θ ≈ π/2 | 15% | 10–20% |
 | Shadow on the page below | `a·exp(−s/σ)`, σ ∝ R, a ∝ sin(lift) | — |
-| Cone (`uTaper`) | 0 (off) | R varies linearly along the axis — a cheap substitute for Project Austin's cone/cylinder blend |
 | DPR | `min(devicePixelRatio, 2)` | — |
 | Camera FOV | 25° | not in the notes |
 
@@ -364,7 +363,7 @@ Outcomes are in the Summary, `docs/adr/0001`–`0004` and `GLOSSARY.md`. The PoC
 
 ### 2. Feature packages and Turborepo ✔ (2026-11-23)
 
-Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client component), `poc/` as a host of the package, `apps/site` Next.js shell with a dev-only `/lab/viewer`, Turborepo, lint boundaries. Deferred to phase 3, when there is something to put in them: `packages/ui`, the first `features/*` package, Storybook, Tailwind. Learned: Next 16.4 wants `partialPrefetching: true` next to `cacheComponents: true`; Next consumes the TypeScript-source workspace package through `transpilePackages`.
+Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client component), `poc/` as a host of the package, `apps/site` Next.js shell with a dev-only `/lab/viewer` (removed, #383), Turborepo, lint boundaries. Deferred to phase 3, when there is something to put in them: `packages/ui`, the first `features/*` package, Storybook, Tailwind. Learned: Next 16.4 wants `partialPrefetching: true` next to `cacheComponents: true`; Next consumes the TypeScript-source workspace package through `transpilePackages`.
 
 
 - Restructure the workspace per ADR-0001: `apps/site` (thin Next.js shell), `features/*`, `packages/page-curl`, `packages/ui`; Turborepo tasks for build, lint, typecheck, test, storybook; a lint rule that forbids importing another package's internals.
@@ -413,7 +412,7 @@ Still open:
 |---|---|---|
 | Geometry of Apple's Curl | No primary analysis; the path to the setting in current iOS is unconfirmed | Screen recording of an iPhone, frame-by-frame comparison |
 | Vector form of the cylinder, axis from the pointer, the `L < πR` branch | The researcher's derivation; re-derived by hand while assembling the plan | Unit tests in phase 1 |
-| Spine constraint | Unsourced | Visually in `/lab/viewer` |
+| Spine constraint | Unsourced | Visually on a Book screen |
 | Every value in the parameter table | Heuristics; the owner settled on the defaults by eye on 2026-12-02 | Settled |
 | Hong/Card/Chen cone formulas | Via a blog's transcription; status of PARC patents unknown | Not used |
 | three size ≈ 133 kB gzip | The researcher's own measurement | `pnpm build` report |

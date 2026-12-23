@@ -159,13 +159,6 @@ export function axisFromPointer(
   return { p0: { x: g.x - d * n.x, y: g.y - d * n.y }, n, r, d, l };
 }
 
-/** Local radius with the optional cone: R varies linearly along the axis, R(G's line) = R. */
-export function localRadius(v: Vec2, axis: Axis, taper: number, g: Vec2, pageH: number): number {
-  if (taper === 0) return axis.r;
-  const s = (-(v.x - g.x) * axis.n.y + (v.y - g.y) * axis.n.x) / pageH;
-  return axis.r * Math.max(0, 1 + taper * s);
-}
-
 /** Cylinder curl with arc length preserved. Mirrors the vertex shader. */
 export function deformPoint(v: Vec2, axis: Axis, r = axis.r): Vec3 & { t: number } {
   const { p0, n } = axis;
@@ -179,11 +172,6 @@ export function deformPoint(v: Vec2, axis: Axis, r = axis.r): Vec3 & { t: number
   }
   const s = PI * r - 2 * d;
   return { x: v.x + s * n.x, y: v.y + s * n.y, z: 2 * r, t: PI };
-}
-
-/** Front-face normal at curl angle t (back face is the negation). */
-export function curlNormal(t: number, n: Vec2): Vec3 {
-  return { x: -Math.sin(t) * n.x, y: -Math.sin(t) * n.y, z: Math.cos(t) };
 }
 
 /**

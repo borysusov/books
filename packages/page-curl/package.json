@@ -13,9 +13,6 @@
     "./wheel": "./src/core/wheel.ts",
     "./placeholders": "./scripts/placeholder-page.mjs"
   },
-  "bin": {
-    "page-curl-placeholders": "./scripts/make-placeholders.mjs"
-  },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

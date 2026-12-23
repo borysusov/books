@@ -1,5 +1,5 @@
 // The page-turn viewer: three.js renderer, meshes, layout, on-demand loop and pointer input.
-// Framework-free; the React wrapper and the PoC playground are thin hosts around it.
+// Framework-free; the React wrapper is a thin host around it.
 import {
   Color,
   DoubleSide,
@@ -22,7 +22,6 @@ import { sheetFragment, sheetVertex, underFragment, underVertex } from './shader
 import { PageTextures, raster, type PageSource } from './textures';
 
 export type Rect = { x: number; y: number; w: number; h: number };
-export type PointerKind = 'down' | 'move' | 'up' | 'cancel';
 
 export type ViewerOptions = {
   /** The viewer fills this element; its size is the host's job. */
@@ -38,13 +37,6 @@ export type ViewerOptions = {
    * wherever no Sheet lies yet (the left of a Spread while the Cover Turns): a host picture under it must not show there.
    */
   onTurning?(turning: boolean): void;
-  /** After every drawn frame. */
-  onFrame?(): void;
-  /** Host hooks for the playground (replay): run before each tick, keep the loop alive. */
-  beforeTick?(now: number): void;
-  keepAlive?(): boolean;
-  /** Every pointer event the viewer handles (recording). */
-  onPointer?(kind: PointerKind, e: PointerEvent): void;
   /** A vertical drag (the axis locks at the drag threshold). Without it a vertical drag does nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;
 };
@@ -53,8 +45,6 @@ const uniforms = () => ({
   uP0: { value: new Vector2(1e4, 0) },
   uN: { value: new Vector2(1, 0) },
   uR: { value: 0.1 },
-  uTaper: { value: 0 },
-  uG: { value: new Vector2() },
   uSize: { value: new Vector2(1, 1) },
   uLift: { value: 0 },
   uStiff: { value: -1 },
@@ -251,7 +241,7 @@ function takeRenderer(dprCap: number): WebGLRenderer {
 }
 
 /** Params that change the layout or the textures, not just the shading. */
-const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'curlArea', 'mesh', 'fov', 'dprCap'];
+const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'mesh', 'fov', 'dprCap'];
 
 export class Viewer {
   private readonly params: Params;
@@ -274,11 +264,6 @@ export class Viewer {
     spine: 0,
     coverPx: [0, 0] as [number, number],
   };
-  /** Rolling frame statistics while animating. */
-  readonly stats = { fps: 0, text: 'idle' };
-  /** Ignore user pointer input (e.g. while a recorded gesture replays). */
-  inputEnabled = true;
-
   /**
    * A Page's width / height as the host knows it (the original image's). Without it, the loaded copy's, which is
    * rounded to whole px and can make `fitPage` round the Book a px apart from the host's own static image (#187).
@@ -308,8 +293,6 @@ export class Viewer {
   private readonly ro: ResizeObserver;
   private raf = 0;
   private lastT = 0;
-  private frames: number[] = [];
-  private lastStats = 0;
   private lastIndex = -1;
   private turning = false;
   private readonly off: (() => void)[] = [];
@@ -434,7 +417,6 @@ export class Viewer {
       this.textures.dispose();
       this.layout();
     }
-    if (key === 'freeze' && !this.params.freeze) this.ctrl.unfreeze();
     this.wake();
   }
 
@@ -460,11 +442,6 @@ export class Viewer {
     this.reportTurning(); // a Sheet in flight is gone: all lie flat
     this.draw();
     this.emitPage();
-  }
-
-  scrub(u: number): void {
-    this.ctrl.scrub(u);
-    this.draw();
   }
 
   get sheetCount(): number {
@@ -522,11 +499,6 @@ export class Viewer {
     return this.textures.get(page, w, h, page === 0, this.view.dpr);
   }
 
-  debug(): string {
-    const v = this.view;
-    return `${this.canvas.width}×${this.canvas.height} px · css ${v.cssW}×${v.cssH} · dpr ${v.dpr} (device ${window.devicePixelRatio})`;
-  }
-
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
@@ -551,19 +523,10 @@ export class Viewer {
 
   /** The Page (or Spread) in the container, in CSS px (`fitPage`); null while the container has no size. */
   private measure() {
-    const p = this.params;
     const { width, height } = this.opts.container.getBoundingClientRect();
-    const bw = Math.floor(width);
-    const bh = Math.floor(height);
-    if (bw < 1 || bh < 1) return null;
-    const spread = p.layout === 'spread';
-    const screen = { w: bw, h: bh, x: 0, y: 0, pageW: bw, board: 0, pageLong: Math.max(bw, bh) };
-    return {
-      spread,
-      ...(spread || p.curlArea === 'page'
-        ? fitPage(this.aspect ?? this.textures.aspect, { w: width, h: height }, spread)
-        : screen),
-    };
+    if (width < 1 || height < 1) return null;
+    const spread = this.params.layout === 'spread';
+    return { spread, ...fitPage(this.aspect ?? this.textures.aspect, { w: width, h: height }, spread) };
   }
 
   layout(): void {
@@ -685,7 +648,6 @@ export class Viewer {
     u.uBoard.value.copy(this.boardColour);
     u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);
     u.uSpineW.value = (this.spineBand?.width ?? 0) * C; // page widths from the spine
-    u.uTaper.value = p.taper;
     u.uShadow.value = p.shadow;
     u.uShadowSigma.value = p.shadowSigma;
     u.uFlapShadow.value = p.flapShadow;
@@ -696,7 +658,6 @@ export class Viewer {
       u.uP0.value.set(t.axis.p0.x, t.axis.p0.y);
       u.uN.value.set(t.axis.n.x, t.axis.n.y);
       u.uR.value = t.axis.r;
-      u.uG.value.set(t.g.x, t.g.y);
       u.uLift.value = t.lift;
     } else {
       u.uP0.value.set(1e4, 0);
@@ -765,12 +726,10 @@ export class Viewer {
       u.uHighlight.value = p.highlight;
       u.uHlPos.value = p.hlPos;
       u.uHlWidth.value = p.hlWidth;
-      m.material.wireframe = p.wireframe;
       r.clearDepth();
       r.render(m, this.camera);
     });
     this.reportTurning();
-    this.opts.onFrame?.();
   }
 
   private reportTurning(now = this.ctrl.turns.length > 0): void {
@@ -786,25 +745,12 @@ export class Viewer {
     // real time, so slow frames do not play a Turn in slow motion (the spring substeps, any dt is stable);
     // capped for a frame after a hidden tab
     const dt = this.lastT ? Math.min((now - this.lastT) / 1000, 1) : 1 / 60;
-    if (this.lastT) {
-      this.frames.push(now - this.lastT);
-      if (this.frames.length > 120) this.frames.shift();
-    }
     this.lastT = now;
-    this.opts.beforeTick?.(now);
     this.ctrl.tick(dt);
     this.draw();
     this.emitPage();
-    if (this.ctrl.animating || this.opts.keepAlive?.()) this.wake();
+    if (this.ctrl.animating) this.wake();
     else this.lastT = 0;
-    if (now - this.lastStats > 250 && this.frames.length > 5) {
-      this.lastStats = now;
-      const f = this.frames;
-      const avg = f.reduce((a, b) => a + b, 0) / f.length;
-      const slow = f.filter((x) => x > avg * 1.5).length;
-      this.stats.fps = 1000 / avg;
-      this.stats.text = `${this.stats.fps.toFixed(0)} fps · worst ${Math.max(...f).toFixed(1)} ms · slow ${slow}/${f.length}`;
-    }
   }
 
   /** A Turn counts when committed: report it now, not after the next frame draws (slow in software WebGL). Not
@@ -833,7 +779,7 @@ export class Viewer {
       this.off.push(() => c.removeEventListener(type, fn));
     };
     on('pointerdown', (e) => {
-      if (e.button !== 0 || !this.inputEnabled) return;
+      if (e.button !== 0) return;
       // a press on a link, button or editable text in the end slot is theirs: capturing it would retarget the click
       // to the container, and a tap would Turn back instead of placing the caret
       if ((e.target as Element).closest('a, button, [contenteditable]')) return;
@@ -842,25 +788,21 @@ export class Viewer {
       } catch {
         /* synthetic or already released pointer */
       }
-      this.opts.onPointer?.('down', e);
       this.ctrl.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.wake();
     });
     on('pointermove', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
-      this.opts.onPointer?.('move', e);
       this.ctrl.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.wake();
     });
     on('pointerup', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
-      this.opts.onPointer?.('up', e);
       this.ctrl.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.committed();
       this.wake();
     });
     on('wheel', (e) => {
-      if (!this.inputEnabled) return;
       const k = e.deltaMode === 1 ? 16 : 1; // lines → px
       if (this.ctrl.wheel(e.deltaX * k, e.deltaY * k, e.timeStamp)) {
         e.preventDefault(); // no browser back/forward swipe
@@ -869,7 +811,6 @@ export class Viewer {
     });
     on('pointercancel', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
-      this.opts.onPointer?.('cancel', e);
       this.ctrl.cancel(e.pointerId);
       this.wake();
     });
