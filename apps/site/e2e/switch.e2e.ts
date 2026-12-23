@@ -199,7 +199,8 @@ test('the Cover and first Spread of the neighbouring Books prefetch; the rest of
   expect(count('placeholder-three')).toBe(3);
   await page.keyboard.press('ArrowDown');
   await expect(counter(page)).toContainText(stepAt(1, two));
-  expect(count('placeholder-two')).toBe(1 + stored(two).pages.length); // the Cover and its Preview
+  // the Cover and its Preview: the counter shows the Book before the viewer has asked for them all
+  await expect.poll(() => count('placeholder-two')).toBe(1 + stored(two).pages.length);
   expect(count('placeholder-three')).toBe(3); // still a neighbour
 });
 
