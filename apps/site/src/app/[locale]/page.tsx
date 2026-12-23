@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { getShelf, getSiteText } from '../../books';
 import { OwnerText } from '../../components/OwnerText';
 import { alternates, type Locale } from '../../i18n/routing';
+import { CopyrightLine } from '../../widgets/CopyrightLine';
 import { Home } from '../../widgets/Home';
 import { Shelf } from '../../widgets/Shelf';
 
@@ -14,7 +15,7 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
 export default async function HomeScreen({ params }: PageProps<'/[locale]'>) {
   const { locale } = await params;
   setRequestLocale(locale as Locale);
-  const [{ siteTitle, intro, copyright, podcasts, podcastsUrl }, books] = await Promise.all([
+  const [{ siteTitle, intro, copyright, podcasts, podcastsUrl, instagramUrl }, books] = await Promise.all([
     getSiteText(),
     getShelf(),
   ]);
@@ -29,7 +30,7 @@ export default async function HomeScreen({ params }: PageProps<'/[locale]'>) {
           <OwnerText as="a" texts={podcasts} href={podcastsUrl} target="_blank" rel="noopener" />
         </div>
       )}
-      <OwnerText as="footer" texts={copyright} />
+      <CopyrightLine texts={copyright} instagramUrl={instagramUrl} />
     </Home>
   );
 }

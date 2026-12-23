@@ -147,6 +147,24 @@
     color: #6e6e73;
   }
 
+  /*
+   * the Instagram link in it: the same small grey text. Its 44 px touch target reaches down through the Screen's 1rem
+   * bottom padding and takes the rest above the text, as the Podcasts link's ends right over this row (#394).
+   */
+  .home > footer a {
+    display: inline-block;
+    padding-block: 0.875rem 1rem;
+    margin-bottom: -1rem;
+    font-size: inherit;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .home > footer a:hover {
+    text-decoration: underline;
+  }
+
   /* more room above on a large window; a phone on its side keeps its little height for the Shelf */
   @media (width >= 40rem) and (height >= 36rem) {
     .home {

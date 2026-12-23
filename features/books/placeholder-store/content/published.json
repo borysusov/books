@@ -31,6 +31,7 @@
     "en": "Podcasts ↗"
   },
   "podcastsUrl": "https://example.com/podcasts",
+  "instagramUrl": "https://example.com/instagram",
   "books": [
     {
       "id": "b1",

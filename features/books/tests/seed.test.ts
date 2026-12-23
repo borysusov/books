@@ -379,6 +379,18 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       for (const key of [PUBLISHED_KEY, DRAFT_KEY]) expect(await read(key)).not.toHaveProperty('podcastsUrl');
     });
 
+    it('takes the Instagram link URL from site.json into both documents, and drops it when site.json has none (#394)', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10) });
+      await writeFile(join(originals, 'site.json'), JSON.stringify({ instagramUrl: 'https://example.com/instagram' }));
+      await seed(originals, store);
+      for (const key of [PUBLISHED_KEY, DRAFT_KEY])
+        expect((await read(key)).instagramUrl).toBe('https://example.com/instagram');
+
+      await rm(join(originals, 'site.json'));
+      await seed(originals, store);
+      for (const key of [PUBLISHED_KEY, DRAFT_KEY]) expect(await read(key)).not.toHaveProperty('instagramUrl');
+    });
+
     it('rejects a site.json whose Podcasts link URL is not a URL', async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10) });
       await writeFile(join(originals, 'site.json'), JSON.stringify({ podcastsUrl: 'not a url' }));

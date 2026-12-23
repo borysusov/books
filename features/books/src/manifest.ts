@@ -92,6 +92,8 @@ export const bookJsonSchema = bookFields
 export const siteJsonSchema = z.strictObject({
   /** Where the Podcasts link under the Shelf goes; the Owner's real URL lives only there, never in this repo (#115). */
   podcastsUrl: z.url().optional(),
+  /** Where the Instagram link in the © line goes; as with `podcastsUrl`, the real URL is never in this repo (#394). */
+  instagramUrl: z.url().optional(),
 });
 
 /**
@@ -112,6 +114,8 @@ export const storedManifestSchema = z
     podcasts: l10n.optional(),
     /** Where the Podcasts link goes, one for every Site language: a setting, so it comes from the seed (`site.json`). */
     podcastsUrl: siteJsonSchema.shape.podcastsUrl,
+    /** Where the Instagram link in the © line goes, a setting like `podcastsUrl`; without it there is no link. */
+    instagramUrl: siteJsonSchema.shape.instagramUrl,
     books: z.array(bookSchema),
   })
   .superRefine(({ books }, ctx) => {
