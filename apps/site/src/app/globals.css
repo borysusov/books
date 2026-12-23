@@ -616,8 +616,10 @@
    * The Book screen: one viewport tall, never scrolls. Top bar, Title rows, the Book in the remaining space,
    * ‹ n / m › at the bottom. Under 500 px tall (a phone on its side) the edit screen's Title rows go and its controls
    * overlay the Book; on a phone the public screen is the Book and the back arrow only (#211, at the end).
+   * A finger never pans it, wherever it lands, also while the cube hides the viewer: only the cube follows (#391).
    */
   .book-screen {
+    touch-action: pinch-zoom;
     box-sizing: border-box;
     height: 100dvh;
     overflow: hidden;

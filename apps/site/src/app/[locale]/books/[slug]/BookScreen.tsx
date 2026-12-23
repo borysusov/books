@@ -182,13 +182,16 @@ export function BookScreen({
   const wheel = useRef(wheelGesture());
   const onWheel = useEffectEvent((e: WheelEvent) => {
     if (!forBook(e)) return;
+    // the browser must not pull the page (#391); a horizontal one off the Book stays its own (back and forward)
+    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : 1; // lines → px
     const step = wheelSwitch(wheel.current, e.deltaX * k, e.deltaY * k, e.timeStamp);
     if (step) switchTo({ step });
   });
   useEffect(() => {
     const listener = (e: WheelEvent) => onWheel(e);
-    window.addEventListener('wheel', listener);
+    // not passive, which browsers make a wheel listener on `window` by default: it cancels
+    window.addEventListener('wheel', listener, { passive: false });
     return () => window.removeEventListener('wheel', listener);
   }, []);
 
