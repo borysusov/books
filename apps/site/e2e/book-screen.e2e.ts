@@ -690,6 +690,47 @@ test('the Book info is a box in the middle of the Screen over a white veil: the 
   await expect(infoButton).toBeFocused();
 });
 
+for (const locale of ['ru', 'be', 'pl', 'en'])
+  test(`${locale}: the Book info loads its font only when asked for, opens with it in, and splits no word (#389)`, async ({
+    page,
+  }) => {
+    const fonts: string[] = [];
+    page.on('request', (r) => r.resourceType() === 'font' && fonts.push(r.url()));
+    await page.setViewportSize(sizes.phone);
+    await page.goto(`/${locale}`);
+    await hydrated(page);
+    await page.locator('.shelf a').first().click(); // the Opening
+    await expect(counter(page)).toContainText('2 /', { timeout: 15_000 });
+    expect(fonts).toEqual([]);
+    await page.goBack();
+    // the frame the box is first there: its font is in, so nothing changes in sight
+    await page.evaluate(() => {
+      new MutationObserver((_, seen) => {
+        const info = document.querySelector('.book-info');
+        if (!info) return;
+        seen.disconnect();
+        const { fontFamily } = getComputedStyle(info);
+        document.body.dataset.info = `${fontFamily} ${document.fonts.check(`16px ${fontFamily}`, info.textContent)}`;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.locator('.shelf li button').first().click();
+    await expect(page.locator('body')).toHaveAttribute('data-info', /Literata.* true$/);
+    // a word on two lines has two boxes at different heights; a hyphen that is printed may end a line
+    const split = await page.locator('.book-description').evaluate((el) => {
+      const words: string[] = [];
+      const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = nodes.nextNode(); node; node = nodes.nextNode())
+        for (const word of node.textContent!.matchAll(/[^\s-]+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) words.push(word[0]);
+        }
+      return words;
+    });
+    expect(split).toEqual([]);
+  });
+
 test('the Book info follows the Site language with no reload', async ({ page }) => {
   await open(page, three);
   const info = page.getByRole('dialog', { name: 'Ещё одна заглушка' });

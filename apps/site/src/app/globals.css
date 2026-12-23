@@ -2,7 +2,7 @@
 @import '@books/ui/globals.css';
 
 /*
- * Site-wide basics (design session): system fonts only, light only, safe areas, text in rem.
+ * Site-wide basics (design session): system fonts (Literata in the Book info only, BookInfo.tsx), light only, safe areas, text in rem.
  * In the base layer, so Tailwind utilities (and the `@books/ui` components) override them.
  */
 @layer base {
@@ -670,32 +670,35 @@
     font-weight: 600;
   }
 
-  /* the Book info (BookInfo.tsx): the Title rows centred, the description below them, in a column as wide as the intro */
+  /* the Book info (BookInfo.tsx): the Title rows centred, the description below them. Its font, Literata, comes with a
+     class of its own; this is the one without it */
   .book-info {
     display: grid;
     gap: 0.25rem;
     max-width: 36rem;
     margin-inline: auto;
+    font-family: Georgia, serif;
     text-align: center;
   }
 
-  /* the description, set like a printed page (#297): justified and hyphenated in its own language (the `lang` it or the
-     page has), each paragraph but the first indented, none with space between */
+  /* the description, set like a printed page (#297, "Quiet page" #389): a narrow column with a straight left edge and no
+     word split, each paragraph but the first indented, none with space between */
   .book-description {
-    margin-top: 1rem;
-    text-align: justify;
-    -webkit-hyphens: auto;
-    hyphens: auto;
-    hyphenate-limit-chars: 6 3 3; /* no split leaves fewer than 3 letters on a line */
+    width: 100%;
+    max-width: 27rem;
+    margin: 1.125rem auto 0; /* 22px with the grid's gap */
+    text-align: start;
+    hyphens: none;
     text-wrap: pretty; /* no one-word last line */
   }
 
   .book-description p {
-    line-height: 1.5;
+    font-size: 1.0625rem;
+    line-height: 1.6;
   }
 
   .book-description p + p {
-    text-indent: 1.5em;
+    text-indent: 1.4em;
   }
 
   .book-stage {
