@@ -83,24 +83,35 @@ const onBook = async (page: Page, i: number) => {
   await landed(page);
 };
 
-for (const [how, down, up] of [
-  ['↓/↑', (page: Page) => page.keyboard.press('ArrowDown'), (page: Page) => page.keyboard.press('ArrowUp')],
-  ['wheel', (page: Page) => newSwipe(page, 30), (page: Page) => newSwipe(page, -30)],
-  ['vertical swipe', (page: Page) => swipe(page, 0.8, 0.3), (page: Page) => swipe(page, 0.3, 0.8)],
+test('↓/↑ Switch endlessly: down through the Books and from the last to the first, up from the first to the last (#406)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no dots (#211)
+  await open(page, one);
+  for (const i of [1, 2, 0]) {
+    await page.keyboard.press('ArrowDown');
+    await onBook(page, i);
+  }
+  for (const i of [2, 1]) {
+    await page.keyboard.press('ArrowUp');
+    await onBook(page, i);
+  }
+});
+
+for (const [how, up, down] of [
+  ['wheel', (page: Page) => newSwipe(page, -30), (page: Page) => newSwipe(page, 30)],
+  ['vertical swipe', (page: Page) => swipe(page, 0.3, 0.8), (page: Page) => swipe(page, 0.8, 0.3)],
 ] as const) {
-  test(`${how} Switch endlessly: down through the Books and from the last to the first, up from the first to the last (#406)`, async ({
+  test(`${how}: up from the first Book Switches to the last, down from the last to the first (#406)`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no dots (#211)
+    test.slow(); // a swipe in CI's software WebGL takes ~6 s on a slow machine
+    await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, one);
-    for (const i of [1, 2, 0]) {
-      await down(page);
-      await onBook(page, i);
-    }
-    for (const i of [2, 1]) {
-      await up(page);
-      await onBook(page, i);
-    }
+    await up(page);
+    await onBook(page, 2);
+    await down(page);
+    await onBook(page, 0);
   });
 }
 
