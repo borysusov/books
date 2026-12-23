@@ -2,7 +2,7 @@ import Link from 'next/link';
 import en from '../../messages/en.json';
 import './globals.css';
 
-/** Unprefixed 404s (paths the proxy does not localise, e.g. `/lab/*`, `*.txt`) are in English. There is no single root layout: `[locale]` and `lab` each render `<html>`. */
+/** Unprefixed 404s (paths the proxy does not localise, e.g. `*.txt`) are in English. The one root layout is `[locale]`'s, which they never reach. */
 export default function GlobalNotFound() {
   return (
     <html lang="en">

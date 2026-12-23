@@ -24,7 +24,7 @@ function routes(extensions: string[]) {
   });
 }
 
-const SERVER_ONLY = /(^|\/)(edit|sign-in|api|lab)(\/|$)|^books\/\[\.\.\.key\]/;
+const SERVER_ONLY = /(^|\/)(edit|sign-in|api)(\/|$)|^books\/\[\.\.\.key\]/;
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -34,7 +34,7 @@ test('the release build is a static export without Cache Components (static expo
   expect(c.cacheComponents).toBeFalsy();
 });
 
-test('the release build has no Edit mode, sign-in, api or lab route, nor the Web copies’ Route Handler', async () => {
+test('the release build has no Edit mode, sign-in or api route, nor the Web copies’ Route Handler', async () => {
   const release = routes((await config(true)).pageExtensions!);
   expect(release.filter((r) => SERVER_ONLY.test(r))).toEqual([]);
   // the public Screens are all there, each route once
@@ -49,13 +49,7 @@ test('the server build (dev, e2e) keeps them all, each route once', async () => 
   expect(c.cacheComponents).toBe(true);
   expect(c.output).toBeUndefined();
   const server = routes(c.pageExtensions!);
-  for (const r of [
-    '[locale]/edit/page',
-    '[locale]/sign-in/route',
-    'api/auth/callback/route',
-    'lab/viewer/page',
-    'books/[...key]/route',
-  ])
+  for (const r of ['[locale]/edit/page', '[locale]/sign-in/route', 'api/auth/callback/route', 'books/[...key]/route'])
     expect(server).toContain(r);
   expect(new Set(server).size).toBe(server.length);
 });

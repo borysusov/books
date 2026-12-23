@@ -5,7 +5,7 @@ import createNextIntlPlugin from 'next-intl/plugin';
  * `RELEASE=1` is the release build (`pnpm release`, ADR-0010, #365): plain files from Next's static export. Static
  * export refuses Cache Components ("PPR cannot be enabled in export mode"), so this build alone runs without them,
  * keeping `'use cache'` through `experimental.useCache`. Route files that need a server (Edit mode, sign-in, `api`,
- * `lab`, the Web copies' Route Handler) are named `*.server.ts(x)` and are left out of it; a route that differs
+ * the Web copies' Route Handler) are named `*.server.ts(x)` and are left out of it; a route that differs
  * between the builds has a `*.release.tsx` twin. Dev and e2e are the server build, as before.
  */
 export const release = process.env.RELEASE === '1';
@@ -25,7 +25,7 @@ const config: NextConfig = release
       cacheComponents: true,
       partialPrefetching: true, // Next 16.4: new Cache Components projects enable both
       pageExtensions: ['server.tsx', 'server.ts', 'tsx', 'ts'],
-      // unprefixed 404s: `[locale]` and `lab` are separate root layouts
+      // unprefixed 404s: the one root layout is `[locale]`'s
       experimental: { globalNotFound: true },
     };
 

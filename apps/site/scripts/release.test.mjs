@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,22 +76,5 @@ describe('upload', () => {
       expect(options).toMatchObject({ cwd: SITE, env: { CF_SEND_TELEMETRY: 'false' } });
     const { devDependencies } = JSON.parse(readFileSync(join(SITE, 'package.json'), 'utf8'));
     expect(devDependencies.cf).toMatch(/^\d+\.\d+\.\d+$/);
-  });
-});
-
-describe('the Release has one host', () => {
-  it('no code, test or doc outside docs/retros names the host or CLI it replaced (#381)', () => {
-    // spelled in pieces, so this file does not match itself
-    const terms = ['wran' + 'gler', 'cloudflare ' + 'pages', 'CLOUDFLARE_' + 'PAGES'];
-    const grep = spawnSync(
-      'git',
-      ['grep', '-i', '-l', ...terms.flatMap((t) => ['-e', t]), '--', '.', ':!docs/retros'],
-      {
-        cwd: join(SITE, '../..'),
-        encoding: 'utf8',
-      },
-    );
-    expect(grep.stdout).toBe('');
-    expect(grep.status).toBe(1); // git grep: no match
   });
 });

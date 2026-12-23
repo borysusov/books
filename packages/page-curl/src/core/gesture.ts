@@ -81,9 +81,6 @@ export class TurnController {
   pointer: Pointer | null = null;
   params: Params;
   stage: Stage;
-  /** remembered for scrubbing: the grab point and pull direction of the last pose */
-  lastG: Vec2 | null = null;
-  lastDir: Vec2 | null = null;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
   private wheelGesture = wheelGesture();
@@ -384,14 +381,10 @@ export class TurnController {
         if (ptr.forward) this.next();
         else this.prev();
       }
-    } else if (this.params.freeze) {
-      t.target = null;
-      t.s.v = { x: 0, y: 0 };
     } else {
       t.s.v = { x: vf.x * t.scale, y: vf.y * t.scale };
       this.settleTo(t, this.decide(t, vf));
     }
-    this.remember(t);
   }
 
   cancel(id: number): void {
@@ -406,16 +399,6 @@ export class TurnController {
   private settleBack(t: Turn): void {
     t.s.v = { x: 0, y: 0 };
     this.settleTo(t, t.dir === 1 ? 'flat' : 'turned');
-  }
-
-  private remember(t: Turn): void {
-    const dx = t.s.x.x - t.g.x;
-    const dy = t.s.x.y - t.g.y;
-    const l = Math.hypot(dx, dy);
-    if (t.dir === 1 && l > 1e-4) {
-      this.lastG = { ...t.g };
-      this.lastDir = { x: dx / l, y: dy / l };
-    }
   }
 
   /** Sheet j's width from the spine and how far it reaches past the Page above and below: the Cover is the front Board. */
@@ -448,34 +431,6 @@ export class TurnController {
     }
   }
 
-  /** Freeze-and-scrub: hold a pose at progress u along the remembered pull direction. */
-  scrub(u: number): void {
-    let t = this.turns.find((x) => x.target === null && (!this.pointer || this.pointer.turn !== x));
-    if (!t) t = this.turns.find((x) => x.target !== null && x.dir === 1);
-    if (!t) {
-      const j = this.firstRight();
-      if (j >= this.stage.nSheets) return;
-      const g = this.lastG ?? { x: 1, y: 0.5 * this.stage.pageH };
-      t = this.newTurn(j, 1, { ...g }, { x: -g.x, y: g.y }, g);
-    }
-    t.target = null;
-    t.s.v = { x: 0, y: 0 };
-    const dx = t.s.x.x - t.g.x;
-    const dy = t.s.x.y - t.g.y;
-    const l = Math.hypot(dx, dy);
-    const dirv = l > 1e-4 ? { x: dx / l, y: dy / l } : (this.lastDir ?? { x: -1, y: 0 });
-    const lMax = Math.max(0, spineLimit(t.g, { x: -dirv.x, y: -dirv.y }, this.spine));
-    t.s.x = { x: t.g.x + dirv.x * u * lMax, y: t.g.y + dirv.y * u * lMax };
-    if (u === 0) t.s.x = { x: t.g.x + dirv.x * 1e-6, y: t.g.y + dirv.y * 1e-6 };
-    this.computeAxis(t);
-  }
-
-  /** Progress of the held/frozen pose, 0..1, for the scrub slider. */
-  progress(): number | null {
-    const t = this.turns[this.turns.length - 1];
-    return t ? this.turnedPart(t) : null;
-  }
-
   /** How far a Sheet is over, 0 (flat on the right) to 1 (flat on the left); 0.5 is about upright. */
   turnedPart(t: Turn): number {
     if (!t.axis) return 0;
@@ -493,11 +448,6 @@ export class TurnController {
     return [...this.turns].sort(
       (a, b) => Number(over(a)) - Number(over(b)) || (over(a) ? a.sheet - b.sheet : b.sheet - a.sheet),
     );
-  }
-
-  unfreeze(): void {
-    for (const t of this.turns)
-      if (t.target === null && this.pointer?.turn !== t) this.settleTo(t, this.decide(t, { x: 0, y: 0 }));
   }
 
   /**
@@ -541,30 +491,20 @@ export class TurnController {
   tick(dt: number): void {
     const p = this.params;
     const ptr = this.pointer;
-    const sdt = dt * p.timeScale;
     // a caught-up grab keeps the Page flat until the drag starts
     if (ptr?.turn && !(ptr.catchUp && ptr.state === 'pressed')) {
       if (ptr.lag) {
-        ptr.lag.left -= sdt;
+        ptr.lag.left -= dt;
         if (ptr.lag.left <= 1e-6)
           ptr.lag = null; // 1e-6: frame times summing to catchUp end it
-        else stepSpring(ptr.lag.s, ORIGIN, CATCH_UP_OMEGA_T / p.catchUp, 1, sdt);
+        else stepSpring(ptr.lag.s, ORIGIN, CATCH_UP_OMEGA_T / p.catchUp, 1, dt);
       }
-      let cx = ptr.x;
-      let cy = ptr.y;
-      const a = ptr.samples[0]!;
-      const b = ptr.samples[ptr.samples.length - 1]!;
-      if (p.predictMs > 0 && b.t > a.t) {
-        const k = p.predictMs / (b.t - a.t);
-        cx += (b.cx - a.cx) * k;
-        cy += (b.cy - a.cy) * k;
-      }
-      this.hold(ptr, ptr.turn, cx, cy);
+      this.hold(ptr, ptr.turn, ptr.x, ptr.y);
     }
     for (const t of [...this.turns]) {
       if (t.target) {
         const goal = t.target === 'turned' ? t.gEnd : t.g;
-        stepSpring(t.s, goal, p.omega, p.zeta, sdt);
+        stepSpring(t.s, goal, p.omega, p.zeta, dt);
         if (isSettled(t.s, goal)) {
           this.turns.splice(this.turns.indexOf(t), 1);
           this.turned[t.sheet] = t.target === 'turned';
