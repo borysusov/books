@@ -503,6 +503,82 @@ test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; 
   await expect(page).toHaveURL(one);
 });
 
+/** The middle of an element, CSS px. */
+const middle = async (page: Page, selector: string) => {
+  const b = (await page.locator(selector).locator('visible=true').boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+
+// #391: cancelled, so the browser does not pull the page too
+test('a vertical wheel gesture anywhere on the Book screen is cancelled and Switches one Book', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, one);
+  const cancelled = await page.evaluateHandle(() => {
+    const seen: boolean[] = [];
+    window.addEventListener('wheel', (e) => seen.push(e.defaultPrevented));
+    return seen;
+  });
+  let down = true;
+  for (const place of ['.book-view', '.book-bar', '.book-titles', '.book-turns', '.book-dots', '.book-view']) {
+    const { x, y } = await middle(page, place);
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, down ? 60 : -60);
+    await expect(page, place).toHaveURL(down ? two : one);
+    await landed(page);
+    down = !down;
+  }
+  expect(await cancelled.jsonValue()).toEqual(Array(6).fill(true));
+});
+
+test('a long description scrolls inside the Book info by wheel, and nothing Switches (#391)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, one);
+  await page.getByRole('button', { name: en.Book.info }).click();
+  const info = page.getByRole('dialog');
+  await info
+    .locator('.book-description p')
+    .first()
+    .evaluate((p) => (p.textContent = `${p.textContent} `.repeat(100)));
+  const { x, y } = await middle(page, '[role=dialog]');
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => info.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+  await expect(page).toHaveURL(one);
+});
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 1366 } });
+
+  // the browser sends `pointercancel` when it takes a finger for a pan of the page
+  test('a vertical swipe beside the Book, on the bars and on the cube never pans the page (#391)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page, one);
+    const taken = await page.evaluateHandle(() => {
+      const seen: string[] = [];
+      window.addEventListener('pointercancel', (e) => seen.push((e.target as Element).outerHTML.slice(0, 80)));
+      return seen;
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const swipeAt = async ({ x, y }: { x: number; y: number }) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (const dy of [20, 40, 60, 80])
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    for (const place of ['.book-bar', '.book-titles', '.book-turns', '.book-dots'])
+      await swipeAt(await middle(page, place));
+    const book = await middle(page, '.book-view');
+    // a mouse drag holds the cube, the viewer hidden, while the finger swipes
+    const move = await pressAt(page, 0.5, 0.8);
+    await move(0.5, 0.65);
+    await expect(cube(page)).toBeVisible();
+    await swipeAt(book);
+    await expect(cube(page)).toBeVisible();
+    await page.mouse.up();
+    expect(await taken.jsonValue()).toEqual([]);
+  });
+});
+
 // #291: the second Switch starts the frame the first settles, before the viewer of the Book in between has its canvas
 for (const [how, twice] of [
   [
