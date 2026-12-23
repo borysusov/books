@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { nameless, options, turns } from './frames-options.mjs';
+
+describe('options', () => {
+  it('measures every motion against origin/main, as before, without --first-visits (#421)', () => {
+    expect(options([])).toEqual({ base: 'origin/main', firstVisits: undefined });
+    expect(options(['fc9433a'])).toEqual({ base: 'fc9433a', firstVisits: undefined });
+  });
+
+  it('takes the number of first visits, at every size and tap or at one of each (#421)', () => {
+    expect(options(['--first-visits', '24'])).toEqual({
+      base: 'origin/main',
+      firstVisits: { runs: 24, sizes: ['desktop', 'phone'], taps: [500, 3000] },
+    });
+    expect(options(['fc9433a', '--first-visits', '24', '--size', 'phone', '--tap', '0.5'])).toEqual({
+      base: 'fc9433a',
+      firstVisits: { runs: 24, sizes: ['phone'], taps: [500] },
+    });
+  });
+
+  it.each([
+    [['--first-visits', '0']],
+    [['--first-visits', 'many']],
+    [['--first-visits', '24', '--size', 'tablet']],
+    [['--first-visits', '24', '--tap', '1']],
+    [['--size', 'phone']],
+    [['--tap', '3']],
+    [['main', 'other']],
+    [['--first-visit', '24']],
+  ])('refuses %j', (argv) => {
+    expect(() => options(argv)).toThrow();
+  });
+});
+
+describe('turns', () => {
+  it('gives both builds every run, and the first one alternates (#421)', () => {
+    expect([...turns(3)]).toEqual([
+      { run: 1, side: 'before' },
+      { run: 1, side: 'after' },
+      { run: 2, side: 'after' },
+      { run: 2, side: 'before' },
+      { run: 3, side: 'before' },
+      { run: 3, side: 'after' },
+    ]);
+  });
+});
+
+describe('nameless', () => {
+  it('takes a real Book’s slug and Title out of a browser error, and keeps where it was thrown (#421)', () => {
+    const at = '    at cold (file:///Users/someone/dev/books/apps/site/scripts/frames-check.mjs:260:13)';
+    const error = [
+      `Error: no box for locator('.shelf a[href$="/books/a-real-slug"]').first() on http://localhost/en/books/a-real-slug?page=2`,
+      'Call log:',
+      '  - locator resolved to <a aria-label="A real Title" href="/en/books/a-real-slug">A real Title</a>',
+      at,
+    ].join('\n');
+    expect(nameless(error)).toBe(
+      `Error: no box for locator('.shelf a[href$="/books/…"]').first() on http://localhost/en/books/…?page=2\n${at}`,
+    );
+  });
+});

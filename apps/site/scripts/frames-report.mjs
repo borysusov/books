@@ -1,7 +1,7 @@
 // The table `pnpm frames:check` prints (#356): `main`'s runs (`before`) paired with the branch's (`after`) in every
 // section, the motions, the Switch cube and the Switch settle, with ADR-0009's marks. A row that one side has no runs
 // for is printed as "missing on branch" or "missing on main", and the check then fails once every section is printed:
-// a comparison that leaves out a row can pass any change.
+// a comparison that leaves out a row can pass any change. `firstVisits` is the table of `--first-visits` (#421).
 import { median, regressed, STALL, throttled } from './regression.mjs';
 
 export const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
@@ -61,7 +61,37 @@ const coldRows = (before = {}, after = {}) =>
  */
 const lostRise = (rs, than) => median(rs, 'rise') < median(than, 'rise') / 2;
 
+/** A row's mark: worse than `main`'s, worse than the branch's own second visit, or both. */
+const marks = (main, branch, warm) =>
+  (regressed(main, branch) || lostRise(branch, main) ? '  ← worse' : '') +
+  (warm && (regressed(warm, branch) || lostRise(branch, warm)) ? '  ← worse than a second visit' : '');
+
+/** Every run's `key`; `reload` for a run whose tap reloaded the page instead of playing the Opening (#384). */
+const each = (rs, key) => (rs ?? []).map((r) => (r.reload ? 'reload' : r[key])).join(' ');
+
 const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  missing on branch' : '');
+
+/** ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts. */
+function busyMac(sections, base) {
+  const busy = sections.flatMap(({ title, rows }) =>
+    rows
+      .map((r) => ({ ...r, main: r.mainWarm ?? r.main }))
+      .filter((r) => r.main && throttled(r.main, FRAMES))
+      .map((r) => ({ title, ...r })),
+  );
+  if (!busy.length) return undefined;
+  return {
+    exitCode: 1,
+    lines: [
+      `\nThe Mac was throttled or busy: ${base}'s median run dropped most frames, so these numbers don't count.`,
+      ...busy.map(
+        ({ title, label, main }) =>
+          `  ${title.split(':')[0]}  ${label}  frames > ${STALL} ms of ${FRAMES}: ${each(main, 'stalls')}`,
+      ),
+      'Run it again with nothing else building.',
+    ],
+  };
+}
 
 /**
  * The lines `frames:check` prints and its exit code: 1 when `main` was throttled (nothing compared, ADR-0009) or when a
@@ -83,44 +113,22 @@ export function report(before, after, { base, head }) {
     },
   ];
 
-  // ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts
-  const busy = sections.flatMap(({ title, rows }) =>
-    rows
-      .map((r) => ({ ...r, main: r.mainWarm ?? r.main }))
-      .filter((r) => r.main && throttled(r.main, FRAMES))
-      .map((r) => ({ title, ...r })),
-  );
-  // a run whose tap reloaded the page instead of playing the Opening (#384)
-  const runs = (rs, key) => (rs ?? []).map((r) => (r.reload ? 'reload' : r[key])).join(' ');
-  if (busy.length)
-    return {
-      exitCode: 1,
-      lines: [
-        `\nThe Mac was throttled or busy: ${base}'s median run dropped most frames, so these numbers don't count.`,
-        ...busy.map(
-          ({ title, label, main }) =>
-            `  ${title.split(':')[0]}  ${label}  frames > ${STALL} ms of ${FRAMES}: ${runs(main, 'stalls')}`,
-        ),
-        'Run it again with nothing else building.',
-      ],
-    };
+  const busy = busyMac(sections, base);
+  if (busy) return busy;
 
   const lines = [];
   let gaps = 0;
   for (const { title, rows } of sections) {
     lines.push(`\n${title} (${base} | ${head})`);
     for (const { label, main: rs, branch: as, warm } of rows) {
-      const mark =
-        missing(rs, as) ||
-        (regressed(rs, as) || lostRise(as, rs) ? '  ← worse' : '') +
-          (warm && (regressed(warm, as) || lostRise(as, warm)) ? '  ← worse than a second visit' : '');
+      const mark = missing(rs, as) || marks(rs, as, warm);
       if (!rs || !as) gaps++;
-      const rise = warm ? `  rise in frames ${runs(rs, 'rise').padEnd(8)} | ${runs(as, 'rise')}` : '';
+      const rise = warm ? `  rise in frames ${each(rs, 'rise').padEnd(8)} | ${each(as, 'rise')}` : '';
       const second = warm
-        ? `  warm ${runs(warm, 'longest')} ms, ${runs(warm, 'stalls')} frames, rise ${runs(warm, 'rise')}`
+        ? `  warm ${each(warm, 'longest')} ms, ${each(warm, 'stalls')} frames, rise ${each(warm, 'rise')}`
         : '';
       lines.push(
-        `  ${label}  longest ms ${runs(rs, 'longest').padEnd(12)} | ${runs(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${runs(rs, 'stalls').padEnd(6)} | ${runs(as, 'stalls')}${rise}${second}${mark}`,
+        `  ${label}  longest ms ${each(rs, 'longest').padEnd(12)} | ${each(as, 'longest').padEnd(12)}  frames > ${STALL} ms ${each(rs, 'stalls').padEnd(6)} | ${each(as, 'stalls')}${rise}${second}${mark}`,
       );
     }
   }
@@ -140,4 +148,42 @@ export function report(before, after, { base, head }) {
       `\n${gaps} row${gaps === 1 ? '' : 's'} measured on one side only: ${base} and ${head} measured different Books, sizes or steps, so this comparison doesn't count. Run it again.`,
     );
   return { lines, exitCode: gaps ? 1 : 0 };
+}
+
+const FREEZE = 100; // ms: a frame this long is a freeze
+const NO_RISE = 10; // frames of about 72: a rise drawn in no more was next to not drawn
+
+/** One build's visits of one kind: every run, then how many of them were bad. A reload counts in every one. */
+function visitLines(name, rs) {
+  const count = (bad) => `${rs.filter(bad).length} of ${rs.length}`;
+  const reloads = rs.some((r) => r.reload) ? `, reloaded: ${count((r) => r.reload)}` : '';
+  return [
+    `  ${name}`,
+    `    longest ms      ${each(rs, 'longest')}`,
+    `    frames > ${STALL} ms  ${each(rs, 'stalls')}`,
+    `    rise in frames  ${each(rs, 'rise')}`,
+    `    runs with a frame of ${FREEZE} ms or more: ${count((r) => r.longest >= FREEZE)}, any frame > ${STALL} ms: ${count((r) => r.stalls > 0)}, rise in ${NO_RISE} frames or fewer: ${count((r) => r.rise <= NO_RISE)}${reloads}; median longest ${median(rs, 'longest')} ms`,
+  ];
+}
+
+/**
+ * The lines `frames:check --first-visits <n>` prints, and its exit code (#421): `before` and `after` are the two builds'
+ * `cold` rows. Many runs show how often a rare freeze or a lost rise comes, which a median hides.
+ */
+export function firstVisits(before, after, { base, head }) {
+  const title = `Opening on a first visit, the builds taking turns: a new browser (nothing cached, no compiled GPU programs) through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps from its View Transition to ${FRAMES} frames after, Book 1; the second visit is the same browser's`;
+  const rows = coldRows(before, after);
+  const busy = busyMac([{ title, rows }], base);
+  if (busy) return busy;
+
+  const lines = [`\n${title}`];
+  for (const { label, main, branch, warm } of rows)
+    lines.push(
+      `\n${label}${marks(main, branch, warm)}`,
+      ...visitLines(`base ${base}, first visit`, main),
+      ...visitLines(`this ${head}, first visit`, branch),
+      ...visitLines(`base ${base}, second visit`, before[label].warm),
+      ...visitLines(`this ${head}, second visit`, warm),
+    );
+  return { lines, exitCode: 0 };
 }

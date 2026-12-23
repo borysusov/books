@@ -2,6 +2,8 @@
 // browser, the Opening, a Page Turn and the Switch cube, and the px a Book moves after a Switch settles, on the real Books
 // (BOOKS_STORE), for this checkout and for `base` (default origin/main), side by side. Each is a production build served
 // on one port, one at a time. It prints numbers only, and Books by Shelf position: never a slug or a Title.
+// `--first-visits <n> [--size desktop|phone] [--tap 0.5|3]` (#421) measures only the Opening on a first visit, n runs per
+// build, the two builds taking turns run by run: enough to tell a rare freeze from chance.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,8 +12,9 @@ import { join, resolve } from 'node:path';
 import { bookMoved } from './book-moved.mjs';
 import { booksStore } from './books-store.mjs';
 import { clearMetalCache } from './metal-cache.mjs';
-import { COLD_NET, FRAMES, reloaded, report, RUNS } from './frames-report.mjs';
-import { summary } from './regression.mjs';
+import { nameless, options, SIZES, TAPS, turns } from './frames-options.mjs';
+import { COLD_NET, FRAMES, firstVisits, reloaded, report, RUNS } from './frames-report.mjs';
+import { STALL, summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
 import { throttle } from './throttle.mjs';
 
@@ -19,9 +22,8 @@ const { chromium } = createRequire(import.meta.url)('@playwright/test');
 const SITE = resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
-const BASE = process.argv[2] ?? 'origin/main';
+const { base: BASE, firstVisits: MANY } = options(process.argv.slice(2));
 const SLOW = PORT + 1; // the throttled line in front of the server, for the first visit's Opening (#384)
-const TAPS = [500, 3000]; // ms from the Shelf's first byte to the tap: a quick one, and one after a look
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
@@ -44,9 +46,11 @@ const up = () =>
     () => false,
   );
 
-/** Builds the site in `site`, serves it on PORT, runs `measure`, stops the server. */
-async function served(site, measure) {
+const build = (site) =>
   execFileSync('pnpm', ['exec', 'next', 'build'], { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
+
+/** Serves the built site in `site` on PORT, runs `measure`, stops the server. */
+async function served(site, measure) {
   // another checkout's server there would answer for this build, and be measured as it
   if (await up()) throw new Error(`something already serves ${URL}: wait for it to end, or set FRAMES_PORT`);
   const server = spawn('pnpm', ['exec', 'next', 'start', '-p', String(PORT)], {
@@ -65,6 +69,7 @@ async function served(site, measure) {
     return await measure();
   } finally {
     if (server.exitCode === null) process.kill(-server.pid); // the whole group: pnpm and next
+    for (let i = 0; i < 40 && (await up()); i++) await wait(250); // gone, before the next build is served there
   }
 }
 
@@ -74,11 +79,6 @@ async function books(page) {
   const hrefs = await page.locator('a[href*="/books/"]').evaluateAll((as) => as.map((a) => new URL(a.href).pathname));
   return [...new Set(hrefs)];
 }
-
-const SIZES = {
-  desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
-  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
-};
 
 /** The rAF gaps over the FRAMES frames from `act` on: `{ longest, stalls }`. */
 async function gaps(page, act) {
@@ -240,18 +240,18 @@ async function settle(browser, count) {
  * the Shelf's first byte, before it has hydrated or not. Then the same in that browser again: a second visit, warm.
  * First Book only: a first visit's cost is the site's, not one Book's.
  */
-async function cold(paths) {
+async function cold(paths, { runs = RUNS, sizes = Object.keys(SIZES), taps = TAPS } = {}) {
   const out = {}; // out[row] = { cold: [{ longest, stalls }], warm: [...] } per run
   const line = await throttle({ port: SLOW, target: PORT, ...COLD_NET });
   const path = paths[0].replace(/^\/en/, '');
   try {
-    for (const [size, options] of Object.entries(SIZES))
-      for (const tap of TAPS)
-        for (let run = 0, tries = 0; run < RUNS; run++) {
+    for (const size of sizes)
+      for (const tap of taps)
+        for (let run = 0, tries = 0; run < runs; run++) {
           clearMetalCache(chromium.executablePath());
           const browser = await chromium.launch({ headless: false, args: GPU });
           try {
-            const context = await browser.newContext(options);
+            const context = await browser.newContext(SIZES[size]);
             await context.addInitScript(recordOpening, FRAMES);
             const page = await context.newPage();
             for (const visit of ['cold', 'warm']) {
@@ -354,26 +354,78 @@ async function measure() {
   return { ...warm, cold: await cold(paths) };
 }
 
-const head =
-  sh('git', ['rev-parse', '--short', 'HEAD'], SITE) + (sh('git', ['status', '--porcelain'], SITE) ? '+changes' : '');
-const base = sh('git', ['rev-parse', '--short', BASE], SITE);
-const tree = mkdtempSync(join(tmpdir(), 'frames-check-'));
-let before;
-try {
-  console.log(`Building and measuring ${BASE} (${base})…`);
-  sh('git', ['worktree', 'add', '--detach', tree, BASE], SITE);
-  execFileSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
-    cwd: tree,
-    stdio: ['ignore', 'ignore', 'inherit'],
+/** One first visit, and the second in its browser, to the built site in `site`: `cold`'s rows with one run each. */
+const oneVisit = (site, size, tap) =>
+  served(site, async () => {
+    const browser = await chromium.launch(); // closed before the visit: no other test browser may run then
+    let paths;
+    try {
+      const page = await browser.newPage();
+      paths = await books(page);
+      await page.goto(`${URL}${paths[0]}`); // the new server has answered for both screens, as in the usual check
+    } finally {
+      await browser.close();
+    }
+    return cold(paths, { runs: 1, sizes: [size], taps: [tap] });
   });
-  before = await served(join(tree, 'apps/site'), measure);
-} finally {
-  sh('git', ['worktree', 'remove', '--force', tree], SITE);
-  rmSync(tree, { recursive: true, force: true });
-}
-console.log(`Building and measuring this checkout (${head})…`);
-const after = await served(SITE, measure);
 
-const { lines, exitCode } = report(before, after, { base, head });
-for (const line of lines) console.log(line);
-process.exitCode = exitCode;
+/** Many first visits, the builds in `sites` (`{ before, after }`) taking turns; each run is printed as it ends. */
+async function manyVisits(sites, { runs, sizes, taps }) {
+  const out = { before: {}, after: {} };
+  for (const size of sizes)
+    for (const tap of taps)
+      for (const { run, side } of turns(runs))
+        for (const [row, visits] of Object.entries(await oneVisit(sites[side], size, tap))) {
+          const all = (out[side][row] ??= { cold: [], warm: [] });
+          for (const visit of ['cold', 'warm']) all[visit].push(...visits[visit]);
+          // all its numbers, so a run that fails later loses none of them
+          const got = (r) =>
+            r.reload ? 'reload' : `longest ${r.longest} ms, ${r.stalls} frames > ${STALL} ms, rise ${r.rise} frames`;
+          console.log(
+            `  ${row}  run ${run} of ${runs}, ${side === 'before' ? 'base' : 'this'}: ${got(visits.cold[0])} | second visit: ${got(visits.warm[0])}`,
+          );
+        }
+  return out;
+}
+
+async function main() {
+  const head =
+    sh('git', ['rev-parse', '--short', 'HEAD'], SITE) + (sh('git', ['status', '--porcelain'], SITE) ? '+changes' : '');
+  const base = sh('git', ['rev-parse', '--short', BASE], SITE);
+  const tree = mkdtempSync(join(tmpdir(), 'frames-check-'));
+  const baseSite = join(tree, 'apps/site');
+  let before;
+  let many;
+  try {
+    console.log(`Building ${MANY ? '' : 'and measuring '}${BASE} (${base})…`);
+    sh('git', ['worktree', 'add', '--detach', tree, BASE], SITE);
+    execFileSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
+      cwd: tree,
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    build(baseSite);
+    if (MANY) {
+      console.log(`Building this checkout (${head})…`);
+      build(SITE);
+      const started = Date.now();
+      many = await manyVisits({ before: baseSite, after: SITE }, MANY);
+      console.log(`The visits took ${Math.round((Date.now() - started) / 60_000)} min, without the builds.`);
+    } else before = await served(baseSite, measure);
+  } finally {
+    sh('git', ['worktree', 'remove', '--force', tree], SITE);
+    rmSync(tree, { recursive: true, force: true });
+  }
+  if (many) return firstVisits(many.before, many.after, { base, head });
+  console.log(`Building and measuring this checkout (${head})…`);
+  build(SITE);
+  return report(before, await served(SITE, measure), { base, head });
+}
+
+try {
+  const { lines, exitCode } = await main();
+  for (const line of lines) console.log(line);
+  process.exitCode = exitCode;
+} catch (e) {
+  console.error(nameless(String(e?.stack ?? e))); // a browser error names the Book it waited for
+  process.exitCode = 1;
+}
