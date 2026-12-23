@@ -10,7 +10,7 @@ import { ownerLocale } from '../i18n/routing';
  * "Languages"). It gets every language, so a language switch re-renders it in place (#188). Nothing when no language
  * has it. `documentTitle`: it is also the tab's title (the site title).
  */
-export function OwnerText<T extends 'h1' | 'p' | 'a' | 'footer'>({
+export function OwnerText<T extends 'h1' | 'p' | 'a' | 'footer' | 'span'>({
   as,
   texts,
   documentTitle,

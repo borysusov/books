@@ -109,9 +109,16 @@ for (const [i, book] of BOOKS.entries()) {
     await writeFile(join(dir, 'pages', `placeholder-${String(n).padStart(2, '0')}.svg`), svg);
   }
 }
-// a placeholder Podcasts link URL, so the link shows in development and e2e; the real one is never in this repo (#115)
+// placeholder Podcasts and Instagram link URLs, so the links show in development and e2e; the real ones are never in this repo (#115)
 await writeFile(
   join(originalsDir, 'site.json'),
-  JSON.stringify(siteJsonSchema.parse({ podcastsUrl: 'https://example.com/podcasts' }), null, 2) + '\n',
+  JSON.stringify(
+    siteJsonSchema.parse({
+      podcastsUrl: 'https://example.com/podcasts',
+      instagramUrl: 'https://example.com/instagram',
+    }),
+    null,
+    2,
+  ) + '\n',
 );
 console.log(`wrote ${BOOKS.length} placeholder Book folders and site.json to ${originalsDir}`);

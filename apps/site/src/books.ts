@@ -28,7 +28,7 @@ export async function getBook(slug: string) {
   return (await getShelf()).find((b) => b.slug === slug);
 }
 
-/** The published site title, intro, End card note, © line and Podcasts link text, per Site language, and the Podcasts link URL. */
+/** The published site title, intro, End card note, © line and Podcasts link text, per Site language, and the Podcasts and Instagram link URLs. */
 export async function getSiteText() {
   'use cache';
   cacheTag('published');
@@ -39,8 +39,9 @@ export async function getSiteText() {
     copyright = {},
     podcasts = {},
     podcastsUrl,
+    instagramUrl,
   } = await readPublished(content);
-  return { siteTitle, intro, endNote, copyright, podcasts, podcastsUrl };
+  return { siteTitle, intro, endNote, copyright, podcasts, podcastsUrl, instagramUrl };
 }
 
 /** Edit mode: the Draft, the ETag it was read with, whether it differs from the published document and its Shelf; never cached. */
