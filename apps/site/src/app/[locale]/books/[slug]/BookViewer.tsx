@@ -196,12 +196,13 @@ function useNextFrame() {
   return next;
 }
 
-/** Keys (and wheel gestures) meant for the Book: not with a modifier, not in a text field, and not while a sheet or menu is open. */
+/** Keys (and wheel gestures) meant for the Book: not with a modifier (Shift too, on a key), not in a text field, and not while a sheet or menu is open. */
 export const forBook = (e: KeyboardEvent | WheelEvent) =>
   !e.defaultPrevented &&
   !e.altKey &&
   !e.ctrlKey &&
   !e.metaKey &&
+  !(e instanceof KeyboardEvent && e.shiftKey) && // Shift with an arrow extends a text selection (the End card's address)
   !(e.target as Element).closest?.('[popover], input, textarea, [contenteditable]') &&
   // an open sheet or menu owns the keys, also before focus has moved into it
   !document.querySelector('[role=dialog], [role=menu]');
@@ -216,11 +217,61 @@ export type End = {
   endpaper?: Book['endpaper'];
   /** The Owners' End card note in every Site language: the card shows the Site language's (or its fallback). */
   notes: Partial<Record<SaveInput['locale'], string>>;
-  /** The e-mail button's address and the printed Title for its subject; without one the End card has no e-mail button. */
+  /** The contact address and the printed Title for the e-mail's subject; without one the End card has no e-mail button, address or "Copy". */
   contact: { email: string; title: string } | undefined;
   /** On the edit Book screen: the note is edited in place, in the Site language. */
   edit?: boolean;
 };
+
+/** How long "Copy" reads "Copied", in ms. */
+const COPIED_MS = 2000;
+
+/**
+ * The contact address as text, with "Copy": a `mailto:` link does nothing where the browser has no mail app to hand it
+ * to, and the page cannot tell (#407). A refused clipboard selects the address instead, ready to be copied by hand.
+ */
+function ContactAddress({ email }: { email: string }) {
+  const t = useTranslations('Book');
+  const address = useRef<HTMLSpanElement>(null);
+  // presses that copied, 0 once "Copied" has gone: a second press starts its time again
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(0), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(email); // undefined without https, so inside the try
+      setCopied((n) => n + 1);
+    } catch {
+      setCopied(0);
+      if (address.current) getSelection()?.selectAllChildren(address.current);
+    }
+  };
+  return (
+    // data-selectable: a press on the row, beside the address too, is the browser's, not a Turn (the curl's viewer)
+    <div className="end-address" data-selectable>
+      <span ref={address} className="end-email">
+        {email}
+      </span>
+      <Button
+        variant="outline"
+        className="border-current bg-transparent px-3 text-sm text-inherit"
+        onClick={() => void copy()}
+      >
+        {/* both words keep their place, so the button keeps its width */}
+        <span className="end-copy">
+          <span className={copied ? 'invisible' : undefined}>{t('copy')}</span>
+          <span className={copied ? undefined : 'invisible'}>{t('copied')}</span>
+        </span>
+      </Button>
+      <span role="status" className="sr-only">
+        {copied > 0 && t('copied')}
+      </span>
+    </div>
+  );
+}
 
 /**
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
@@ -259,12 +310,15 @@ export function EndCard({
             note && <p lang={note.lang}>{note.text}</p>
           )}
           {contact && (
-            <a
-              href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`}
-              className={buttonVariants({ className: 'mt-1 font-semibold! no-underline' })}
-            >
-              {t('contact')}
-            </a>
+            <>
+              <a
+                href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`}
+                className={buttonVariants({ className: 'mt-1 font-semibold! no-underline' })}
+              >
+                {t('contact')}
+              </a>
+              <ContactAddress email={contact.email} />
+            </>
           )}
         </div>
       </div>

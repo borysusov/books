@@ -1000,6 +1000,47 @@
     text-wrap: balance;
   }
 
+  /* a card short on height, on a phone: the label takes its whole 80% and its lines sit closer, to hold them all */
+  @container (height < 24rem) {
+    .end-label {
+      gap: 1.2cqmin;
+      width: calc(80cqw - 14px);
+      padding-block: 2cqmin;
+    }
+  }
+
+  /* the contact address and its "Copy" (#407), side by side where they fit */
+  .end-address {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem 0.75rem;
+    width: 100%; /* so a tap just beside the address is not a Turn */
+    font-size: max(0.8125rem, 3.7cqmin);
+    /* the viewer turns selection off for the Book: a drag may start beside the address */
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .end-email {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    /* a press selects the whole address */
+    -webkit-user-select: all;
+    user-select: all;
+    -webkit-touch-callout: default;
+    cursor: text;
+  }
+
+  .end-copy {
+    display: grid;
+  }
+
+  .end-copy > * {
+    grid-area: 1 / 1;
+  }
+
   @media (max-height: 499.98px) {
     .book-screen {
       grid-template-rows: auto minmax(0, 1fr);
