@@ -721,8 +721,6 @@
   .book-info {
     display: grid;
     gap: 0.25rem;
-    max-width: 36rem;
-    margin-inline: auto;
     font-family: Georgia, serif;
     text-align: center;
   }

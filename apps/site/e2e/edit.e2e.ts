@@ -506,6 +506,15 @@ test.describe('the edit Book screen', () => {
     await expect(description).toHaveCSS('font-size', '17px');
     await expect(description).toHaveCSS('hyphens', 'none');
     await expect(description).toHaveCSS('text-align', 'start');
+    // the field fills the window's text column, at both sizes (#427)
+    for (const [width, height, side] of [
+      [1280, 800, 32],
+      [390, 844, 24],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const [around, field] = [(await page.getByRole('dialog').boundingBox())!, (await description.boundingBox())!];
+      expect([field.x - around.x, around.width - field.width]).toEqual([side, 2 * side]);
+    }
     await description.click();
     const text = `Placeholder description ${Date.now()}`;
     await type(page, text);
