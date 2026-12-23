@@ -23,7 +23,7 @@ test('a Switch settles in ~0.3–0.5 s with slight overshoot, exactly on the nex
   expect(r.x).toBe(1);
 });
 
-test('the bounce at the first and last Book swings out a little and comes back damped', () => {
+test('the bounce of a Shelf with one Book swings out a little and comes back damped', () => {
   const r = run({ x: 0, v: BOUNCE }, 0);
   expect(r.peak).toBeGreaterThan(0.05);
   expect(r.peak).toBeLessThan(0.2);
@@ -130,13 +130,13 @@ test('a short swipe made while the cube still turns Switches again: its distance
 // [timeStamp ms, deltaY px] as Brave delivered fast flicks to the page in a production build: the owner's own on a
 // MacBook trackpad (`trackpad-`), the rest sent over DevTools; events come merged and at uneven times (#196)
 test.each([
-  ['trackpad-flick-up-first-1', [-1]], // past the first Book: one bounce
+  ['trackpad-flick-up-first-1', [-1]], // from the first Book
   ['trackpad-flick-up-first-2', [-1]],
   ['trackpad-flick-up-first-3', [-1]],
-  ['flick-up-first', [-1]], // past the first Book: one bounce
+  ['flick-up-first', [-1]],
   ['flick-up-second', [-1]],
   ['flick-down-to-last', [1]],
-  ['flick-down-last', [1]], // past the last Book: one bounce
+  ['flick-down-last', [1]], // from the last Book
   ['flick-down-last-long', [1]],
   ['slow', [1]],
   ['two-swipes', [1, 1]], // the second during the first one's momentum (#172)

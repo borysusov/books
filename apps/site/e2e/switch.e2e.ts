@@ -71,20 +71,38 @@ test('Book dots: one button per Book in Shelf order, named with its Title, at le
   await expect(dots(page).nth(0)).toHaveAttribute('aria-current', 'false');
 });
 
-test('↓/↑ Switch to the next and previous Book, with no wrap-around', async ({ page }) => {
-  await open(page, one);
-  await page.keyboard.press('ArrowUp');
-  await expect(page).toHaveURL(one);
-  for (const slug of ['placeholder-two', 'placeholder-three', 'placeholder-three']) {
-    await page.keyboard.press('ArrowDown');
-    await expect(page).toHaveURL(`/en/books/${slug}`);
-  }
-  await expect(counter(page)).toContainText(stepAt(1, three));
-  await page.keyboard.press('ArrowUp');
-  await expect(page).toHaveURL('/en/books/placeholder-two');
-  await expect(heading(page)).toHaveText(titles[1]!);
-  await expect(counter(page)).toContainText(stepAt(1, two));
-});
+/** The URL, the page title, the printed Title, the counter and the Book dots all say Book `i` (0: the first). */
+const onBook = async (page: Page, i: number) => {
+  const path = [one, two, three][i]!;
+  await expect(page).toHaveURL(path);
+  await expect(page).toHaveTitle(titles[i]!);
+  await expect(heading(page)).toHaveText(titles[i]!);
+  await expect(counter(page)).toContainText(stepAt(1, path));
+  for (const [n, dot] of (await dots(page).all()).entries())
+    await expect(dot).toHaveAttribute('aria-current', n === i ? 'true' : 'false');
+  await landed(page);
+};
+
+for (const [how, down, up] of [
+  ['↓/↑', (page: Page) => page.keyboard.press('ArrowDown'), (page: Page) => page.keyboard.press('ArrowUp')],
+  ['wheel', (page: Page) => trackpad(page, 30), (page: Page) => trackpad(page, -30)],
+  ['vertical swipe', (page: Page) => swipe(page, 0.8, 0.3), (page: Page) => swipe(page, 0.3, 0.8)],
+] as const) {
+  test(`${how} Switch endlessly: down through the Books and from the last to the first, up from the first to the last (#406)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no dots (#211)
+    await open(page, one);
+    for (const i of [1, 2, 0]) {
+      await down(page);
+      await onBook(page, i);
+    }
+    for (const i of [2, 1]) {
+      await up(page);
+      await onBook(page, i);
+    }
+  });
+}
 
 test('the new Title is announced', async ({ page }) => {
   await open(page, one);
@@ -164,13 +182,14 @@ test('the Cover and first Spread of the neighbouring Books prefetch; the rest of
   const count = (slug: string) => requested.get(slug)?.size ?? 0;
   await open(page, one);
   await expect.poll(() => count('placeholder-two')).toBe(3);
+  await expect.poll(() => count('placeholder-three')).toBe(3); // the last Book is before the first (#406)
   await page.waitForTimeout(500);
   expect(count('placeholder-two')).toBe(3);
-  expect(count('placeholder-three')).toBe(0); // not a neighbour
+  expect(count('placeholder-three')).toBe(3);
   await page.keyboard.press('ArrowDown');
   await expect(counter(page)).toContainText(stepAt(1, two));
   expect(count('placeholder-two')).toBe(1 + stored(two).pages.length); // the Cover and its Preview
-  await expect.poll(() => count('placeholder-three')).toBe(3); // the new neighbour
+  expect(count('placeholder-three')).toBe(3); // still a neighbour
 });
 
 test('the Switch is a cube of static faces: the canvas hides, the faces show blur placeholders, the incoming face is the remembered Page', async ({
@@ -232,16 +251,54 @@ test('during a Switch the counter shows the new Book from the key press on, and 
   expect([...new Set(texts.slice(1))]).toEqual([stepAt(2, two)]);
 });
 
-test('at the first and last Book the cube bounces back and nothing Switches', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, one);
-  const turns = sampleTurn(page, 10_000);
-  await page.keyboard.press('ArrowUp');
-  const seen = (await turns).filter((t) => t !== null); // the cube has gone
-  expect(Math.min(...seen)).toBeLessThan(-0.02); // ↑ swings towards the (missing) previous Book
-  expect(Math.min(...seen)).toBeGreaterThan(-0.3);
-  await expect(page).toHaveURL(one);
-});
+/**
+ * Every frame of the next Switch until its cube has gone: the cube's turn, and whether the incoming face shows a Book
+ * with every picture of it in (else its blur placeholder shows).
+ */
+const sampleFace = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ turn: number; face: boolean }[]>((done) => {
+        const seen: { turn: number; face: boolean }[] = [];
+        const frame = () => {
+          const cube = document.querySelector<HTMLElement>('.cube');
+          if (cube) {
+            const pictures = [...cube.querySelectorAll<HTMLImageElement>('[data-face=to] img')];
+            seen.push({
+              turn: Number(cube.style.getPropertyValue('--turn')),
+              face: pictures.length > 0 && pictures.every((i) => i.complete && i.naturalWidth > 0),
+            });
+          }
+          if (seen.length && !cube) done(seen);
+          else requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+  );
+
+for (const [how, from, to, key, dir] of [
+  ['down from the last Book', three, one, 'ArrowDown', 1],
+  ['up from the first Book', one, three, 'ArrowUp', -1],
+] as const) {
+  test(`${how} the cube turns on the same way, the prefetched Book on it from its first frame with no blur (#406)`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const loaded = new Set<string>();
+    page.on('requestfinished', (r) => {
+      if (r.url().includes(`/${to.split('/').at(-1)}/`)) loaded.add(r.url());
+    });
+    await open(page, from);
+    await expect.poll(() => loaded.size).toBe(3); // the Cover and the first Spread
+    const sampled = sampleFace(page);
+    await page.keyboard.press(key);
+    const seen = await sampled;
+    expect(seen.filter((s) => !s.face)).toEqual([]);
+    expect(Math.min(...seen.map((s) => s.turn * dir))).toBeGreaterThanOrEqual(0); // never back through the Books between
+    expect(seen.some((s) => s.turn * dir > 0.05 && s.turn * dir < 0.95)).toBe(true);
+    await expect(page).toHaveURL(to);
+  });
+}
 
 // #253: in Belarusian placeholder-two has no Translated title row, placeholder-three one, as the real Books. The cube's faces are fitted in the Book's box
 // from the start of the Switch, so a box that changed by then makes the Book jump once the cube is gone.
