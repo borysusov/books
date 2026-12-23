@@ -491,6 +491,11 @@ test.describe('the edit Book screen', () => {
     expect(box.width).toBe(390 - 32);
     expect(Math.abs(box.y + box.height / 2 - 844 / 2)).toBeLessThanOrEqual(1);
     const description = page.getByRole('dialog').locator('[contenteditable]');
+    // set as on the public site (#389)
+    await expect(description).toHaveCSS('font-family', /Literata/);
+    await expect(description).toHaveCSS('font-size', '17px');
+    await expect(description).toHaveCSS('hyphens', 'none');
+    await expect(description).toHaveCSS('text-align', 'start');
     await description.click();
     const text = `Placeholder description ${Date.now()}`;
     await type(page, text);
@@ -679,7 +684,7 @@ test.describe('the edit Book screen', () => {
     // the seed text back (features/books/scripts/placeholders.ts)
     await publishDescription([
       'A placeholder Book for development.',
-      'Its description runs over several paragraphs, so the Book info can be checked the way a printed page is set: justified lines, hyphenated words and an indent at the start of every paragraph but the first.',
+      'Its description runs over several paragraphs, so the Book info can be checked the way a printed page is set: a straight left edge, no split words and an indent at the start of every paragraph but the first.',
       'None of this text belongs to a real Book; the real descriptions are written by the Owners in Edit mode.',
     ]);
   });

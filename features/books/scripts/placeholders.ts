@@ -25,22 +25,22 @@ type Locale = 'ru' | 'be' | 'pl' | 'en';
 const DESCRIPTION = {
   ru: [
     'Книга-заглушка для разработки.',
-    'Её описание занимает несколько абзацев, чтобы проверить, как информация о книге набрана по образцу печатной страницы: выключка по формату, автоматические переносы и абзацный отступ у каждого абзаца, кроме первого.',
+    'Её описание занимает несколько абзацев, чтобы проверить, как информация о книге набрана по образцу печатной страницы: ровный левый край, слова без переносов и абзацный отступ у каждого абзаца, кроме первого.',
     'Этот текст не относится ни к одной настоящей книге; настоящие описания владельцы пишут в режиме редактирования.',
   ].join('\n'),
   be: [
     'Кніга-заглушка для распрацоўкі.',
-    'Яе апісанне займае некалькі абзацаў, каб праверыць, як інфармацыя пра кнігу набрана па ўзоры друкаванай старонкі: выраўноўванне па шырыні, аўтаматычныя пераносы і абзацны водступ у кожнага абзаца, акрамя першага.',
+    'Яе апісанне займае некалькі абзацаў, каб праверыць, як інфармацыя пра кнігу набрана па ўзоры друкаванай старонкі: роўны левы край, словы без пераносаў і абзацны водступ у кожнага абзаца, акрамя першага.',
     'Гэты тэкст не належыць ніводнай сапраўднай кнізе; сапраўдныя апісанні ўладальнікі пішуць у рэжыме рэдагавання.',
   ].join('\n'),
   pl: [
     'Książka zastępcza do prac nad stroną.',
-    'Jej opis zajmuje kilka akapitów, aby sprawdzić, czy informacje o książce są złożone jak drukowana strona: wyjustowane wiersze, automatyczne dzielenie wyrazów i wcięcie na początku każdego akapitu oprócz pierwszego.',
+    'Jej opis zajmuje kilka akapitów, aby sprawdzić, czy informacje o książce są złożone jak drukowana strona: równy lewy brzeg, słowa bez dzielenia i wcięcie na początku każdego akapitu oprócz pierwszego.',
     'Ten tekst nie należy do żadnej prawdziwej książki; prawdziwe opisy właściciele piszą w trybie edycji.',
   ].join('\n'),
   en: [
     'A placeholder Book for development.',
-    'Its description runs over several paragraphs, so the Book info can be checked the way a printed page is set: justified lines, hyphenated words and an indent at the start of every paragraph but the first.',
+    'Its description runs over several paragraphs, so the Book info can be checked the way a printed page is set: a straight left edge, no split words and an indent at the start of every paragraph but the first.',
     'None of this text belongs to a real Book; the real descriptions are written by the Owners in Edit mode.',
   ].join('\n'),
 };
