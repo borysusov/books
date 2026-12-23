@@ -315,7 +315,7 @@ test('a Cover has its final size before its image loads and keeps it (#153)', as
 test('a shorter Cover is centred vertically in the row with the taller ones', async ({ page }) => {
   await page.setViewportSize(desktop);
   await page.goto('/en');
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers' rise
+  await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
   const boxes = await page
     .getByRole('list', { name: 'Shelf' })
     .locator('picture')
@@ -382,7 +382,7 @@ for (const [size, viewport] of Object.entries({ phone, desktop }))
     await page.setViewportSize(viewport);
     await page.goto('/en');
     await hydrated(page);
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers' rise
+    await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
     await page.screenshot({ path: `screenshots/shelf-${size}.png` });
   });
 

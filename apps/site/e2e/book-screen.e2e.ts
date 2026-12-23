@@ -862,7 +862,7 @@ for (const size of ['phone', 'desktop'] as const) {
     // the Shelf's Cover objects, to set beside the opened Cover (#198)
     await page.setViewportSize(sizes[size]);
     await page.goto('/en');
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers' rise
+    await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
     await page.screenshot({ path: `screenshots/frame-shelf-${size}.png` });
     const book = size === 'phone' ? one : two;
     await open(page, book, sizes[size]);
