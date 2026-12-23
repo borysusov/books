@@ -27,7 +27,7 @@ import { ownerLocale } from '../../../../i18n/routing';
 import { BookViewer, EndCard, forBook, type End } from './BookViewer';
 import { copyUrl } from '../../../../opening/face';
 import { REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
-import { pageOf, registerScreen } from '../../../../opening/position-memory';
+import { pageOf, registerScreen, rememberPage } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
 import { wheelSwitch } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
@@ -85,8 +85,6 @@ export function BookScreen({
   /** The Book in the viewer: it changes only once the cube has settled, so the rest of a Book loads after it. */
   const [shown, setShown] = useState(start);
   const [switching, setSwitching] = useState<Switching | null>(null);
-  /** The last Switch left an open Book: the Book it landed on opens as it arrives, if it is closed (#238). */
-  const [opens, setOpens] = useState(false);
   /** The Book of the URL and title, and the Book in the viewer, as last written. */
   const at = useRef({ index: start, shown: start });
   // back on the Book of its URL whenever the Shelf shows (showShelf); in render, as a hidden Screen has no effects
@@ -96,7 +94,6 @@ export function BookScreen({
     setIndex(start);
     setShown(start);
     setSwitching(null);
-    setOpens(false);
   });
   registerScreen(reset);
   useEffect(() => ctl.setReduce(reduce), [ctl, reduce]);
@@ -120,6 +117,10 @@ export function BookScreen({
     if (switching && !switching.settled) cube.current?.style.setProperty('--turn', String(ctl.turn));
   }, [ctl, switching]);
 
+  /** The Pages Book `i` shows: its remembered ones; brought by a Switch from an open Book, never its Cover (#390). */
+  const shows = (i: number, sw: Switching | null) =>
+    pageOf(books[i]!.slug) || (sw && i === sw.to && pageOf(books[sw.from]!.slug) > 0 ? 1 : 0);
+
   /** Show what the controller says: the URL and title, the Books, the cube; Next.js keeps its router in step. */
   const sync = () => {
     const sw = ctl.switching;
@@ -130,7 +131,9 @@ export function BookScreen({
     }
     if (ctl.shown !== at.current.shown) {
       at.current.shown = ctl.shown;
-      if (sw) setOpens(pageOf(books[sw.from]!.slug) > 0);
+      // the Switch is done: only now does the Book it brought stay open, not when it springs back (#390)
+      const n = shows(ctl.shown, sw);
+      if (n) rememberPage(books[ctl.shown]!.slug, n);
     }
     setIndex(ctl.index);
     setShown(ctl.shown);
@@ -208,11 +211,11 @@ export function BookScreen({
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  // the neighbours' Cover and first Page, so their face is ready when a Switch starts
+  // the neighbours' Cover and first Page or Spread, so their face is ready when a Switch starts, closed or open (#390)
   useEffect(() => {
     const box = viewBox();
     for (const b of [books[index - 1], books[index + 1]]) {
-      for (const i of b ? [0, 1] : []) new Image().src = copyUrl(b!, i, wide, box);
+      for (const i of b ? b.pages.slice(0, wide ? 3 : 2).keys() : []) new Image().src = copyUrl(b!, i, wide, box);
     }
   }, [books, index, wide]);
 
@@ -226,7 +229,7 @@ export function BookScreen({
   const translated = book.texts.titleTranslation[content];
   const viewing = books[shown]!;
   const face = (i: number, box: Box, still?: boolean) => (
-    <Face book={books[i]!} spread={wide} box={box} still={still} />
+    <Face book={books[i]!} shown={shows(i, switching)} spread={wide} box={box} still={still} />
   );
   // the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider)
   const back = (
@@ -307,8 +310,7 @@ export function BookScreen({
             pages={viewing.pages}
             end={viewing.end}
             switching={!!switching}
-            opens={opens}
-            counterBook={switching ? { slug: book.slug, pages: book.pages.length } : undefined}
+            counterBook={switching ? { shown: shows(index, switching), pages: book.pages.length } : undefined}
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}
             face={(box) => face(shown, box, true)}
@@ -392,11 +394,23 @@ function SeeThrough({ children }: { children: ReactNode }) {
 }
 
 /**
- * A static image of what the viewer shows of a Book, at its remembered Page (else the Cover), placed in `box` as the
+ * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover), placed in `box` as the
  * curl places it: its root is the Board's outline. A cube face, or (`still`) the Book's still image under the curl.
  */
-function Face({ book, spread, box, still }: { book: ScreenBook; spread: boolean; box: Box; still?: boolean }) {
-  const { left, right, seeThrough } = openAt(pageOf(book.slug), book.pages.length, spread);
+function Face({
+  book,
+  shown,
+  spread,
+  box,
+  still,
+}: {
+  book: ScreenBook;
+  shown: number;
+  spread: boolean;
+  box: Box;
+  still?: boolean;
+}) {
+  const { left, right, seeThrough } = openAt(shown, book.pages.length, spread);
   const { w, h, x, y, board, pageW } = fitPage(book.aspect, box, spread);
   // the Cover: as tall as the Board's outline, the whole image across from the spine (#198), never short of the Board (#295)
   const coverW = coverWidth(h, board, book.cover.w / book.cover.h, pageW);
