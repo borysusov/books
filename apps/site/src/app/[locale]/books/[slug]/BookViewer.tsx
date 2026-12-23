@@ -136,13 +136,11 @@ type Props = {
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
-  /** A Switch from an open Book brought this one: on its Cover, the Cover Turns once the curl takes over from the cube (#238). */
-  opens?: boolean;
   /**
-   * While the cube stands in: the Book the screen is on, as the Titles and dots show it. The counter shows its
-   * remembered position, not this viewer's: the viewer changes Book only once the cube settles (#220).
+   * While the cube stands in: the Pages shown and the page count of the Book the screen is on, as the Titles and dots
+   * show it, for the counter: the viewer changes Book only once the cube settles (#220).
    */
-  counterBook?: { slug: string; pages: number };
+  counterBook?: { shown: number; pages: number };
   /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
   onReady?(): void;
   /** A vertical drag on the Book (the Switch); the axis locks at the drag threshold. */
@@ -291,7 +289,6 @@ export function BookViewer({
   pages,
   end,
   switching = false,
-  opens = false,
   counterBook,
   onReady,
   onVerticalDrag,
@@ -326,7 +323,7 @@ export function BookViewer({
   useLayoutEffect(() => catchUp(), []);
   const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
   const counter = counterBook
-    ? counterAt(pageOf(counterBook.slug), counterBook.pages, wide)
+    ? counterAt(counterBook.shown, counterBook.pages, wide)
     : counterAt(pagesShown, pages.length, spread);
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
   // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
@@ -349,15 +346,6 @@ export function BookViewer({
   useEffect(() => {
     if (afterTransition) onShown();
   }, [afterTransition]);
-  // after a Switch from an open Book, the closed Book opens as it arrives (#238): once the curl shows it, not while a
-  // Switch queued behind this one still hides it
-  const arriving = useRef(opens);
-  const arrive = useEffectEvent(() => {
-    if (!arriving.current || !ready || hidden) return;
-    arriving.current = false;
-    if (pagesShown === 0) curl.current?.next();
-  });
-  useEffect(() => arrive(), [ready, hidden]);
   // the End card's font: loaded while an open Book lies still, so after the Opening and its Cover Turn, and put on the
   // End card only while none shows; one the reader is on, or turning to, keeps the font it has (#392)
   const reading = ready && afterTransition && !hidden && !turning && pagesShown > 0 && !atEnd;
