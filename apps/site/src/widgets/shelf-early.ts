@@ -15,15 +15,14 @@ declare global {
 }
 
 /**
- * Runs with `holdEarlyTaps`, in the same inline script: holds the Covers' rise at its start (globals.css `[data-wait]`)
- * until those on the screen are loaded and drawn once, so pictures rise and not empty places (#384), or 1 s on a slow
- * line: then they rise as their blurred placeholders. The home screen's text waits with them (globals.css), so nothing
- * may keep `data-wait` longer: not a picture that fails or never comes, nor a browser without Element Timing. Without
- * the script, or under reduced motion, nothing waits. Self-contained too.
+ * Runs with `holdEarlyTaps`, in the same inline script. The page's HTML starts with the Covers' rise held (`data-wait`,
+ * globals.css); this ends the hold once those on the screen are loaded and drawn once, so pictures rise and not empty
+ * places (#384), or after 1 s on a slow line: then they rise as their blurred placeholders. The home screen's text waits
+ * with them, so nothing may keep `data-wait` longer: not a picture that fails or never comes, nor a browser without
+ * Element Timing. Where this never runs, globals.css ends the hold; under reduced motion it has none. Self-contained too.
  */
 export function holdRise(ul: Element | null): void {
   if (!ul || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  ul.setAttribute('data-wait', '');
   const rise = () => ul.removeAttribute('data-wait');
   setTimeout(rise, 1000); // first of all: whatever fails below, the page does not stay blank
   const covers = Array.from(ul.querySelectorAll('img')).filter((i) => i.getBoundingClientRect().left < innerWidth);

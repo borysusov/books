@@ -416,6 +416,12 @@
         box-shadow 0.2s ease-out;
     }
 
+    /* until the Covers are up: a page still loading could run the shadow's in, and a new browser builds GPU programs for
+       each blur between, batch after batch, before it shows a Cover (#395) */
+    .shelf[data-rise] picture {
+      transition: none;
+    }
+
     .shelf li:has(a:active) picture {
       translate: 0 -0.375rem;
       box-shadow:
@@ -436,20 +442,20 @@
       animation: shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards;
     }
 
-    /* until the Covers' pictures are in, a second at most (shelf-early.ts `holdRise`, #384) */
+    /* until the Covers' pictures are in, a second at most (shelf-early.ts `holdRise`, #384). The page's HTML starts with
+       `data-wait`; if the script that takes it away never runs, the second animation shows them after 1.5 s (#395) */
     .shelf[data-rise][data-wait] li {
-      animation-play-state: paused;
+      animation:
+        shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards paused,
+        shelf-anyway 0s 1.5s forwards;
     }
 
-    /* the title and the rest of the home screen come with the Covers, not before them: a blank page for a second at most
-       (`holdRise`), as `data-wait` is only ever set by the script that takes it away */
-    .home:has(> .shelf[data-wait]) > :not(.shelf, .edit-bar) {
+    /* the title and the rest of the home screen come with the Covers, not before them; and nothing of a Cover is drawn
+       before the pictures are in: a new browser then builds its programs in one go, not two */
+    .home:has(> .shelf[data-rise][data-wait]) > :not(.shelf, .edit-bar),
+    .shelf[data-rise][data-wait] li:not([data-drawn]) picture {
       visibility: hidden;
-    }
-
-    /* nothing of them is drawn before the pictures are in: a new browser then builds its programs in one go, not two */
-    .shelf[data-wait] li:not([data-drawn]) picture {
-      visibility: hidden;
+      animation: seen-anyway 0s 1.5s forwards;
     }
 
     /* the placeholder's live blur would cost it more programs, for nothing seen */
@@ -461,6 +467,19 @@
     /* a tap before the Opening can play: its Cover stays lifted until it does (shelf-early.ts, #384) */
     .shelf li[data-held] picture {
       translate: 0 -0.375rem;
+    }
+  }
+
+  @keyframes shelf-anyway {
+    to {
+      opacity: 1;
+      translate: none;
+    }
+  }
+
+  @keyframes seen-anyway {
+    to {
+      visibility: visible;
     }
   }
 

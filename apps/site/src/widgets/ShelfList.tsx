@@ -70,7 +70,10 @@ export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preloa
       ref={ul}
       aria-label={t('shelf')}
       data-rise={rise || undefined}
-      suppressHydrationWarning // the early script's `data-wait`
+      // in the page's HTML only, as its early script takes it away (`holdRise`); not from that script, as a browser may
+      // paint before it runs, and a new one then builds GPU programs for placeholders first (#395)
+      data-wait={typeof window === 'undefined' ? '' : undefined}
+      suppressHydrationWarning // `data-wait`
     />
   );
 }
