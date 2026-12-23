@@ -29,7 +29,7 @@ import { copyUrl } from '../../../../opening/face';
 import { REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
 import { pageOf, registerScreen, rememberPage } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
-import { wheelSwitch } from './switch';
+import { neighbour, wheelSwitch } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
 import { frameLoop } from './frame-loop';
 import { wheelGesture } from '@books/page-curl/wheel';
@@ -162,7 +162,7 @@ export function BookScreen({
 
   /**
    * Switch to Book `to`, or one Book down (`{ step: 1 }`) or up (-1) from the controller's own Book, which React's
-   * `index` may lag (#351); past the first or last Book, bounce (switch-controller.ts).
+   * `index` may lag (#351), round from the last to the first (switch-controller.ts).
    */
   const switchTo = (to: number | { step: 1 | -1 }) => {
     if (typeof to === 'number') ctl.request(to, viewBox());
@@ -211,11 +211,15 @@ export function BookScreen({
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  // the neighbours' Cover and first Page or Spread, so their face is ready when a Switch starts, closed or open (#390)
+  // the neighbours' Cover and first Page or Spread, so their face is ready when a Switch starts, closed or open (#390);
+  // the Shelf goes round (#406), so with two Books both neighbours are one, and with one it is the Book itself
   useEffect(() => {
     const box = viewBox();
-    for (const b of [books[index - 1], books[index + 1]]) {
-      for (const i of b ? b.pages.slice(0, wide ? 3 : 2).keys() : []) new Image().src = copyUrl(b!, i, wide, box);
+    const near = new Set(([1, -1] as const).map((dir) => neighbour(index, dir, books.length)));
+    near.delete(index);
+    for (const n of near) {
+      const b = books[n]!;
+      for (const i of b.pages.slice(0, wide ? 3 : 2).keys()) new Image().src = copyUrl(b, i, wide, box);
     }
   }, [books, index, wide]);
 

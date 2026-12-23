@@ -88,53 +88,156 @@ test('one Switch at a time; a request back to its Book turns the cube back from 
   expect(c.shown).toBe(1);
 });
 
-test('past the first and last Book the cube bounces back and nothing Switches; no bounce while the incoming Book loads', () => {
-  // ↑ at the first Book: a small swing towards the missing previous Book, and back
-  let c = make(3);
-  c.request(-1, BOX);
-  expect(c.switching).toMatchObject({ from: 0, to: 0 });
-  let turns = until(c, () => c.switching === null);
-  expect(Math.min(...turns)).toBeLessThan(-0.02);
-  expect(Math.min(...turns)).toBeGreaterThan(-0.3);
-  expect(turns.at(-1)).toBe(0);
-  expect([c.index, c.shown]).toEqual([0, 0]);
+/** Steps `dir` from Book `start`, checks the cube's turn on the way, and returns the controller once it has settled. */
+const stepped = (count: number, start: number, dir: 1 | -1, to: number) => {
+  const c = make(count, start);
+  c.step(dir, BOX);
+  expect(c.index).toBe(to);
+  expect(c.switching).toMatchObject({ from: start, to, dir, settled: false });
+  const turns = until(c, () => !!c.switching?.settled);
+  expect(Math.min(...turns.map((t) => t * dir))).toBeGreaterThanOrEqual(0); // never the other way
+  expect(turns.at(-1)).toBe(dir);
+  expect(c.shown).toBe(to);
+  return c;
+};
 
-  // ↓ at the last Book: the same, the other way
-  c = make(3, 2);
-  c.request(3, BOX);
-  expect(c.switching).toMatchObject({ from: 2, to: 2 });
-  turns = until(c, () => c.switching === null);
-  expect(Math.max(...turns)).toBeGreaterThan(0.02);
-  expect(Math.max(...turns)).toBeLessThan(0.3);
-  expect([c.index, c.shown]).toEqual([2, 2]);
-
-  // pulling past the first Book: the cube is held back, not following the finger all the way, and bounces back
-  c = make(3);
-  turns = [];
-  for (let i = 1; i <= 10; i++) {
-    c.drag(move(0.06 * i * BOX.h), BOX); // down: towards the missing previous Book
-    turns.push(c.turn);
+test('a step down from the last Book lands on the first, one up from the first on the last, the cube turning the way of the step (#406)', () => {
+  stepped(3, 2, 1, 0);
+  stepped(3, 0, -1, 2);
+  // round and round: three steps down from the first Book are back on it, each turning on
+  const c = make(3);
+  for (const to of [1, 2, 0, 1]) {
+    c.step(1, BOX);
+    expect(c.switching).toMatchObject({ to, dir: 1 });
+    until(c, () => !!c.switching?.settled);
+    c.ready();
   }
-  c.drag(release(0.6 * BOX.h, 2 * BOX.h), BOX);
-  turns.push(...until(c, () => c.switching === null));
-  expect(Math.min(...turns)).toBeLessThan(-0.02);
-  expect(Math.min(...turns)).toBeGreaterThan(-0.5);
+});
+
+test('with two Books a step either way turns in its own direction (#406)', () => {
+  stepped(2, 0, 1, 1);
+  stepped(2, 0, -1, 1);
+  stepped(2, 1, 1, 0);
+  stepped(2, 1, -1, 0);
+
+  // two steps the same way are two Switches, though the second goes to the Book the first came from
+  let c = make(2);
+  c.step(1, BOX);
+  frames(c, 6);
+  const at = c.turn;
+  c.step(1, BOX);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: 1 });
+  until(c, () => c.switching?.from === 1);
+  expect(c.switching).toMatchObject({ from: 1, to: 0, dir: 1 });
+  until(c, () => !!c.switching?.settled);
   expect([c.index, c.shown]).toEqual([0, 0]);
 
-  // no bounce while the incoming Book loads: its face stays in place until the viewer has it
+  // a step the other way turns the cube back from where it is
   c = make(2);
-  c.request(1, BOX);
+  c.step(1, BOX);
+  frames(c, 6);
+  c.step(-1, BOX);
+  expect(c.turn).toBe(at);
+  expect(c.index).toBe(0);
+  // and one more, while it turns back, waits for it, then turns on that way
+  c.step(-1, BOX);
+  expect(c.index).toBe(0);
+  until(c, () => c.switching?.dir === -1);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: -1 });
   until(c, () => !!c.switching?.settled);
-  const loading = { ...c.switching };
+  expect([c.index, c.shown]).toEqual([1, 1]);
+});
+
+test('a wrapping step made while the cube turns keeps its direction: queued, or back the way it came (#406)', () => {
+  // queued: down twice from the last Book but one
+  let c = make(3, 1);
+  c.step(1, BOX);
+  frames(c, 3);
+  c.step(1, BOX);
+  until(c, () => c.switching?.from === 2);
+  expect(c.switching).toMatchObject({ from: 2, to: 0, dir: 1 });
+  until(c, () => !!c.switching?.settled);
+  expect([c.index, c.shown]).toEqual([0, 0]);
+
+  // turned back mid-way: down from the last Book, then up
+  c = make(3, 2);
+  c.step(1, BOX);
+  frames(c, 6);
+  const at = c.turn;
+  c.step(-1, BOX);
+  expect(c.turn).toBe(at);
+  expect(c.switching).toMatchObject({ from: 2, to: 0, dir: 1 });
+  until(c, () => c.switching === null);
+  expect([c.index, c.shown]).toEqual([2, 2]);
+});
+
+test('a Book dot turns the way of the Shelf, also between the first and last Book (#406)', () => {
+  let c = make(3);
   c.request(2, BOX);
-  frames(c, 10);
-  expect(c.switching).toEqual(loading);
-  expect(c.turn).toBe(1);
-  expect(c.index).toBe(1);
-  // once it is in, the last Book bounces again
-  c.ready();
-  c.request(2, BOX);
-  expect(c.switching).toMatchObject({ from: 1, to: 1 });
+  expect(c.switching).toMatchObject({ from: 0, to: 2, dir: 1 });
+  // a step on from there goes on to the first Book, not back to it
+  frames(c, 3);
+  c.step(1, BOX);
+  until(c, () => c.switching?.from === 2);
+  expect(c.switching).toMatchObject({ from: 2, to: 0, dir: 1 });
+  c = make(3, 2);
+  c.request(0, BOX);
+  expect(c.switching).toMatchObject({ from: 2, to: 0, dir: -1 });
+});
+
+test('a drag past the last or first Book follows the finger, springs back when short and completes past the threshold (#406)', () => {
+  for (const [start, dir, to] of [
+    [2, 1, 0],
+    [0, -1, 2],
+  ] as const) {
+    const c = make(3, start);
+    c.drag(move(-dir * 0.2 * BOX.h), BOX);
+    expect(c.switching).toMatchObject({ from: start, to, dir });
+    expect(c.turn).toBeCloseTo(dir * 0.2); // all the way with the finger, not held back
+    c.drag(release(-dir * 0.2 * BOX.h), BOX);
+    until(c, () => c.switching === null);
+    expect([c.index, c.shown]).toEqual([start, start]);
+
+    c.drag(move(-dir * 0.5 * BOX.h), BOX);
+    c.drag(release(-dir * 0.5 * BOX.h), BOX);
+    expect(c.index).toBe(to);
+    until(c, () => !!c.switching?.settled);
+    expect(c.shown).toBe(to);
+  }
+  // two Books, the finger crossing its start: the same Book comes from the other side
+  const c = make(2);
+  c.drag(move(-0.2 * BOX.h), BOX);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: 1 });
+  c.drag(move(0.2 * BOX.h), BOX);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: -1 });
+  // under reduced motion the release alone changes the Book, the way of the drag
+  const r = make(2);
+  r.setReduce(true);
+  r.drag(move(0.5 * BOX.h), BOX);
+  expect(r.switching).toBeNull();
+  r.drag(release(0.5 * BOX.h), BOX);
+  expect(r.switching).toMatchObject({ from: 0, to: 1, dir: -1, settled: true });
+});
+
+test('with one Book there is nowhere to go: the cube bounces back', () => {
+  for (const dir of [1, -1] as const) {
+    const c = make(1);
+    c.step(dir, BOX);
+    expect(c.switching).toMatchObject({ from: 0, to: 0, dir });
+    const swing = until(c, () => c.switching === null).map((t) => t * dir);
+    expect(Math.max(...swing)).toBeGreaterThan(0.02);
+    expect(Math.max(...swing)).toBeLessThan(0.3);
+    expect(swing.at(-1)).toBeCloseTo(0);
+    expect([c.index, c.shown]).toEqual([0, 0]);
+
+    // pulled: the cube is held back, not following the finger all the way, and bounces back
+    c.drag(move(-dir * 0.6 * BOX.h), BOX);
+    expect(c.turn * dir).toBeGreaterThan(0.02);
+    expect(c.turn * dir).toBeLessThan(0.5);
+    c.drag(release(-dir * 0.6 * BOX.h, -dir * 2 * BOX.h), BOX);
+    until(c, () => c.switching === null);
+    expect([c.index, c.shown]).toEqual([0, 0]);
+  }
 });
 
 test('a vertical drag that starts during a Switch or its loading is skipped until its release', () => {

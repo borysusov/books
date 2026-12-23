@@ -93,7 +93,7 @@ The animation that grows a Cover from the Shelf into the closed Book on its Book
 _Avoid_: intro, zoom
 
 **Switch**:
-Moving from one Book to the next or previous one on the Book screen, in Shelf order.
+Moving from one Book to the next or previous one on the Book screen, in Shelf order; after the last Book comes the first.
 _Avoid_: flip, swipe, scroll
 
 **Position memory**:

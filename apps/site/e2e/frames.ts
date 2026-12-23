@@ -132,7 +132,7 @@ test('frame strip of the Opening on a first visit: nothing cached, a slow line, 
   }
 });
 
-test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both bounces and the Book info opening and closing', async ({
+test('frame strips of the Opening, the Cover Turns, Page Turns, Switches, both wrapping ones too, and the Book info opening and closing', async ({
   page,
 }) => {
   if (LATENCY) {
@@ -159,14 +159,15 @@ test('frame strips of the Opening, the Cover Turns, Page Turns, a Switch, both b
   await strip(page, 'cover-turn', () => page.keyboard.press('ArrowRight'));
   await strip(page, 'page-turn-forward', () => page.keyboard.press('ArrowRight'));
   await strip(page, 'page-turn-back', () => page.keyboard.press('ArrowLeft'));
-  await strip(page, 'bounce-first', () => page.keyboard.press('ArrowUp'));
+  // up from the first Book to the last, and down from the last back to the first (#406)
+  await strip(page, 'switch-wrap-up', () => page.keyboard.press('ArrowUp'));
+  await strip(page, 'switch-wrap-down', () => page.keyboard.press('ArrowDown'));
   await strip(page, 'switch', () => page.keyboard.press('ArrowDown'));
 
   await visit(page, '/en/books/placeholder-three');
   // a second Switch asked for while the first cube turns runs once it settles (#291)
   await strip(page, 'switch-twice', () => page.keyboard.press('ArrowUp').then(() => page.keyboard.press('ArrowUp')));
   await visit(page, '/en/books/placeholder-three');
-  await strip(page, 'bounce-last', () => page.keyboard.press('ArrowDown'));
   await strip(page, 'book-info-open', () => page.getByRole('button', { name: 'About this book' }).click());
   await strip(page, 'book-info-close', () => page.keyboard.press('Escape'));
   // to placeholder-two, whose Title rows have no Translated title in Belarusian, placeholder-three's one (#253)

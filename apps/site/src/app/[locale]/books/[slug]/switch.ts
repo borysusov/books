@@ -9,8 +9,11 @@ export type Spring = { x: number; v: number };
 const OMEGA = 16; // rad/s
 const ZETA = 0.7;
 const H = 1 / 1000; // fixed substep, s
-/** Starting velocity of the bounce at the first and last Book (quarter turns/s): a ~10° swing out and back. */
+/** Starting velocity of the bounce of a Shelf with one Book (quarter turns/s): a ~10° swing out and back. */
 export const BOUNCE = 4;
+
+/** The Book after (`dir` 1) or before (-1) Book `i` of `count`: the Shelf goes round (#406). With one Book, itself. */
+export const neighbour = (i: number, dir: 1 | -1, count: number) => (i + dir + count) % count;
 
 /** Advance by `dt` seconds towards `target`; true (and exactly on `target`) once nothing visible moves any more. */
 export function stepSwitch(s: Spring, target: number, dt: number): boolean {
