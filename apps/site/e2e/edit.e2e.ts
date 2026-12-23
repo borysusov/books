@@ -278,7 +278,7 @@ test(
         const [field, marker] = [await intro.boundingBox(), await page.locator('.missing').boundingBox()];
         expect(marker!.y - (field!.y + field!.height)).toBeGreaterThanOrEqual(0);
         expect(marker!.y - (field!.y + field!.height)).toBeLessThan(8);
-        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // the Covers rise in
+        await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
         await page.screenshot({ path: `screenshots/edit-${locale}-${size}.png`, fullPage: true });
       }
     }
@@ -868,6 +868,7 @@ test.describe('the edit bar’s account menu', () => {
             if (locale !== 'en-XA')
               await expect(page.getByRole('menuitem', { name: dictionaries[locale].Edit.signOut })).toBeVisible();
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+            await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up; then the menu
             await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
             await page.screenshot({ path: `screenshots/account-${screen}-${locale}-${size}.png` });
           }
