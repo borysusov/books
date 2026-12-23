@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson } from '../src/index.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readPublished, seed, unreferencedPublicFiles } from '../src/node.ts';
 
@@ -277,6 +277,102 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     for (const [i, v] of a!.variants.entries())
       for (const f of ['webp', 'avif'] as const) expect(await file(b!.variants[i]![f])).toEqual(await file(v[f]));
     expect(await readFile(join(originals, 'book-one', 'pages', '003.png'))).toEqual(framed);
+  });
+
+  describe('a thin line of another colour along an edge of a Page (#410)', () => {
+    const [W, H] = [500, 700];
+    const solid = (width: number, height: number, background: string) => ({
+      create: { width, height, channels: 3 as const, background },
+    });
+    /** Art over the whole Page: a dark half and a light one, so every edge has both. */
+    const art = [{ input: solid(W, H / 2, '#406080'), left: 0, top: 0 }];
+    const page = (over: { input: ReturnType<typeof solid>; left: number; top: number }[]) =>
+      sharp(solid(W, H, '#e0c040'))
+        .composite([...art, ...over])
+        .png()
+        .toBuffer();
+    const messages = () => vi.mocked(console.warn).mock.calls.map(([m]) => String(m));
+    beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}));
+    afterEach(() => vi.restoreAllMocks());
+
+    it('warns, naming the Page and the side, and leaves the picture as it is', async () => {
+      const lines = {
+        left: { input: solid(4, H, '#1e1e1e'), left: 0, top: 0 },
+        right: { input: solid(4, H, '#ffffff'), left: W - 4, top: 0 }, // too thick to be paper the art just missed
+        top: { input: solid(W, 3, '#c02020'), left: 0, top: 0 },
+        bottom: { input: solid(W, 5, '#1e1e1e'), left: 0, top: H - 5 },
+      };
+      const pages = await Promise.all(Object.values(lines).map((l) => page([l])));
+      await bookFolder('book-one', details({ previewCount: 2 }), {
+        '001.png': await png(10),
+        ...Object.fromEntries(pages.map((p, i) => [`00${i + 2}.png`, p])),
+      });
+      await seed(originals, store);
+      expect(messages()).toEqual([
+        expect.stringMatching(/book-one, Page 1: .*4 px.*#1e1e1e.*left edge/),
+        expect.stringMatching(/book-one, Page 2: .*4 px.*#ffffff.*right edge/),
+        expect.stringMatching(/book-one, Page 3: .*3 px.*#c02020.*top edge/),
+        expect.stringMatching(/book-one, Page 4: .*5 px.*#1e1e1e.*bottom edge/),
+      ]);
+      const [book] = (await readPublished(folderStorage(join(store, 'content')))).books;
+      expect(book!.pages.map((p) => p.hash)).toEqual(pages.map(hash));
+    });
+
+    it('gives none for a plain Page, art that reaches the edges, or a wide band', async () => {
+      const plain = await sharp(solid(W, H, '#ffffff'))
+        .png()
+        .toBuffer();
+      const inside = await sharp(solid(W, H, '#ffffff'))
+        .composite([{ input: solid(300, 300, '#406080'), left: 100, top: 150 }])
+        .png()
+        .toBuffer();
+      const band = await page([{ input: solid(60, H, '#ffffff'), left: W - 60, top: 0 }]);
+      await bookFolder('book-one', details({ previewCount: 2 }), {
+        '001.png': await png(10),
+        '002.png': plain,
+        '003.png': await page([]),
+        '004.png': inside,
+        '005.png': band,
+      });
+      await seed(originals, store);
+      expect(messages()).toEqual([]);
+    });
+
+    it('fills a hair of white paper past the art with the art beside it, under a new name; the Original stays', async () => {
+      // 2 px of paper, then a column half paper, as Poppler draws a picture that ends between two pixels
+      const missed = await page([
+        { input: solid(2, H, '#ffffff'), left: W - 2, top: 0 },
+        { input: solid(1, H, '#f0e8d0'), left: W - 3, top: 0 },
+      ]);
+      // paper on two sides that meet, and a line of its own behind it
+      const corner = await page([
+        { input: solid(W, 1, '#ffffff'), left: 0, top: 0 },
+        { input: solid(1, H, '#ffffff'), left: 0, top: 0 },
+      ]);
+      const behind = await page([
+        { input: solid(5, H, '#1e1e1e'), left: W - 5, top: 0 },
+        { input: solid(1, H, '#ffffff'), left: W - 1, top: 0 },
+      ]);
+      const whole = await page([]);
+      await bookFolder('book-one', details({ previewCount: 2 }), {
+        '001.png': await png(10),
+        '002.png': missed,
+        '003.png': corner,
+        '004.png': behind,
+        '005.png': whole,
+      });
+      await seed(originals, store);
+      const [a, b, , d] = (await readPublished(folderStorage(join(store, 'content')))).books[0]!.pages;
+      expect(a!.hash).not.toBe(hash(missed));
+      const file = async (path: string) => (await folderStorage(join(store, 'public')).get(path.slice(1)))!;
+      for (const filled of [a!, b!]) {
+        expect([filled.w, filled.h, filled.blurDataURL]).toEqual([d!.w, d!.h, d!.blurDataURL]);
+        for (const f of ['webp', 'avif'] as const)
+          expect(await file(filled.variants[0]![f])).toEqual(await file(d!.variants[0]![f]));
+      }
+      expect(await readFile(join(originals, 'book-one', 'pages', '002.png'))).toEqual(missed);
+      expect(messages()).toEqual([expect.stringMatching(/book-one, Page 3: .*#1e1e1e.*right edge/)]);
+    });
   });
 
   it('fails when the public store holds a file the manifest does not reference', async () => {

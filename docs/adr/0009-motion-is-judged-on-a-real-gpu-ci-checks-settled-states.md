@@ -4,7 +4,7 @@ Most bugs found by hand are motion or visual bugs (27 of the first 29). Yet the 
 
 ## The seams
 
-These six, no others; a new seam or test tool changes this ADR first.
+These seven, no others; a new seam or test tool changes this ADR first.
 
 | Seam | Where | Catches | Misses |
 |---|---|---|---|
@@ -13,6 +13,7 @@ These six, no others; a new seam or test tool changes this ADR first.
 | `pnpm e2e:real`: the same specs on the real Books | the Owner's Mac | the real Books' shapes and sizes | smoothness |
 | `pnpm frames:check`: this branch against `main` | the Owner's Mac GPU, real Books | dropped frames; a Book that moves after a Switch settles | how a motion looks |
 | `pnpm frames` strip, before and after | the PR, the Owner's eye | how a motion looks | what nobody looks at |
+| The session's own look at the real Books, on a production build | the Owner's Mac, before the PR | a flaw on the screen that no test asks about: a line at a Page's edge, a Cover cut short (#410, #411) | motion, Safari, iPhone |
 | The Owner's hand-test waves | a real Mac and iPhone | feel, Safari, iPhone | nothing it covers; it is the last word |
 
 ## Rules
@@ -29,6 +30,7 @@ These six, no others; a new seam or test tool changes this ADR first.
   12 ms is above the 8 ms two builds of the same code differ by, and below the 16 ms a 50 ms task in the grow adds (#273). A run doesn't count when `main` itself has most frames over 25 ms: the Mac was throttled or busy, so run it again with nothing else building. A regression goes to the Owner with the numbers before the PR (never ship a motion that got less smooth).
 
 - **When the local checks run:** `frames:check` only for a change to what runs during a motion (`packages/page-curl`, the Book viewer, the Switch and its cube, the Opening, anything loaded during one). `e2e:real` only for a change to a motion or the layout. Text, Edit mode and seed changes run neither.
+- **The session looks at the real Books (#410):** before a PR with a visible change opens, the session itself looks at the real Books on a production build, at 390×844 and 1280×800 or larger, on the Pages the change touches, with their edges enlarged, and says in Evidence what it looked at. Those pictures stay in a private folder, never in the repo, `pr-assets`, an issue or a PR.
 - **A pixel tolerance** is set when the test is written: measure the difference on CI's software WebGL and on the Mac's GPU, take the larger, double it, and show both measurements in the PR. If it fails later with no code change, raise it by the same rule and say so in the PR. No retries, no quarantine lane.
 - **Not tested:**
   - screenshot baselines (`toHaveScreenshot`)
@@ -38,7 +40,7 @@ These six, no others; a new seam or test tool changes this ADR first.
   - motion frame by frame on CI
   - automated Safari or iPhone runs
 - **Budget:** CI e2e stays under 8 minutes; a slower run gets a warning. It was 5 until 2026-12-23, but the same tests take 4.4 to 7.2 minutes depending on the machine GitHub assigns, so 5 measured the machine, not the suite. A ticket that pushes it over cuts or merges tests to get back under.
-- **Seams per ticket:** a spec's grill settles its seams (its Testing Decisions). `/to-tickets` copies them, and each acceptance criterion ends with its seam: `[unit]`, `[e2e]`, `[e2e:real]`, `[frames:check]`, `[strip]` or `[by hand]`. A ticket session takes those as confirmed by the Owner (that is `tdd`'s "confirm seams with the user"). It asks the Owner only when it needs a seam the ticket doesn't name, or a new script or tool.
+- **Seams per ticket:** a spec's grill settles its seams (its Testing Decisions). `/to-tickets` copies them, and each acceptance criterion ends with its seam: `[unit]`, `[e2e]`, `[e2e:real]`, `[frames:check]`, `[strip]` or `[by hand]` (the session's own look, or the Owner's hand). A ticket session takes those as confirmed by the Owner (that is `tdd`'s "confirm seams with the user"). It asks the Owner only when it needs a seam the ticket doesn't name, or a new script or tool.
 
 ## Considered Options
 
