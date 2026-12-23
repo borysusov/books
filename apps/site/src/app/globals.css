@@ -21,10 +21,13 @@
   }
 
   .screen {
+    /* its side padding, which the Shelf takes back to reach the screen's edges */
+    --side-left: max(1rem, env(safe-area-inset-left));
+    --side-right: max(1rem, env(safe-area-inset-right));
     box-sizing: border-box;
     min-height: 100dvh;
-    padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
-      max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    padding: max(1rem, env(safe-area-inset-top)) var(--side-right) max(1rem, env(safe-area-inset-bottom))
+      var(--side-left);
   }
 
   .message {
@@ -339,6 +342,7 @@
    * One grid row as tall as the tallest Cover, centred in the Shelf; a shorter Cover is centred in it (#255).
    * A Cover is at most 60% of the window tall and leaves room in the Shelf for its Title and lift;
    * a third of the row on a wide screen, ~75% of a phone's width with the next one peeking in.
+   * The scroller reaches both screen edges, so only the screen cuts a Cover (#411); the Screen's side padding is inside it.
    * `sizes` in Shelf.tsx follows these widths.
    */
   .shelf {
@@ -351,12 +355,14 @@
     align-items: center;
     justify-content: safe center; /* safe: an overflowing row starts at the left edge, scrollable */
     gap: 1rem;
-    margin: 0;
-    padding: 0.75rem 0.75rem 1rem; /* room for the lift and the drop shadow inside the scroller */
+    --room-left: calc(var(--side-left) + 0.75rem);
+    --room-right: calc(var(--side-right) + 0.75rem);
+    margin: 0 calc(-1 * var(--side-right)) 0 calc(-1 * var(--side-left));
+    padding: 0.75rem var(--room-right) 1rem var(--room-left); /* room for the lift and the drop shadow inside the scroller */
     list-style: none;
     overflow: auto hidden;
     scroll-snap-type: x mandatory;
-    scroll-padding-inline: 0.75rem;
+    scroll-padding-inline: var(--room-left) var(--room-right);
   }
 
   .shelf li {
@@ -618,10 +624,8 @@
     view-transition-name: none;
   }
 
-  /* cut at the page's margins, as the Shelf cuts a Cover that peeks in */
   :root[data-rehearsal]::view-transition {
     pointer-events: none;
-    clip-path: inset(0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)));
   }
 
   :root[data-rehearsal]::view-transition-group(*),

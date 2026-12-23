@@ -71,6 +71,16 @@ test('the language switcher changes the edited language in place: the text typed
   await expect(intro).toHaveText(english!);
 });
 
+test('on a phone the edit home screen’s Shelf reaches both screen edges, as the public one does (#411)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/en/edit');
+  const list = page.getByRole('list', { name: 'Shelf' });
+  await expect(list).toBeVisible();
+  expect(await list.evaluate((el) => [el.getBoundingClientRect().left, el.clientWidth])).toEqual([0, 390]);
+});
+
 test('pasting formatted text inserts plain text', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/en/edit');
