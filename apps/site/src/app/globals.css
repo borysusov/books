@@ -1016,7 +1016,10 @@
     align-items: center;
     justify-content: center;
     gap: 0.25rem 0.75rem;
-    width: 100%; /* so a tap just beside the address is not a Turn */
+    /* across the label, its padding too, so a press just beside the address is not a Turn */
+    justify-self: stretch;
+    margin-inline: -5cqmin;
+    padding-inline: 5cqmin;
     font-size: max(0.8125rem, 3.7cqmin);
     /* the viewer turns selection off for the Book: a drag may start beside the address */
     -webkit-user-select: text;
