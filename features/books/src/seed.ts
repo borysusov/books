@@ -13,7 +13,7 @@ import {
   type SiteJson,
 } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { mainColour, multiply, processImage, spineBand } from './images.ts';
+import { endpaperColours, mainColour, multiply, processImage, spineBand } from './images.ts';
 import { openStore } from './r2.ts';
 import type { Storage } from './storage.ts';
 
@@ -128,12 +128,13 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries())
       pages.push(await image(f, `p${n + 1}`));
     const original = await read(coverFile);
-    // Tone and spine band as the tinted Cover shows them: found on the Original, then multiplied by the tint.
+    // Tone, spine band and endpaper colours as the tinted Cover shows them: found on the Original, then multiplied by the tint.
     const main = await mainColour(original);
     const band = await spineBand(original, main);
     const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
     const tone = tinted(main);
     const spine = band && { ...band, colour: tinted(band.colour) };
+    const { leaf, dot } = await endpaperColours(original, main, band?.width);
     books.push({
       ...details,
       cover: await image(coverFile, 'cover', true),
@@ -141,6 +142,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       updatedAt,
       tone,
       ...(spine && { spine }),
+      endpaper: { ...(leaf && { leaf: tinted(leaf) }), ...(dot && { dot: tinted(dot) }) },
     });
   }
 

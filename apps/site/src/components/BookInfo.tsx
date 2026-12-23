@@ -4,31 +4,9 @@ import { localizeElement, type Book } from '@books/books';
 import { EditableText, useLatestText } from '@books/editor';
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger, InfoIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { Literata } from 'next/font/google';
 import { useState } from 'react';
 import { ownerLocale } from '../i18n/routing';
-
-// the site's one web font, only for the Book info (#389): never preloaded, as the Shelf's first visit and the Opening come first
-const literata = Literata({
-  subsets: ['latin', 'latin-ext', 'cyrillic'],
-  style: ['normal', 'italic'],
-  axes: ['opsz'],
-  preload: false,
-  adjustFontFallback: false,
-  fallback: ['Georgia', 'serif'],
-});
-
-/** Loads the font for `text`: true once it is in, false when it fails or takes over a second. */
-const loadFont = (text: string) =>
-  Promise.race([
-    Promise.all(
-      ['16px', 'italic 16px'].map((font) => document.fonts.load(`${font} ${literata.style.fontFamily}`, text)),
-    ).then(
-      () => true,
-      () => false,
-    ),
-    new Promise<boolean>((resolve) => setTimeout(resolve, 1000, false)),
-  ]);
+import { literata, loadLiterata } from '../literata';
 
 /**
  * ⓘ and the Book info it opens in the middle of the Screen, over a white veil: the printed Title (in the Book language, ADR-0005), the Translated
@@ -57,14 +35,14 @@ export function BookInfo({
   const translated = latest({ slug, field: 'titleTranslation', locale: content }, book.titleTranslation[content] ?? '');
   const text = [title, translated, t('language', { language }), description?.text].join(' ');
   const change = async (next: boolean) => {
-    if (next) setFontIn(await loadFont(text));
+    if (next) setFontIn(await loadLiterata(text));
     setOpen(next);
   };
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogTrigger
         // a head start: before the click, on a touch too
-        onPointerEnter={() => loadFont(text)}
+        onPointerEnter={() => loadLiterata(text)}
         render={<Button variant="ghost" size="icon" aria-label={t('info')} className={className} />}
       >
         <InfoIcon aria-hidden className="size-6" />

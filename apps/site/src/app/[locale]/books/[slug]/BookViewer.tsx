@@ -1,7 +1,7 @@
 'use client';
 
 import { EditableText, type SaveInput } from '@books/editor';
-import { localizeElement, type PageImage } from '@books/books';
+import { localizeElement, type Book, type PageImage } from '@books/books';
 import { coverWidth, fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, buttonVariants } from '@books/ui';
@@ -30,6 +30,7 @@ import {
   shelfSeen,
   takeOpening,
 } from '../../../../opening/position-memory';
+import { loadLiterata, setEndCardsInLiterata, useEndCardFont } from '../../../../literata';
 import { endCardColours } from './tone';
 
 /**
@@ -213,6 +214,8 @@ export type End = {
   tone: string | undefined;
   /** The band along the Cover's spine: its colour and its width as a share of the Cover's; the Board takes it at the spine (#208). */
   spine?: { colour: string; width: number };
+  /** The endpaper's leaves and dots, in the Cover's colours (#392). */
+  endpaper?: Book['endpaper'];
   /** The Owners' End card note in every Site language: the card shows the Site language's (or its fallback). */
   notes: Partial<Record<SaveInput['locale'], string>>;
   /** The e-mail button's address and the printed Title for its subject; without one the End card has no e-mail button. */
@@ -223,41 +226,49 @@ export type End = {
 
 /**
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
- * printed Book's back cover: an endpaper in the Book's tone, in the Board the curl draws round every Page (#73, #154).
+ * printed Book's back cover: an endpaper patterned in the Cover's colours with the text on a paper label (#392), in the
+ * Board the curl draws round every Page (#73, #154).
  * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
  */
-export function EndCard({ hidden, still, tone, notes, contact, edit }: End & { hidden?: boolean; still?: boolean }) {
+export function EndCard({
+  hidden,
+  still,
+  tone,
+  endpaper,
+  notes,
+  contact,
+  edit,
+}: End & { hidden?: boolean; still?: boolean }) {
   const t = useTranslations('Book');
   const content = ownerLocale(useLocale());
   const note = localizeElement(notes, content);
+  const font = useEndCardFont();
   return (
     // inert: out of the Tab order while it is under the Pages
     <div
-      className={still ? 'end-still' : 'end-card'}
-      style={endCardColours(tone) as CSSProperties}
+      className={`${still ? 'end-still' : 'end-card'} ${font}`}
+      style={endCardColours(tone, endpaper) as CSSProperties}
       aria-hidden={hidden}
       inert={hidden}
     >
       <div className="end-paper">
-        <h2>{t('endTitle')}</h2>
-        <p className="secondary">{t('endBody')}</p>
-        {edit && !still ? (
-          <EditableText as="p" field="endNote" locale={content} texts={notes} />
-        ) : (
-          note && (
-            <p className="secondary" lang={note.lang}>
-              {note.text}
-            </p>
-          )
-        )}
-        {contact && (
-          <a
-            href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`}
-            className={buttonVariants({ className: 'mt-2 justify-self-center no-underline' })}
-          >
-            {t('contact')}
-          </a>
-        )}
+        <div className="end-label">
+          <h2>{t('endTitle')}</h2>
+          <p>{t('endBody')}</p>
+          {edit && !still ? (
+            <EditableText as="p" field="endNote" locale={content} texts={notes} />
+          ) : (
+            note && <p lang={note.lang}>{note.text}</p>
+          )}
+          {contact && (
+            <a
+              href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`}
+              className={buttonVariants({ className: 'mt-1 font-semibold! no-underline' })}
+            >
+              {t('contact')}
+            </a>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -347,6 +358,18 @@ export function BookViewer({
     if (pagesShown === 0) curl.current?.next();
   });
   useEffect(() => arrive(), [ready, hidden]);
+  // the End card's font: loaded while an open Book lies still, so after the Opening and its Cover Turn, and put on the
+  // End card only while none shows; one the reader is on, or turning to, keeps the font it has (#392)
+  const reading = ready && afterTransition && !hidden && !turning && pagesShown > 0 && !atEnd;
+  useEffect(() => {
+    if (!reading) return;
+    let still = true;
+    // a letter of each file the Site languages need: Latin, Polish, Cyrillic
+    void loadLiterata('ałя', ['normal']).then((loaded) => loaded && still && setEndCardsInLiterata());
+    return () => {
+      still = false;
+    };
+  }, [reading]);
   // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too)
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
 

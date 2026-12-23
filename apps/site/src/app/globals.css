@@ -2,7 +2,7 @@
 @import '@books/ui/globals.css';
 
 /*
- * Site-wide basics (design session): system fonts (Literata in the Book info only, BookInfo.tsx), light only, safe areas, text in rem.
+ * Site-wide basics (design session): system fonts (Literata in the Book info and on the End card, literata.ts), light only, safe areas, text in rem.
  * In the base layer, so Tailwind utilities (and the `@books/ui` components) override them.
  */
 @layer base {
@@ -909,9 +909,10 @@
   }
 
   /*
-   * The End card (#73): the inside of the printed Book's back cover, an endpaper (the Book's tone, softened toward warm
-   * paper) with a faint grain, shaded along the spine. The Board round it is the curl's, as round every Page (#154).
-   * The colours come from `endCardColours` (tone.ts) as custom properties.
+   * The End card (#73): the inside of the printed Book's back cover, an endpaper with leaves and dots in the Cover's
+   * colours, faintly grained and shaded along the spine, and the text on a paper label glued on it (#392). The Board
+   * round it is the curl's, as round every Page (#154). Its colours come from `endCardColours` (tone.ts); its sizes
+   * follow the card's shorter side.
    */
   .end-card,
   .end-still {
@@ -919,31 +920,44 @@
   }
 
   .end-paper {
-    box-sizing: border-box;
+    container-type: size;
     height: 100%;
     overflow: hidden;
     display: grid;
-    place-content: center;
-    gap: 0.5rem;
-    padding: 1rem;
-    text-align: center;
-    color: var(--end-ink);
-    background: var(--grain), var(--end-paper);
+    place-items: center;
+    background: var(--grain), var(--end-pattern), var(--end-board);
     box-shadow: inset 6px 0 10px -6px rgb(0 0 0 / 0.35);
   }
 
-  .end-paper .secondary,
-  .end-paper .editable-field {
-    color: var(--end-secondary);
-    max-width: 30ch;
-    justify-self: center;
+  .end-label {
+    box-sizing: border-box;
+    display: grid;
+    justify-items: center;
+    gap: 2.6cqmin;
+    width: calc(min(80cqw, 96cqh) - 14px);
+    padding: 6cqmin 5cqmin;
+    text-align: center;
+    color: var(--end-ink);
+    background: var(--end-paper);
+    /* the line, the paper past it, the shadow */
+    box-shadow:
+      0 0 0 1px var(--end-line),
+      0 0 0 7px var(--end-paper),
+      0 4px 16px 6px rgb(0 0 0 / 0.22);
   }
 
-  .end-card h2,
-  .end-still h2 {
+  .end-label h2 {
     margin: 0;
-    font-size: 1.25rem;
+    font-size: max(1.0625rem, 6.4cqmin); /* the longest word, in the Russian heading, fits the label */
     font-weight: 600;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+
+  .end-label p {
+    max-width: 31ch;
+    font-size: max(0.8125rem, 3.7cqmin);
+    text-wrap: balance;
   }
 
   @media (max-height: 499.98px) {

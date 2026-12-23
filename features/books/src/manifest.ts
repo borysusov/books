@@ -21,6 +21,9 @@ const l10n = z.partialRecord(z.enum(LOCALES), z.string().min(1));
 /** A path in the public store, e.g. `/books/<slug>/<hash>-1024.webp`, or `<hash>-256w.webp` for a thumbnail. */
 const publicPath = z.string().regex(/^\/books\/[a-z0-9-]+\/[0-9a-f]+-\d+w?\.(avif|webp)$/);
 
+/** `#rrggbb` */
+const colour = z.string().regex(/^#[0-9a-f]{6}$/);
+
 const variant = z.strictObject({
   w: z.int().positive(),
   h: z.int().positive(),
@@ -60,13 +63,12 @@ const bookFields = z.strictObject({
   /** Position on the Shelf, ascending. */
   shelfOrder: z.int().nonnegative(),
   updatedAt: z.iso.datetime(),
-  /** The Cover's main colour, `#rrggbb`, set by the seed (the End card's board and endpaper); absent in a store seeded before it. */
-  tone: z
-    .string()
-    .regex(/^#[0-9a-f]{6}$/)
-    .optional(),
+  /** The Cover's main colour, `#rrggbb`, set by the seed (the Board and the End card); absent in a store seeded before it. */
+  tone: colour.optional(),
   /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
-  spine: z.object({ colour: z.string().regex(/^#[0-9a-f]{6}$/), width: z.number().gt(0).max(0.5) }).optional(),
+  spine: z.object({ colour, width: z.number().gt(0).max(0.5) }).optional(),
+  /** The End card's endpaper, set by the seed from the Cover: its leaves and dots (#392); one the Cover has no colour for is absent. */
+  endpaper: z.strictObject({ leaf: colour.optional(), dot: colour.optional() }).optional(),
   buyUrl: z.url().optional(),
 });
 
@@ -79,13 +81,10 @@ export const bookSchema = bookFields
 
 /** A Book folder's `book.json`: the Book's details without its images and colours, which seed fills in. */
 export const bookJsonSchema = bookFields
-  .omit({ cover: true, pages: true, updatedAt: true, tone: true, spine: true })
+  .omit({ cover: true, pages: true, updatedAt: true, tone: true, spine: true, endpaper: true })
   .extend({
     /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
-    paperTint: z
-      .string()
-      .regex(/^#[0-9a-f]{6}$/)
-      .optional(),
+    paperTint: colour.optional(),
   });
 
 /** `site.json` next to the Book folders, optional: the site-wide settings the seed copies into both documents. */
