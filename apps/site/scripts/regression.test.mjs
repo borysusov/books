@@ -103,16 +103,6 @@ describe('throttled', () => {
     const main = [run(34, 59), run(17, 0), run(18, 1)];
     expect(rules.throttled(main, 60)).toBe(false);
   });
-
-  it('counts against the frames a run recorded: 31 of 120 (two Turns joined) is not most', () => {
-    const main = [run(34, 31), run(34, 31), run(34, 31)];
-    expect(rules.throttled(main, 120)).toBe(false);
-  });
-
-  it('is throttled when 61 of 120 frames are over 25 ms', () => {
-    const main = [run(34, 61), run(34, 61), run(34, 61)];
-    expect(rules.throttled(main, 120)).toBe(true);
-  });
 });
 
 // #339: one run's rAF gaps become `{ longest, stalls }` through `summary(gaps)`, both in whole ms, as the table prints

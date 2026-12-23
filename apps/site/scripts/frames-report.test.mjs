@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heading, PAGE_TURNS, reloaded, report } from './frames-report.mjs';
+import { reloaded, report } from './frames-report.mjs';
 
 // `pnpm frames:check` (#356): `report(before, after, { base, head })` pairs main's runs (`before`) with the branch's
 // (`after`) in every section (the motions, the Switch cube, the Switch settle) and returns the lines to print and the
@@ -11,12 +11,10 @@ const runs = () => [run(), run(), run()];
 const books = (n) => Array.from({ length: n }, runs);
 const motions = (n) => ({
   opening: { desktop: books(n), phone: books(n) },
-  cover: { desktop: books(n), phone: books(n) },
-  forward: { desktop: books(n), phone: books(n) },
-  back: { desktop: books(n), phone: books(n) },
+  turn: { desktop: books(n), phone: books(n) },
 });
 const pairs = () => ({ '1→2': runs(), '2→1': runs() });
-const still = () => ({ moved: 0, changed: 0 });
+const still = () => ({ moved: 0 });
 const visits = (rise = 33) => runs().map((r) => ({ ...r, rise }));
 const cold = () => ({ cold: visits(), warm: visits() });
 const side = () => ({
@@ -47,7 +45,7 @@ describe('report', () => {
 
   it('prints every row of a size the branch has no runs for as "missing on branch", without crashing', () => {
     const after = side();
-    delete after.motions.cover.phone;
+    delete after.motions.turn.phone;
     const { lines } = report(side(), after, LABELS);
     const missing = marked(lines, 'missing on branch');
     expect(missing).toHaveLength(2);
@@ -75,7 +73,7 @@ describe('report', () => {
 
   it('prints a motion row present only on the branch, marked "missing on main"', () => {
     const before = side();
-    before.motions.forward.desktop = before.motions.forward.desktop.slice(0, 1); // no desktop Book 2 on main
+    before.motions.turn.desktop = before.motions.turn.desktop.slice(0, 1); // no desktop Book 2 on main
     const { lines } = report(before, side(), LABELS);
     const missing = marked(lines, 'missing on main');
     expect(missing).toHaveLength(1);
@@ -143,29 +141,5 @@ describe('report', () => {
     before.cold['desktop tap 0.5 s'].cold = [reloaded(), reloaded(), reloaded()];
     before.cold['desktop tap 0.5 s'].warm = [reloaded(), run(), run()];
     expect(report(before, side(), LABELS).lines.join('\n')).not.toContain('throttled or busy');
-  });
-});
-
-// `heading(motion, pageTurns)` (#340): the heading text of a motion's table, with the frames its rows really cover:
-// 60 per recording, and the Page Turns rows join `pageTurns` recordings.
-describe('heading', () => {
-  it('says 120 frames for the Page Turns forward and back while pageTurns is 2, and 60 for the Opening and Cover Turn', () => {
-    expect(heading('forward', 2)).toContain('over 120 frames');
-    expect(heading('back', 2)).toContain('over 120 frames');
-    expect(heading('opening', 2)).toContain('over 60 frames');
-    expect(heading('cover', 2)).toContain('over 60 frames');
-  });
-
-  it('follows pageTurns, so changing PAGE_TURNS keeps the heading right', () => {
-    expect(heading('forward', 3)).toContain('over 180 frames');
-    expect(heading('back', 1)).toContain('over 60 frames');
-    expect(heading('opening', 3)).toContain('over 60 frames');
-  });
-
-  it('prints the same heading in the report as heading() gives for PAGE_TURNS', () => {
-    const { lines } = report(side(), side(), LABELS);
-    for (const motion of ['opening', 'cover', 'forward', 'back']) {
-      expect(lines.some((l) => l.includes(heading(motion, PAGE_TURNS)))).toBe(true);
-    }
   });
 });

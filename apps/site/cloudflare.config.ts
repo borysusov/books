@@ -1,7 +1,7 @@
 // The Release's Worker (ADR-0010, #381): `pnpm release` deploys apps/site/out as an assets-only Worker with
 // `cf deploy out`, which reads this file for the Worker's name, domain and how it serves the files. There is no
 // `assets.directory` field: the folder is the command's argument. `scripts/static-serve.mjs` serves `out` by the same
-// two rules for e2e and `frames:check`; change both together.
+// two rules for e2e; change both together.
 import { defineConfig } from 'cf/config';
 
 export default defineConfig({

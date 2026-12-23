@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { HEADERS } from './release.mjs';
-import { encodingFor, headersFor, parseHeaders, resolveStatic, responseFor } from './static-serve.mjs';
+import { headersFor, parseHeaders, resolveStatic, responseFor } from './static-serve.mjs';
 
 // The e2e stand-in for Workers static assets (#381), with cloudflare.config.ts's `auto-trailing-slash` and `404-page`:
 // which file a path gets, with which status, or where it redirects. Every row is what Cloudflare's own asset Worker
@@ -105,13 +105,4 @@ it('sends the _headers rules on a 404 too, and keeps the query string on a redir
   });
   expect(responseFor(root, rules, '/pl/missing').headers['cache-control']).toBe('public, max-age=0, must-revalidate');
   expect(responseFor(root, rules, '/en/', '?q=1')).toEqual({ status: 307, headers: { location: '/en?q=1' } });
-});
-
-it('sends text compressed as Cloudflare does, brotli first, and images as they are (#384)', () => {
-  expect(encodingFor('text/javascript; charset=utf-8', 'gzip, deflate, br, zstd')).toBe('br');
-  expect(encodingFor('text/html; charset=utf-8', 'gzip, deflate')).toBe('gzip');
-  expect(encodingFor('text/css; charset=utf-8', '')).toBeUndefined();
-  expect(encodingFor('image/svg+xml', 'br')).toBe('br');
-  expect(encodingFor('image/webp', 'gzip, br')).toBeUndefined();
-  expect(encodingFor('font/woff2', 'gzip, br')).toBeUndefined();
 });
