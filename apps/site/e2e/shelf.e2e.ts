@@ -61,6 +61,77 @@ test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snap
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
 });
 
+// #411: the scroller was 16 px short of the screen on both sides, so the peeking Cover was cut before the screen's edge
+test('on a phone only the screen cuts the peeking Cover, and the page does not scroll sideways, at 320 px too', async ({
+  page,
+}) => {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: phone.height });
+    await page.goto('/en');
+    const list = page.getByRole('list', { name: 'Shelf' });
+    await expect(list).not.toHaveAttribute('data-rise'); // the Covers are up
+    expect(await list.evaluate((el) => [el.getBoundingClientRect().left, el.clientWidth])).toEqual([0, width]);
+    // the second Cover runs past the screen's edge, and what is drawn in the screen's last px is that Cover
+    const peeking = list.getByRole('link').nth(1);
+    const box = (await peeking.locator('picture').boundingBox())!;
+    expect(box.x).toBeLessThan(width);
+    expect(box.x + box.width).toBeGreaterThan(width);
+    expect(
+      await peeking.evaluate(
+        (el, [x, y]) => el.contains(document.elementFromPoint(x!, y!)),
+        [width - 1, box.y + box.height / 2],
+      ),
+    ).toBe(true);
+    // nothing to scroll to, also where the overflow is hidden: a focus or a script would still move it
+    expect(
+      await page.evaluate(() =>
+        [document.documentElement, document.querySelector('.home')!].map((el) => el.scrollWidth - el.clientWidth),
+      ),
+    ).toEqual([0, 0]);
+  }
+});
+
+// where the first Cover stood and how wide each was before the Shelf reached the screen's edges (#411)
+for (const [size, viewport, left, widths] of [
+  ['phone', phone, 28, [292.5, 292.5, 292.5]],
+  ['desktop', desktop, 44, [382.4, 379.99, 397.33]],
+] as const)
+  test(`${size}: the first Cover's place and every Cover's size`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/en');
+    const list = page.getByRole('list', { name: 'Shelf' });
+    await expect(list).not.toHaveAttribute('data-rise'); // the Covers are up
+    const boxes = await list
+      .locator('picture')
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map(({ left, width }) => ({ left, width })));
+    expect(boxes[0]!.left).toBeCloseTo(left, 0);
+    boxes.forEach((b, i) => expect(b.width).toBeCloseTo(widths[i]!, 0));
+  });
+
+test('on a phone every Cover snaps to the same place, and the last one rests in view with room beside it', async ({
+  page,
+}) => {
+  await page.setViewportSize(phone);
+  await page.goto('/en');
+  const list = page.getByRole('list', { name: 'Shelf' });
+  await expect(list).not.toHaveAttribute('data-rise'); // the Covers are up
+  const covers = list.locator('picture');
+  const place = (i: number) => covers.nth(i).evaluate((el) => el.getBoundingClientRect().left);
+  const first = await place(0);
+  // within a px: a Cover's place falls between two, and a scroll position may be a whole one
+  // near the next Cover's place, not at it: the snap does the rest
+  await list.evaluate((el) => el.scrollBy({ left: 250 }));
+  await expect.poll(async () => Math.abs((await place(1)) - first)).toBeLessThanOrEqual(1);
+  await list.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+  // the row ends before the last Cover reaches that place: it rests against the room at the end, as wide as the first's
+  await expect
+    .poll(() =>
+      covers.last().evaluate((el, room) => Math.abs(innerWidth - el.getBoundingClientRect().right - room), first),
+    )
+    .toBeLessThanOrEqual(1);
+  expect(await place(shelf.length - 1)).toBeGreaterThan(first);
+});
+
 // The file picked from `sizes` and `srcset` is at least the Cover's device-pixel width, and not much more:
 // the next candidate up is at most ~1.5x (256, 512, then the viewer copies from 768).
 for (const [name, viewport, dpr] of [
