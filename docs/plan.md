@@ -228,6 +228,7 @@ A size, shape or colour decision is checked against the real Books (`BOOKS_STORE
 | Formats | AVIF + WebP. WebGL textures use WebP, `<picture>` uses AVIF with a WebP fallback (AVIF is supported by ~96.7%, [caniuse](https://caniuse.com/avif)) |
 | Colour | converted to sRGB before export |
 | Names | `<hash>-<w>.<ext>` (thumbnails `<hash>-<w>w.<ext>`), hash of the original's content; in production `Cache-Control: public, max-age=31536000, immutable` |
+| Edges | a thin dark frame round a Page is painted over (#296), and so is a hair of white paper (at most 0.3 % of the short side) where the printed art stops short of the edge, with the art beside it; any other thin line of another colour along an edge is a warning from the seed that names the Page and the side (#410). The Original stays as it is |
 | Blur | 16 px WebP, base64 in the manifest |
 | Test stage | originals in `content/originals/<slug>/` (git-ignored) → `public/books/<slug>/` (in git) |
 | Production | R2 `books-private` (originals, `published.json`, `draft.json`) → R2 `books-public` (Web copies only, on `files.<domain>`); see "Deploy" |

@@ -89,7 +89,8 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
  * the Cover) and the optional `<originals>/site.json` (`siteJsonSchema`): web copies of the Cover and the Preview Pages into `<store>/public`, and the Draft and the
  * published manifest into `<store>/content`, each merged with the text already there (`withStoreText`).
  * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
- * with no folder stops the seed before anything is written. Files past the Preview are never opened (ADR-0004).
+ * with no folder stops the seed before anything is written. A thin line of another colour along an edge of a Page, the
+ * Cover included, is a warning (#410), or filled when it is a hair of paper (`EdgeLine`). Files past the Preview are never opened (ADR-0004).
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
@@ -123,7 +124,18 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
     const read = (file: string) => readFile(join(dir, 'pages', file));
     const image = async (file: string, id: string, thumbs = false) =>
-      processImage(await read(file), { id, slug: details.slug, store: publicStore, thumbs, tint: paperTint });
+      processImage(await read(file), {
+        id,
+        slug: details.slug,
+        store: publicStore,
+        thumbs,
+        tint: paperTint,
+        onEdgeLine: ({ side, width, colour, paper }) => {
+          const line = `${details.slug}, ${thumbs ? 'Cover' : `Page ${id.slice(1)}`}: a line of ${width} px in ${colour} along the ${side} edge`;
+          if (paper) console.log(`${line}: paper past the art, filled with the art beside it`);
+          else console.warn(`warning: ${line}. Look at it on the site before a Release: is it the art's own?`);
+        },
+      });
 
     const pages = [];
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries())
