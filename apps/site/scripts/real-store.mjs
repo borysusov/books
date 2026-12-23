@@ -1,8 +1,8 @@
 // `node scripts/real-store.mjs <real store> <placeholder store> <out>` (#273): a copy of the real store for e2e, under the
 // placeholder Books' slugs and text, so every spec runs unchanged on the real Books' images and shapes. The Book at
 // Shelf position N takes placeholder Book N's slug, Title, Translated title, description and Book language; the site's
-// own text is the placeholder's too. The real Books' images, Page sizes, tone and spine stay. Nothing is
-// printed and nothing is written outside `out`.
+// own text is the placeholder's too. The real Books' images, Page sizes, tone and spine stay, and so does the
+// logo. Nothing is printed and nothing is written outside `out`.
 import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -28,7 +28,7 @@ for (const file of ['draft.json', 'published.json']) {
     return { ...own, ...Object.fromEntries(TEXT.map((k) => [k, m[k]])), id: m.id, shelfOrder: m.shelfOrder };
   });
   // the site's own text (Site title, intro, End note, …): the placeholder's
-  writeFileSync(join(out, 'content', file), JSON.stringify({ ...doc, ...mask, books }, null, 2));
+  writeFileSync(join(out, 'content', file), JSON.stringify({ ...doc, ...mask, logo: doc.logo, books }, null, 2));
 }
 // renamed through a dot-name first, so a real slug equal to another Book's placeholder slug is never overwritten
 for (const m of JSON.parse(readFileSync(join(placeholder, 'content/published.json'), 'utf8')).books)
