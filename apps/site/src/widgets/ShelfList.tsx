@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, REDUCE } from '../opening/Opening';
-import { endRehearsal, rehearse } from '../opening/rehearsal';
+import { endRehearsal, popupOpen, popupsClosed, rehearse } from '../opening/rehearsal';
 import { playHeldTap } from './shelf-early';
 import { loadInOrder, openingPictures, riseOver, type Preload } from './shelf-order';
 
@@ -24,9 +24,9 @@ export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preloa
   useEffect(() => {
     risen = true;
     const list = ul.current!;
-    const over = riseOver(list);
+    const up = riseOver(list);
     // dropped once the Covers are up, so a hidden-then-shown Shelf does not rise again
-    void over.then(() => setRise(false));
+    void up.then(() => setRise(false));
     // no early script (the Shelf came by a link, not a page load), or the Opening has been made ready before
     const early = window.__shelf;
     if (!early || early.live) {
@@ -39,19 +39,25 @@ export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preloa
       () => (document.documentElement.dataset.covers = ''),
       () => {},
     );
+    let over = false; // the Opening can play, or the Shelf was left: a rehearsal now would cut into it
     const play = () => {
+      over = true;
       endRehearsal(); // a tap let go at `HOLD` may come in the middle of it
       playHeldTap(list);
     };
     const stop = loadInOrder(early, {
-      risen: over,
+      risen: up,
       // one after the other: side by side, making the WebGL context stops the page until the rehearsal's programs are done
-      graphics: () => {
+      graphics: async () => {
         if (matchMedia(REDUCE).matches) return graphics(); // nothing grows
         void loadCurl().catch(() => {}); // its code meanwhile
-        return rehearse(Array.from(list.querySelectorAll('picture')).slice(0, 3))
-          .catch(() => {})
-          .then(graphics);
+        // under a Book info or a menu, opened as the Covers rose, the rehearsal would show over it (#413): it waits, and
+        // the curl does not, so a Book opened right after it closes has that ready
+        const made = popupOpen() ? graphics() : undefined;
+        await made?.catch(() => {});
+        await popupsClosed();
+        if (!over) await rehearse(Array.from(list.querySelectorAll('picture')).slice(0, 3)).catch(() => {});
+        return made ?? graphics();
       },
       pictures: () => pictures(),
       held: () => Array.from(list.children).findIndex((li) => li.hasAttribute('data-held')),
@@ -60,6 +66,7 @@ export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preloa
     // reduced motion: no Opening to keep smooth, so a tap waits for hydration only
     if (matchMedia(REDUCE).matches) play();
     return () => {
+      over = true;
       stop();
       endRehearsal();
     };
