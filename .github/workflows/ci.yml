@@ -71,7 +71,11 @@ jobs:
       - if: steps.need.outputs.browsers == 'true'
         run: pnpm --filter @books/site exec playwright install --with-deps chromium
       # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
-      - run: pnpm turbo run e2e $AFFECTED
+      - name: e2e
+        run: |
+          pnpm turbo run e2e $AFFECTED
+          # ADR-0009's budget, 8 minutes: a warning, not a failure (SECONDS: bash's own count since the step began)
+          if [ $SECONDS -gt 480 ]; then echo "::warning::e2e took $((SECONDS / 60)) min, over its 8-minute budget (ADR-0009)"; fi
       # a warning, not a failure: a test above half its timeout fails next on a slower runner
       - name: Tests above 50 % of their timeout
         if: always() && hashFiles('apps/site/playwright-report/results.json') != ''

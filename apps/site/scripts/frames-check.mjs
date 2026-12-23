@@ -1,9 +1,7 @@
-// `pnpm frames:check [base]` (#273, #288, #307, #384): the frame gaps of the Opening (also on a throttled first
-// visit), the Cover Turn and Page Turns forward
-// and back, and the Switch cube between every neighbouring pair of Books, and the px a Book moves after a Switch settles, on the real Books (BOOKS_STORE), for this checkout and for
-// `base` (default origin/main), side by side. Each is a production build served on one port, one at a time. It prints
-// numbers only, and Books by Shelf position: never a slug or a Title. FRAMES_RELEASE=1 measures this checkout's release
-// build instead (`pnpm release`, plain files served by Workers static assets' rules, #365, #381) against `base`'s server build.
+// `pnpm frames:check [base]` (#273, ADR-0009): the frame gaps of four motions, the Opening on a first visit in a new
+// browser, the Opening, a Page Turn and the Switch cube, and the px a Book moves after a Switch settles, on the real Books
+// (BOOKS_STORE), for this checkout and for `base` (default origin/main), side by side. Each is a production build served
+// on one port, one at a time. It prints numbers only, and Books by Shelf position: never a slug or a Title.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -11,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { booksStore } from './books-store.mjs';
 import { clearMetalCache } from './metal-cache.mjs';
-import { COLD_FRAMES, COLD_NET, FRAMES, PAGE_TURNS, reloaded, report, RUNS } from './frames-report.mjs';
+import { COLD_NET, FRAMES, reloaded, report, RUNS } from './frames-report.mjs';
 import { summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
 import { throttle } from './throttle.mjs';
@@ -21,8 +19,6 @@ const SITE = resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
 const BASE = process.argv[2] ?? 'origin/main';
-const RELEASE = !!process.env.FRAMES_RELEASE;
-const ONLY = process.env.FRAMES_ONLY;
 const SLOW = PORT + 1; // the throttled line in front of the server, for the first visit's Opening (#384)
 const TAPS = [500, 3000]; // ms from the Shelf's first byte to the tap: a quick one, and one after a look
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
@@ -47,21 +43,12 @@ const up = () =>
     () => false,
   );
 
-/** Builds the site in `site` (its release build with `release`), serves it on PORT, runs `measure`, stops the server. */
-async function served(site, measure, release = false) {
-  const [build, start] = release
-    ? [
-        ['node', ['scripts/release.mjs', '--build-only']],
-        ['node', ['scripts/static-serve.mjs', 'out', String(PORT), '--compress']],
-      ]
-    : [
-        ['pnpm', ['exec', 'next', 'build']],
-        ['pnpm', ['exec', 'next', 'start', '-p', String(PORT)]],
-      ];
-  execFileSync(...build, { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
+/** Builds the site in `site`, serves it on PORT, runs `measure`, stops the server. */
+async function served(site, measure) {
+  execFileSync('pnpm', ['exec', 'next', 'build'], { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
   // another checkout's server there would answer for this build, and be measured as it
   if (await up()) throw new Error(`something already serves ${URL}: wait for it to end, or set FRAMES_PORT`);
-  const server = spawn(...start, {
+  const server = spawn('pnpm', ['exec', 'next', 'start', '-p', String(PORT)], {
     cwd: site,
     env,
     stdio: 'ignore',
@@ -110,12 +97,6 @@ async function gaps(page, act) {
   return summary(await page.evaluate(() => window.__gaps));
 }
 
-/** Several Turns one way as one run: the longest gap of any, and their frames over 25 ms added up. */
-const joined = (rs) => ({
-  longest: Math.max(...rs.map((r) => r.longest)),
-  stalls: rs.reduce((n, r) => n + r.stalls, 0),
-});
-
 /** The Opening: a tap on a Shelf Cover. */
 async function opening(page, path, size) {
   await page.goto(`${URL}/en`);
@@ -124,27 +105,23 @@ async function opening(page, path, size) {
   return { opening: await gaps(page, () => (size === 'phone' ? cover.tap() : cover.click())) };
 }
 
-/** The Turns on a directly visited Book (closed, the Cover not yet Turned): the Cover Turn, then Page Turns. */
-async function turns(page, path) {
+/** A Page Turn on a directly visited Book: the first after the Cover's. */
+async function turn(page, path) {
   await page.goto(`${URL}${path}`);
   await page.locator('.book-counter:visible').filter({ hasText: '1 /' }).waitFor({ timeout: 10_000 });
   await wait(2000); // hydrated and idle, its first Pages in, as a Visitor looks before the first Turn
   const counter = page.locator('.book-counter:visible span[aria-hidden]');
   // a Turn counts only once the counter moved, and the next one waits for it to settle: a key during a Turn's spring
   // can be dropped, and a run that measured a still Book would pass any change
-  const turn = async (key) => {
+  const press = async () => {
     const at = await counter.textContent();
-    const r = await gaps(page, () => page.keyboard.press(key));
+    const r = await gaps(page, () => page.keyboard.press('ArrowRight'));
     await counter.filter({ hasNotText: new RegExp(`^\\s*${at.trim()}\\s*$`) }).waitFor({ timeout: 10_000 });
     await wait(TURN_SETTLE);
     return r;
   };
-  const cover = await turn('ArrowRight');
-  const forward = [];
-  for (let i = 0; i < PAGE_TURNS; i++) forward.push(await turn('ArrowRight'));
-  const back = [];
-  for (let i = 0; i < PAGE_TURNS; i++) back.push(await turn('ArrowLeft'));
-  return { cover, forward: joined(forward), back: joined(back) };
+  await press(); // the Cover Turn
+  return { turn: await press() };
 }
 
 /** The Switch cube: down the Shelf from the first Book to the last, then back up, each Switch's gaps by its pair. */
@@ -183,7 +160,7 @@ async function motions(browser, paths) {
   for (const [size, options] of Object.entries(SIZES))
     for (const [book, path] of paths.entries())
       for (let run = 0; run < RUNS; run++)
-        for (const play of [opening, turns]) {
+        for (const play of [opening, turn]) {
           const ctx = await browser.newContext(options);
           try {
             for (const [motion, r] of Object.entries(await play(await ctx.newPage(), path, size)))
@@ -195,13 +172,13 @@ async function motions(browser, paths) {
   return out;
 }
 
-/** The settled cube face against the curl that takes over from it: the px the Book's box moved and pixels changed. */
+/** The settled cube face against the curl that takes over from it: the px the Book's box moved. */
 async function settle(browser, count) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const diff = await ctx.newPage();
   // a Switch's two screenshots compared in a canvas: the box of non-white pixels between the top bar and the bottom
-  // controls, as the trusted script cropped it (CSS px 120 to 750), and the pixels that differ by more than 40
+  // controls, as the trusted script cropped it (CSS px 120 to 750)
   const compare = (a, b) =>
     diff.evaluate(
       async ([a, b]) => {
@@ -228,16 +205,7 @@ async function settle(browser, count) {
           return b;
         };
         const moved = box(A).map((v, i) => box(B)[i] - v);
-        let changed = 0;
-        for (let i = 0; i < A.data.length; i += 4) {
-          const d =
-            (Math.abs(A.data[i] - B.data[i]) +
-              Math.abs(A.data[i + 1] - B.data[i + 1]) +
-              Math.abs(A.data[i + 2] - B.data[i + 2])) /
-            3;
-          if (d > 40) changed++;
-        }
-        return { moved: Math.max(...moved.map(Math.abs)) / 2, changed }; // device px → CSS px
+        return { moved: Math.max(...moved.map(Math.abs)) / 2 }; // device px → CSS px
       },
       [a.toString('base64'), b.toString('base64')],
     );
@@ -282,7 +250,7 @@ async function cold(paths) {
           const browser = await chromium.launch({ headless: false, args: GPU });
           try {
             const context = await browser.newContext(options);
-            await context.addInitScript(recordOpening, COLD_FRAMES);
+            await context.addInitScript(recordOpening, FRAMES);
             const page = await context.newPage();
             for (const visit of ['cold', 'warm']) {
               await page.goto(`http://localhost:${SLOW}/en`, { waitUntil: 'commit' });
@@ -368,18 +336,16 @@ async function measure() {
   // headed, as the owner's trusted runs were: rAF timing in a headless window is not what the owner sees
   const browser = await chromium.launch({ headless: false, args: GPU });
   let paths;
-  let warm = {};
+  let warm;
   try {
     const page = await browser.newPage();
     paths = await books(page);
     await page.close();
-    // FRAMES_ONLY=cold: the first visit's Opening alone, on both sides
-    if (ONLY !== 'cold')
-      warm = {
-        motions: await motions(browser, paths),
-        cubes: await cubes(browser, paths),
-        settle: await settle(browser, paths.length),
-      };
+    warm = {
+      motions: await motions(browser, paths),
+      cubes: await cubes(browser, paths),
+      settle: await settle(browser, paths.length),
+    };
   } finally {
     await browser.close(); // before the first visits: no other test browser may run then (`clearMetalCache`)
   }
@@ -403,8 +369,8 @@ try {
   sh('git', ['worktree', 'remove', '--force', tree], SITE);
   rmSync(tree, { recursive: true, force: true });
 }
-console.log(`Building and measuring this checkout (${head}${RELEASE ? ', release build' : ''})…`);
-const after = await served(SITE, measure, RELEASE);
+console.log(`Building and measuring this checkout (${head})…`);
+const after = await served(SITE, measure);
 
 const { lines, exitCode } = report(before, after, { base, head });
 for (const line of lines) console.log(line);

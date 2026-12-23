@@ -5,28 +5,17 @@
 import { median, regressed, STALL, throttled } from './regression.mjs';
 
 export const RUNS = 3; // runs of each motion per Book and size: one stall can be chance, the same one three times is not
-export const PAGE_TURNS = 1; // forward, then as many back: a short run of each, after the Cover Turn
-export const FRAMES = 60; // rAF gaps one run of a motion records
-// the Opening on a first visit (#384): its rAF gaps from its View Transition's start, and this many frames after it ends
-export const COLD_FRAMES = 60; // after the Opening's View Transition finishes: the Cover Turn
+export const FRAMES = 60; // rAF gaps one run of a motion records; on a first visit, also those after the Opening ends
 /** The throttled connection of a first visit's runs: a phone on 4G. */
 export const COLD_NET = { rtt: 150, down: 9, up: 1.5 };
 const COLD_LINE = `${COLD_NET.down} Mbit/s, ${COLD_NET.rtt} ms line`;
 /** A first visit's run whose tap reloaded the page instead of playing the Opening: every frame counted dropped. */
-export const reloaded = () => ({ longest: 9999, stalls: COLD_FRAMES, rise: 0, reload: true });
+export const reloaded = () => ({ longest: 9999, stalls: FRAMES, rise: 0, reload: true });
 
-const MOTIONS = (pageTurns) => ({
+const MOTIONS = {
   opening: 'Opening: a tap on a Shelf Cover',
-  cover: 'Cover Turn: ArrowRight on a closed Book',
-  forward: `Page Turns forward: ${pageTurns} ArrowRight after the Cover Turn, the longest gap of any and their frames added`,
-  back: `Page Turns back: ${pageTurns} ArrowLeft after those, the longest gap of any and their frames added`,
-});
-/** The rAF gaps a motion's rows cover: one recording, or `pageTurns` joined for the Page Turns rows. */
-const recorded = (motion, pageTurns) => (motion === 'forward' || motion === 'back' ? FRAMES * pageTurns : FRAMES);
-
-/** The heading of a motion's table, with the frames its rows really cover (#340). */
-export const heading = (motion, pageTurns) =>
-  `${MOTIONS(pageTurns)[motion]}; rAF gaps over ${recorded(motion, pageTurns)} frames, ${RUNS} runs per Book`;
+  turn: 'Page Turn: ArrowRight after the Cover Turn',
+};
 
 /** The keys of `a` in their order, then those only `b` has: a row on either side gets printed. */
 const keys = (a = {}, b = {}) => [...new Set([...Object.keys(a), ...Object.keys(b)])];
@@ -80,29 +69,26 @@ const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  mi
  */
 export function report(before, after, { base, head }) {
   const sections = [
-    ...Object.keys(MOTIONS(PAGE_TURNS)).map((motion) => ({
-      title: heading(motion, PAGE_TURNS),
-      frames: recorded(motion, PAGE_TURNS),
+    ...Object.entries(MOTIONS).map(([motion, title]) => ({
+      title: `${title}; rAF gaps over ${FRAMES} frames, ${RUNS} runs per Book`,
       rows: motionRows(before.motions?.[motion], after.motions?.[motion]),
     })),
     {
       title: `Switch cube: ArrowDown down the Shelf, then ArrowUp back; rAF gaps over ${FRAMES} frames, ${RUNS} runs per pair`,
-      frames: FRAMES,
       rows: cubeRows(before.cubes, after.cubes),
     },
     {
-      title: `Opening on a first visit: a new browser (nothing cached, no compiled GPU programs) through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps from its View Transition to ${COLD_FRAMES} frames after, ${RUNS} runs, Book 1, against the branch's second visit (warm)`,
-      frames: COLD_FRAMES,
+      title: `Opening on a first visit: a new browser (nothing cached, no compiled GPU programs) through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps from its View Transition to ${FRAMES} frames after, ${RUNS} runs, Book 1, against the branch's second visit (warm)`,
       rows: coldRows(before.cold, after.cold),
     },
   ];
 
   // ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts
-  const busy = sections.flatMap(({ title, frames, rows }) =>
+  const busy = sections.flatMap(({ title, rows }) =>
     rows
       .map((r) => ({ ...r, main: r.mainWarm ?? r.main }))
-      .filter((r) => r.main && throttled(r.main, frames))
-      .map((r) => ({ title, frames, ...r })),
+      .filter((r) => r.main && throttled(r.main, FRAMES))
+      .map((r) => ({ title, ...r })),
   );
   // a run whose tap reloaded the page instead of playing the Opening (#384)
   const runs = (rs, key) => (rs ?? []).map((r) => (r.reload ? 'reload' : r[key])).join(' ');
@@ -112,8 +98,8 @@ export function report(before, after, { base, head }) {
       lines: [
         `\nThe Mac was throttled or busy: ${base}'s median run dropped most frames, so these numbers don't count.`,
         ...busy.map(
-          ({ title, frames, label, main }) =>
-            `  ${title.split(':')[0]}  ${label}  frames > ${STALL} ms of ${frames}: ${runs(main, 'stalls')}`,
+          ({ title, label, main }) =>
+            `  ${title.split(':')[0]}  ${label}  frames > ${STALL} ms of ${FRAMES}: ${runs(main, 'stalls')}`,
         ),
         'Run it again with nothing else building.',
       ],
@@ -146,7 +132,7 @@ export function report(before, after, { base, head }) {
     const mark = missing(b, a) || (a.moved > b.moved ? '  ← worse' : '');
     if (!b || !a) gaps++;
     lines.push(
-      `  ${step.padEnd(8)} Book moved px ${String(b?.moved ?? '').padEnd(4)} | ${String(a?.moved ?? '').padEnd(4)}  pixels changed ${String(b?.changed ?? '').padEnd(7)} | ${a?.changed ?? ''}${mark}`,
+      `  ${step.padEnd(8)} Book moved px ${String(b?.moved ?? '').padEnd(4)} | ${String(a?.moved ?? '').padEnd(4)}${mark}`,
     );
   }
   if (gaps)
