@@ -85,7 +85,7 @@ const onBook = async (page: Page, i: number) => {
 
 for (const [how, down, up] of [
   ['↓/↑', (page: Page) => page.keyboard.press('ArrowDown'), (page: Page) => page.keyboard.press('ArrowUp')],
-  ['wheel', (page: Page) => trackpad(page, 30), (page: Page) => trackpad(page, -30)],
+  ['wheel', (page: Page) => newSwipe(page, 30), (page: Page) => newSwipe(page, -30)],
   ['vertical swipe', (page: Page) => swipe(page, 0.8, 0.3), (page: Page) => swipe(page, 0.3, 0.8)],
 ] as const) {
   test(`${how} Switch endlessly: down through the Books and from the last to the first, up from the first to the last (#406)`, async ({
@@ -508,6 +508,9 @@ const trackpad = async (page: Page, dy: number, n = 12, t0 = Date.now() / 1000) 
   }
   await cdp.detach();
 };
+
+/** A trackpad gesture stamped well after any before it: sooner, the same way, it would count as the last one's momentum. */
+const newSwipe = (page: Page, dy: number) => trackpad(page, dy, 12, Date.now() / 1000 + 0.3);
 
 test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns', async ({
   page,
