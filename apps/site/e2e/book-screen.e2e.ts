@@ -244,7 +244,6 @@ for (const [name, viewport, view] of [
   ['a phone', sizes.phone, 'page'],
 ] as const)
   test(`selecting the address or pressing "Copy" neither Turns nor Switches: ${name} (#407)`, async ({ page }) => {
-    test.slow(); // four drags in CI's software WebGL, after every Page
     await toEndCard(page, two, viewport, view);
     const last = steps(two, view);
     const title = await page.getByRole('heading', { level: 1 }).textContent();
@@ -252,8 +251,10 @@ for (const [name, viewport, view] of [
     const box = (await address.boundingBox())!;
     const p = await pageBox(page);
     const y = box.y + box.height / 2;
-    // from its first letter and from just beside it: across the card, which would Turn back, and up it, which would Switch
-    for (const x of [box.x + 2, box.x - 4])
+    // from its first letter, from just beside it and from the label's edge: across the card, which would Turn back, and
+    // up it, which would Switch
+    const label = (await page.locator('.book-view .end-label').boundingBox())!;
+    for (const x of [box.x + 2, box.x - 4, label.x + 2])
       for (const to of [
         { x: p.x + p.width - 4, y },
         { x, y: p.y + 4 },
@@ -263,6 +264,8 @@ for (const [name, viewport, view] of [
         await page.mouse.down();
         await page.mouse.move(to.x, to.y, { steps: 3 });
         await page.mouse.up();
+        await frames(page);
+        await expect(counter(page)).toContainText(stepAt(last, two, view));
       }
     await address.click();
     expect(await selected(page)).toBe(E2E_CONTACT);
@@ -329,7 +332,18 @@ for (const [name, path, viewport, view] of [
     // its paper goes 7px past its box
     expect(label.y - 7).toBeGreaterThanOrEqual(p.y);
     expect(label.y + label.height + 7).toBeLessThanOrEqual(p.y + p.height);
-    // the same with the Russian texts, the longest, and an Owner note as long as the real ones (#407)
+    const live = await pixels(page, p);
+    await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
+    const still = (await pixels(page, p)).flat();
+    const width = live[0]!.length;
+    const differ = live.flat().flatMap((c, i) => {
+      const by = Math.max(...c.map((v, ch) => Math.abs(v - still[i]![ch]!)));
+      return by > 0.02 ? [`${i % width},${Math.floor(i / width)} by ${by.toFixed(3)}`] : [];
+    });
+    const copy = (await page.locator('.end-card button').boundingBox())!;
+    expect(differ, `"Copy" at ${copy.x - p.x},${copy.y - p.y}, ${copy.width}×${copy.height}`).toEqual([]);
+    // it also fits with the Russian texts, the longest, and an Owner note as long as the real ones (#407); measured after
+    // the pictures, as changing the live card's texts redraws it
     const fit = await page.locator('.end-card').evaluate((card, book) => {
       const q = (s: string) => card.querySelector<HTMLElement>(s)!;
       const texts = [
@@ -369,16 +383,6 @@ for (const [name, path, viewport, view] of [
     expect(fit.below).toBeGreaterThanOrEqual(0);
     expect(fit.inside).toBe(true);
     expect(fit.copy).toBeGreaterThanOrEqual(44);
-    const live = await pixels(page, p);
-    await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
-    const still = (await pixels(page, p)).flat();
-    const width = live[0]!.length;
-    const differ = live.flat().flatMap((c, i) => {
-      const by = Math.max(...c.map((v, ch) => Math.abs(v - still[i]![ch]!)));
-      return by > 0.02 ? [`${i % width},${Math.floor(i / width)} by ${by.toFixed(3)}`] : [];
-    });
-    const copy = (await page.locator('.end-card button').boundingBox())!;
-    expect(differ, `"Copy" at ${copy.x - p.x},${copy.y - p.y}, ${copy.width}×${copy.height}`).toEqual([]);
   });
 
 test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392)', async ({
