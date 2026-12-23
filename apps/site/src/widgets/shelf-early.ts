@@ -17,24 +17,35 @@ declare global {
 /**
  * Runs with `holdEarlyTaps`, in the same inline script. The page's HTML starts with the Covers' rise held (`data-wait`,
  * globals.css); this ends the hold once those on the screen are loaded and drawn once, so pictures rise and not empty
- * places (#384); or after 1 s on a slow line, as their blurred placeholders; or 2 s after they are loaded. The home screen's text waits
- * with them, so nothing may keep `data-wait` longer: not a picture that fails or never comes, nor a browser without
- * Element Timing. Where this never runs, globals.css ends the hold; under reduced motion it has none. Self-contained too.
+ * places (#384); or after 1 s on a slow line, as their blurred placeholders; or 2 s after they are loaded. Both count
+ * from the page's first frame on the screen: a browser just starting loads the page before its window is there (#395).
+ * The home screen's text waits with them, so nothing may keep `data-wait` longer: not a picture that fails or never
+ * comes, nor a browser without Element Timing. Where this never runs, globals.css ends the hold; under reduced motion it has none. Self-contained too.
  */
 export function holdRise(ul: Element | null): void {
   if (!ul || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const rise = () => ul.removeAttribute('data-wait');
-  const late = setTimeout(rise, 1000); // first of all: whatever fails below, the page does not stay blank
+  setTimeout(rise, 10_000); // first of all: whatever fails below, the page does not stay blank
   ul.setAttribute('data-wait', 'script'); // from here on this ends the hold, not globals.css
   const covers = Array.from(ul.querySelectorAll('img')).filter((i) => i.getBoundingClientRect().left < innerWidth);
+  const timing = PerformanceObserver.supportedEntryTypes.includes('element');
+  const shown = new Promise<void>((yes) => {
+    if (!timing) return yes();
+    new PerformanceObserver((_, seen) => {
+      seen.disconnect();
+      yes();
+    }).observe({ type: 'paint', buffered: true });
+  });
+  let loaded = false;
+  void shown.then(() => setTimeout(() => loaded || rise(), 1000));
   // the pictures drawn once unseen, as a new browser's GPU stops for its first drawing of them: the browser says when
   // they reached the screen (Element Timing); one without it rises two frames on
   const drawn = () => {
     // the pictures are in: a rise let go while the GPU still builds its programs is over before it is seen (#395)
-    clearTimeout(late);
-    setTimeout(rise, 2000);
+    loaded = true;
+    void shown.then(() => setTimeout(rise, 2000));
     for (const i of covers) i.closest('li')?.setAttribute('data-drawn', ''); // one past the edge may still be on its way
-    if (!PerformanceObserver.supportedEntryTypes.includes('element')) {
+    if (!timing) {
       requestAnimationFrame(() => requestAnimationFrame(rise));
       return;
     }

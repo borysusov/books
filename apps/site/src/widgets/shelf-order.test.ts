@@ -122,16 +122,22 @@ describe('the first visit’s loading order (#384)', () => {
 
 describe('the rise waits for the Covers’ pictures (#384)', () => {
   /** The Shelf's list with a Cover on the screen and one past its edge. */
-  function shelf({ timing = true } = {}) {
+  function shelf({ timing = true, window = true } = {}) {
     let onScreen: (covers: unknown[]) => void = () => {};
+    let paint: () => void = () => {};
     vi.stubGlobal(
       'PerformanceObserver',
       class {
         static supportedEntryTypes = timing ? ['element'] : [];
         constructor(seen: (list: unknown, self: unknown) => void) {
-          onScreen = (covers) => seen({ getEntries: () => covers.map((element) => ({ element })) }, this);
+          this.tell = (covers) => seen({ getEntries: () => covers.map((element) => ({ element })) }, this);
         }
-        observe() {}
+        tell: (covers: unknown[]) => void;
+        observe({ type }: { type: string }) {
+          if (type === 'element') onScreen = this.tell;
+          else if (window) this.tell([]);
+          else paint = () => this.tell([]);
+        }
         disconnect() {}
       },
     );
@@ -151,7 +157,12 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
       removeAttribute: (k: string) => waits.delete(k),
       querySelectorAll: () => covers,
     } as unknown as Element);
-    return { first, held: () => waits.has('data-wait'), draw: () => onScreen(covers.slice(0, 1)) };
+    return {
+      first,
+      held: () => waits.has('data-wait'),
+      draw: () => onScreen(covers.slice(0, 1)),
+      paint: () => paint(),
+    };
   }
 
   it('starts once those on the screen are decoded and drawn, unseen', async () => {
@@ -185,5 +196,22 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
     undrawn.first.resolve();
     await vi.advanceTimersByTimeAsync(2000);
     expect(undrawn.held()).toBe(false);
+  });
+
+  it('counts from the first frame on the screen: a browser just starting has no window yet (#395)', async () => {
+    const [slow, undrawn] = [shelf({ window: false }), shelf({ window: false })];
+    undrawn.first.resolve();
+    await vi.advanceTimersByTimeAsync(3000);
+    slow.paint();
+    undrawn.paint();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(slow.held()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([slow.held(), undrawn.held()]).toEqual([false, true]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(undrawn.held()).toBe(false);
+    const never = shelf({ window: false });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(never.held()).toBe(false);
   });
 });

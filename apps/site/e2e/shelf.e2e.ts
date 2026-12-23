@@ -257,7 +257,12 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
   });
 
   test('a browser that never says when a Cover is drawn', async ({ page }) => {
-    await page.addInitScript(() => (PerformanceObserver.prototype.observe = () => {}));
+    await page.addInitScript(() => {
+      const { observe } = PerformanceObserver.prototype;
+      PerformanceObserver.prototype.observe = function (o) {
+        if (o?.type !== 'element') observe.call(this, o);
+      };
+    });
     await page.goto('/en');
     await shows(page);
   });
