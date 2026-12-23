@@ -54,6 +54,8 @@
     "endTitle": "End of the preview",
     "endBody": "The rest is in the printed book.",
     "contact": "Write to us",
-    "contactSubject": "About the book “{title}”"
+    "contactSubject": "About the book “{title}”",
+    "copy": "Copy",
+    "copied": "Copied"
   }
 }

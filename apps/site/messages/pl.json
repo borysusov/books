@@ -54,6 +54,8 @@
     "endTitle": "Koniec fragmentu",
     "endBody": "Dalszy ciąg w wydaniu drukowanym.",
     "contact": "Napisz do nas",
-    "contactSubject": "O książce „{title}”"
+    "contactSubject": "O książce „{title}”",
+    "copy": "Kopiuj",
+    "copied": "Skopiowano"
   }
 }

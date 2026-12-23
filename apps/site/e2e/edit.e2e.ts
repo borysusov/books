@@ -435,8 +435,8 @@ test.describe('the edit Book screen', () => {
   test.use({ reducedMotion: 'reduce' });
 
   const one = '/en/edit/books/placeholder-one';
-  // includeHidden: an open Book info makes the rest of the page aria-hidden
-  const saved = (page: Page) => expect(page.getByRole('status', { includeHidden: true })).toHaveText(en.Edit.saved);
+  // by its attribute: an open Book info makes the rest of the page aria-hidden, and the End card has a status too
+  const saved = (page: Page) => expect(page.locator('[role=status][data-status]')).toHaveText(en.Edit.saved);
 
   /** Replaces the text of the focused field and leaves it with Esc. */
   const type = async (page: Page, text: string) => {
