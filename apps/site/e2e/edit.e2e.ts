@@ -878,8 +878,9 @@ test.describe('the edit bar’s account menu', () => {
             if (locale !== 'en-XA')
               await expect(page.getByRole('menuitem', { name: dictionaries[locale].Edit.signOut })).toBeVisible();
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-            await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up; then the menu
-            await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+            await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
+            // the menu's own fade-in is over: not every animation, as the Shelf's rehearsal cuts its own short (#384)
+            await expect(page.getByRole('menu')).toHaveCSS('opacity', '1');
             await page.screenshot({ path: `screenshots/account-${screen}-${locale}-${size}.png` });
           }
         }
