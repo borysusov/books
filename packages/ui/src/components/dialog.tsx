@@ -1,7 +1,7 @@
 'use client';
 
 // Restyled ("Design", the Book info, owner 2026-12-03): a box in the middle of the Screen over a veil in the site's colour that
-// fades in and out with it (no blur: a blur over the curl's WebGL canvas skipped frames, #258; a finger on it never pans the page, #391); as wide as a reading column at most, 1rem clear of the edges and the safe area, its content
+// fades in and out with it (no blur: a blur over the curl's WebGL canvas skipped frames, #258; a finger on it never pans the page, #391); at most as wide as a 27rem reading column and 2rem on each side (#427; 1.5rem on a phone), 1rem clear of the edges and the safe area, its content
 // scrolled when it is taller. A 44 px ✕ at the top right with a label the caller translates. It rises a little as
 // it fades in, and under reduced motion only fades. No header or footer: nothing uses them.
 
@@ -42,7 +42,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           // centred by margins, not a transform, so the rise below has `translate` to itself
-          'fixed inset-0 z-50 m-auto h-fit w-[min(40rem,calc(100%_-_2rem_-_env(safe-area-inset-left)_-_env(safe-area-inset-right)))] max-h-[calc(100dvh_-_2rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain rounded-2xl bg-popover px-6 pt-12 pb-8 text-base text-popover-foreground shadow-xl ring-1 ring-foreground/10 outline-none',
+          'fixed inset-0 z-50 m-auto h-fit w-[min(31rem,calc(100%_-_2rem_-_env(safe-area-inset-left)_-_env(safe-area-inset-right)))] max-h-[calc(100dvh_-_2rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain rounded-2xl bg-popover px-6 pt-12 pb-8 sm:px-8 text-base text-popover-foreground shadow-xl ring-1 ring-foreground/10 outline-none',
           'transition duration-200 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:translate-y-6 motion-safe:data-starting-style:translate-y-6',
           className,
         )}

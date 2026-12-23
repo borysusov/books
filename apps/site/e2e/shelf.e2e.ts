@@ -460,6 +460,55 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
     }
   });
 
+// #427: the window was 40rem round a 27rem column, 104 px empty on each side
+for (const locale of ['ru', 'be', 'pl', 'en'])
+  test(`${locale}: the Book info fits its text at every size, with equal sides and nothing cut or under the ✕`, async ({
+    page,
+  }) => {
+    await page.goto(`/${locale}`);
+    await hydrated(page);
+    const three = page.locator('.shelf li').nth(2); // with a Translated title, but in Russian, its own language
+    await three.getByRole('button').click();
+    const info = page.getByRole('dialog', { name: shelf[2]!.title });
+    await expect(info).toHaveCSS('opacity', '1'); // it has risen into place
+    await expect(info.locator('.italic')).toHaveCount(locale === 'ru' ? 0 : 1);
+    for (const [width, height, side] of [
+      [320, 568, 24],
+      [390, 844, 24],
+      [844, 390, 32],
+      [1280, 800, 32],
+      [1440, 900, 32],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // the texts' own sides, by a range: a cut word sticks out of its paragraph, not the paragraph itself
+      const { box, column, texts, close, sideways } = await info.evaluate((el) => {
+        const rect = (e: Element | Range) => e.getBoundingClientRect().toJSON() as DOMRect;
+        return {
+          box: rect(el),
+          column: rect(el.querySelector('.book-description')!),
+          texts: [...el.querySelectorAll('.book-info :is(h2, p)')].map((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            return { left: rect(range).left, right: rect(range).right, top: rect(e).top };
+          }),
+          close: rect(el.querySelector('[data-slot=dialog-close]')!),
+          sideways: [el, document.documentElement].map((e) => e.scrollWidth - e.clientWidth),
+        };
+      });
+      const at = `${width}×${height}`;
+      expect(box.width, at).toBe(Math.min(496, width - 32));
+      expect([column.left - box.left, box.right - column.right], at).toEqual([side, side]);
+      expect(sideways, at).toEqual([0, 0]);
+      expect(box.top, at).toBeGreaterThanOrEqual(16);
+      expect(box.bottom, at).toBeLessThanOrEqual(height - 16);
+      for (const text of texts) {
+        expect(text.left, at).toBeGreaterThanOrEqual(column.left - 0.5);
+        expect(text.right, at).toBeLessThanOrEqual(column.right + 0.5);
+        expect(text.top, at).toBeGreaterThanOrEqual(close.bottom);
+      }
+    }
+  });
+
 // #292: the Title and its ⓘ icon, together, centred under the Cover: from the Title's first letter to the icon's right edge
 for (const [size, viewport] of Object.entries({ desktop, phone }))
   test(`${size}: each Title row is centred under its Cover`, async ({ page }) => {
