@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { bookMoved } from './book-moved.mjs';
 import { booksStore } from './books-store.mjs';
 import { clearMetalCache } from './metal-cache.mjs';
 import { COLD_NET, FRAMES, reloaded, report, RUNS } from './frames-report.mjs';
@@ -124,7 +125,7 @@ async function turn(page, path) {
   return { turn: await press() };
 }
 
-/** The Switch cube: down the Shelf from the first Book to the last, then back up, each Switch's gaps by its pair. */
+/** The Switch cube: down the Shelf from the first Book round to it again, then back up, each Switch's gaps by its pair. */
 async function switches(page, paths) {
   await page.goto(`${URL}${paths[0]}`);
   await page.locator('.book-counter:visible').first().waitFor({ timeout: 10_000 });
@@ -177,44 +178,45 @@ async function settle(browser, count) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const diff = await ctx.newPage();
-  // a Switch's two screenshots compared in a canvas: the box of non-white pixels between the top bar and the bottom
-  // controls, as the trusted script cropped it (CSS px 120 to 750)
-  const compare = (a, b) =>
+  await diff.evaluate(`globalThis.bookMoved = ${bookMoved}`);
+  // a Switch's two screenshots compared in a canvas, in CSS px: `where` has the page's own background, whatever its
+  // colour, and the Book's place, which leaves out the Titles, the dots and the controls (#413)
+  const compare = (a, b, where) =>
     diff.evaluate(
-      async ([a, b]) => {
+      async ([a, b, { colour, area }]) => {
+        const canvas = (w, h) => new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
         const read = async (src) => {
           const img = new Image();
           img.src = `data:image/png;base64,${src}`;
           await img.decode();
-          const c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+          const c = canvas(img.width, img.height);
           c.drawImage(img, 0, 0);
           return c.getImageData(0, 0, img.width, img.height);
         };
-        const [A, B] = [await read(a), await read(b)];
-        const box = ({ data, width }) => {
-          const b = [Infinity, Infinity, -1, -1];
-          for (let y = 240; y < 1500; y++)
-            for (let x = 0; x < width; x++) {
-              const i = (y * width + x) * 4;
-              if ((765 - data[i] - data[i + 1] - data[i + 2]) / 3 <= 8) continue;
-              b[0] = Math.min(b[0], x);
-              b[1] = Math.min(b[1], y);
-              b[2] = Math.max(b[2], x);
-              b[3] = Math.max(b[3], y);
-            }
-          return b;
-        };
-        const moved = box(A).map((v, i) => box(B)[i] - v);
-        return { moved: Math.max(...moved.map(Math.abs)) / 2 }; // device px → CSS px
+        const paint = canvas(1, 1);
+        paint.fillStyle = colour;
+        paint.fillRect(0, 0, 1, 1);
+        const background = [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+        const px = area.map((v) => Math.round(v * 2)); // device px
+        return { moved: globalThis.bookMoved(await read(a), await read(b), background, px) / 2 };
       },
-      [a.toString('base64'), b.toString('base64')],
+      [a.toString('base64'), b.toString('base64'), where],
     );
+  const place = () =>
+    page.evaluate(() => {
+      const r = document.querySelector('.book-view').getBoundingClientRect();
+      // a little more than its box, which the Book fills from top to bottom
+      return {
+        colour: getComputedStyle(document.documentElement).backgroundColor,
+        area: [r.left - 4, r.top - 4, r.right + 4, r.bottom + 4],
+      };
+    });
 
   const out = {};
   for (const locale of LOCALES) {
     await page.goto(`${URL}/${locale}${(await books(page))[0].replace(/^\/en/, '')}`);
     await wait(3000);
-    // down the Shelf to the last Book, then back up to the first: every neighbouring pair, both ways
+    // round the Shelf and back: every neighbouring pair, both ways
     for (const { key, at, to } of shelfWalk(count)) {
       await page.keyboard.press(key);
       await page.waitForFunction(() => document.querySelector('.cube')?.hasAttribute('data-rest'), null, {
@@ -224,7 +226,7 @@ async function settle(browser, count) {
       const face = await page.screenshot();
       await page.waitForFunction(() => !document.querySelector('.cube'), null, { polling: 'raf', timeout: 10_000 });
       await wait(600);
-      out[`${locale} ${at}→${to}`] = await compare(face, await page.screenshot());
+      out[`${locale} ${at}→${to}`] = await compare(face, await page.screenshot(), await place());
       await wait(800);
     }
   }
