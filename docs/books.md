@@ -16,7 +16,7 @@ pnpm --filter @books/books exec node scripts/seed.ts ~/books-private/originals ~
 
 Then set `BOOKS_STORE=/absolute/path/to/books-private` in `apps/site/.env.local` (see `.env.example`), and `pnpm dev` shows the real Books. e2e ignores it and always uses the placeholders.
 
-Import runs once per Book (again only if the PDF changes). It renders only what the site shows, the Cover and the Preview Spreads (4 by default, so 9 Pages), at 600 dpi into `originals/<slug>/pages/`. It copies the PDF to `print.pdf` and writes a default `book.json` if there is none (edit it; a re-import keeps it and renders the Preview it asks for). Seed cuts the web copies from those Pages and never opens the PDF.
+Import runs once per Book (again only if the PDF changes). It renders only what the site shows, the Cover and the Preview Spreads (5 by default, so 11 Pages), at 600 dpi into `originals/<slug>/pages/`. It copies the PDF to `print.pdf` and writes a default `book.json` if there is none (edit it; a re-import keeps it and renders the Preview it asks for). Seed cuts the web copies from those Pages and never opens the PDF.
 
 ## Shape twins for e2e
 

@@ -136,11 +136,11 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
 
   const cover = (slug: string) => files.get(slug)![0]!.svg;
 
-  it('gives each Book a Cover and its whole Preview, in the store too: 4 Spreads (#364)', async () => {
+  it('gives each Book a Cover and its whole Preview, in the store too: 5 Spreads (#405)', async () => {
     const store = JSON.parse(await readFile(join(booksDir, 'placeholder-store/content/published.json'), 'utf8'));
     for (const [i, slug] of SLUGS.entries()) {
       const { previewCount, pages } = shapes[i]!;
-      expect([previewCount, pages], slug).toEqual([4, 8]);
+      expect([previewCount, pages], slug).toEqual([5, 10]);
       expect(files.get(slug)!.length, slug).toBe(1 + pages);
       const book = store.books.find((b: { slug: string }) => b.slug === slug);
       expect([book.previewCount, book.pages.length], `${slug} in the store`).toEqual([previewCount, pages]);

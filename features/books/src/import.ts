@@ -47,7 +47,7 @@ async function bookDetails(bookDir: string): Promise<{ details: BookJson; isNew:
       slug,
       title: slug,
       language: 'ru',
-      previewCount: 4,
+      previewCount: 5,
       status: 'published',
     };
     json = { ...defaults, titleTranslation: {}, description: {}, shelfOrder };

@@ -265,11 +265,53 @@
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA="
+        },
+        {
+          "id": "p9",
+          "hash": "d43c949acb275626",
+          "w": 1621,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 811,
+              "h": 1024,
+              "avif": "/books/placeholder-one/d43c949acb275626-1024.avif",
+              "webp": "/books/placeholder-one/d43c949acb275626-1024.webp"
+            },
+            {
+              "w": 1621,
+              "h": 2048,
+              "avif": "/books/placeholder-one/d43c949acb275626-2048.avif",
+              "webp": "/books/placeholder-one/d43c949acb275626-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA="
+        },
+        {
+          "id": "p10",
+          "hash": "5fde3304edd563f5",
+          "w": 1621,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 811,
+              "h": 1024,
+              "avif": "/books/placeholder-one/5fde3304edd563f5-1024.avif",
+              "webp": "/books/placeholder-one/5fde3304edd563f5-1024.webp"
+            },
+            {
+              "w": 1621,
+              "h": 2048,
+              "avif": "/books/placeholder-one/5fde3304edd563f5-2048.avif",
+              "webp": "/books/placeholder-one/5fde3304edd563f5-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA=="
         }
       ],
-      "previewCount": 4,
+      "previewCount": 5,
       "shelfOrder": 0,
-      "updatedAt": "2026-12-23T11:58:02.214Z",
+      "updatedAt": "2026-12-23T18:20:40.352Z",
       "tone": "#185888",
       "spine": {
         "colour": "#d9a441",
@@ -506,11 +548,53 @@
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAwAgCdASoQAAwAAUAmJYwCdAYoBuV82MYOmAD+/nwVze8fLzeSJB75IynrGCuuTBvcxGyvobbRV8uEsrFHAuvGBDEjLQPtpfW2ZjO2JUl0ua2JuwMAAA=="
+        },
+        {
+          "id": "p9",
+          "hash": "96a460c176fe79c0",
+          "w": 2048,
+          "h": 1595,
+          "variants": [
+            {
+              "w": 1024,
+              "h": 798,
+              "avif": "/books/placeholder-three/96a460c176fe79c0-1024.avif",
+              "webp": "/books/placeholder-three/96a460c176fe79c0-1024.webp"
+            },
+            {
+              "w": 2048,
+              "h": 1595,
+              "avif": "/books/placeholder-three/96a460c176fe79c0-2048.avif",
+              "webp": "/books/placeholder-three/96a460c176fe79c0-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAQAgCdASoQAAwAAUAmJYwCdAELz4jIA/sAAP7+fBXN7x8z3gYFsfe8zkvoiQ3tFdzTrvQ3Dbqu2tAO6/vkV2+GonkXFP55bwdsmhYTCMJpLbLJ3iAAAA=="
+        },
+        {
+          "id": "p10",
+          "hash": "1ab861b87107aea1",
+          "w": 2048,
+          "h": 1595,
+          "variants": [
+            {
+              "w": 1024,
+              "h": 798,
+              "avif": "/books/placeholder-three/1ab861b87107aea1-1024.avif",
+              "webp": "/books/placeholder-three/1ab861b87107aea1-1024.webp"
+            },
+            {
+              "w": 2048,
+              "h": 1595,
+              "avif": "/books/placeholder-three/1ab861b87107aea1-2048.avif",
+              "webp": "/books/placeholder-three/1ab861b87107aea1-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IF4AAAAQAgCdASoQAAwAAUAmJYwCdAEPhqkHACAAAP7+fCHhUbiMI7SFck6phNzy2zUpD+A16rf0xS59U/kGvS+5V2zVF/5R03k1rCfglwHBGW+EAYUalAX4wmktssneIAAA"
         }
       ],
-      "previewCount": 4,
+      "previewCount": 5,
       "shelfOrder": 2,
-      "updatedAt": "2026-12-23T11:58:02.214Z",
+      "updatedAt": "2026-12-23T18:20:40.352Z",
       "tone": "#deca87",
       "endpaper": {
         "leaf": "#c2ab78",
@@ -742,11 +826,53 @@
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA="
+        },
+        {
+          "id": "p9",
+          "hash": "d43c949acb275626",
+          "w": 1621,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 811,
+              "h": 1024,
+              "avif": "/books/placeholder-two/d43c949acb275626-1024.avif",
+              "webp": "/books/placeholder-two/d43c949acb275626-1024.webp"
+            },
+            {
+              "w": 1621,
+              "h": 2048,
+              "avif": "/books/placeholder-two/d43c949acb275626-2048.avif",
+              "webp": "/books/placeholder-two/d43c949acb275626-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA="
+        },
+        {
+          "id": "p10",
+          "hash": "5fde3304edd563f5",
+          "w": 1621,
+          "h": 2048,
+          "variants": [
+            {
+              "w": 811,
+              "h": 1024,
+              "avif": "/books/placeholder-two/5fde3304edd563f5-1024.avif",
+              "webp": "/books/placeholder-two/5fde3304edd563f5-1024.webp"
+            },
+            {
+              "w": 1621,
+              "h": 2048,
+              "avif": "/books/placeholder-two/5fde3304edd563f5-2048.avif",
+              "webp": "/books/placeholder-two/5fde3304edd563f5-2048.webp"
+            }
+          ],
+          "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA=="
         }
       ],
-      "previewCount": 4,
+      "previewCount": 5,
       "shelfOrder": 1,
-      "updatedAt": "2026-12-23T11:58:02.214Z",
+      "updatedAt": "2026-12-23T18:20:40.352Z",
       "tone": "#688848",
       "spine": {
         "colour": "#c4572a",
