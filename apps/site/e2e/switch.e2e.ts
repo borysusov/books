@@ -550,7 +550,9 @@ test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 1366 } });
 
   // the browser sends `pointercancel` when it takes a finger for a pan of the page
-  test('a vertical swipe beside the Book, on the bars and on the cube never pans the page (#391)', async ({ page }) => {
+  test('a vertical swipe beside the Book, on the bars, on the cube and on the Book info’s veil never pans the page (#391)', async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, one);
     const taken = await page.evaluateHandle(() => {
@@ -565,6 +567,19 @@ test.describe('by touch', () => {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
+    // the veil round the Book info: a tap closes it, a swipe does not
+    const veil = { x: 100, y: 600 };
+    const info = page.getByRole('dialog');
+    await page.getByRole('button', { name: en.Book.info }).click();
+    await expect(info).toBeVisible();
+    await page.touchscreen.tap(veil.x, veil.y);
+    await expect(info).toBeHidden();
+    await page.getByRole('button', { name: en.Book.info }).click();
+    await expect(info).toBeVisible();
+    await swipeAt(veil);
+    await expect(info).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(info).toBeHidden();
     for (const place of ['.book-bar', '.book-titles', '.book-turns', '.book-dots'])
       await swipeAt(await middle(page, place));
     const book = await middle(page, '.book-view');
