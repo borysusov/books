@@ -96,7 +96,7 @@ test('the Covers rise in once on the first load and lift on hover and press', as
     page
       .getByRole('list', { name: 'Shelf' })
       .locator('li')
-      .evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
+      .evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName.split(',')[0]));
   expect(await rise()).toEqual(shelf.map(() => 'shelf-rise'));
   await hydrated(page);
   // dropped once the last Cover is up
@@ -189,6 +189,35 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
     expect(far).toBeLessThanOrEqual(8);
   });
 
+test('the Covers wait in the page’s own HTML, and no Cover’s shadow fades in while it loads (#395)', async ({
+  page,
+}) => {
+  expect(await (await page.request.get('/en')).text()).toMatch(/<ul[^>]* data-wait=""/);
+  // the stylesheet comes last, and the page is asked for style before it: the shadow then goes from none to its own
+  await page.addInitScript(() => {
+    const w = window as unknown as { faded: string[] };
+    w.faded = [];
+    addEventListener(
+      'transitionrun',
+      (e) => e.target instanceof HTMLPictureElement && w.faded.push(e.propertyName),
+      true,
+    );
+  });
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/\.css$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/en', { waitUntil: 'commit' });
+  const cover = page.locator('.shelf picture').first();
+  await expect(cover).toHaveCSS('box-shadow', 'none');
+  release();
+  await expect(cover).not.toHaveCSS('box-shadow', 'none');
+  await expect(page.locator('.shelf')).not.toHaveAttribute('data-rise');
+  expect(await page.evaluate(() => (window as unknown as { faded: string[] }).faded)).toEqual([]);
+});
+
 test('the home screen’s text comes with the Covers, not before them, on a first visit (#384)', async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
@@ -196,7 +225,7 @@ test('the home screen’s text comes with the Covers, not before them, on a firs
     await held;
     await route.continue();
   });
-  // what shows at the moment the wait ends, and before it
+  // what shows at the moment the wait ends
   await page.addInitScript(() => {
     const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
     new MutationObserver(() => {
@@ -205,10 +234,11 @@ test('the home screen’s text comes with the Covers, not before them, on a firs
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-wait'] });
   });
   await page.goto('/en', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.home > h1')).toBeHidden();
   release();
   await expect(page.locator('.home > h1')).toBeVisible();
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-  expect([...new Set(seen)]).toEqual(['true hidden', 'false visible']);
+  expect([...new Set(seen)]).toEqual(['false visible']);
 });
 
 test.describe('nothing leaves the home screen blank (#384)', () => {
@@ -232,6 +262,18 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     await shows(page);
   });
 
+  test('a page cut off before its script (#395)', async ({ page }) => {
+    await page.route('**/en', async (route) => {
+      const html = await (await route.fetch()).text();
+      await route.fulfill({ contentType: 'text/html', body: html.slice(0, html.indexOf('<script>for ')) });
+    });
+    await page.goto('/en');
+    const list = page.getByRole('list', { name: 'Shelf' });
+    await expect(list.locator('li').first()).toHaveCSS('opacity', '1');
+    await expect(list.locator('picture').first()).toBeVisible();
+    await expect(list).toHaveAttribute('data-wait');
+  });
+
   test('no JavaScript', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
@@ -243,15 +285,10 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
   test('reduced motion waits for nothing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route(/\/books\/.+\.(avif|webp)$/, () => {});
-    await page.addInitScript(() =>
-      new MutationObserver(() => ((window as unknown as { waited: boolean }).waited = true)).observe(document, {
-        subtree: true,
-        attributeFilter: ['data-wait'],
-      }),
-    );
     await page.goto('/en', { waitUntil: 'commit' });
     await shows(page);
-    expect(await page.evaluate(() => (window as unknown as { waited?: boolean }).waited)).toBeUndefined();
+    // shown with the wait never ended: nothing took it away
+    await expect(page.getByRole('list', { name: 'Shelf' })).toHaveAttribute('data-wait');
   });
 });
 

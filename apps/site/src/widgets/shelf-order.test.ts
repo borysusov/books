@@ -122,7 +122,7 @@ describe('the first visit’s loading order (#384)', () => {
 
 describe('the rise waits for the Covers’ pictures (#384)', () => {
   /** The Shelf's list with a Cover on the screen and one past its edge. */
-  function shelf({ reduce = false, timing = true } = {}) {
+  function shelf({ timing = true } = {}) {
     let onScreen: (covers: unknown[]) => void = () => {};
     vi.stubGlobal(
       'PerformanceObserver',
@@ -136,10 +136,10 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
       },
     );
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 16));
-    vi.stubGlobal('matchMedia', () => ({ matches: reduce }));
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
     vi.stubGlobal('innerWidth', 390);
     const [first, second] = [step(), step()];
-    const waits = new Set<string>();
+    const waits = new Set(['data-wait']); // the page's HTML starts with it
     const cover = (left: number, s: typeof first) => ({
       getBoundingClientRect: () => ({ left }),
       decode: () => s.promise,
@@ -147,7 +147,6 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
     });
     const covers = [cover(40, first), cover(500, second)];
     holdRise({
-      setAttribute: (k: string) => waits.add(k),
       removeAttribute: (k: string) => waits.delete(k),
       querySelectorAll: () => covers,
     } as unknown as Element);
@@ -180,9 +179,5 @@ describe('the rise waits for the Covers’ pictures (#384)', () => {
     const slow = shelf();
     await vi.advanceTimersByTimeAsync(1000);
     expect(slow.held()).toBe(false);
-  });
-
-  it('holds nothing under reduced motion', () => {
-    expect(shelf({ reduce: true }).held()).toBe(false);
   });
 });
