@@ -244,6 +244,7 @@ for (const [name, viewport, view] of [
   ['a phone', sizes.phone, 'page'],
 ] as const)
   test(`selecting the address or pressing "Copy" neither Turns nor Switches: ${name} (#407)`, async ({ page }) => {
+    test.slow(); // four drags in CI's software WebGL, after every Page
     await toEndCard(page, two, viewport, view);
     const last = steps(two, view);
     const title = await page.getByRole('heading', { level: 1 }).textContent();
@@ -371,8 +372,13 @@ for (const [name, path, viewport, view] of [
     const live = await pixels(page, p);
     await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
     const still = (await pixels(page, p)).flat();
-    const differ = live.flat().filter((c, i) => c.some((v, ch) => Math.abs(v - still[i]![ch]!) > 0.02));
-    expect(differ.length).toBe(0);
+    const width = live[0]!.length;
+    const differ = live.flat().flatMap((c, i) => {
+      const by = Math.max(...c.map((v, ch) => Math.abs(v - still[i]![ch]!)));
+      return by > 0.02 ? [`${i % width},${Math.floor(i / width)} by ${by.toFixed(3)}`] : [];
+    });
+    const copy = (await page.locator('.end-card button').boundingBox())!;
+    expect(differ, `"Copy" at ${copy.x - p.x},${copy.y - p.y}, ${copy.width}×${copy.height}`).toEqual([]);
   });
 
 test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392)', async ({
