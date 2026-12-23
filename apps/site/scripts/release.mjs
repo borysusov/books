@@ -11,10 +11,10 @@ export const SITE = resolve(import.meta.dirname, '..');
 export const OUT = join(SITE, 'out');
 const SITE_URL = 'https://gotopole.by'; // docs/plan.md, "Deploy": the bare domain
 
-/** `/`: a white page whose first script goes to the Site language `negotiate` picks; nothing shows first. */
+/** `/`: a page in the site's background (`--background` in packages/ui) whose first script goes to the Site language `negotiate` picks; nothing shows first. */
 export const firstVisitPage = () =>
   `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-  `<script>${firstVisitScript()}</script>` +
+  `<style>html{background:#ffd8dc}</style><script>${firstVisitScript()}</script>` +
   `<noscript><meta http-equiv="refresh" content="0; url=/en"></noscript></head><body></body></html>\n`;
 
 /**

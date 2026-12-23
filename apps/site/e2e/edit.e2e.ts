@@ -749,7 +749,7 @@ test.describe('the edit bar’s account menu', () => {
           getComputedStyle(el).borderBottomWidth,
           getComputedStyle(el).boxShadow,
         ]),
-      ).toEqual(['rgb(255, 255, 255)', '0px', 'none']);
+      ).toEqual(['rgb(255, 216, 220)', '0px', 'none']);
       await expectButtonsInset(bar);
       const right = [
         bar.getByRole('button', { name: en.Edit.discard }),

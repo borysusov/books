@@ -1,6 +1,6 @@
 /*
  * The theme of @books/ui, restyled to "Design" in docs/plan.md: system fonts, light only (no dark variant),
- * contrast >= 4.5:1 (checked by tests/theme.test.ts). The site imports this after `@import "tailwindcss"`.
+ * contrast >= 4.5:1, controls >= 3:1 (checked by tests/theme.test.ts). The site imports this after `@import "tailwindcss"`.
  */
 @import 'tw-animate-css';
 /*
@@ -42,21 +42,23 @@
 }
 
 :root {
-  --background: #ffffff;
+  --background: #ffd8dc; /* the site's (#393); `/` of the release has it too (release.mjs) */
   --foreground: #1d1d1f;
   --card: #ffffff;
   --card-foreground: #1d1d1f;
   --popover: #ffffff;
   --popover-foreground: #1d1d1f;
-  --primary: #0071e3;
+  --primary: #005ec4;
   --primary-foreground: #ffffff;
   --secondary: #f5f5f7;
   --secondary-foreground: #1d1d1f;
   --muted: #f5f5f7;
-  --muted-foreground: #6e6e73;
+  --muted-foreground: #5f5f64;
   --accent: #f5f5f7;
   --accent-foreground: #1d1d1f;
-  --destructive: #d70015;
+  --destructive: #c80014;
+  --success: #15692e;
+  --control: #7c7c81; /* a quiet mark, such as a Book dot */
   --border: #d2d2d7;
   --input: #d2d2d7;
   --ring: #0071e3;

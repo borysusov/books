@@ -36,8 +36,10 @@ describe('build', () => {
 });
 
 describe('firstVisitPage', () => {
-  it('is a white page whose first script is the language rule', () => {
+  it('is an empty page in the site’s background whose first script is the language rule', () => {
     const page = firstVisitPage();
+    const theme = readFileSync(join(SITE, '../../packages/ui/src/styles/globals.css'), 'utf8');
+    expect(page).toContain(`<style>html{background:${/--background: (#\w{6});/.exec(theme)[1]}}</style>`);
     expect(page).toContain(`<script>${firstVisitScript()}</script>`);
     expect(page.indexOf('<script>')).toBeLessThan(page.indexOf('</head>'));
     expect(page).toMatch(/<body><\/body>/);

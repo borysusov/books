@@ -11,14 +11,13 @@
     font-family:
       -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
     color: #1d1d1f;
-    background: #fff;
+    background: var(--background);
     -webkit-text-size-adjust: 100%;
     line-height: normal; /* Tailwind's preflight would make it 1.5 */
   }
 
   body {
     margin: 0;
-    background: #fff;
   }
 
   .screen {
@@ -48,14 +47,14 @@
   }
 
   .secondary {
-    color: #6e6e73; /* 4.8:1 on white */
+    color: var(--muted-foreground);
   }
 
   a,
   button {
     font: inherit;
     font-size: 1rem;
-    color: #0066cc;
+    color: var(--primary);
     min-height: 2.75rem; /* 44 pt touch target */
     display: inline-flex;
     align-items: center;
@@ -112,7 +111,7 @@
 
   .podcasts a {
     font-size: 0.875rem;
-    color: #6e6e73;
+    color: var(--muted-foreground);
     text-decoration: none;
   }
 
@@ -144,7 +143,7 @@
   /* also in Edit mode, where it sits inside its editable field */
   .home footer {
     font-size: 0.75rem;
-    color: #6e6e73;
+    color: var(--muted-foreground);
   }
 
   /*
@@ -198,7 +197,7 @@
     column-gap: 0.5rem;
     min-height: 2.75rem;
     padding: 0.25rem max(0.25rem, env(safe-area-inset-right)) 0.25rem max(0.25rem, env(safe-area-inset-left));
-    background: #fff;
+    background: var(--background);
     font-size: 0.875rem;
     text-align: start;
   }
@@ -272,11 +271,11 @@
     }
 
     .edit-bar [data-status='saved'] {
-      color: #1a7f37; /* 5:1 on white */
+      color: var(--success);
     }
 
     .edit-bar :is([data-status='failed'], [data-status='conflict'], [data-status='unauthorized']) {
-      color: #c4291c;
+      color: var(--destructive);
     }
 
     .edit-bar :is([data-status='saving'], [data-status='saved']) > span {
@@ -294,8 +293,8 @@
       inset-inline: 0;
       padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) 0.25rem max(0.5rem, env(safe-area-inset-left));
       border-bottom: 1px solid #d2d2d7;
-      background: #fff;
-      color: #6e6e73;
+      background: var(--background);
+      color: var(--muted-foreground);
     }
   }
 
@@ -317,7 +316,7 @@
 
   .editable:hover,
   .editable:focus {
-    outline: 1px dashed #8e8e93;
+    outline: 1px dashed var(--control);
     outline-offset: 0.25rem;
   }
 
@@ -727,7 +726,7 @@
     width: 0.5rem;
     height: 0.5rem;
     border-radius: 50%;
-    background: #8e8e93; /* 3.3:1 on white, as a control must */
+    background: var(--control);
   }
 
   .book-dots [aria-current='true'] .dot {
@@ -999,7 +998,7 @@
       padding: 0 0.5rem;
       border-radius: 1rem;
       font-size: 0.75rem;
-      background: rgb(255 255 255 / 0.9);
+      background: color-mix(in srgb, var(--background) 90%, transparent);
       color: #1d1d1f;
     }
   }
