@@ -62,6 +62,7 @@ const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =
     ...doc,
     podcastsUrl: site.podcastsUrl,
     instagramUrl: site.instagramUrl,
+    logo: site.logo,
     books: books.map((b) => {
       const stored = doc.books.find((s) => s.slug === b.slug);
       return stored

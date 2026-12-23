@@ -93,6 +93,8 @@ export const siteJsonSchema = z.strictObject({
   podcastsUrl: z.url().optional(),
   /** Where the Instagram link in the © line goes; as with `podcastsUrl`, the real URL is never in this repo (#394). */
   instagramUrl: z.url().optional(),
+  /** The publisher's logo, an SVG as a data URL, shown as the home screen's title; the real one is never in this repo (#408). */
+  logo: z.string().startsWith('data:image/svg+xml').optional(),
 });
 
 /**
@@ -115,6 +117,8 @@ export const storedManifestSchema = z
     podcastsUrl: siteJsonSchema.shape.podcastsUrl,
     /** Where the Instagram link in the © line goes, a setting like `podcastsUrl`; without it there is no link. */
     instagramUrl: siteJsonSchema.shape.instagramUrl,
+    /** The logo in place of the site title, a setting like `podcastsUrl`; without it the title is text. */
+    logo: siteJsonSchema.shape.logo,
     books: z.array(bookSchema),
   })
   .superRefine(({ books }, ctx) => {

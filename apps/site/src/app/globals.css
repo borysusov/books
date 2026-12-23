@@ -40,6 +40,20 @@
     font-weight: 600;
   }
 
+  /* the logo in the site title's place (#408): by its height, so nothing moves when it is decoded; the real one is ~3.6 times as wide */
+  h1:has(> img) {
+    margin-bottom: 0.25rem;
+  }
+
+  h1 > img {
+    height: 3.125rem;
+    margin-inline: auto;
+
+    @media (width < 40rem), (max-height: 499.98px) {
+      height: 2.4375rem;
+    }
+  }
+
   p {
     margin: 0;
     font-size: 1rem;
