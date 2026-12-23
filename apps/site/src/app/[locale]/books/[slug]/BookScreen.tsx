@@ -454,6 +454,7 @@ function Face({
     <div
       className="face-board"
       data-spread={(spread && left !== null) || undefined}
+      data-closed={right === 0 || undefined}
       style={{ ...outline, '--end-board': colour } as CSSProperties}
     >
       <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>

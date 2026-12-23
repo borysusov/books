@@ -2,11 +2,14 @@
 // Framework-free; the React wrapper is a thin host around it.
 import {
   Color,
+  DataTexture,
   DoubleSide,
+  LinearFilter,
   Mesh,
   NoToneMapping,
   PerspectiveCamera,
   PlaneGeometry,
+  RGFormat,
   Scene,
   ShaderMaterial,
   Vector2,
@@ -16,6 +19,7 @@ import {
 } from 'three';
 import { DEFAULTS, type Params } from './config';
 import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage } from './frame';
+import { edgeImage, toneBytes } from './look';
 import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
@@ -71,11 +75,30 @@ const uniforms = () => ({
   uCorner: { value: new Vector2() },
   uRect: { value: new Vector3() },
   uCoverW: { value: 1 },
+  uPx: { value: 1 },
+  uEdge: { value: null as Texture | null },
   uSpine: { value: 0 },
   uFrame: { value: 0 },
   uPageX: { value: 0 },
 });
 type U = ReturnType<typeof uniforms>;
+
+/** Each renderer's raised edge (`edgeTexture`): made as its shaders are, not at a Book's first draw. */
+const edges = new WeakMap<WebGLRenderer, { scale: number; texture: DataTexture }>();
+/** The Board's raised edge at the screen's density, 1 to 3 as the CSS images' (globals.css), so both land the same. */
+function edgeTexture(r: WebGLRenderer): DataTexture {
+  const scale = Math.min(Math.max(Math.ceil(globalThis.devicePixelRatio || 1), 1), 3);
+  const known = edges.get(r);
+  if (known?.scale === scale) return known.texture;
+  known?.texture.dispose(); // the page was zoomed, or moved to another screen
+  const { size, tones } = edgeImage(scale);
+  const t = new DataTexture(Uint8Array.from(Array.from(tones).flatMap(toneBytes)), size, size, RGFormat);
+  t.magFilter = t.minFilter = LinearFilter; // no mip levels: it is only ever drawn at about its own size
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  edges.set(r, { scale, texture: t });
+  return t;
+}
 
 const underMesh = () =>
   new Mesh(
@@ -167,7 +190,9 @@ async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
 function prime(r: WebGLRenderer): Promise<void> {
   const known = primed.get(r);
   if (known) return known;
-  const scene = new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1)));
+  const meshes = [underMesh(), sheetMesh(new PlaneGeometry(1, 1))];
+  for (const m of meshes) (m.material.uniforms as unknown as U).uEdge.value = edgeTexture(r);
+  const scene = new Scene().add(...meshes);
   const camera = new PerspectiveCamera();
   camera.position.z = 1;
   let late = false; // past the cap a Book may be on this canvas, which the draw below would wipe
@@ -262,6 +287,7 @@ export class Viewer {
     coverW: 1,
     corner: [0, 0] as [number, number],
     spine: 0,
+    px: 1,
     coverPx: [0, 0] as [number, number],
   };
   /**
@@ -580,6 +606,7 @@ export class Viewer {
     v.coverW = C;
     v.corner = [COVER_CORNERS[0] / pageCssW, COVER_CORNERS[1] / pageCssW];
     v.spine = COVER_SPINE / pageCssW;
+    v.px = 1 / pageCssW;
     this.stage.pageH = H;
     this.stage.board = B;
     this.stage.coverW = C;
@@ -644,6 +671,8 @@ export class Viewer {
     u.uRect.value.set(1 + B, -B, H + B);
     u.uCoverW.value = C;
     u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
+    u.uPx.value = this.view.px;
+    u.uEdge.value = edgeTexture(this.renderer);
     u.uSpine.value = cover ? this.view.spine : 0;
     u.uBoard.value.copy(this.boardColour);
     u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);

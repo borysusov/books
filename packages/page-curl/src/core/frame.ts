@@ -1,6 +1,8 @@
 // What a Book shows at a number of Pages shown, and where in its box, in whole CSS px. No three.js: the viewer,
 // the Switch's static cube face and the web copy it loads all ask here, so the swap between them does not move (#74).
 
+import { CORNER } from './look';
+
 /** What shows at a position. Pages are indices, Cover 0; `right === count` is the End card. */
 export type Open = {
   /** Sheets turned: the viewer's index. */
@@ -70,7 +72,7 @@ export const coverWidth = (h: number, board: number, coverAspect: number, pageW:
   Math.max(Math.round((h + 2 * board) * coverAspect), pageW + board);
 
 /** The Cover's rounded corners as the Shelf draws them (`.cover-picture` in the site's CSS), CSS px: at the spine, outside. */
-export const COVER_CORNERS = [2, 6] as const;
+export const COVER_CORNERS = [2, CORNER] as const;
 
 /** The spine edge shaded on the Cover's front, as on the Shelf, CSS px. */
 export const COVER_SPINE = 6;
