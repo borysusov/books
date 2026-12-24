@@ -576,10 +576,10 @@ for (const locale of ['ru', 'be', 'pl', 'en'])
           const button = li.querySelector('button')!;
           const text = document.createRange();
           text.selectNodeContents(link);
-          // how far a focus ring, a shadow with no blur, reaches past its element
+          // how far a focus ring, an outline, reaches past its element
           const ring = (e: Element) => {
-            const spreads = getComputedStyle(e).boxShadow.matchAll(/0px 0px 0px ([\d.]+)px/g);
-            return Math.max(0, ...[...spreads].map((m) => Number(m[1])));
+            const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(e);
+            return outlineStyle === 'none' ? 0 : parseFloat(outlineWidth) + parseFloat(outlineOffset);
           };
           const cover = rect(li.querySelector('picture')!);
           // what a tap finds along the Cover's bottom edge and across it

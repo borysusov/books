@@ -29,10 +29,12 @@ export const endonyms: Record<Locale, string> = {
 
 /**
  * Languages the switcher offers: the non-draft ones plus the current one, so it always shows where the visitor is.
+ * `route`, the language the page was opened in, stays too: a switch away from a draft could otherwise leave one language,
+ * and the switcher would vanish under the Visitor's focus (#436).
  * Preview builds (dev, e2e) show drafts too, so their dictionaries can be reviewed.
  */
-export function switcherLocales(current: Locale, showDrafts = pseudoEnabled): Locale[] {
-  const visible: Locale[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current);
+export function switcherLocales(current: Locale, showDrafts = pseudoEnabled, route = current): Locale[] {
+  const visible: Locale[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current || l === route);
   return visible.includes(current) ? visible : [...visible, current];
 }
 

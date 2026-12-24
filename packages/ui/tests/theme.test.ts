@@ -23,9 +23,20 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** #rrggbb `colour` at `opacity` over `background`, as a browser draws it. */
+function over(colour: string, background: string, opacity: number): string {
+  const [a, b] = [colour, background].map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))) as [
+    number[],
+    number[],
+  ];
+  const mixed = a.map((c, i) => Math.round(c * opacity + b[i]! * (1 - opacity)));
+  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
 describe('contrast', () => {
   test('matches the WCAG reference values', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
+    expect(over('#0071e3', '#ffffff', 0.5)).toBe('#80b8f1'); // the ring before #436, half see-through
     expect(contrast('#767676', '#ffffff')).toBeCloseTo(4.54, 2); // the lightest grey that passes AA on white
   });
 
@@ -46,6 +57,27 @@ describe('contrast', () => {
     ['destructive', 'accent'], // focused destructive menu item
   ])('--%s on --%s is at least 4.5:1', (text, background) => {
     expect(contrast(token(text), token(background))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // on what a focused control lies on: the site, a box or menu, a focused menu item
+  test('every focus ring, as drawn, is at least 3:1 and 2 to 3 px wide', () => {
+    const [, width, colour] = css.match(/:focus-visible \{\s*outline: (\d+)px solid var\(--([\w-]+)\);/) ?? [];
+    expect(Number(width)).toBeGreaterThanOrEqual(2);
+    expect(Number(width)).toBeLessThanOrEqual(3);
+    const rings: [where: string, colour: string, opacity: number][] = [['globals.css', colour!, 1]];
+    for (const file of readdirSync(new URL('components/', src))) {
+      const source = readFileSync(new URL(`components/${file}`, src), 'utf8');
+      // a component's own ring; a part in the colour of its text (`outline-current`) names no token
+      for (const [, name, percent] of source.matchAll(
+        /focus(?:-visible)?:(?:\[[^\]]*\]:)?(?:ring|outline|border)-([a-z-]+)(?:\/(\d+))?/g,
+      ))
+        if (css.includes(`--${name}: #`)) rings.push([file, name!, Number(percent ?? 100) / 100]);
+    }
+    for (const [where, name, opacity] of rings)
+      for (const background of ['background', 'popover', 'accent']) {
+        const drawn = over(token(name), token(background), opacity);
+        expect(contrast(drawn, token(background)), `${where}: --${name} on --${background}`).toBeGreaterThanOrEqual(3);
+      }
   });
 
   test.each(['control', 'primary', 'ring'])('--%s, a control, on --background is at least 3:1', (control) => {

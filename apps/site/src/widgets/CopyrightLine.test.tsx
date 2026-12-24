@@ -2,16 +2,17 @@ import { NextIntlClientProvider } from 'next-intl';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import pl from '../../messages/pl.json' with { type: 'json' };
 import { CopyrightLine } from './CopyrightLine';
 
 const html = (props: ComponentProps<typeof CopyrightLine>) =>
   renderToStaticMarkup(
-    <NextIntlClientProvider locale="pl" messages={{}}>
+    <NextIntlClientProvider locale="pl" messages={{ Link: pl.Link }}>
       <CopyrightLine {...props} />
     </NextIntlClientProvider>,
   );
 const instagramUrl = 'https://example.com/instagram';
-const link = `<a href="${instagramUrl}" target="_blank" rel="noopener">Instagram ↗</a>`;
+const link = `<a href="${instagramUrl}" target="_blank" rel="noopener">Instagram<span aria-hidden="true"> ↗</span><span class="sr-only" lang="pl"> (${pl.Link.newTab})</span></a>`;
 
 describe('the © line (#394)', () => {
   it('without an Instagram address is the © text alone, and nothing when that is empty', () => {
