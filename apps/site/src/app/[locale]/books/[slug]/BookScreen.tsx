@@ -63,6 +63,8 @@ export type ScreenBook = {
   back?: { copies: ImageVariant[]; blur: string; aspect: number; band?: BackBand };
   /** A Page's width / height (the Cover may differ a little, and is fitted inside). */
   aspect: number;
+  /** The Page beside the End card in a Spread: the endpaper's left half (#459). */
+  lastBack?: number;
   end: End;
 };
 
@@ -375,7 +377,9 @@ export function BookScreen({
       const n = shows(i);
       const count = b.pages.length;
       const step = wide ? 2 : 1;
-      const at = [n, n - step, n + step].filter((k) => k >= 0 && k <= count).map((k) => openAt(k, count, wide));
+      const at = [n, n - step, n + step]
+        .filter((k) => k >= 0 && k <= count)
+        .map((k) => leaves({ ...b, back: undefined }, k, wide));
       for (const k of new Set([0, ...at.flatMap(({ left, right }) => [left ?? right, right])]))
         if (k < count) urls.add(copyUrl(b, k, wide, box));
       if (b.back) urls.add(backUrl(b, wide, box));
@@ -566,14 +570,15 @@ export function BookScreen({
             aspect={viewing.aspect}
             pages={viewing.pages}
             back={viewing.back}
+            lastBack={viewing.lastBack}
             end={viewing.end}
             switching={!!switching}
+            covered={stillCovered}
             counterBook={
               switching ? { shown: shows(index), pages: book.pages.length, hasBack: !!book.back } : undefined
             }
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}
-            covered={stillCovered}
             wish={wish}
             onTurn={onTurn}
             face={(box) => face(shown, box)}
@@ -678,12 +683,18 @@ function CubeStage({
   );
 }
 
+/** What lies open with `shown` Pages of a Book shown: beside the End card the endpaper's left half, where the Book has it (#459). */
+const leaves = (book: ScreenBook, shown: number, spread: boolean) => {
+  const open = openAt(shown, book.pages.length, spread, !!book.back);
+  return open.seeThrough && book.lastBack !== undefined ? { ...open, left: book.lastBack, seeThrough: false } : open;
+};
+
 /**
  * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box` as the
  * curl places it: its root is the Board's outline. A cube face, or the Book's still image under the curl: one drawing.
  */
 function Face({ book, shown, spread, box }: { book: ScreenBook; shown: number; spread: boolean; box: Box }) {
-  const { left, right, seeThrough, back } = openAt(shown, book.pages.length, spread, !!book.back);
+  const { left, right, seeThrough, back } = leaves(book, shown, spread);
   const shapes = { aspect: book.aspect, coverAspect: book.cover.w / book.cover.h, backAspect: book.back?.aspect };
   const places = bookPlaces(shapes, box, spread);
   const { w, h, x, y, board, pageW } = places.fit;

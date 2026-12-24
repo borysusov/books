@@ -4,7 +4,7 @@ import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { closedBook, closedPlaces } from './closed-book';
 import { afterPause, landed, liesStill, pressAt, readCube, wheelSwipe } from './cube';
-import { endStep, stepAt, steps, stored } from './stored';
+import { endStep, hasEndpaper, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes
 // (`features/books/shapes.json`, #272): each a Cover and its Preview, all Spreads;
@@ -1004,7 +1004,7 @@ for (const [width, height] of [
 
     // onto the End card, by wheel
     const s = await expectSeamlessSwap(page, () => newSwipe(page, -30), true);
-    expect(s.seeThrough).toBe(wide); // in a Spread the last Sheet has no back Page
+    expect(s.seeThrough).toBe(wide && !hasEndpaper(two)); // in a Spread the last Sheet has no back Page of its own
     await atEnd();
     // onto a Page, by swipe
     await expectSeamlessSwap(page, () => swipe(page, 0.8, 0.3), false);

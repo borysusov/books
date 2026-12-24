@@ -185,6 +185,15 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
     }
   });
 
+  it('has one Book with an endpaper, the same picture on its first Spread and its last, as the real Books (#459)', async () => {
+    const store = JSON.parse(await readFile(join(booksDir, 'placeholder-store/content/published.json'), 'utf8'));
+    const has = SLUGS.filter((slug) => {
+      const book = store.books.find((b: { slug: string }) => b.slug === slug);
+      return book.pages[1].hash === book.pastedown.hash;
+    });
+    expect(has).toEqual([LANDSCAPE]);
+  });
+
   it("draws each Back cover in its Book's own shape, not the Cover's picture, and the store has it (#425)", async () => {
     const store = JSON.parse(await readFile(join(booksDir, 'placeholder-store/content/published.json'), 'utf8'));
     for (const [i, slug] of SLUGS.entries()) {
@@ -199,7 +208,8 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
   });
 
   it('keeps the circle round and the grid cells square on the landscape Cover and Pages', () => {
-    for (const { name, svg } of files.get(LANDSCAPE)!) {
+    const endpaper = /-0[12]\.svg$/; // a drawing with no grid (#459)
+    for (const { name, svg } of files.get(LANDSCAPE)!.filter((f) => !endpaper.test(f.name))) {
       const { sx, sy } = root(svg);
       const els = elements(svg);
       expect(

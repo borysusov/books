@@ -74,7 +74,7 @@ const BOOKS: { slug: string; language: string; title: string; cover: Placeholder
 ];
 
 /** A placeholder Pastedown (#424): a sky, a hill and flowers all over, as busy as the real art, in its Book's own shape. */
-function pastedown(width: number, height: number, { background, ring }: PlaceholderCover) {
+function pastedown(width: number, height: number, { background, ring }: PlaceholderCover, mirrored = false) {
   const petals = [0, 72, 144, 216, 288]
     .map((a) => `<ellipse cy="-26" rx="13" ry="24" transform="rotate(${a})"/>`)
     .join('');
@@ -86,8 +86,10 @@ function pastedown(width: number, height: number, { background, ring }: Placehol
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 <rect width="${width}" height="${height}" fill="#bfe3f2"/>
+<g${mirrored ? ` transform="translate(${width} 0) scale(-1 1)"` : ''}>
 <ellipse cx="${width / 2}" cy="${height}" rx="${width}" ry="${height * 0.62}" fill="${background}"/>
 ${flowers.join('\n')}
+</g>
 </svg>
 `;
 }
@@ -130,6 +132,11 @@ for (const [i, book] of BOOKS.entries()) {
   }
   const [width, height] = shape.page.map((v) => Math.round(fit * v)) as [number, number];
   await writeFile(join(dir, 'pastedown.svg'), pastedown(width, height, cover));
+  // one Book has the real ones' endpaper: a picture across its first Spread and its last, here mirrored at the spine (#459)
+  if (b.slug === 'placeholder-three') {
+    await writeFile(join(dir, 'pages', 'placeholder-01.svg'), pastedown(width, height, cover, true));
+    await writeFile(join(dir, 'pages', 'placeholder-02.svg'), pastedown(width, height, cover));
+  }
   // the Back cover, in the Cover's colours, its spine on the right (#425)
   const [backW, backH] = shape.backCover.map((v) => Math.round(fit * v)) as [number, number];
   const back = placeholderPage(0, { width: backW, height: backH, cover, label: 'BACK' });
