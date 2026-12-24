@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useRef, type ComponentProps } from 'react';
 import { useLocaleSwitch, withLocale } from '../i18n/LocaleProvider';
 import { endonyms, switcherLocales } from '../i18n/routing';
+import { useEarlyPress } from './useEarlyPress';
 
 /**
  * Changes the Site language and stays on the same Screen. The `@books/ui` dropdown menu of links: Enter or Space
@@ -16,6 +17,7 @@ import { endonyms, switcherLocales } from '../i18n/routing';
  * A pick unmounts the menu at once, skipping its exit animation: the Screen shows the new language at once (#66).
  */
 export function LanguageSwitcher() {
+  const trigger = useEarlyPress();
   const locale = useLocale();
   const pathname = usePathname();
   const { setLocale } = useLocaleSwitch();
@@ -30,7 +32,11 @@ export function LanguageSwitcher() {
         if (!open && reason === 'item-press') menu.current?.unmount();
       }}
     >
-      <DropdownMenuTrigger render={<Button variant="ghost" />} aria-label={`${t('label')}: ${endonyms[locale]}`}>
+      <DropdownMenuTrigger
+        ref={trigger}
+        render={<Button variant="ghost" />}
+        aria-label={`${t('label')}: ${endonyms[locale]}`}
+      >
         {/* the edit strip on a phone shows the short code instead (globals.css), so it stays one row */}
         <span className="language-name">{endonyms[locale]}</span>
         <span className="language-code">{locale.split('-')[0]!.toUpperCase()}</span>
