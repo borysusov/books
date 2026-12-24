@@ -18,6 +18,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { BookInfo } from '../../../../components/BookInfo';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
@@ -33,6 +34,7 @@ import { pageOf, registerScreen, shelfSeen } from '../../../../opening/position-
 import { endCardColours } from './tone';
 import { cubeFaces, wheelSwitch, type Side } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
+import { wishedTurn } from './wish';
 import { frameLoop } from './frame-loop';
 import { scrollsText, swipeAxis, wheelGesture } from '@books/page-curl/wheel';
 import { onZoom, zoomed } from '@books/page-curl/zoom';
@@ -99,10 +101,15 @@ export function BookScreen({
   const [landing, setLanding] = useState<Switching | null>(null);
   /** The Book of the URL and title, and the Book in the viewer, as last written. */
   const at = useRef({ index: start, shown: start });
+  /** The viewer has its Book's Pages in: a Switch back to that Book has nothing to wait for. */
+  const viewerReady = useRef(false);
+  const [wish] = useState(wishedTurn);
   // back on the Book of its URL whenever the Shelf shows (showShelf); in render, as a hidden Screen has no effects
   const [reset] = useState(() => () => {
     ctl.reset();
     at.current = { index: start, shown: start };
+    viewerReady.current = false;
+    wish.drop();
     setIndex(start);
     setShown(start);
     setSwitching(null);
@@ -168,6 +175,12 @@ export function BookScreen({
 
   /** Show what the controller says: the URL and title, the Books, the cube; Next.js keeps its router in step. */
   const sync = () => {
+    if (ctl.switching?.settled && ctl.shown === at.current.shown && viewerReady.current) {
+      // round to the Book the viewer never left: it takes over at once
+      setLanding(ctl.switching);
+      ctl.ready();
+      prepareSoon.current();
+    }
     const sw = ctl.switching;
     if (ctl.index !== at.current.index) {
       at.current.index = ctl.index;
@@ -176,6 +189,7 @@ export function BookScreen({
     }
     if (ctl.shown !== at.current.shown) {
       at.current.shown = ctl.shown;
+      viewerReady.current = false;
     }
     if (sw && !switching) covered.current = main.current?.querySelector<HTMLElement>('.book-stage')?.dataset.large;
     setIndex(ctl.index);
@@ -205,6 +219,7 @@ export function BookScreen({
    * `index` may lag (#351), round from the last to the first (switch-controller.ts).
    */
   const switchTo = (to: number | { step: 1 | -1 }) => {
+    wish.drop(); // it was for the Book the screen now leaves
     if (typeof to === 'number') ctl.request(to, viewBox());
     else ctl.step(to.step, viewBox());
     sync();
@@ -212,11 +227,38 @@ export function BookScreen({
   };
 
   const onVerticalDrag = (d: VerticalDrag) => {
+    wish.drop();
     ctl.drag(d, viewBox());
     sync();
     // following the finger: the cube React shows takes the turn now
     if (d.phase === 'move' && ctl.switching === drawn.current?.sw) pose(ctl.turn);
     run();
+  };
+
+  // a press on the Book while the cube stands in for the viewer: a click Turns as on the viewer, a swipe Switches or Turns
+  const early = useRef<{ id: number; x: number; y: number } | null>(null);
+  const onEarlyDown = (e: ReactPointerEvent) => {
+    const control = (e.target as Element).closest('a, button, [contenteditable]');
+    early.current =
+      ctl.switching && e.isPrimary && e.button === 0 && !control && !zoomed()
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY }
+        : null;
+  };
+  const onEarlyUp = (e: ReactPointerEvent) => {
+    const from = early.current;
+    early.current = null;
+    if (from?.id !== e.pointerId) return;
+    const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
+    if (Math.hypot(dx, dy) > DEFAULTS.dragThreshold) {
+      if (Math.abs(dy) > Math.abs(dx)) switchTo({ step: dy < 0 ? 1 : -1 });
+      else wish.ask(dx < 0 ? 1 : -1);
+      return;
+    }
+    const n = shows(ctl.index);
+    const at = bookBox()?.getBoundingClientRect();
+    if (!at) return;
+    if (closed(n, ctl.index)) wish.ask(n === 0 ? 1 : -1);
+    else if (e.clientX > at.left && e.clientX < at.right) wish.ask(e.clientX > at.left + at.width / 2 ? 1 : -1);
   };
 
   // zoomed in, one finger or a wheel moves the view (globals.css `[data-zoomed]`, #440)
@@ -322,6 +364,8 @@ export function BookScreen({
     };
   }, []);
 
+  // a Turn right after a landing: the cube's face would show through it
+  const onTurn = useCallback(() => setLanding(null), []);
   useEffect(() => {
     if (!landing) return;
     const timer = setTimeout(() => setLanding(null), LANDING_MS);
@@ -334,6 +378,7 @@ export function BookScreen({
 
   // the viewer has the incoming Book's pages in: the curl takes over from the cube's static face
   const onReady = useCallback(() => {
+    viewerReady.current = true;
     const was = ctl.switching;
     ctl.ready();
     if (was && !ctl.switching) setLanding(was);
@@ -420,7 +465,14 @@ export function BookScreen({
               goes to, or the Book jumps once the cube, fitted in the box from before the Switch, is gone (#253) */}
           {!edit && !translated && <p aria-hidden>{'\u00a0'}</p>}
         </div>
-        <div ref={main} className="book-main" data-switching={switching ? '' : undefined}>
+        <div
+          ref={main}
+          className="book-main"
+          data-switching={switching ? '' : undefined}
+          onPointerDown={onEarlyDown}
+          onPointerUp={onEarlyUp}
+          onPointerCancel={() => (early.current = null)}
+        >
           {box && (
             <CubeStage at={bookBox} box={box} switching={onCube}>
               {sides.map((i) => (
@@ -453,6 +505,8 @@ export function BookScreen({
             }
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}
+            wish={wish}
+            onTurn={onTurn}
             face={(box) => face(shown, box)}
           />
           <nav className="book-dots" aria-label={t('books')}>

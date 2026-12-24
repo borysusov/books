@@ -11,6 +11,11 @@ import { BOUNCE, completes, neighbour, stepSwitch, type Spring } from './switch'
  */
 export type Switching = { from: number; to: number; dir: 1 | -1; settled: boolean; box: Box };
 
+/** Steps that wait behind the running Switch: more would turn on long after the last press. */
+const MOST_WAITING = 3;
+/** The most speed a Switch takes over from the one before it, quarter turns/s. */
+const CARRY = 6;
+
 const empty = (b: Box) => !(b.w > 0 && b.h > 0);
 
 /**
@@ -23,8 +28,9 @@ const empty = (b: Box) => !(b.w > 0 && b.h > 0);
  * Endless (#406): after the last Book comes the first, and before the first the last. With one Book the cube bounces.
  *
  * One Switch at a time: while the cube turns, a request for either of its Books turns it there from where it is, a step
- * only when that is the way it goes; any other request waits for the cube to settle, and only the last one is kept. A
- * request for the Book it already turns to drops the one waiting (#432).
+ * only when that is the way it goes. Steps further wait behind it, one Book each, and hurry it: the cube turns on into the
+ * next Switch with no stop between. A step back takes the last waiting one away. A Book dot is the only one waiting, and a
+ * request for the Book the cube already turns to drops those behind it (#432).
  */
 export class SwitchController {
   index: number;
@@ -37,10 +43,8 @@ export class SwitchController {
   private spring: Spring = { x: 0, v: 0 };
   /** The running spring's target (0: back to `from`, `dir`: on to `to`), or null when nothing moves by itself. */
   private target: number | null = null;
-  /** A request made while the cube turned: it runs once the cube settles. */
-  private pending: { to: number; dir: 1 | -1 | null; box: Box } | null = null;
-  /** The cube settled this frame: a queued request runs on the next, once the settled cube is shown. */
-  private justSettled = false;
+  /** Requests made while the cube turned, first the next to run. */
+  private waiting: { to: number; dir: 1 | -1 | null; box: Box }[] = [];
   /** A vertical drag owns the cube from its first move to its release, or is skipped to its release. */
   private dragOwner: 'own' | 'skip' | null = null;
   /** The last box with an area: the one a request measured where nothing was laid out uses (#291). */
@@ -58,9 +62,9 @@ export class SwitchController {
     return this.switching ? this.spring.x : 0;
   }
 
-  /** The spring is running, or a queued request waits for the next frame: the Book screen keeps sending frames. */
+  /** The spring is running: the Book screen keeps sending frames. */
   get moving(): boolean {
-    return this.target !== null || this.pending !== null;
+    return this.target !== null;
   }
 
   setReduce(reduce: boolean) {
@@ -74,8 +78,7 @@ export class SwitchController {
     this.switching = null;
     this.spring = { x: 0, v: 0 };
     this.target = null;
-    this.pending = null;
-    this.justSettled = false;
+    this.waiting = [];
     this.dragOwner = null;
   }
 
@@ -84,7 +87,7 @@ export class SwitchController {
    * The Book the controller is on or heading to: nothing new to turn, and no waiting request may take it further (#432).
    */
   request(to: number, box: Box) {
-    if (to === this.index) this.pending = null;
+    if (to === this.index) this.waiting = [];
     else this.go(to, null, box);
   }
 
@@ -94,22 +97,28 @@ export class SwitchController {
    * Book it bounces.
    */
   step(dir: 1 | -1, box: Box) {
+    const last = this.waiting.at(-1);
+    if (last?.dir === -dir) return void this.waiting.pop();
+    if (last) {
+      if (this.waiting.length < MOST_WAITING) this.waiting.push({ to: neighbour(last.to, dir, this.count), dir, box });
+      return;
+    }
     this.go(neighbour(this.index, dir, this.count), dir, box);
   }
 
   /** Switch to Book `to`, the cube turning `dir`; null: whichever way `to` lies, or the running cube brings it. */
-  private go(to: number, dir: 1 | -1 | null, box: Box) {
+  private go(to: number, dir: 1 | -1 | null, box: Box, s: Spring = { x: 0, v: 0 }) {
     if (this.dragOwner === 'own') return;
     const sw = this.switching;
     if (sw && !sw.settled) {
       // the way the running cube turns to get to `to`, if that is one of its two Books and not the one it heads to
       const way = to === this.index ? null : to === sw.to ? sw.dir : to === sw.from ? -sw.dir : null;
       if (way === null || (dir !== null && dir !== way)) {
-        this.pending = { to, dir, box };
+        this.waiting = [{ to, dir, box }];
         return;
       }
       // back to either Book of the running Switch, from where the cube is
-      this.pending = null;
+      this.waiting = [];
       this.target = to === sw.to ? sw.dir : 0;
       this.index = to;
       return;
@@ -119,7 +128,8 @@ export class SwitchController {
     const next = { from, to, dir: turn, box: this.fit(box) } as const;
     if (to === from) return this.spin(next, { x: 0, v: turn * BOUNCE }, 0);
     this.index = to;
-    this.spin(next, { x: 0, v: 0 }, turn);
+    // on from a Switch that hurried here: with its way past this Book, and its speed
+    this.spin(next, { x: Math.max(0, s.x * turn) * turn, v: Math.min(Math.max(0, s.v * turn), CARRY) * turn }, turn);
   }
 
   /**
@@ -155,14 +165,16 @@ export class SwitchController {
 
   /** A frame: `dt` seconds have passed. */
   tick(dt: number) {
-    if (this.justSettled) {
-      this.justSettled = false;
-      const p = this.pending;
-      this.pending = null;
-      if (p) this.go(p.to, p.dir, p.box);
-    }
     if (this.target === null || !this.switching) return;
-    if (stepSwitch(this.spring, this.target, dt)) this.settle();
+    const next = this.waiting[0];
+    const before = this.spring.x - this.target;
+    const there = stepSwitch(this.spring, this.target, dt, !!next);
+    const past = this.spring.x - this.target;
+    if (next && (there || before * past < 0)) {
+      this.waiting.shift();
+      this.switching = null;
+      this.go(next.to, next.dir, next.box, { x: past, v: this.spring.v });
+    } else if (there) this.settle();
   }
 
   /** The viewer has the incoming Book's pages in: the curl takes over from the cube's static face. */
@@ -187,7 +199,14 @@ export class SwitchController {
     const sw = this.switching!;
     const back = this.target === 0;
     this.target = null;
-    this.justSettled = this.pending !== null;
+    if (back && sw.from !== this.shown) {
+      // back on a Book it only passed: the viewer has yet to get it
+      const dir = sw.dir === 1 ? -1 : 1;
+      this.switching = { ...sw, from: sw.to, to: sw.from, dir, settled: true };
+      this.spring = { x: dir, v: 0 };
+      this.shown = sw.from;
+      return;
+    }
     if (back) {
       this.switching = null;
       this.spring = { x: 0, v: 0 };
