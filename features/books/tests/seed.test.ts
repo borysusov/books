@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson } from '../src/index.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readPublished, seed, unreferencedPublicFiles } from '../src/node.ts';
+import { spineBand } from '../src/images.ts';
 
 const details = (over: Partial<BookJson> = {}): BookJson => ({
   id: 'b1',
@@ -120,6 +121,22 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     const [one, two] = (await readPublished(folderStorage(join(store, 'content')))).books;
     expect(one!.spine).toEqual({ colour: '#1b1f5e', width: 0.15 });
     expect(two!.spine).toBeUndefined();
+  });
+
+  it.each([
+    { cover: 4000, band: 571 }, // 14.275%
+    { cover: 1000, band: 143 },
+    { cover: 1000, band: 500 }, // the widest a band may be
+  ])('finds the end of a $band px band on a $cover px Cover to 0.05% of its width (#423)', async ({ cover, band }) => {
+    const size = { height: 200, channels: 3 } as const;
+    const banded = await sharp({ create: { ...size, width: cover, background: '#c8e8d8' } })
+      .composite([{ input: { create: { ...size, width: band, background: '#1b1f5e' } }, left: 0, top: 0 }])
+      .png()
+      .toBuffer();
+    const found = await spineBand(banded, '#c8e8d8');
+    expect(found!.colour).toBe('#1b1f5e');
+    expect(Math.abs(found!.width - band / cover)).toBeLessThanOrEqual(0.0005);
+    expect(found!.width).toBeLessThanOrEqual(0.5); // what the manifest takes
   });
 
   it("takes the endpaper's leaf and dot from the Cover, not from its spine band; a Cover in one colour has neither (#392)", async () => {
