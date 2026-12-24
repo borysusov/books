@@ -354,14 +354,14 @@ test('reduced motion: a Switch is an instant change', async ({ page }) => {
   await expect(page).toHaveURL('/en/books/placeholder-two');
 });
 
-test('during a Switch the Turn keys and buttons wait: the hidden Book does not Turn', async ({ page }) => {
+test('during a Switch a Turn is for the incoming Book: the one it leaves does not Turn', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.cube')).toBeVisible();
-  await expect(page.getByRole('button', { name: en.Book.next })).toBeDisabled();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
+  await expect(counter(page)).toContainText(stepAt(2, two), { timeout: 20_000 }); // more in quick-use.e2e.ts
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
   await expect(heading(page)).toHaveText(titles[0]!);
