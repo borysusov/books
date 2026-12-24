@@ -41,6 +41,8 @@ import { onZoom, zoomed } from '@books/page-curl/zoom';
 
 /** How long the Book lies still before the cube's faces are drawn: past a Turn, which nothing may disturb, ms. */
 const LIES_STILL_MS = 900;
+/** How long after a landing the viewer gets its Book: with another press by then, the cube turns on with no viewer built between, ms. */
+const NO_PRESS_MS = 100;
 /** How long the cube's face stays under the viewer that takes over from it, ms. */
 const LANDING_MS = 150;
 
@@ -103,6 +105,10 @@ export function BookScreen({
   const at = useRef({ index: start, shown: start });
   /** The viewer has its Book's Pages in: a Switch back to that Book has nothing to wait for. */
   const viewerReady = useRef(false);
+  /** Gives the viewer its Book, NO_PRESS_MS after the landing. */
+  const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** A finger moved the cube last: no hold then, as a drag that starts before the viewer is ready is skipped. */
+  const dragged = useRef(false);
   /** Prepares once the Book has lain still from now on. */
   const prepareSoon = useRef(() => {});
   const [wish] = useState(wishedTurn);
@@ -111,6 +117,7 @@ export function BookScreen({
     ctl.reset();
     at.current = { index: start, shown: start };
     viewerReady.current = false;
+    clearTimeout(hold.current);
     wish.drop();
     setIndex(start);
     setShown(start);
@@ -189,15 +196,19 @@ export function BookScreen({
       history.replaceState(null, '', `/${locale}${edit ? '/edit' : ''}/books/${books[ctl.index]!.slug}`);
       document.title = books[ctl.index]!.title;
     }
-    if (ctl.shown !== at.current.shown) {
-      at.current.shown = ctl.shown;
-      viewerReady.current = false;
-    }
     if (sw && !switching) covered.current = main.current?.querySelector<HTMLElement>('.book-stage')?.dataset.large;
     setIndex(ctl.index);
-    setShown(ctl.shown);
     setSwitching(sw);
     if (sw) setLanding(null);
+    clearTimeout(hold.current);
+    if (ctl.shown === at.current.shown) return;
+    const give = () => {
+      at.current.shown = ctl.shown;
+      viewerReady.current = false;
+      setShown(ctl.shown);
+    };
+    if (!sw || dragged.current || wish.waits()) give();
+    else if (!ctl.moving) hold.current = setTimeout(give, NO_PRESS_MS);
   };
 
   /** The cube's frames, while its spring runs or a queued Switch waits. */
@@ -221,6 +232,7 @@ export function BookScreen({
    * `index` may lag (#351), round from the last to the first (switch-controller.ts).
    */
   const switchTo = (to: number | { step: 1 | -1 }) => {
+    dragged.current = false;
     wish.drop(); // it was for the Book the screen now leaves
     if (typeof to === 'number') ctl.request(to, viewBox());
     else ctl.step(to.step, viewBox());
@@ -229,6 +241,7 @@ export function BookScreen({
   };
 
   const onVerticalDrag = (d: VerticalDrag) => {
+    dragged.current = true;
     wish.drop();
     ctl.drag(d, viewBox());
     sync();
@@ -379,6 +392,8 @@ export function BookScreen({
   // the viewer has the incoming Book's pages in: the curl takes over from the cube's static face
   const onReady = useCallback(() => {
     viewerReady.current = true;
+    // one still up while the next Book waits for it (NO_PRESS_MS): not this Book's
+    if (at.current.shown !== ctl.shown) return;
     const was = ctl.switching;
     ctl.ready();
     if (was && !ctl.switching) setLanding(was);
