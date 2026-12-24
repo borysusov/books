@@ -3,6 +3,7 @@
 import { EditableText, type SaveInput } from '@books/editor';
 import { localizeElement, type PageImage } from '@books/books';
 import { coverWidth, fitPage, openAt, type Box } from '@books/page-curl/frame';
+import type { ImageVariant } from '@books/page-curl/pick';
 import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import { Button, ButtonGroup, ButtonGroupSeparator, ButtonLink, CheckIcon, CopyIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
@@ -140,6 +141,8 @@ type Props = {
   aspect: number;
   /** Page images, Cover first, each as its web copies. */
   pages: PageSource[];
+  /** The Back cover, its web copies and shape: the Book closes on it after the End card (#425). */
+  back?: { copies: ImageVariant[]; aspect: number };
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
@@ -147,7 +150,7 @@ type Props = {
    * While the cube stands in: the Pages shown and the page count of the Book the screen is on, as the Titles and dots
    * show it, for the counter: the viewer changes Book only once the cube settles (#220).
    */
-  counterBook?: { shown: number; pages: number };
+  counterBook?: { shown: number; pages: number; hasBack: boolean };
   /** Called whenever the viewer reports its Page, the first time once the Book's pages are in. */
   onReady?(): void;
   /** A vertical drag on the Book (the Switch); the axis locks at the drag threshold. */
@@ -300,7 +303,7 @@ function Contact({ email, title }: { email: string; title: string }) {
 }
 
 /**
- * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
+ * The End card, shown after the last Preview Page; `hidden` while it is under the Pages, or closed under the Back cover. It is the inside of the
  * printed Book's back cover: the Print PDF's own Pastedown, with the text on a small copy of the Book's Cover (#424), in
  * the Board the curl draws round every Page (#73, #154).
  * `drawn`: false while the Book opens, over it.
@@ -323,7 +326,7 @@ export function EndCard({
   const font = useEndCardFont();
   const image = usePastedown(pastedown);
   return (
-    // inert: out of the Tab order while it is under the Pages
+    // inert: out of the Tab order while it is under the Pages, and once the Book closes on it
     <div
       className={`${still ? 'end-still' : 'end-card'} ${font}`}
       style={{ ...endCardColours(tone, spine?.colour), visibility: drawn ? undefined : 'hidden' } as CSSProperties}
@@ -350,11 +353,11 @@ export function EndCard({
 
 /**
  * The counter's "n / m" for a Book of `pages` faces with `pagesShown` shown: its steps are every Sheet turned and the
- * Cover before them; the End card is the last (docs/plan.md "Counter").
+ * Cover before them; the End card is the last, or the Back cover after it (docs/plan.md "Counter").
  */
-const counterAt = (pagesShown: number, pages: number, spread: boolean) => {
-  const { turned, end } = openAt(pagesShown, pages, spread);
-  return { n: turned + 1, m: openAt(pages, pages, spread).turned + 1, end, spread };
+const counterAt = (pagesShown: number, pages: number, spread: boolean, hasBack: boolean) => {
+  const { turned, end, back } = openAt(pagesShown, pages, spread, hasBack);
+  return { n: turned + 1, m: openAt(pages + 1, pages, spread, hasBack).turned + 1, end, back, spread };
 };
 
 /** The Book with its ‹ › Turn buttons and "n / m" counter; arrow keys and PageUp/PageDown Turn too. */
@@ -363,6 +366,7 @@ export function BookViewer({
   cover,
   aspect,
   pages,
+  back,
   end,
   switching = false,
   counterBook,
@@ -397,10 +401,10 @@ export function BookViewer({
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
   useLayoutEffect(() => catchUp(), []);
-  const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread);
+  const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread, !!back);
   const counter = counterBook
-    ? counterAt(counterBook.shown, counterBook.pages, wide)
-    : counterAt(pagesShown, pages.length, spread);
+    ? counterAt(counterBook.shown, counterBook.pages, wide, counterBook.hasBack)
+    : counterAt(pagesShown, pages.length, spread, !!back);
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
   // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
   const openCover = useRef(false);
@@ -491,6 +495,8 @@ export function BookViewer({
           ref={curl}
           className="book-view"
           pages={pages}
+          back={back?.copies}
+          backAspect={back?.aspect}
           layout={spread ? 'spread' : 'single'}
           openAt={pagesShown}
           params={params}
@@ -526,9 +532,13 @@ export function BookViewer({
               <span aria-hidden>
                 {counter.n} / {counter.m}
               </span>
-              {/* on the End card screen readers hear its title, not "Page 5 of 5" */}
+              {/* on the End card screen readers hear its title, on the Back cover its name, not "Page 5 of 5" */}
               <span className="sr-only">
-                {counter.end ? t('endTitle') : t(counter.spread ? 'spread' : 'page', { n: counter.n, m: counter.m })}
+                {counter.back
+                  ? t('backCover')
+                  : counter.end
+                    ? t('endTitle')
+                    : t(counter.spread ? 'spread' : 'page', { n: counter.n, m: counter.m })}
               </span>
             </>
           )}
@@ -537,7 +547,7 @@ export function BookViewer({
           variant="ghost"
           size="icon"
           aria-label={t('next')}
-          disabled={hidden || !ready || atEnd}
+          disabled={hidden || !ready || counter.n === counter.m}
           focusableWhenDisabled
           onClick={() => curl.current?.next()}
         >

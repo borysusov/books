@@ -17,6 +17,11 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     cover: b.cover,
     pages: [b.cover, ...b.pages].map(viewerCopies),
     blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
+    back: b.backCover && {
+      copies: viewerCopies(b.backCover),
+      blur: b.backCover.blurDataURL,
+      aspect: b.backCover.w / b.backCover.h,
+    },
     aspect: pageAspect(b),
     end: {
       tone: b.tone,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/core/config';
 import { TurnController, type VerticalDrag } from '../src/core/gesture';
-import { deformPoint } from '../src/core/math';
+import { boardAngle, deformPoint } from '../src/core/math';
 
 // A single-layout stage: the Page is 100 CSS px wide, its left edge at client x = 100.
 const make = (onVertical?: (d: VerticalDrag) => void) => {
@@ -580,5 +580,106 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
     c.up(1, x - 10 * k, y - (20 * k) / 3, 400);
     expect(c.turns[0]!.target).toBe('flat');
     expectClean(landing(c));
+  });
+});
+
+describe('TurnController: the back Board closes the Book (#425)', () => {
+  // three Sheets, the last one the back Board; one Page shown is 100 CSS px wide from client x = 100, a Spread's spine at 200
+  const make = (layout: 'single' | 'spread', turned = 2) => {
+    const spine = layout === 'single' ? 100 : 200;
+    const c = new TurnController(
+      { ...DEFAULTS },
+      {
+        layout,
+        pageH: 1.5,
+        nSheets: 3,
+        board: 0.03,
+        back: true,
+        backW: 1.05,
+        project: (cx, cy) => ({ x: (cx - spine) / 100, y: (cy - 100) / 100 }),
+      },
+    );
+    c.reset(3, turned);
+    return c;
+  };
+
+  it.each(['single', 'spread'] as const)(
+    'closes and opens by a step, a click, a drag and a swipe, and stops there: %s',
+    (layout) => {
+      const [right, left] = layout === 'single' ? [190, 110] : [290, 110];
+      const go = {
+        step: [(c: TurnController) => c.next(), (c: TurnController) => c.prev()],
+        click: [right, left].map((x) => (c: TurnController) => {
+          c.down(1, x, 150, 0);
+          c.up(1, x, 150, 50);
+        }),
+        drag: [(c: TurnController) => drag(c, right, 150, -75, 0), (c: TurnController) => drag(c, left, 150, 75, 0)],
+        swipe: [(c: TurnController) => c.wheel(60, 0, 0), (c: TurnController) => c.wheel(-60, 0, 0)],
+      };
+      for (const [name, [close, open]] of Object.entries(go)) {
+        const c = make(layout);
+        close!(c);
+        settle(c);
+        expect([c.index, c.closing], `${name}: closed`).toEqual([3, 1]);
+        const again = make(layout, 3);
+        close!(again);
+        settle(again);
+        expect(again.index, `${name}: a further step does nothing`).toBe(3);
+        open!(again);
+        settle(again);
+        expect([again.index, again.closing], `${name}: open again`).toEqual([2, 0]);
+      }
+    },
+  );
+
+  it('Turns flat about the spine, by the same angle as the Cover at every moment', () => {
+    const [cover, back] = [make('spread', 0), make('spread', 2)];
+    cover.stage.coverW = cover.stage.backW;
+    cover.next();
+    back.next();
+    let frames = 0;
+    while (cover.turns.length && back.turns.length) {
+      cover.tick(1 / 60);
+      back.tick(1 / 60);
+      const u = cover.turns[0] ? cover.turnedPart(cover.turns[0]) : 1;
+      expect(boardAngle(back.closing)).toBeCloseTo(boardAngle(u), 9);
+      frames++;
+    }
+    expect(frames).toBeGreaterThan(20);
+    expect([cover.turns.length, back.turns.length]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['closing', 2, 198, -1],
+    ['opening', 3, 102, 1],
+  ] as const)(
+    "one Page shown, %s: the Board's outer edge stays under the finger while the Book moves over",
+    (_, turned, from, dir) => {
+      const c = make('single', turned);
+      c.down(1, from, 175, 0);
+      for (let i = 1; i <= 90; i++) {
+        const x = from + dir * i;
+        c.move(1, x, 175, i * 10);
+        c.tick(1 / 60);
+        // the Book moves over by its Page's width as the Board closes; seen from straight above
+        const edge = 100 + 100 * (c.closing + Math.cos(boardAngle(c.closing)));
+        expect(Math.abs(edge - x)).toBeLessThan(4);
+      }
+    },
+  );
+
+  it('one Page shown: let go before half way it falls back, past it it closes', () => {
+    for (const [dx, index] of [
+      [-40, 2],
+      [-60, 3],
+    ] as const) {
+      const c = make('single');
+      c.down(1, 195, 175, 0);
+      for (let i = 1; i <= 10; i++) c.move(1, 195 + (dx * i) / 10, 175, i * 10);
+      c.move(1, 195 + dx, 175, 500); // held still: no flick
+      c.up(1, 195 + dx, 175, 510);
+      settle(c);
+      expect(c.index).toBe(index);
+    }
   });
 });

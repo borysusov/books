@@ -60,6 +60,8 @@ const bookFields = z.strictObject({
   pages: z.array(pageImageSchema),
   /** The Pastedown, the printed Book's last inside page: the End card's background (#424); absent in a store seeded before it. */
   pastedown: pageImageSchema.optional(),
+  /** The Back cover: the Book closes on it after the End card (#425); absent in a store seeded before it, and the Book then stops at the End card. */
+  backCover: pageImageSchema.optional(),
   /** Preview length, in Spreads. */
   previewCount: z.int().nonnegative(),
   /** Position on the Shelf, ascending. */
@@ -81,7 +83,7 @@ const withoutEndpaper = (book: unknown) => {
 };
 
 const publicBook = bookFields
-  // Privacy invariant (ADR-0004): nothing past the Preview is ever public.
+  // Privacy invariant (ADR-0004): past the Preview only the Pastedown and the Back cover are ever public.
   .refine((b) => b.pages.length <= previewPageLimit(b), {
     message: 'pages go beyond the Preview',
     path: ['pages'],
@@ -90,7 +92,7 @@ export const bookSchema = z.preprocess(withoutEndpaper, publicBook);
 
 /** A Book folder's `book.json`: the Book's details without its images and colours, which seed fills in. */
 export const bookJsonSchema = bookFields
-  .omit({ cover: true, pages: true, pastedown: true, updatedAt: true, tone: true, spine: true })
+  .omit({ cover: true, pages: true, pastedown: true, backCover: true, updatedAt: true, tone: true, spine: true })
   .extend({
     /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
     paperTint: colour.optional(),
@@ -161,8 +163,9 @@ export function previewPageLimit(b: { previewCount: number }): number {
 export function referencedKeys(m: Manifest): Set<string> {
   const keys = new Set<string>();
   for (const b of m.books)
-    for (const img of [b.cover, ...b.pages, ...(b.pastedown ? [b.pastedown] : [])])
-      for (const v of [...img.variants, ...(img.thumbs ?? [])]) for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
+    for (const img of [b.cover, ...b.pages, b.pastedown, b.backCover])
+      for (const v of [...(img?.variants ?? []), ...(img?.thumbs ?? [])])
+        for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
   return keys;
 }
 

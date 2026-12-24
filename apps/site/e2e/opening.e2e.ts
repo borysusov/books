@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { hydrated } from './hydrated';
-import { stepAt, steps } from './stored';
+import { stepAt, endStep } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes (#272): each a
 // Cover and its Preview, all Spreads.
@@ -349,8 +349,8 @@ test('the reverse Opening plays from a later Page and the End card; the Shelf al
   run = await open(page, one.title);
   expect(grows(run)!.to).toBe(`${run.closedW}px`);
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
-  for (let n = 3; n <= steps(one.slug); n++) await next(page).click();
-  await expect(counter(page)).toContainText(stepAt(steps(one.slug), one.slug));
+  for (let n = 3; n <= endStep(one.slug); n++) await next(page).click();
+  await expect(counter(page)).toContainText(stepAt(endStep(one.slug), one.slug));
   run = await back(page);
   expect(grows(run)).toBeDefined();
   // from the End card the Shelf starts the Book again: the Opening runs to its end, onto the Cover, which then Turns

@@ -6,7 +6,7 @@ import ru from '../messages/ru.json' with { type: 'json' };
 import { hydrated } from './hydrated';
 import { E2E_OWNER } from '../playwright.config';
 import { signInAsOwner } from './owner';
-import { steps } from './stored';
+import { endStep } from './stored';
 
 // Edit mode writes the Draft of the placeholder store; every run types new text, so a run never depends on the last one.
 // All Edit mode tests stay in this file, so one worker runs them one after another and no two saves race for the Draft
@@ -603,7 +603,7 @@ test.describe('the edit Book screen', () => {
       await page.goto(one);
       await hydrated(page);
       await expect(page.locator('.book-counter')).toContainText('1 /'); // the viewer reports once its pages are in
-      for (let n = 2; n <= steps('placeholder-one'); n++)
+      for (let n = 2; n <= endStep('placeholder-one'); n++)
         await page.getByRole('button', { name: en.Book.next }).click();
       await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
     };

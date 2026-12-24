@@ -2,7 +2,7 @@ import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
-import { stepAt, steps, stored } from './stored';
+import { endStep, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes
 // (`features/books/shapes.json`, #272): each a Cover and its Preview, all Spreads;
@@ -173,7 +173,7 @@ const fromShelf = async (page: Page, turns: number) => {
 };
 
 test('End card → Switch → Switch back shows the End card', async ({ page }) => {
-  await fromShelf(page, steps(one) - 2);
+  await fromShelf(page, endStep(one) - 2);
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
   await page.keyboard.press('ArrowDown');
   await expect(heading(page)).toHaveText(titles[1]!);
@@ -359,7 +359,7 @@ test('after a Switch the End card e-mail names the new Book', async ({ page }) =
   await page.keyboard.press('ArrowDown');
   await expect(counter(page)).toContainText(stepAt(1, three));
   await landed(page);
-  for (let n = 2; n <= steps(three); n++) await page.keyboard.press('ArrowRight');
+  for (let n = 2; n <= endStep(three); n++) await page.keyboard.press('ArrowRight');
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', titles[2]!));
   await expect(page.getByRole('link', { name: en.Book.contact })).toHaveAttribute(
     'href',
@@ -401,7 +401,7 @@ test('no End card control shows while the cube turns, either way (#226); on the 
     expect(await seen).not.toContain(true);
     await landed(page);
   }
-  for (let n = 2; n <= steps(one); n++) {
+  for (let n = 2; n <= endStep(one); n++) {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toContainText(stepAt(n, one));
   }
@@ -770,7 +770,7 @@ for (const [how, twice] of [
 
 test('a Switch also works from the End card, by drag and by wheel', async ({ page }) => {
   await open(page, one);
-  for (let n = 2; n <= steps(one); n++) await page.keyboard.press('ArrowRight');
+  for (let n = 2; n <= endStep(one); n++) await page.keyboard.press('ArrowRight');
   await expect(page.locator('.end-card:visible')).toBeVisible();
   await swipe(page, 0.8, 0.3);
   await expect(page).toHaveURL('/en/books/placeholder-two');
@@ -880,11 +880,12 @@ for (const [width, height] of [
     test.slow(); // animated Switches in CI's software WebGL
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    /** The counter at step `n`, from its first digit: "12 / 12" (the End card on a phone) also contains "2 / 12". */
-    const at = (n: number) => new RegExp(`^${n} / ${sheets + 1}`);
+    /** The counter at step `n`, from its first digit: "12 / 13" (the End card on a phone) also contains "2 / 13". */
+    const total = steps(two, width > height ? 'spread' : 'page');
+    const at = (n: number) => new RegExp(`^${n} / ${total}`);
     await open(page, two);
     const wide = width > height; // Spreads on a wide screen, Pages on a phone
-    const sheets = steps(two, wide ? 'spread' : 'page') - 1;
+    const sheets = endStep(two, wide ? 'spread' : 'page') - 1;
     // one at a time: a key during a Turn is dropped
     for (let i = 2; i <= sheets; i++) {
       await page.keyboard.press('ArrowRight');
@@ -892,7 +893,7 @@ for (const [width, height] of [
     }
     await page.keyboard.press('ArrowRight');
     const atEnd = () =>
-      expect(page.locator('.book-counter')).toHaveText(`${sheets + 1} / ${sheets + 1}${en.Book.endTitle}`, {
+      expect(page.locator('.book-counter')).toHaveText(`${sheets + 1} / ${total}${en.Book.endTitle}`, {
         timeout: 20_000,
       });
     await atEnd();
@@ -922,3 +923,46 @@ for (const [width, height] of [
     await expectSeamlessSwap(page, () => trackpad(page, -30), false);
   });
 }
+
+for (const [width, height] of [
+  [390, 844],
+  [1280, 800],
+] as const)
+  test(`at ${width}×${height} a Book closed on its Back cover is on the cube as the viewer shows it, comes back closed, and brings the next Book on its Cover (#425)`, async ({
+    page,
+  }) => {
+    test.slow(); // animated Switches in CI's software WebGL
+    await page.setViewportSize({ width, height });
+    await open(page, one);
+    const last = steps(one, width > height ? 'spread' : 'page');
+    for (let n = 2; n <= last; n++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(counter(page)).toContainText(`${n} / ${last}`);
+    }
+    const closed = page.locator('.face-cover[data-back]'); // the still image under the curl, then the cube's face
+    const still = (await closed.first().boundingBox())!;
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.keyboard.press('ArrowDown');
+    await landed(page);
+    await expect(counter(page)).toHaveText(/^1 \//);
+    /** The closed Back cover's box on the last frame of the cube that brings it. */
+    const face = page.evaluate(
+      () =>
+        new Promise<{ x: number; y: number; width: number; height: number }>((done) => {
+          let last: DOMRect | undefined;
+          const frame = () => {
+            const back = document.querySelector('.cube [data-face=to] .face-cover[data-back]');
+            if (back) last = back.getBoundingClientRect();
+            else if (last) return done({ x: last.x, y: last.y, width: last.width, height: last.height });
+            requestAnimationFrame(frame);
+          };
+          frame();
+        }),
+    );
+    await page.keyboard.press('ArrowUp');
+    const box = await face;
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(box[k] - still[k]), k).toBeLessThanOrEqual(1);
+    await landed(page);
+    await expect(counter(page)).toHaveText(`${last} / ${last}${en.Book.backCover}`);
+  });

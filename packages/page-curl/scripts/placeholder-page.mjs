@@ -30,16 +30,20 @@ const en = 'The quick brown fox jumps over the lazy dog. 0123456789';
 /**
  * @param {number} n the page number; 0 is the Cover
  * @param {{ width: number, height: number, pixelWidth?: number, pixelHeight?: number,
- *   cover?: { background: string, ink: string, grid: string, major: string, ring: string } }} options
+ *   cover?: { background: string, ink: string, grid: string, major: string, ring: string }, label?: string }} options
  *   `width` × `height`: the drawing's own units; `pixelWidth` × `pixelHeight`: the size the SVG declares (the same
- *   shape, say twice the units for a larger copy; defaults to the units); `cover`: the Cover's colours.
+ *   shape, say twice the units for a larger copy; defaults to the units); `cover`: the Cover's colours; `label`: the large word or number
+ *   in place of the Page's own (the Back cover is drawn as a Cover with another one).
  * @returns {string}
  */
-export function placeholderPage(n, { width: W, height: H, pixelWidth = W, pixelHeight = H, cover = DARK_COVER }) {
+export function placeholderPage(
+  n,
+  { width: W, height: H, pixelWidth = W, pixelHeight = H, cover = DARK_COVER, label: own },
+) {
   const isCover = n === 0;
   const c = isCover ? { ...cover, cross: cover.ring } : PAGE;
   const ink = c.ink;
-  const label = isCover ? 'COVER' : String(n);
+  const label = own ?? (isCover ? 'COVER' : String(n));
   // the design fits the shape: one scale for both directions, so nothing is squashed
   const f = Math.min(W / BASE_W, H / BASE_H);
   const z = (v) => Math.round(v * f * 100) / 100;

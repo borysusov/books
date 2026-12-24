@@ -1,8 +1,8 @@
 'use client';
 
 import { DEFAULTS } from '@books/page-curl/config';
-import { coverWidth, fillsPage, fitPage, openAt, type Box } from '@books/page-curl/frame';
-import type { ImageVariant } from '@books/page-curl/pick';
+import { coverWidth, fillsPage, fitPage, openAt, spineAt, type Box } from '@books/page-curl/frame';
+import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import type { Book, PageImage } from '@books/books';
 import { EditableText, EditBar, useLatestText } from '@books/editor';
@@ -47,6 +47,8 @@ export type ScreenBook = {
   /** Page images, Cover first, each as its web copies (smallest first), and the blur placeholder of each. */
   pages: ImageVariant[][];
   blurs: string[];
+  /** The Back cover, which the Book closes on after the End card (#425): its web copies, blur placeholder and shape; none in a store seeded before it. */
+  back?: { copies: ImageVariant[]; blur: string; aspect: number };
   /** A Page's width / height (the Cover may differ a little, and is fitted inside). */
   aspect: number;
   end: End;
@@ -117,9 +119,14 @@ export function BookScreen({
     if (switching && !switching.settled) cube.current?.style.setProperty('--turn', String(ctl.turn));
   }, [ctl, switching]);
 
+  /** Book `i` lies open: not closed on its Cover, nor on its Back cover. */
+  const open = (i: number) => {
+    const shown = pageOf(books[i]!.slug);
+    return shown > 0 && shown <= books[i]!.pages.length;
+  };
   /** The Pages Book `i` shows: its remembered ones; brought by a Switch from an open Book, never its Cover (#390). */
   const shows = (i: number, sw: Switching | null) =>
-    pageOf(books[i]!.slug) || (sw && i === sw.to && pageOf(books[sw.from]!.slug) > 0 ? 1 : 0);
+    pageOf(books[i]!.slug) || (sw && i === sw.to && open(sw.from) ? 1 : 0);
 
   /** Show what the controller says: the URL and title, the Books, the cube; Next.js keeps its router in step. */
   const sync = () => {
@@ -312,9 +319,12 @@ export function BookScreen({
             cover={viewing.cover}
             aspect={viewing.aspect}
             pages={viewing.pages}
+            back={viewing.back}
             end={viewing.end}
             switching={!!switching}
-            counterBook={switching ? { shown: shows(index, switching), pages: book.pages.length } : undefined}
+            counterBook={
+              switching ? { shown: shows(index, switching), pages: book.pages.length, hasBack: !!book.back } : undefined
+            }
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}
             face={(box) => face(shown, box, true)}
@@ -398,7 +408,7 @@ function SeeThrough({ children }: { children: ReactNode }) {
 }
 
 /**
- * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover), placed in `box` as the
+ * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box` as the
  * curl places it: its root is the Board's outline. A cube face, or (`still`) the Book's still image under the curl.
  */
 function Face({
@@ -414,10 +424,24 @@ function Face({
   box: Box;
   still?: boolean;
 }) {
-  const { left, right, seeThrough } = openAt(shown, book.pages.length, spread);
-  const { w, h, x, y, board, pageW } = fitPage(book.aspect, box, spread);
+  const { left, right, seeThrough, back } = openAt(shown, book.pages.length, spread, !!book.back);
+  const fit = fitPage(book.aspect, box, spread);
+  const { w, h, x, y, board, pageW } = fit;
   // the Cover: as tall as the Board's outline, the whole image across from the spine (#198), never short of the Board (#295)
   const coverW = coverWidth(h, board, book.cover.w / book.cover.h, pageW);
+  if (back && book.back) {
+    // closed on its Back cover: the back Board, left of the spine as the Cover is right of it (#425)
+    const { copies, blur, aspect } = book.back;
+    const height = h + 2 * board;
+    const width = coverWidth(h, board, aspect, pageW);
+    const left = spineAt(fit, box, spread, true) - width;
+    return (
+      <span className="face-cover" data-back style={{ position: 'absolute', left, top: y - board, width, height }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- the copy the curl loads */}
+        <img src={pickForDevice(copies, fit.pageLong).url} alt="" style={{ backgroundImage: `url(${blur})` }} />
+      </span>
+    );
+  }
   // a Page as the curl's texture draws it; the Cover keeps its CSS "cover"
   const fill = (i: number) => {
     const v = book.pages[i]![0]!;

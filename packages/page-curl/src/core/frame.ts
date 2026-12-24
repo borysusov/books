@@ -1,7 +1,7 @@
 // What a Book shows at a number of Pages shown, and where in its box, in whole CSS px. No three.js: the viewer,
 // the Switch's static cube face and the web copy it loads all ask here, so the swap between them does not move (#74).
 
-/** What shows at a position. Pages are indices, Cover 0; `right === count` is the End card. */
+/** What shows at a position. Pages are indices, Cover 0; `right === count` is the End card, and past it nothing lies on the right. */
 export type Open = {
   /** Sheets turned: the viewer's index. */
   turned: number;
@@ -12,22 +12,39 @@ export type Open = {
   /** The left half is the front of the last Sheet of an odd count, seen through it: it has no back Page. */
   seeThrough: boolean;
   end: boolean;
+  /** Closed on its Back cover, which lies left of the spine as the Cover lies right of it (#425). */
+  back: boolean;
 };
 
-/** What a Book of `count` Pages shows at `shown` Pages shown: a Spread shows whole Sheets turned. */
-export function openAt(shown: number, count: number, spread: boolean): Open {
+/** How many Sheets the Cover and the Pages make, without the back Board. */
+const innerSheets = (count: number, spread: boolean) => (spread ? Math.ceil(count / 2) : count);
+
+/**
+ * What a Book of `count` Pages shows at `shown` Pages shown: a Spread shows whole Sheets turned. The page count is the
+ * End card; one more is the Back cover, for a Book that has one (`hasBack`).
+ */
+export function openAt(shown: number, count: number, spread: boolean, hasBack = false): Open {
+  if (hasBack && shown > count)
+    return {
+      turned: innerSheets(count, spread) + 1,
+      left: null,
+      right: count + 1,
+      seeThrough: false,
+      end: false,
+      back: true,
+    };
   const n = Math.min(shown, count);
-  if (!spread) return { turned: n, left: null, right: n, seeThrough: false, end: n === count };
+  if (!spread) return { turned: n, left: null, right: n, seeThrough: false, end: n === count, back: false };
   const turned = Math.ceil(n / 2);
   const right = Math.min(2 * turned, count);
   const seeThrough = 2 * turned - 1 >= count; // the back of Sheet turned - 1 is past the last Page
   const left = turned === 0 ? null : seeThrough ? 2 * turned - 2 : 2 * turned - 1;
-  return { turned, left, right, seeThrough, end: right === count };
+  return { turned, left, right, seeThrough, end: right === count, back: false };
 }
 
-/** The Pages shown at `turned` Sheets turned (what the viewer reports), the End card counting as `count`. */
+/** The Pages shown at `turned` Sheets turned (what the viewer reports), the End card counting as `count` and the Back cover as one more. */
 export const pagesShown = (turned: number, count: number, spread: boolean) =>
-  spread ? Math.min(2 * turned, count) : turned;
+  turned > innerSheets(count, spread) ? count + 1 : spread ? Math.min(2 * turned, count) : turned;
 
 /** A box, CSS px. */
 export type Box = { w: number; h: number };
@@ -65,9 +82,21 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
  * and may reach a little past the Pages' Board on the outer side, as a printed Book's front board does. It never stops
  * short of the Board's edge (`pageW` + `board`): the Board would show past it as a strip, and widen when the Cover lands
  * on the left. A narrower Cover (the landscape Book's, ~1%) is widened and its image cropped top and bottom (#295).
+ * The Back cover, the back Board, follows the same rule with its own shape (#425).
  */
 export const coverWidth = (h: number, board: number, coverAspect: number, pageW: number) =>
   Math.max(Math.round((h + 2 * board) * coverAspect), pageW + board);
+
+/**
+ * Where the spine lies across the box, CSS px from its left: in the middle of a Spread, on the left of one Page. A Book
+ * that shows one Page moves over as its back Board closes, so the Back cover lies where the Cover lay, mirrored (#425).
+ */
+export const spineAt = (
+  { x, pageW }: Pick<ReturnType<typeof fitPage>, 'x' | 'pageW'>,
+  box: Box,
+  spread: boolean,
+  back: boolean,
+) => (spread ? x + pageW : back ? Math.floor(box.w) - x : x);
 
 /** The Cover's rounded corners as the Shelf draws them (`.cover-picture` in the site's CSS), CSS px: at the spine, outside. */
 export const COVER_CORNERS = [2, 6] as const;

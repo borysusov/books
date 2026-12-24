@@ -60,9 +60,9 @@ async function bookDetails(bookDir: string): Promise<{ details: BookJson; isNew:
 /**
  * Turn a Print PDF into a Book folder (spec #39): the first PDF page is the Cover, the middle pages
  * are Spreads, the last is the Back cover. Only what seed publishes is rendered, by Poppler at 600 dpi:
- * the Cover, whole, and the Preview Spreads, each split into two Pages, into a fresh `pages/001.png …`, and
- * the last Spread's right half, the Pastedown (#424), into `pastedown.png`. Pages and Pastedown are exactly
- * the trim size, bleed cropped evenly from the centre. The PDF is copied to `print.pdf`, and `book.json`
+ * the Cover, whole, and the Preview Spreads, each split into two Pages, into a fresh `pages/001.png …`,
+ * the last Spread's right half, the Pastedown (#424), into `pastedown.png`, and the Back cover, whole (#425), into
+ * `back-cover.png`. Pages and Pastedown are exactly the trim size, bleed cropped evenly from the centre. The PDF is copied to `print.pdf`, and `book.json`
  * is written with default details only when absent.
  */
 export async function importPrintPdf(pdf: string, bookDir: string): Promise<void> {
@@ -121,33 +121,37 @@ export async function importPrintPdf(pdf: string, bookDir: string): Promise<void
   /** Renders PDF page `i` from `x` px in its target into `<out>.png`, one Page at a time: a whole 600 dpi Spread is ~51 MP. */
   const render = async (i: number, x: number, out: string) => {
     const { size, target, out: o } = plan[i]!;
-    // Bleed is cropped evenly from the centre (none on the Cover, whose target is its whole page).
+    // Bleed is cropped evenly from the centre (none on the Cover and the Back cover, whose target is their whole page).
     const left = px((size.w - target.w) / 2);
     const top = px((size.h - target.h) / 2);
     const crop = ['-x', `${left + x}`, '-y', `${top}`, '-W', `${o.w}`, '-H', `${o.h}`];
     const only = ['-f', `${i + 1}`, '-l', `${i + 1}`];
     await poppler('pdftoppm', ['-cropbox', '-r', `${DPI}`, ...only, ...crop, '-png', '-singlefile', pdf, out]);
   };
-  const pastedown = join(bookDir, 'pastedown.tmp');
+  // the Book's last two PDF pages, each beside the Pages folder: [PDF page, x, name]
+  const last = plan.length - 1;
+  const inside = [
+    [last - 1, plan[last - 1]!.xs[1]!, 'pastedown'],
+    [last, 0, 'back-cover'],
+  ] as const;
   let n = 0;
   try {
     for (const [i, { xs }] of plan.slice(0, 1 + previewSpreads).entries())
       for (const x of xs) await render(i, x, join(tmp, String(++n).padStart(3, '0')));
-    const last = plan.length - 2;
-    await render(last, plan[last]!.xs[1]!, pastedown);
+    for (const [i, x, name] of inside) await render(i, x, join(bookDir, `${name}.tmp`));
   } catch (e) {
     await rm(tmp, { recursive: true, force: true });
-    await rm(`${pastedown}.png`, { force: true });
+    for (const [, , name] of inside) await rm(join(bookDir, `${name}.tmp.png`), { force: true });
     throw e;
   }
   await rm(pagesDir, { recursive: true, force: true });
   await rename(tmp, pagesDir);
-  await rename(`${pastedown}.png`, join(bookDir, 'pastedown.png'));
+  for (const [, , name] of inside) await rename(join(bookDir, `${name}.tmp.png`), join(bookDir, `${name}.png`));
 
   const printPath = join(bookDir, 'print.pdf');
   if (resolve(pdf) !== resolve(printPath)) await copyFile(pdf, printPath);
   if (isNew) await writeFile(join(bookDir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
   console.log(
-    `imported the Cover, ${previewSpreads} Preview Spreads and the Pastedown: ${n} Pages (${page.w} × ${page.h} px) into ${bookDir}`,
+    `imported the Cover, ${previewSpreads} Preview Spreads, the Pastedown and the Back cover: ${n} Pages (${page.w} × ${page.h} px) into ${bookDir}`,
   );
 }

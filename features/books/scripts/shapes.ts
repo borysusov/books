@@ -35,6 +35,7 @@ for (const published of books.toSorted((a, b) => a.shelfOrder - b.shelfOrder)) {
     pages: pageFiles.length,
     cover: await size(join(dir, 'pages', coverFile!)),
     page: pageSizes[0],
+    backCover: await size(join(dir, 'back-cover.png')),
     // the Site languages that have the text
     titleTranslation: Object.keys(published.titleTranslation),
     description: Object.keys(published.description),

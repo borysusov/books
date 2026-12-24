@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated } from './hydrated';
+import { endStep, stepAt } from './stored';
 // @ts-expect-error: a plain .mjs script, shared with `pnpm frames:check`
 import { COLD_NET } from '../scripts/frames-report.mjs';
 // @ts-expect-error: the same
@@ -132,7 +133,7 @@ test('frame strip of the Opening on a first visit: nothing cached, a slow line, 
   }
 });
 
-test('frame strips of the Opening, the Cover Turns, Page Turns, Switches, both wrapping ones too, and the Book info opening and closing', async ({
+test('frame strips of the Opening, the Cover Turns, Page Turns, the Book closing, Switches, both wrapping ones too, and the Book info opening and closing', async ({
   page,
 }) => {
   if (LATENCY) {
@@ -176,4 +177,18 @@ test('frame strips of the Opening, the Cover Turns, Page Turns, Switches, both w
   // the landscape Book's Cover lands as its left Board, no wider than while it turned (#295)
   await visit(page, '/en/books/placeholder-three');
   await strip(page, 'cover-turn-landscape', () => page.keyboard.press('ArrowRight'));
+  // the back Board closes the Book, to set beside the Cover Turns, and opens it again (#425)
+  for (const [path, name] of [
+    ['placeholder-one', 'closing-turn'],
+    ['placeholder-three', 'closing-turn-landscape'],
+  ] as const) {
+    await visit(page, `/en/books/${path}`);
+    for (let n = 2; n <= endStep(path); n++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(counter(page)).toContainText(stepAt(n, path));
+    }
+    await expect(page.locator('.book-view .end-pastedown')).toHaveCount(1); // in once the Book lies still (#424)
+    await strip(page, name, () => page.keyboard.press('ArrowRight'));
+    if (name === 'closing-turn') await strip(page, 'closing-turn-back', () => page.keyboard.press('ArrowLeft'));
+  }
 });

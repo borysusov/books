@@ -13,7 +13,13 @@ const run = promisify(execFile);
 const placeholdersScript = fileURLToPath(new URL('../scripts/placeholders.ts', import.meta.url));
 const booksDir = fileURLToPath(new URL('..', import.meta.url));
 
-type Shape = { previewCount: number; pages: number; cover: [number, number]; page: [number, number] };
+type Shape = {
+  previewCount: number;
+  pages: number;
+  cover: [number, number];
+  page: [number, number];
+  backCover: [number, number];
+};
 const SLUGS = ['placeholder-one', 'placeholder-two', 'placeholder-three'];
 const LANDSCAPE = 'placeholder-three';
 const LIGHT = 'placeholder-three'; // the light Cover
@@ -118,6 +124,7 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
   let shapes: Shape[];
   const files = new Map<string, { name: string; svg: string }[]>();
   const pastedowns = new Map<string, string>();
+  const backs = new Map<string, string>();
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'placeholders-'));
@@ -126,6 +133,7 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
     shapes = JSON.parse(await readFile(join(booksDir, 'shapes.json'), 'utf8'));
     for (const slug of SLUGS) {
       pastedowns.set(slug, await readFile(join(originals, slug, 'pastedown.svg'), 'utf8'));
+      backs.set(slug, await readFile(join(originals, slug, 'back-cover.svg'), 'utf8'));
       const pages = join(originals, slug, 'pages');
       const names = (await readdir(pages)).filter((f) => f.endsWith('.svg')).sort();
       files.set(
@@ -174,6 +182,19 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
       expect(r.vbW / r.vbH, `${slug}: drawing`).toBeCloseTo(w / h, 2);
       const book = store.books.find((b: { slug: string }) => b.slug === slug);
       expect(book.pastedown?.variants.length, `${slug} in the store`).toBeGreaterThan(0);
+    }
+  });
+
+  it("draws each Back cover in its Book's own shape, not the Cover's picture, and the store has it (#425)", async () => {
+    const store = JSON.parse(await readFile(join(booksDir, 'placeholder-store/content/published.json'), 'utf8'));
+    for (const [i, slug] of SLUGS.entries()) {
+      const [w, h] = shapes[i]!.backCover;
+      const r = root(backs.get(slug)!);
+      expect(r.width / r.height, `${slug}: size`).toBeCloseTo(w / h, 2);
+      expect(backs.get(slug)).toContain('BACK');
+      expect(backs.get(slug)).not.toContain('COVER');
+      const book = store.books.find((b: { slug: string }) => b.slug === slug);
+      expect(book.backCover?.variants.length, `${slug} in the store`).toBeGreaterThan(0);
     }
   });
 

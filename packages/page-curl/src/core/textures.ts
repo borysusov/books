@@ -128,13 +128,14 @@ export class PageTextures {
    * Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss()` CSS px. Resolves once
    * the Pages `first` picks are in (those the viewer opens at and its next Turn shows, #241); the others load
    * behind them, at low priority, and `onLate` runs as each one comes in. `count` covers them all from then on:
-   * a Page not in yet has no texture, and the viewer draws it blank until it is.
+   * a Page not in yet has no texture, and the viewer draws it blank until it is. `last`: only once all others are in.
    */
   async load(
     pages: PageSource[],
     longCss: () => number,
     first: (i: number) => boolean = () => true,
-    onLate?: () => void,
+    onLate?: (i: number) => void,
+    last: (i: number) => boolean = () => false,
   ): Promise<void> {
     this.dispose();
     this.loading = true;
@@ -143,17 +144,21 @@ export class PageTextures {
     this.chosen = this.sources.map((v) => this.pick(v, need));
     this.imgs = this.chosen.map(() => null);
     let late = false;
-    const loads = this.chosen.map((v, i) =>
-      loadImage(v.url, first(i) ? 'high' : 'low')
-        .catch(() => null)
-        .then((img) => {
-          // a later load, or an upgrade to a larger copy, took over
-          if (this.sources !== sources || this.chosen[i] !== v) return;
-          this.imgs[i] = img;
-          if (late) onLate?.();
-        }),
-    );
-    await Promise.all(loads.filter((_, i) => first(i)));
+    const load = async (i: number) => {
+      const v = this.chosen[i]!;
+      const img = await loadImage(v.url, first(i) ? 'high' : 'low').catch(() => null);
+      // a later load, or an upgrade to a larger copy, took over
+      if (this.sources !== sources || this.chosen[i] !== v) return;
+      this.imgs[i] = img;
+      if (late) onLate?.(i);
+    };
+    const all = [...sources.keys()];
+    const waits = (i: number) => last(i) && !first(i);
+    const loads = new Map(all.filter((i) => !waits(i)).map((i) => [i, load(i)]));
+    void Promise.all(loads.values()).then(() => {
+      if (this.sources === sources) for (const i of all.filter(waits)) void load(i);
+    });
+    await Promise.all(all.filter(first).map((i) => loads.get(i)));
     if (this.sources !== sources) return;
     late = true;
     this.loading = false;

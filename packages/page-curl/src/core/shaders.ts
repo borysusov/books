@@ -26,7 +26,8 @@ const boardColour = /* glsl */ `
 
   uniform vec2 uCorner;  // the outline's corner radii at the spine and outside (page widths); 0: square
   uniform vec3 uRect;    // the Board's outline: its outer edge's distance from the spine, its bottom and top
-  uniform float uCoverW; // the Cover's front Board: its own shape, a little wider than the Board's outline (#198)
+  uniform float uCoverW; // the Cover's front Board: its own shape, a little wider than the Board's outline (#198); the Back cover's, for the back Board
+  uniform float uBackBoard; // the stiff Sheet is the back Board (#425): the End card in its frame on the front, the Back cover on the back
 
   // how much of the pixel at p lies in an outline w wide with rounded hardcover corners, as on the Shelf (#198); the
   // left half's outline is mirrored at the spine. Square at the spine (corner.x 0, the Board's) it has no edge there, so
@@ -96,7 +97,8 @@ const shadows = /* glsl */ `
   // Shadow from the Cover turning as a stiff board (uStiff) at x: it falls off from the board's footprint on the page
   // plane, between the spine and its outer edge, softer the higher the board stands.
   float boardShadow(float x) {
-    float edge = cos(uStiff) * (uStiff < 0.5 * PI ? uCoverW : uRect.x); // the Cover's front, then its back (#207)
+    bool cover = (uStiff < 0.5 * PI) == (uBackBoard < 0.5); // the Cover's front, or the Back cover; else its inside (#207)
+    float edge = cos(uStiff) * (cover ? uCoverW : uRect.x);
     float dist = max(max(min(0.0, edge) - x, x - max(0.0, edge)), 0.0);
     float sigma = 0.15 * uShadowSigma * sin(uStiff) + 0.004;
     return uShadow * uLift * exp(-dist / sigma);
@@ -160,23 +162,31 @@ export const sheetFragment = /* glsl */ `
   }
 
   void main() {
-    // the Cover's front has its own shape (#198); its back, as every Page, the Board's: as wide as the right one (#207)
-    bool coverFront = gl_FrontFacing && uSpine > 0.0;
-    float a = inOutline(vXY, coverFront ? uCoverW : uRect.x, coverFront ? uCorner : vec2(0.0, uCorner.y));
+    // the Cover's front has its own shape (#198), and so has the Back cover, the back Board's back; their insides, as
+    // every Page, the Board's: as wide as the right one (#207)
+    bool backBoard = uBackBoard > 0.5;
+    bool cover = uSpine > 0.0 && gl_FrontFacing != backBoard;
+    float a = inOutline(vXY, cover ? uCoverW : uRect.x, cover ? uCorner : vec2(0.0, uCorner.y));
+    // how much of the pixel lies on the End card, which the host's own element draws under the canvas, turning with the
+    // Board: its frame has a hole there. It has no edge at the spine
+    float in3 = min(1.0 - vXY.x, min(vXY.y, uSize.y - vXY.y));
+    float onCard = backBoard && gl_FrontFacing ? clamp(0.5 + in3 / max(fwidth(in3), 1e-6), 0.0, 1.0) : 0.0;
     float d = dot(vXY - uP0, uN);
     float r = uR;
     float t = uStiff >= 0.0 ? uStiff : d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
     vec3 c;
     float m;
     if (gl_FrontFacing) {
-      c = spineEdge(texture2D(uFront, vUv).rgb, vXY.x);
+      c = backBoard ? board(vXY.x) : spineEdge(texture2D(uFront, vUv).rgb, vXY.x);
       m = 1.0 - uSelfShadow * (1.0 - cos(min(t, 0.5 * PI)));
       if (d <= 0.0 && uStiff < 0.0) m *= 1.0 - flapShadow(vXY, d, r);
     } else {
       // the back Page lies on the Page's place: round it, the Cover's back is the Board
       vec2 q = vec2(1.0 - max(vXY.x, 0.0), vXY.y / uSize.y); // the spine is never off the Page (underFragment, #207)
-      vec3 back = texture2D(uBack, q).rgb; // outside the onPage choice, as in underFragment (#187)
-      c = uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
+      // outside the onPage choice, as in underFragment (#187); the Back cover fills its whole outline, its spine on the right
+      vec3 back = texture2D(uBack, backBoard ? vec2(1.0 - vUv.x, vUv.y) : q).rgb;
+      c = backBoard ? spineEdge(back, vXY.x)
+        : uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
         : inPage(q) ? back
         : board(vXY.x);
       float nz = -cos(max(t, 0.5 * PI));
@@ -190,6 +200,12 @@ export const sheetFragment = /* glsl */ `
     }
     gl_FragColor = vec4(c * m, a);
     #include <colorspace_fragment>
+    if (onCard > 0.0) {
+      // over the End card only the shade its frame has, as black in sRGB, as the browser blends it
+      float shade = 1.0 - pow(min(m, 1.0), 1.0 / 2.2);
+      float alpha = mix(a, shade, onCard);
+      gl_FragColor = vec4(gl_FragColor.rgb * (1.0 - onCard) * a / max(alpha, 1e-6), alpha);
+    }
   }
 `;
 
@@ -202,7 +218,7 @@ export const underVertex = /* glsl */ `
   varying vec2 vXY;
   void main() {
     vUv = uv;
-    vXY = (modelMatrix * vec4(position, 1.0)).xy;
+    vXY = position.xy; // from the spine: the Book may have moved over (#425)
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -219,6 +235,7 @@ export const underFragment = /* glsl */ `
   uniform float uBackShade;
   uniform float uFrame;  // draw the Board round the Page
   uniform float uPageX;  // the Page's left edge
+  uniform float uFade;   // how much of it shows
   varying vec2 vUv;
   varying vec2 vXY;
   void main() {
@@ -248,6 +265,7 @@ export const underFragment = /* glsl */ `
     } else {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s * a);
     }
+    gl_FragColor.a *= uFade;
     #include <colorspace_fragment>
   }
 `;

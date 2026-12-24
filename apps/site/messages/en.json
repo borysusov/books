@@ -51,6 +51,7 @@
     "language": "{language, select, be {In Belarusian} ru {In Russian} other {}}",
     "page": "Page {n} of {m}",
     "spread": "Spread {n} of {m}",
+    "backCover": "Back cover",
     "endTitle": "End of the preview",
     "endBody": "The rest is in the printed book.",
     "contact": "Write to us",
