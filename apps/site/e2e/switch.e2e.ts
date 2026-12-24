@@ -50,6 +50,54 @@ const sampleTurn = (page: Page, ms: number) =>
     ms,
   );
 
+for (const [width, height] of [
+  [390, 844],
+  [1280, 800],
+  [1440, 860],
+] as const)
+  for (const opened of [false, true])
+    test(`at ${width}×${height} the Titles, ‹ n / m › and the dots never blink in a Switch between ${opened ? 'open' : 'closed'} Books`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await open(page, one);
+      if (opened)
+        for (const key of ['ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowUp']) {
+          await page.keyboard.press(key);
+          await (key === 'ArrowRight' ? expect(counter(page)).toContainText('2 /') : landed(page));
+        }
+      await liesStill(page);
+      // over a large closed Book they have faded by then
+      const fades = () => document.getAnimations().filter((a) => a instanceof CSSTransition).length;
+      await expect.poll(() => page.evaluate(fades)).toBe(0);
+      const seen = page.evaluate(
+        () =>
+          new Promise<string[]>((done) => {
+            const looks = new Set<string>();
+            let after = 0;
+            const frame = () => {
+              const look = ['.book-titles', '.book-turns', '.book-turns button', '.book-counter', '.book-dots'].map(
+                (s) => {
+                  const el = [...document.querySelectorAll(s)].find((e) => e.checkVisibility());
+                  if (!el) return `${s} gone`;
+                  const { opacity, visibility, backgroundColor } = getComputedStyle(el);
+                  return `${s} ${opacity} ${visibility} ${backgroundColor} ${Math.round(el.getBoundingClientRect().y)}`;
+                },
+              );
+              looks.add(look.join(', '));
+              if (document.querySelector('.cube')) after = 1;
+              else if (after) after++;
+              if (after > 30) done([...looks]);
+              else requestAnimationFrame(frame);
+            };
+            frame();
+          }),
+      );
+      await page.keyboard.press('ArrowDown');
+      expect(await seen).toHaveLength(1); // one look from the first frame to half a second after the last
+    });
+
 test("after a Turn the Book's side of the cube is drawn again before a Switch, not in the middle of it", async ({
   page,
 }) => {
