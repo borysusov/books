@@ -18,6 +18,9 @@
   "LanguageSwitcher": {
     "label": "Language"
   },
+  "Link": {
+    "newTab": "opens in a new tab"
+  },
   "SignIn": {
     "denied": "This account can’t edit this site.",
     "home": "Back to the books",

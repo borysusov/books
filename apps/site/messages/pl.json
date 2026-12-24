@@ -18,6 +18,9 @@
   "LanguageSwitcher": {
     "label": "Język"
   },
+  "Link": {
+    "newTab": "otwiera się w nowej karcie"
+  },
   "SignIn": {
     "denied": "To konto nie może edytować tej strony.",
     "home": "Wróć do książek",

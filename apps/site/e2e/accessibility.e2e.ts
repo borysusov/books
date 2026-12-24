@@ -1,0 +1,140 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test, type Page } from './test';
+import en from '../messages/en.json' with { type: 'json' };
+import pl from '../messages/pl.json' with { type: 'json' };
+import { endonyms } from '../src/i18n/routing';
+import { hydrated } from './hydrated';
+
+// the placeholder Books in Shelf order, each Title in its Book language
+const shelf = [
+  { title: 'Книга-заглушка', lang: 'ru' },
+  { title: 'Кніга-заглушка', lang: 'be' },
+  { title: 'Ещё одна заглушка', lang: 'ru' },
+];
+const sizes = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
+
+test.use({ reducedMotion: 'reduce' });
+
+const openHome = async (page: Page) => {
+  await page.goto('/en');
+  await hydrated(page);
+};
+const openBook = async (page: Page) => {
+  await page.goto('/en/books/placeholder-one');
+  await hydrated(page);
+  await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
+};
+const language = (page: Page) => page.getByRole('button', { name: /: (English|Polski)$/ });
+
+for (const [screen, open] of [
+  ['the home screen', openHome],
+  ['the Book screen', openBook],
+] as const)
+  test(`a language chosen with Enter on ${screen} leaves focus on the menu's button`, async ({ page }) => {
+    await open(page);
+    await language(page).focus();
+    await page.keyboard.press('Enter');
+    const polish = page.getByRole('menuitem', { name: endonyms.pl });
+    await expect(page.getByRole('menuitem', { name: endonyms.en })).toBeVisible();
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown');
+      await expect(polish).toBeFocused({ timeout: 200 });
+    }).toPass();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `${pl.LanguageSwitcher.label}: ${endonyms.pl}` })).toBeFocused();
+  });
+
+test('every control on the home screen, Book info and the language menu shows the one focus ring', async ({ page }) => {
+  await openHome(page);
+  /** The outline of the focused element, or of the icon in it that carries the ring. */
+  const ring = () =>
+    page.evaluate(() => {
+      const el = document.activeElement!;
+      const drawn = [el, ...el.querySelectorAll('svg')].map((e) => getComputedStyle(e));
+      return drawn.filter((s) => s.outlineStyle !== 'none').map((s) => `${s.outlineWidth} ${s.outlineColor}`);
+    });
+  const blue = ['2px rgb(0, 113, 227)'];
+  const stops = page.locator('a[href]:not([tabindex="-1"]), button');
+  for (let i = 0; i < (await stops.count()); i++) {
+    await page.keyboard.press('Tab');
+    await expect(stops.nth(i)).toBeFocused();
+    await expect.poll(ring, `Tab stop ${i + 1}`).toEqual(blue); // a button's colour fades in
+  }
+  await language(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
+  await expect.poll(ring, 'a language').toEqual(blue);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: en.Book.info }).first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: en.Book.close }).focus();
+  await expect.poll(ring, '✕').toEqual(blue);
+});
+
+test('each ⓘ on the Shelf is named after its Book, the Title in its own language', async ({ page }) => {
+  await openHome(page);
+  const buttons = page.getByRole('list').getByRole('button');
+  await expect(buttons).toHaveCount(shelf.length);
+  for (const [i, { title, lang }] of shelf.entries()) {
+    await expect(buttons.nth(i)).toHaveAccessibleName(`${en.Book.info}, ${title}`);
+    await expect(buttons.nth(i).getByText(title, { exact: true })).toHaveAttribute('lang', lang);
+  }
+});
+
+test('with forced colours on, the current Book dot is full and the others are rings', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openBook(page);
+  const dots = await page.locator('.book-dots .dot').evaluateAll((els) =>
+    els.map((el) => {
+      const { backgroundColor, borderTopColor } = getComputedStyle(el);
+      return {
+        current: !!el.closest('[aria-current=true]'),
+        full: backgroundColor === borderTopColor,
+        seen: borderTopColor !== getComputedStyle(document.body).backgroundColor,
+      };
+    }),
+  );
+  expect(dots).toEqual(shelf.map((_, i) => ({ current: i === 0, full: i === 0, seen: true })));
+});
+
+/** What axe may not fail on: the rule, and why. A fault another ticket fixes carries that ticket's number. */
+const IGNORED: Record<string, string> = {};
+
+const screens: Record<string, (page: Page) => Promise<void>> = {
+  'the home screen': openHome,
+  'the Book info': async (page) => {
+    await openHome(page);
+    await page.getByRole('button', { name: en.Book.info }).first().click();
+    await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
+  },
+  'the language menu': async (page) => {
+    await openHome(page);
+    await language(page).click();
+    await expect(page.getByRole('menu')).toHaveCSS('opacity', '1');
+  },
+  'the Book screen': openBook,
+  'the End card': async (page) => {
+    await openBook(page);
+    const card = page.locator('.book-view .end-card');
+    await expect(async () => {
+      await page.keyboard.press('ArrowRight');
+      await expect(card).toHaveAttribute('aria-hidden', 'false', { timeout: 500 });
+    }).toPass();
+  },
+};
+for (const [name, open] of Object.entries(screens))
+  test(`axe finds no WCAG 2.2 AA fault on ${name}`, async ({ page }) => {
+    for (const [size, viewport] of Object.entries(sizes)) {
+      await page.setViewportSize(viewport);
+      await open(page);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .disableRules(Object.keys(IGNORED))
+        .analyze();
+      const found = violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')} (${v.help})`));
+      expect(found, size).toEqual([]);
+    }
+  });

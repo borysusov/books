@@ -1,16 +1,28 @@
 import { expect, test } from './test';
+import be from '../messages/be.json' with { type: 'json' };
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
+import ru from '../messages/ru.json' with { type: 'json' };
 
 test('not-found follows the Site language; unprefixed 404s are English', async ({ page }) => {
   expect((await page.goto('/pl/missing'))?.status()).toBe(404);
   await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
   await expect(page.getByRole('heading')).toHaveText(pl.NotFound.title);
 
+  await expect(page).toHaveTitle(pl.NotFound.title);
+
+  // a Book that is not there
+  expect((await page.goto('/pl/books/missing'))?.status()).toBe(404);
+  await expect(page).toHaveTitle(pl.NotFound.title);
+
   expect((await page.goto('/missing.txt'))?.status()).toBe(404);
   // ponytail: Next 16.4 + Cache Components resumes this 404 with an empty RSC payload, so the client shows Next's
   // built-in English 404 instead of `global-not-found.tsx`. Assert `en.NotFound.title` once that is fixed.
   await expect(page.getByRole('heading').first()).toHaveText(new RegExp(`${en.NotFound.title}|^404$`));
+  // the same for its title; the release build, which Visitors get, always shows the page's own
+  await expect(page).toHaveTitle(
+    process.env.E2E_RELEASE ? en.NotFound.title : new RegExp(`${en.NotFound.title}|could not be found`),
+  );
 });
 
 test('the home screen and its tab title show the site title, intro, © line and Podcasts link from the published document in each Site language', async ({
@@ -24,7 +36,11 @@ test('the home screen and its tab title show the site title, intro, © line and 
     en: ['Books', 'Illustrated picture books for children.', '© Publisher · Author', 'Podcasts ↗'],
     'en-XA': ['Books', 'Illustrated picture books for children.', '© Publisher · Author', 'Podcasts ↗'],
   };
+  const messages = { en, ru, be, pl };
   for (const [locale, [title, intro, copyright, podcasts]] of Object.entries(text)) {
+    // said to a screen reader in place of the arrow (#436); the pseudo-language brackets the English
+    const newTab = locale in messages ? messages[locale as keyof typeof messages].Link.newTab : /\(\[.+\]\)$/;
+    const spoken = (label: string) => (typeof newTab === 'string' ? `${label.replace(' ↗', '')} (${newTab})` : newTab);
     await page.goto(`/${locale}`);
     await expect(page).toHaveTitle(title!);
     // the logo stands in its place: the site title is what a screen reader says for it (#408)
@@ -33,12 +49,14 @@ test('the home screen and its tab title show the site title, intro, © line and 
     await expect(page.getByText(intro!)).toBeVisible();
     await expect(page.getByText(copyright!)).toBeVisible();
     // the placeholder URL from features/books/scripts/placeholders.ts, in a new tab
-    const link = page.getByRole('link', { name: podcasts! });
+    const link = page.locator('.podcasts a');
+    await expect(link).toHaveAccessibleName(spoken(podcasts!));
     await expect(link).toHaveAttribute('href', 'https://example.com/podcasts');
     await expect(link).toHaveAttribute('target', '_blank');
     // the © line ends with the Instagram link, the same in every Site language, in a new tab (#394)
-    await expect(page.locator('.home > footer')).toHaveText(`${copyright} · Instagram ↗`);
-    const instagram = page.getByRole('link', { name: 'Instagram ↗' });
+    await expect(page.locator('.home > footer')).toContainText(`${copyright} · Instagram ↗`);
+    const instagram = page.locator('.home > footer a');
+    await expect(instagram).toHaveAccessibleName(spoken('Instagram ↗'));
     await expect(instagram).toHaveAttribute('href', 'https://example.com/instagram');
     await expect(instagram).toHaveAttribute('target', '_blank');
     // shown in the Site language, so no `lang` of its own

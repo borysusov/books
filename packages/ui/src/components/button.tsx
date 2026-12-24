@@ -6,7 +6,7 @@ import { cn } from 'cn';
 // `transition`, not shadcn's `transition-all`: that also delays `visibility`, so a button under a hidden parent stayed
 // visible for 150 ms (the End card's button beside the Switch cube, #226).
 const buttonVariants = cva(
-  "group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-center text-base font-medium transition outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  "group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-center text-base font-medium transition select-none active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {
@@ -19,7 +19,7 @@ const buttonVariants = cva(
         ghost:
           'text-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
         destructive:
-          'bg-secondary text-destructive hover:bg-[color-mix(in_srgb,var(--secondary),var(--foreground)_5%)] focus-visible:border-destructive/40 focus-visible:ring-destructive/20',
+          'bg-secondary text-destructive hover:bg-[color-mix(in_srgb,var(--secondary),var(--foreground)_5%)]',
         // no colours of its own: it takes those of what it lies in, such as a ButtonGroup in one colour
         plain:
           'text-inherit focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-5 focus-visible:outline-current active:not-aria-[haspopup]:translate-y-0',
