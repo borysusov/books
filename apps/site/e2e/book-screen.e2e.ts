@@ -3,7 +3,7 @@ import be from '../messages/be.json' with { type: 'json' };
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
-import { E2E_CONTACT } from '../playwright.config';
+import { E2E_CONTACT, E2E_GPU } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { contrast, hex } from '@books/books';
 import { DEFAULTS } from '@books/page-curl';
@@ -330,7 +330,8 @@ for (const [name, path, viewport, view] of [
     const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
     const still = (await pixels(page, p)).flat();
     const most = live.flat().reduce((m, c, i) => Math.max(m, ...c.map((v, ch) => Math.abs(v - still[i]![ch]!))), 0);
-    expect(most).toBeLessThanOrEqual(0.18);
+    // strict in CI's software drawing, where the two are equal, so a wrong shade fails; the Mac's GPU differs by up to 0.09
+    expect(most).toBeLessThanOrEqual(E2E_GPU ? 0.18 : 0.02);
     await hide.evaluate((style) => (style as Element).remove());
 
     // what is really behind the text, and behind the button, as drawn, with both gone
