@@ -1,24 +1,24 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { build, firstVisitPage, HEADERS, OUT, SITE, upload } from './release.mjs';
+import { build, carry, firstVisitPage, HEADERS, OUT, SITE, upload } from './release.mjs';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 
 // `pnpm release` (#365): the build around Next's export, and the upload that waits for the owner's Cloudflare sign-in (#377)
 
-describe('build', () => {
-  const store = () => {
-    const dir = mkdtempSync(join(tmpdir(), 'release-store-'));
-    mkdirSync(join(dir, 'public/books/example'), { recursive: true });
-    writeFileSync(join(dir, 'public/books/example/abc-1024.webp'), 'webp');
-    return dir;
-  };
+const storeOf = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'release-store-'));
+  mkdirSync(join(dir, 'public/books/example'), { recursive: true });
+  writeFileSync(join(dir, 'public/books/example/abc-1024.webp'), 'webp');
+  return dir;
+};
 
+describe('build', () => {
   it('runs the release build on the store, then adds / and the Web copies at their /books/… paths', () => {
     const out = join(mkdtempSync(join(tmpdir(), 'release-out-')), 'out');
     const run = vi.fn(() => mkdirSync(out, { recursive: true }));
-    build(store(), run, { env: {}, out });
+    build(storeOf(), run, { env: {}, out });
     expect(run).toHaveBeenCalledOnce();
     const [cmd, args, { env }] = run.mock.calls[0];
     expect([cmd, ...args]).toEqual(['pnpm', 'exec', 'next', 'build']);
@@ -32,6 +32,55 @@ describe('build', () => {
     const run = vi.fn();
     expect(() => build('r2', run, { out: join(tmpdir(), 'never') })).toThrow(/local store folder/);
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('carry: a page opened before a Release still finds its code (#453)', () => {
+  const made = (files) => {
+    const out = mkdtempSync(join(tmpdir(), 'release-out-'));
+    build(
+      storeOf(),
+      () => {
+        mkdirSync(out, { recursive: true });
+        for (const [f, text] of Object.entries(files)) {
+          mkdirSync(join(out, f, '..'), { recursive: true });
+          writeFileSync(join(out, f), text);
+        }
+      },
+      { env: {}, out },
+    );
+    return out;
+  };
+  /** A live site: the folder `out`, and whatever else it lists. */
+  const live = (out, list) => (url) => {
+    const f = url.replace('https://live/', '');
+    if (f === 'release.json' && list) return Promise.resolve(new Response(JSON.stringify(list)));
+    const file = join(out, f);
+    return Promise.resolve(existsSync(file) ? new Response(readFileSync(file)) : new Response('', { status: 404 }));
+  };
+
+  it('brings the live Release’s own code files, and drops those that one had carried', async () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((n) =>
+      made({ [`_next/static/chunks/${n}.js`]: n, '_next/static/chunks/same.js': `same in ${n}` }),
+    );
+    expect(await carry({ out: b, from: 'https://live', get: live(a) })).toBe(1);
+    expect(readFileSync(join(b, '_next/static/chunks/a.js'), 'utf8')).toBe('a');
+    expect(readFileSync(join(b, '_next/static/chunks/same.js'), 'utf8')).toBe('same in b');
+    expect(await carry({ out: c, from: 'https://live', get: live(b) })).toBe(1);
+    expect(existsSync(join(c, '_next/static/chunks/b.js'))).toBe(true);
+    expect(existsSync(join(c, '_next/static/chunks/a.js'))).toBe(false);
+  });
+
+  it('writes nothing outside the code folder, and stops the Release when a listed file does not come', async () => {
+    const out = made({ '_next/static/x.js': 'x' });
+    const bad = ['index.html', '_next/static/../../evil.js'];
+    expect(await carry({ out, from: 'https://live', get: live(out, bad) })).toBe(0);
+    await expect(carry({ out, from: 'https://live', get: live(out, ['_next/static/gone.js']) })).rejects.toThrow(/404/);
+  });
+
+  it('carries nothing from a Release that has no list yet', async () => {
+    const out = made({});
+    expect(await carry({ out, from: 'https://live', get: async () => new Response('', { status: 404 }) })).toBe(0);
   });
 });
 
