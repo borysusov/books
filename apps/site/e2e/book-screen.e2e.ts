@@ -11,6 +11,7 @@ import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
 import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } from './closed-book';
+import { landed, liesStill, pressAt } from './cube';
 import { hydrated } from './hydrated';
 import { frames, PLAIN, pixels, plainPictures, plainPng, type Outline } from './pixels';
 import { endStep, stepAt, steps, stored } from './stored';
@@ -1555,28 +1556,42 @@ test('a Cover of another shape than its Pages (placeholder-three, #67): the Book
   await open(page, three, sizes.phone);
   const box = await pageBox(page);
   expect(box.width / box.height).toBeCloseTo(pageAspect, 2);
+  const { large } = await closedPlaces(page, three, 'cover', 'page');
 
-  // the cube's static face of that Cover, half way into a Switch from placeholder-two: the Pages keep their shape, the
-  // Cover is as tall as the Board round them and keeps its own shape, nothing cropped, as the curl draws it (#198), but
-  // reaches the Board's edge at least: this Cover is a little narrower, so it is widened to the edge (#295)
+  // the cube's static face of that Cover, part of the way into a Switch from placeholder-two: it is as large as the
+  // closed Book (#426) and keeps its own shape, nothing cropped, as the curl draws it (#198), but reaches the Board's
+  // edge at least: this Cover is a little narrower, so it is widened to the edge (#295)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, two, sizes.phone);
-  const view = (await page.locator('.book-view:visible').boundingBox())!;
-  await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.8);
-  await page.mouse.down();
-  await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.65, { steps: 12 });
-  const face = page.locator('.cube [data-face=to] .cube-page');
-  await expect(face.locator('img')).toBeVisible();
-  const [w, h, cw, ch] = await face.evaluate((el: HTMLElement) => {
-    const cover = el.querySelector<HTMLElement>('.face-cover')!;
-    return [el.offsetWidth, el.offsetHeight, cover.offsetWidth, cover.offsetHeight] as const;
-  });
-  expect(w / h).toBeCloseTo(pageAspect, 2);
-  const board = Math.floor(BOARD * w);
-  expect(ch).toBe(h + 2 * board);
-  expect(cw).toBe(Math.max(Math.round(ch * (cover.w / cover.h)), w + board));
+  const face = page.locator('.cube [data-face=to]');
+  /** Holds the next Book part of the way up, reads the size of `part` of it as laid out, then lets it fall back. */
+  const held = async (part: string) => {
+    const move = await pressAt(page, 0.5, 0.8);
+    await move(0.5, 0.65);
+    await expect(face.locator('img').last()).toBeVisible();
+    const size = await face.locator(part).evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight] as const);
+    await page.waitForTimeout(300); // held still: not a flick
+    await move(0.5, 0.65, 1);
+    await page.mouse.up();
+    await landed(page);
+    await expect(page).toHaveURL(two);
+    return size;
+  };
+  const [cw, ch] = await held('.face-cover');
+  expect([cw, ch]).toEqual([large.width, large.height]);
   expect(cw / ch).toBeCloseTo(cover.w / cover.h, 1); // within ~1% of its own shape
-  await page.mouse.up();
+
+  // and open, its Pages keep theirs
+  await page.keyboard.press('ArrowDown');
+  await landed(page);
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toContainText(stepAt(2, three, 'page'), { timeout: 20_000 });
+  await liesStill(page);
+  await page.keyboard.press('ArrowUp');
+  await expect(page).toHaveURL(two);
+  await landed(page);
+  const [w, h] = await held('.cube-page');
+  expect(w / h).toBeCloseTo(pageAspect, 2);
 });
 
 /**

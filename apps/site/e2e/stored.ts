@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 
 type Size = { w: number; h: number };
+type Image = Size & { hash: string };
 type StoredBook = {
   slug: string;
   tone: string;
   spine?: { colour: string; width: number };
-  cover: Size;
-  pages: Size[];
-  backCover?: Size & { variants: { webp: string; w: number }[] };
+  cover: Image;
+  pages: Image[];
+  pastedown?: Image;
+  backCover?: Image & { variants: { webp: string; w: number }[] };
 };
 
 /** A Book, by its slug or its path, as the web server's store holds it (`E2E_STORE`: the placeholder Books, or on `pnpm e2e:real` the real ones). */
