@@ -27,7 +27,9 @@ test('resizing to a larger Page loads a larger copy, shrinking back loads nothin
   expect(new Set(sizes)).toEqual(new Set([1024]));
   await page.setViewportSize({ width: 2560, height: 1440 });
   await expect.poll(() => sizes).toContain(2048);
-  const loaded = sizes.length;
+  // all of the larger ones: the curl's Worker also reads the open Pages' copies again, one after another (#426)
+  let loaded = 0;
+  await expect.poll(() => loaded === (loaded = sizes.length), { intervals: [1000] }).toBe(true);
   await page.setViewportSize({ width: 800, height: 600 });
   await page.waitForTimeout(500);
   expect(sizes.length).toBe(loaded);

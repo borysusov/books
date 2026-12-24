@@ -2,6 +2,7 @@ import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
+import { closedPlaces } from './closed-book';
 import { endStep, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes
@@ -927,19 +928,22 @@ for (const [width, height] of [
   [390, 844],
   [1280, 800],
 ] as const)
-  test(`at ${width}×${height} a Book closed on its Back cover is on the cube as the viewer shows it, comes back closed, and brings the next Book on its Cover (#425)`, async ({
+  test(`at ${width}×${height} a Book closed on its Back cover is on the cube at the open Book's size, then large as before, comes back closed, and brings the next Book on its Cover (#425, #426)`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL
     await page.setViewportSize({ width, height });
     await open(page, one);
-    const last = steps(one, width > height ? 'spread' : 'page');
+    const view = width > height ? 'spread' : 'page';
+    const last = steps(one, view);
     for (let n = 2; n <= last; n++) {
       await page.keyboard.press('ArrowRight');
       await expect(counter(page)).toContainText(`${n} / ${last}`);
     }
     const closed = page.locator('.face-cover[data-back]'); // the still image under the curl, then the cube's face
     const still = (await closed.first().boundingBox())!;
+    const { small, large } = await closedPlaces(page, one, 'backCover', view);
+    expect(still).toEqual(large);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.keyboard.press('ArrowDown');
     await landed(page);
@@ -961,7 +965,10 @@ for (const [width, height] of [
     await page.keyboard.press('ArrowUp');
     const box = await face;
     for (const k of ['x', 'y', 'width', 'height'] as const)
-      expect(Math.abs(box[k] - still[k]), k).toBeLessThanOrEqual(1);
+      expect(Math.abs(box[k] - small[k]), k).toBeLessThanOrEqual(1);
     await landed(page);
+    // it grows once the cube has settled; the still image, which shows once it stands, is where it was
+    await expect(page.locator('.book-still')).toBeVisible({ timeout: 20_000 });
+    expect(await closed.first().boundingBox()).toEqual(still);
     await expect(counter(page)).toHaveText(`${last} / ${last}${en.Book.backCover}`);
   });

@@ -9,9 +9,10 @@ import { contrast, hex } from '@books/books';
 import { DEFAULTS } from '@books/page-curl';
 import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
 import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
-import { crc32, deflateSync } from 'node:zlib';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
+import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } from './closed-book';
 import { hydrated } from './hydrated';
+import { frames, PLAIN, pixels, plainPictures, plainPng, type Outline } from './pixels';
 import { endStep, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in the real Books' shapes (`features/books/shapes.json`, #272):
@@ -36,9 +37,6 @@ const sizes = {
 const counter = (page: Page) => page.locator('.book-counter:visible');
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next });
 const prev = (page: Page) => page.getByRole('button', { name: en.Book.prev });
-/** The Page (the right-hand one in a Spread): the End card under it has the same rect. */
-const pageBox = async (page: Page) => (await page.locator('.end-card').boundingBox())!;
-
 const open = async (page: Page, path: string, viewport = sizes.desktop) => {
   await page.setViewportSize(viewport);
   await page.goto(path);
@@ -167,7 +165,7 @@ test('the Turn buttons count Pages, the End card and the Back cover, announce th
   await open(page, one);
   await expect(prev(page)).toBeDisabled();
   await expect(counter(page)).toHaveAttribute('aria-live', 'polite');
-  await next(page).click();
+  await openCover(page);
   const [end, last] = [endStep(one), steps(one)];
   await expect(counter(page)).toHaveText(`${stepAt(2, one)}Spread 2 of ${last}`);
   // every Preview Spread, then the End card
@@ -188,7 +186,7 @@ test('the Turn buttons count Pages, the End card and the Back cover, announce th
   await expect(next(page)).toBeDisabled();
   await expect(next(page)).toBeFocused(); // still focusable, so keyboard users are not dropped out of the controls
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true');
-  await prev(page).click();
+  await openBackCover(page);
   await expect(counter(page)).toHaveText(`${stepAt(end, one)}${en.Book.endTitle}`);
   await prev(page).click();
   await expect(counter(page)).toContainText(stepAt(end - 1, one));
@@ -219,7 +217,8 @@ test('the End card offers an e-mail naming the Book, and both parts of its butto
   await open(page, one);
   const { mail, copy } = contactOf(page);
   await expect(mail).toHaveCount(0); // hidden under the Pages until the end
-  for (let n = 2; n <= endStep(one); n++) await next(page).click();
+  await openCover(page);
+  for (let n = 3; n <= endStep(one); n++) await next(page).click();
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', 'Книга-заглушка'));
   await expect(mail).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
   await page.keyboard.press('Shift+Tab'); // from › to ‹
@@ -491,7 +490,7 @@ for (const path of [one, two, three])
       expect(seen.smallest, language).toBeGreaterThanOrEqual(14);
       expect(seen.sideways, language).toBe(0);
     }
-    const last = stepAt(steps(path, 'page'), path, 'page');
+    const last = stepAt(endStep(path, 'page'), path, 'page');
     await expect(counter(page)).toContainText(last);
     const box = (await card.boundingBox())!;
     await page.mouse.move(box.x + 40, box.y + 20);
@@ -582,54 +581,12 @@ for (const [name, path, slug, viewport, size] of [
   });
 }
 
-/** A screenshot of `box` in device px, as linear RGB rows: `px[y][x] = [r, g, b]`. */
-const pixels = async (page: Page, box: { x: number; y: number; width: number; height: number }) => {
-  const png = (await page.screenshot({ clip: box })).toString('base64');
-  return page.evaluate(async (png) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${png}`;
-    await img.decode();
-    const c = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
-    c.drawImage(img, 0, 0);
-    const d = c.getImageData(0, 0, img.width, img.height).data;
-    const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-    return Array.from({ length: img.height }, (_, y) =>
-      Array.from({ length: img.width }, (_, x) => [0, 1, 2].map((ch) => lin(d[4 * (y * img.width + x) + ch]!))),
-    );
-  }, png);
-};
-
-/** A PNG of `w` × `h` px in one colour. */
-const plainPng = (w: number, h: number, rgb: readonly [number, number, number]) => {
-  const chunk = (type: string, data: Buffer) => {
-    const c = Buffer.alloc(12 + data.length);
-    c.writeUInt32BE(data.length);
-    c.write(type, 4);
-    data.copy(c, 8);
-    c.writeUInt32BE(crc32(c.subarray(4, 8 + data.length)), 8 + data.length);
-    return c;
-  };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(w);
-  head.writeUInt32BE(h, 4);
-  head.set([8, 2], 8); // 8-bit RGB
-  const row = Buffer.from([0, ...Array.from({ length: 3 * w }, (_, i) => rgb[i % 3]!)]);
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([
-    signature,
-    chunk('IHDR', head),
-    chunk('IDAT', deflateSync(Buffer.concat(Array<Buffer>(h).fill(row)))),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-};
-
 /**
  * How much the still image and the live Book may differ at a handover, linear light. Twice the larger measurement
  * (ADR-0009): 0.0152 on the Mac's GPU, 0.0197 in CI's software drawing, both at a round corner.
  */
 const HANDOVER = 0.04;
 
-type Outline = { x: number; y: number; width: number; height: number };
 /**
  * A Board's sides from its outline in, a colour (linear) per device px, each the mean along the side's middle half, so its
  * grain is out of it; and its two outer corners' 6 × 6 px. `spread`: its left side is an outer one too.
@@ -640,7 +597,8 @@ const boardSides = async (page: Page, o: Outline, spread = false) => {
   const [x, width] = spread ? ([o.x + o.width * 0.6, o.width * 0.3] as const) : along(o.x, o.width); // clear of the spine band
   const [y, height] = along(o.y, o.height);
   const [right, bottom] = [o.x + o.width, o.y + o.height];
-  const seen = right <= page.viewportSize()!.width; // a phone's closed Cover runs off the screen (#211)
+  // a phone's closed Cover runs off the screen on both sides (#426)
+  const [seenLeft, seen] = [o.x >= 0, right <= page.viewportSize()!.width];
   const lines = async (box: Outline, across: 'x' | 'y', flip = false) => {
     const px = await pixels(page, box);
     const rows = across === 'y' ? px : px[0]!.map((_, i) => px.map((row) => row[i]!));
@@ -654,7 +612,7 @@ const boardSides = async (page: Page, o: Outline, spread = false) => {
   return {
     top: await lines({ x, y: o.y, width, height: IN }, 'y'),
     bottom: await lines({ x, y: bottom - IN, width, height: IN }, 'y', true),
-    left: await lines({ x: o.x, y, width: IN, height }, 'x'),
+    left: seenLeft ? await lines({ x: o.x, y, width: IN, height }, 'x') : [],
     right: seen ? await lines({ x: right - IN, y, width: IN, height }, 'x', true) : [],
     corners: seen ? [await corner(o.y), await corner(bottom - 6)] : [],
   };
@@ -713,15 +671,6 @@ const apart = (a: Sides, b: Sides) =>
     )
     .reduce((most, one) => (one.off > most.off ? one : most));
 
-/** Every Cover and Page one plain colour: a picture's own light and dark would hide the Board's look. */
-const PLAIN = [168, 150, 140] as const;
-const plainPictures = (page: Page) =>
-  page.route(/\/books\/placeholder-\w+\/[0-9a-f]+-(\d+)w?\.(webp|avif)$/, (route) => {
-    const slug = /placeholder-\w+/.exec(route.request().url())![0];
-    const { w, h } = stored(slug).pages[0]!;
-    const body = plainPng(400, Math.round((400 * h) / w), PLAIN);
-    return route.fulfill({ contentType: 'image/png', body });
-  });
 /** A Cover on the Shelf, scrolled to, once the Covers are up; its box on whole px across, as Chrome draws it. */
 const shelvedCover = async (page: Page, slug: string): Promise<Outline> => {
   await page.goto('/en');
@@ -732,12 +681,6 @@ const shelvedCover = async (page: Page, slug: string): Promise<Outline> => {
   const x = Math.round(cover.x);
   return { ...cover, x, width: Math.round(cover.x + cover.width) - x };
 };
-const closedCover = async (page: Page): Promise<Outline> =>
-  (await page
-    .locator('.book-closed picture, .book-still .face-cover')
-    .filter({ visible: true })
-    .first()
-    .boundingBox())!;
 /** What `read` finds on the Book as the curl draws it, then as its still image does. */
 const liveAndStill = async <T>(page: Page, read: () => Promise<T>) => {
   const live = await read();
@@ -749,9 +692,10 @@ const liveAndStill = async <T>(page: Page, read: () => Promise<T>) => {
   return [live, still] as const;
 };
 
-// #422, on plain Covers and Pages
+// #422, on plain Covers and Pages. A phone's closed Book has its sides off the screen (#426): on its side it shows whole
 for (const [size, path, slug] of [
   ['phone', one, 'placeholder-one'],
+  ['landscape', one, 'placeholder-one'],
   ['desktop', two, 'placeholder-two'],
 ] as const) {
   test(`the Board's raised edge is lit from the top left on the Shelf, the closed Book and the open one, and the still image matches the live Book, ${size} (#422)`, async ({
@@ -786,7 +730,7 @@ for (const [size, path, slug] of [
       width: (spread ? 2 * p.width + b : p.width) + b,
       height: p.height + 2 * b,
     };
-    const closed = await closedCover(page);
+    const closed = await closedBook(page);
     const both = <T>(read: () => Promise<T>) => liveAndStill(page, read);
     const check = async (at: string, outline: Outline, open: boolean) => {
       const [live, still] = await both(() => boardSides(page, outline, open && spread));
@@ -798,16 +742,19 @@ for (const [size, path, slug] of [
       return [live, still] as const;
     };
 
-    for (const sides of await check('closed', closed, false)) expectPlainSpine(sides, 'closed');
+    const shut = await check('closed', closed, false);
+    if (size === 'phone') expect(closed.x, 'the spine is off the screen').toBeLessThan(-9);
+    else for (const sides of shut) expectPlainSpine(sides, 'closed');
+    if (size === 'landscape') return context.close(); // open, its Board is thinner than what is read here
     if (spread) {
-      // a closed Book's empty side is the page's background, right up to the spine
-      const empty = { x: p.x - 40, y: p.y - b, width: 40, height: p.height + 2 * b };
+      // beside a closed Book is the page's background, right up to the spine
+      const empty = { ...closed, x: closed.x - 40, width: 40 };
       for (const drawn of await both(() => pixels(page, empty))) {
         const other = drawn.flat().filter((c) => c.some((v, ch) => Math.abs(v - drawn[0]![0]![ch]!) > 0.004));
         expect(other, 'left of the closed Book').toHaveLength(0);
       }
     }
-    const turns = steps(slug, spread ? 'spread' : 'page') - 1;
+    const turns = endStep(slug, spread ? 'spread' : 'page') - 1;
     for (let i = 1; i <= turns; i++) {
       await turn(page, i, turns);
       if (i > 1) continue;
@@ -852,6 +799,7 @@ const likeness = (a: number[][], b: number[][]) => {
 // #423, on plain Covers and Pages: placeholder-three's Cover has no spine band
 for (const [size, path, slug] of [
   ['phone', one, 'placeholder-one'],
+  ['landscape', one, 'placeholder-one'], // a phone on its side
   ['desktop', two, 'placeholder-two'],
   ['desktop', three, 'placeholder-three'],
 ] as const) {
@@ -915,15 +863,20 @@ for (const [size, path, slug] of [
     expectLook(await spineSide(shelved), 'on the Shelf', shelved.width);
 
     await open(page, path, sizes[size]);
-    const closed = await closedCover(page);
-    const [live, still] = await liveAndStill(page, () => spineSide(closed));
-    expectLook(live, 'closed', closed.width);
-    expectLook(still, 'closed, still', closed.width);
-    expectAlike(live, still, 'closed');
+    const closed = await closedBook(page);
+    if (size === 'phone')
+      // upright, the closed Book's band and Joint are past the screen's edge (#426)
+      expect(closed.x + Math.max(band, to) * closed.width, 'the spine band is off the screen').toBeLessThan(0);
+    else {
+      const [live, still] = await liveAndStill(page, () => spineSide(closed));
+      expectLook(live, 'closed', closed.width);
+      expectLook(still, 'closed, still', closed.width);
+      expectAlike(live, still, 'closed');
+    }
 
     // the open Book's Board over the Pages, either side of the spine: a line of it clear of the edge and the Pages' shadow
     const spread = size === 'desktop';
-    await turn(page, 1, steps(slug, spread ? 'spread' : 'page') - 1);
+    await turn(page, 1, endStep(slug, spread ? 'spread' : 'page') - 1);
     const p = await pageBox(page);
     const b = Math.floor(BOARD * p.width);
     const { w, h } = stored(slug).cover;
@@ -1062,11 +1015,7 @@ for (const dpr of [1, 2]) {
     await open(page, three, sizes.desktop);
     /** Columns (device px) right of the closed Cover's right edge, down its middle half, that are not the background. */
     const boardRightOfCover = async (at: string) => {
-      const c = (await page
-        .locator('.book-closed picture, .book-still .face-cover')
-        .filter({ visible: true })
-        .first()
-        .boundingBox())!;
+      const c = await closedBook(page);
       const px = await pixels(page, { x: c.x + c.width, y: c.y + c.height * 0.25, width: 8, height: c.height * 0.5 });
       const columns = px[0]!.map((_, x) => px.map((r) => r[x]!));
       expect
@@ -1090,7 +1039,7 @@ for (const dpr of [1, 2]) {
     await boardRightOfCover('after a Turn back');
     // animated: the Cover Turns as a stiff board, then lands as the left Board
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await next(page).click();
+    await openCover(page);
     await expect(counter(page)).toContainText('2 /');
     await expect(async () => {
       await expect(page.locator('.book-still')).toBeVisible(); // landed
@@ -1106,14 +1055,6 @@ for (const dpr of [1, 2]) {
   });
 }
 
-/** Clicks › to the `n`th of `m` Turns (the last one shows the End card) and waits until it is drawn. */
-const turn = async (page: Page, n: number, m: number) => {
-  await next(page).click();
-  if (n < m) await expect(counter(page)).toContainText(`${n + 1} /`);
-  else await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
-  await frames(page);
-};
-
 /** An area's mean colour, linear. */
 const mean = async (page: Page, box: { x: number; y: number; width: number; height: number }) => {
   const g = await grid(page, box, 4);
@@ -1126,6 +1067,15 @@ const near = (lin: number[], hex: string, off = 0.005) =>
     const want = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
     return lin[ch]! <= want * 1.01 + off && lin[ch]! >= want * 0.88 - off;
   });
+
+/** Turns to the `n`th of `m` Turns (the last one shows the End card) and waits until it is drawn: the Cover by a click on it, the rest by ›. */
+const turn = async (page: Page, n: number, m: number) => {
+  if (n === 1) await openCover(page);
+  else await next(page).click();
+  if (n < m) await expect(counter(page)).toContainText(`${n + 1} /`);
+  else await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+  await frames(page);
+};
 
 test('arrow keys Turn', async ({ page }) => {
   await open(page, one);
@@ -1140,10 +1090,10 @@ test('arrow keys Turn', async ({ page }) => {
 // before the Sheet lands even on a loaded runner.
 const beforeLanding = { timeout: 500 };
 
-test('the counter follows each click on ›, before the Sheet lands', async ({ page }) => {
+test('the counter follows the click on the Cover and each one on › and ‹, before the Sheet lands', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
-  await next(page).click();
+  await openCover(page);
   await expect(counter(page)).toContainText(stepAt(2, one), beforeLanding);
   await next(page).click();
   await expect(counter(page)).toContainText(stepAt(3, one), beforeLanding);
@@ -1172,7 +1122,7 @@ test('while a Sheet is in flight the still image under the canvas is hidden, fro
     };
     requestAnimationFrame(tick);
   });
-  await next(page).click();
+  await openCover(page);
   const seen = () => page.evaluate(() => (window as unknown as { seen: { counted: boolean; still: boolean }[] }).seen);
   // shown again once the Sheet lands, under the drawn canvas
   await expect.poll(async () => (await seen()).at(-1)).toEqual({ counted: true, still: true });
@@ -1218,14 +1168,16 @@ test('turning onto the End card shows it before the Sheet lands; closing the Boo
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   const last = endStep(one) - 1; // the last Spread
-  for (let n = 2; n <= last; n++) await next(page).click();
+  await openCover(page);
+  for (let n = 3; n <= last; n++) await next(page).click();
   await expect(counter(page)).toContainText(stepAt(last, one));
   await next(page).click();
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', beforeLanding);
   await next(page).click();
   await expect(next(page)).toBeDisabled(beforeLanding);
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true', beforeLanding);
-  await prev(page).click();
+  await expect(page.locator('.book-still')).toBeVisible({ timeout: 20_000 }); // landed
+  await openBackCover(page);
   await expect(next(page)).toBeEnabled(beforeLanding);
 });
 
@@ -1254,7 +1206,7 @@ for (const [name, path, viewport, past, size] of [
 test('a corner dragged over the Title rows is drawn there', async ({ page }) => {
   test.slow(); // an animated drag in CI's software WebGL: 22–27 s of the default 30 s
   await open(page, one);
-  await next(page).click(); // the Book open on a Spread: the right Page's corner Turns
+  await openCover(page); // the Book open on a Spread: the right Page's corner Turns
   await expect(counter(page)).toContainText(stepAt(2, one));
   const box = await pageBox(page);
   // the Title rows above the Spread
@@ -1281,7 +1233,7 @@ test('a click on the back link, over the canvas that covers the screen (#70), re
 
 test('reduced motion: a Turn is an instant change', async ({ page }) => {
   await open(page, one);
-  await next(page).click();
+  await openCover(page);
   await page.waitForTimeout(100);
   const clip = await pageBox(page); // the canvas covers the screen, the ‹ › row and its transitions too (#70)
   const a = await page.screenshot({ clip });
@@ -1294,7 +1246,7 @@ test('the language switcher changes only the text: the Book, its canvas and its 
   page,
 }) => {
   await open(page, one);
-  await next(page).click();
+  await openCover(page);
   await expect(counter(page)).toContainText(stepAt(2, one));
   // the Screen and the curl's canvas now; a switch that rebuilt them (a navigation, #188) would leave these behind
   const mark = () =>
@@ -1481,9 +1433,11 @@ for (const size of ['phone', 'desktop'] as const) {
     await prev(page).click();
     await expect(counter(page)).toContainText('1 /');
     await frames(page);
-    const c = (await page.locator('.book-still .face-cover').boundingBox())!;
+    const c = await closedBook(page);
     await page.screenshot({ path: `screenshots/landscape-closed-${size}.png` });
-    await page.screenshot({ path: `screenshots/landscape-closed-right-edge-${size}.png`, clip: edge(c.x + c.width) });
+    if (size === 'desktop')
+      // off a phone's screen (#426)
+      await page.screenshot({ path: `screenshots/landscape-closed-right-edge-${size}.png`, clip: edge(c.x + c.width) });
     await context.close();
   });
 }
@@ -1535,9 +1489,6 @@ const mirror = (g: number[], n = 24) =>
     const [px, ch] = [Math.floor(i / 3), i % 3];
     return g[3 * (Math.floor(px / n) * n + (n - 1 - (px % n))) + ch]!;
   });
-/** Resolves after the next two animation frames: one the viewer draws in, one after it. */
-const frames = (page: Page) =>
-  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const meanDiff = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]!), 0) / a.length;
 
 test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({
@@ -1545,7 +1496,8 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
 }) => {
   await open(page, two); // the Cover and an even number of Pages: the last Sheet has a front only
   const lastSpread = endStep(two) - 1;
-  for (let n = 2; n <= lastSpread; n++) await next(page).click();
+  await openCover(page);
+  for (let n = 3; n <= lastSpread; n++) await next(page).click();
   await expect(counter(page)).toContainText(stepAt(lastSpread, two));
   const right = await pageBox(page);
   const last = await grid(page, right); // the last Page, flat on the right
@@ -1603,12 +1555,42 @@ test('a Cover of another shape than its Pages (placeholder-three, #67): the Book
   await page.mouse.up();
 });
 
+/**
+ * The shadow left of the Cover while it Turns, on the bare background: read where the Book is on the picture, as it moves
+ * and shrinks while it opens (#426). `dark` enough, `even` from the Page's middle up, and as high as the Cover at the spine.
+ */
+const leftShadow = async (page: Page, cover: Outline) => {
+  const middle = Math.round(cover.y + cover.height / 2);
+  const row = (await pixels(page, { x: 0, y: middle, width: Math.round(cover.x + cover.width), height: 1 }))[0]!;
+  const bare = (
+    await pixels(page, { x: 2, y: Math.round(page.viewportSize()!.height / 4), width: 1, height: 1 })
+  )[0]![0]!;
+  /** How light the background is at a px, 1 with no shadow on it; null where it is not the background. */
+  const light = (c: number[]) => {
+    const [r, g, b] = c.map((v, ch) => v / bare[ch]!) as [number, number, number];
+    return Math.max(r, g, b) - Math.min(r, g, b) < 0.06 ? r : null;
+  };
+  const spine = row.findIndex((c) => light(c) === null); // the Cover starts there
+  const upwards = async (x: number) =>
+    (await pixels(page, { x, y: 0, width: 1, height: middle })).map((r) => light(r[0]!)).reverse();
+  if (spine < 40) return { dark: false, even: false, toTheTop: false };
+  const shade = await upwards(Math.round(spine - cover.width * 0.055));
+  const top = shade.findIndex((v, i) => i > 0 && v! - shade[i - 1]! > 0.05); // px above the middle
+  const coverTop = (await upwards(spine + 3)).findIndex((v) => v !== null);
+  return {
+    dark: shade[0]! < 0.8,
+    even: top > 0 && Math.abs(shade[top - 3]! - shade[0]!) < 0.03,
+    toTheTop: Math.abs(top - coverTop) <= 2,
+  };
+};
+
 // #206: the Cover held at points of a drag, for the PR's before/after of its shadow; on a desktop also the shadow's check
 for (const size of ['phone', 'desktop'] as const) {
   test(`Cover Turn frames: ${size}`, { tag: size === 'phone' ? '@screenshots' : [] }, async ({ page }) => {
     test.slow(); // a held drag in CI's software WebGL
     await open(page, size === 'phone' ? one : two, sizes[size]);
-    const box = await pageBox(page);
+    // a desktop's closed Cover lies in the middle (#426); a phone's runs off the screen, so its drag goes by the Page
+    const box = size === 'phone' ? await pageBox(page) : await closedBook(page);
     const y = box.y + box.height / 2;
     await page.mouse.move(box.x + box.width * 0.95, y);
     await page.mouse.down();
@@ -1622,55 +1604,44 @@ for (const size of ['phone', 'desktop'] as const) {
       await page.mouse.move(box.x + box.width * to, y, { steps: 3 });
       await frames(page);
       if (!process.env.CI) await page.screenshot({ path: `screenshots/cover-turn-${at}-${size}.png` });
-      if (size === 'desktop' && at === 'low') {
-        // the board's shadow on the empty left: as dark along the Board's top edge as across the Page's middle
-        const b = BOARD * box.width;
-        const strip = (y: number) => ({ x: box.x - box.width * 0.08, y, width: box.width * 0.05, height: b * 0.6 });
-        const shaded = async () => {
-          const [top, middle] = [(await mean(page, strip(box.y - b * 0.8)))[0]!, (await mean(page, strip(y)))[0]!];
-          return middle < 0.8 && Math.abs(top - middle) < 0.03; // in the shadow, as dark at the top
-        };
-        // the pose eases to the pointer: slowly in CI's software WebGL
-        await expect.poll(shaded, { timeout: 15_000 }).toBe(true);
-      }
+      // the board's shadow on the empty left: as dark along the Board's top edge as across the Page's middle. The pose
+      // eases to the pointer: slowly in CI's software WebGL
+      if (size === 'desktop' && at === 'low')
+        await expect
+          .poll(() => leftShadow(page, box), { timeout: 15_000 })
+          .toEqual({ dark: true, even: true, toTheTop: true });
     }
     await page.mouse.up();
   });
 }
 
-// #206: closing the Cover by drag ends on the closed Book, as a fresh visit shows it: no Page on the left
-test('a drag on the back of the Cover closes the Book: nothing on the left', async ({ page }) => {
+// #206: closing the Cover by drag ends on the closed Book, as a fresh visit shows it: no Page beside it
+test('a drag on the back of the Cover closes the Book as a fresh visit shows it: nothing beside it', async ({
+  page,
+}) => {
   test.slow(); // an animated drag in CI's software WebGL
   await open(page, two);
   const clip = await pageBox(page);
-  const left = { ...clip, x: clip.x - clip.width };
-  const closed = await grid(page, left);
+  const both = { ...clip, x: clip.x - clip.width, width: 2 * clip.width }; // where the open Spread lies
+  const closed = await grid(page, both);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await next(page).click();
+  await openCover(page);
   await expect(counter(page)).toContainText(stepAt(2, two));
-  await expect.poll(async () => meanDiff(await grid(page, left), closed), { timeout: 15_000 }).toBeGreaterThan(0.02); // the Cover lies there
+  await expect(page.locator('.book-still')).toBeVisible({ timeout: 20_000 }); // landed
+  expect(meanDiff(await grid(page, both), closed)).toBeGreaterThan(0.02);
   await drag(page, -0.5, 0.9);
   await expect(counter(page)).toContainText(stepAt(1, two), { timeout: 20_000 });
-  await expect.poll(async () => meanDiff(await grid(page, left), closed), { timeout: 15_000 }).toBeLessThan(0.005);
+  await expect.poll(async () => meanDiff(await grid(page, both), closed), { timeout: 15_000 }).toBeLessThan(0.005);
   await page.waitForTimeout(1000);
-  expect(meanDiff(await grid(page, left), closed)).toBeLessThan(0.005); // and stays so once the Sheet lands
+  expect(meanDiff(await grid(page, both), closed)).toBeLessThan(0.005); // and stays so once the Sheet lands
   await page.screenshot({ path: 'screenshots/cover-closed-by-drag-desktop.png' });
 });
 
 // #425: after the End card the Book closes on its real Back cover, printed on the back of the board the End card is on
-/** Where the closed Back cover lies, from the open Book's right Page: left of the spine, or on a phone where the closed Cover did. */
-const backBox = async (page: Page, path: string, view: 'spread' | 'page') => {
-  const p = await pageBox(page);
-  const board = Math.floor(BOARD * p.width);
-  const { w, h } = stored(path).backCover!;
-  const width = coverWidth(p.height, board, w / h, p.width);
-  const spine = view === 'spread' ? p.x : page.viewportSize()!.width - p.x;
-  return { x: spine - width, y: p.y - board, width, height: p.height + 2 * board };
-};
-/** The Back cover's stored picture on `grid`'s n×n grid, filling a box of `box`'s shape. */
-const storedBack = (page: Page, path: string, box: { width: number; height: number }, n = 24) =>
+/** The Back cover's stored picture on `grid`'s n×n grid, filling `box`: the `part` of it that is on the screen. */
+const storedBack = (page: Page, path: string, box: Outline, part: Outline, n = 24) =>
   page.evaluate(
-    async ([url, aspect, n]) => {
+    async ([url, aspect, from, share, n]) => {
       const img = new Image();
       img.src = url;
       await img.decode();
@@ -1678,14 +1649,21 @@ const storedBack = (page: Page, path: string, box: { width: number; height: numb
         Math.min(img.naturalWidth, img.naturalHeight * aspect),
         Math.min(img.naturalHeight, img.naturalWidth / aspect),
       ];
-      const [x, y] = [(img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2];
+      const [x, y] = [(img.naturalWidth - w) / 2 + w * from, (img.naturalHeight - h) / 2];
+      const wide = w * share;
       const c = new OffscreenCanvas(n, n).getContext('2d')!;
       c.imageSmoothingQuality = 'high';
-      c.drawImage(img, x + w * 0.05, y + h * 0.05, w * 0.9, h * 0.9, 0, 0, n, n);
+      c.drawImage(img, x + wide * 0.05, y + h * 0.05, wide * 0.9, h * 0.9, 0, 0, n, n);
       const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
       return Array.from(c.getImageData(0, 0, n, n).data, lin).filter((_, i) => i % 4 !== 3);
     },
-    [stored(path).backCover!.variants.toSorted((a, b) => b.w - a.w)[0]!.webp, box.width / box.height, n] as const,
+    [
+      stored(path).backCover!.variants.toSorted((a, b) => b.w - a.w)[0]!.webp,
+      box.width / box.height,
+      (part.x - box.x) / box.width,
+      part.width / box.width,
+      n,
+    ] as const,
   );
 
 for (const [name, path, viewport, view] of [
@@ -1698,19 +1676,28 @@ for (const [name, path, viewport, view] of [
     page,
   }) => {
     await open(page, path, viewport);
-    const box = await backBox(page, path, view);
-    const right = await pageBox(page);
-    const beside = { ...right, x: right.x - right.width };
-    const empty = view === 'spread' ? await grid(page, beside) : []; // left of the closed Cover
+    const { large } = await closedPlaces(page, path, 'backCover', view);
+    const box = visible(page, large);
+    // left and right of the closed Book, clear of the Cover too, whose width differs a little
+    const cover = await closedBook(page);
+    const [from, to] = [Math.min(cover.x, large.x) - 8, Math.max(cover.x + cover.width, large.x + large.width) + 8];
+    const beside = [
+      { ...large, x: 0, width: from },
+      { ...large, x: to, width: viewport.width - to },
+    ].filter((side) => side.width > 0); // none on a phone
+    expect(beside).toHaveLength(view === 'spread' ? 2 : 0);
+    const besides = () => Promise.all(beside.map((side) => grid(page, side)));
+    const empty = await besides();
     const turns = endStep(path, view) - 1;
     for (let i = 1; i <= turns; i++) await turn(page, i, turns);
-    await next(page).dispatchEvent('click');
+    await next(page).click();
     await expect(counter(page)).toContainText(stepAt(turns + 2, path, view));
-    const picture = await storedBack(page, path, box);
+    expect(await closedBook(page)).toEqual(large);
+    const picture = await storedBack(page, path, large, box);
     await expect.poll(async () => meanDiff(await grid(page, box), picture)).toBeLessThan(0.03);
     // the spine is on the right: the picture mirrored is another one
     expect(meanDiff(await grid(page, box), mirror(picture))).toBeGreaterThan(0.03);
-    if (view === 'spread') expect(meanDiff(await grid(page, right), empty)).toBeLessThan(0.005);
+    for (const [i, side] of (await besides()).entries()) expect(meanDiff(side, empty[i]!)).toBeLessThan(0.005);
     if (!process.env.CI)
       await page.screenshot({
         path: `screenshots/back-cover-${path.split('/').at(-1)}-${view === 'spread' ? 'desktop' : 'phone'}.png`,
@@ -1726,7 +1713,7 @@ for (const [name, path, viewport, view] of [
     page,
   }) => {
     await open(page, path, viewport);
-    const box = await backBox(page, path, view);
+    const box = visible(page, (await closedPlaces(page, path, 'backCover', view)).large);
     const p = await pageBox(page);
     const end = endStep(path, view);
     for (let i = 1; i < end; i++) await turn(page, i, end - 1);
@@ -1746,7 +1733,8 @@ for (const [name, path, viewport, view] of [
     const [outer, spine] = [p.x + p.width * 0.95, p.x];
     const [backOuter, backSpine] = [box.x + box.width * 0.05, box.x + box.width];
     const ways: Record<string, [close: () => Promise<unknown>, open: () => Promise<unknown>]> = {
-      buttons: [() => next(page).dispatchEvent('click'), () => prev(page).dispatchEvent('click')],
+      // the closed Book covers ‹ on a desktop: it shows, and works, under a keyboard's focus (#426)
+      buttons: [() => next(page).click(), () => (view === 'spread' ? prev(page).press('Enter') : prev(page).click())],
       keys: [() => page.keyboard.press('ArrowRight'), () => page.keyboard.press('ArrowLeft')],
       tap: [() => page.mouse.click(outer, y), () => page.mouse.click(backOuter, y)],
       drag: [
@@ -1790,7 +1778,7 @@ test("the End card's button works on the open Book, and no key or press reaches 
     button.y + button.height / 2,
   ] as const);
   expect(under).toBe(false);
-  await prev(page).click();
+  await openBackCover(page);
   await copy.click({ trial: true }); // open again, it works again
   await expect(mail).toBeVisible();
 });
