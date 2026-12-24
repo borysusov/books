@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ownerLocale } from '../i18n/routing';
 import { literata, loadLiterata } from '../literata';
+import { useEarlyPress } from './useEarlyPress';
 
 /**
  * ⓘ and the Book info it opens in the middle of the Screen, over a veil in the site's colour: the printed Title (in the Book language, ADR-0005), the Translated
@@ -28,6 +29,7 @@ export function BookInfo({
   const latest = useLatestText();
   const [open, setOpen] = useState(false);
   const [fontIn, setFontIn] = useState(false);
+  const trigger = useEarlyPress();
   const { slug, language } = book;
   const description = localizeElement(book.description, content, language);
   if (!description && !edit) return null;
@@ -41,6 +43,7 @@ export function BookInfo({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogTrigger
+        ref={trigger}
         // a head start: before the click, on a touch too
         onPointerEnter={() => loadLiterata(text)}
         render={<Button variant="ghost" size="icon" className={`relative ${className ?? ''}`} />}
