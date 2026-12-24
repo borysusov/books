@@ -324,3 +324,36 @@ test('a step made just after a queued Switch has started is measured from the co
   expect(back.at(-1)).toBe(0);
   expect([c.index, c.shown]).toEqual([1, 1]);
 });
+
+test('a request for the Book the cube is turning to drops the step waiting behind it (#432)', () => {
+  const twoSteps = () => {
+    const c = make(4);
+    c.step(1, BOX);
+    c.step(1, BOX);
+    frames(c, 3);
+    return c;
+  };
+  let c = twoSteps();
+  c.request(1, BOX);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: 1, settled: false }); // the same Switch goes on
+  until(c, () => !c.moving);
+  c.ready();
+  frames(c, 60);
+  expect(c.switching).toBeNull();
+  expect([c.index, c.shown]).toEqual([1, 1]);
+
+  // any other Book: the last one asked for is where it ends
+  for (const to of [0, 2, 3]) {
+    c = twoSteps();
+    c.request(to, BOX);
+    until(c, () => !c.moving);
+    expect([c.index, c.shown]).toEqual([to, to]);
+  }
+
+  // a further step still waits its turn, counted from that Book
+  c = twoSteps();
+  c.request(1, BOX);
+  c.step(1, BOX);
+  until(c, () => !c.moving);
+  expect([c.index, c.shown]).toEqual([2, 2]);
+});
