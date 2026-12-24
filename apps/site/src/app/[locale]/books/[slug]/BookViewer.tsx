@@ -250,8 +250,6 @@ type Props = {
   wish: Wish;
   /** A Sheet starts to move. */
   onTurn(): void;
-  /** Shown over the Book, in its place (the Switch's cube). */
-  children?: ReactNode;
   /** The Book in `box` at its remembered position, as a still image (BookStill). */
   face(box: Box): ReactNode;
 };
@@ -468,7 +466,6 @@ export function BookViewer({
   onVerticalDrag,
   wish,
   onTurn,
-  children,
   face,
 }: Props) {
   const t = useTranslations('Book');
@@ -522,11 +519,6 @@ export function BookViewer({
       delete el.dataset.large;
     };
   }, [shut, pagesShown, aspect, coverAspect, backAspect, spread]);
-  // the cube starts from the size the closed Book has: 0 for one a Switch has just brought, whose viewer is not up yet
-  const [brought] = useState(switching);
-  useLayoutEffect(() => {
-    if (switching) stage.current?.style.setProperty('--grown-from', String(curl.current?.grown() ?? (brought ? 0 : 1)));
-  }, [switching, brought]);
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
   // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
   const openCover = useRef(false);
@@ -681,7 +673,6 @@ export function BookViewer({
           end={<EndCard hidden={!atEnd} drawn={drawn} {...end} />}
         />
       )}
-      {children}
       <div className="book-turns">
         <Button
           variant="ghost"
