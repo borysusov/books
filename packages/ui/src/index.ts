@@ -3,4 +3,4 @@ export * from '#components/button';
 export * from '#components/button-group';
 export * from '#components/dialog';
 export * from '#components/dropdown-menu';
-export { CheckIcon, CopyIcon, InfoIcon } from 'lucide-react';
+export { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, InfoIcon } from 'lucide-react';

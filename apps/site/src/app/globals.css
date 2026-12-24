@@ -708,12 +708,6 @@
     align-items: center;
   }
 
-  /* the ‹ › glyphs (ⓘ is an icon: no system font has the glyph, and the browser searched them all for it, #157) */
-  .book-screen .glyph {
-    font-size: 1.5rem;
-    line-height: 1;
-  }
-
   .book-titles {
     display: grid;
     gap: 0.125rem;

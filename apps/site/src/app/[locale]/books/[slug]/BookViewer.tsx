@@ -4,7 +4,16 @@ import { EditableText, type SaveInput } from '@books/editor';
 import { localizeElement, type PageImage } from '@books/books';
 import { coverWidth, fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
-import { Button, ButtonGroup, ButtonGroupSeparator, ButtonLink, CheckIcon, CopyIcon } from '@books/ui';
+import {
+  Button,
+  ButtonGroup,
+  ButtonGroupSeparator,
+  ButtonLink,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+} from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   createElement,
@@ -515,9 +524,7 @@ export function BookViewer({
           focusableWhenDisabled
           onClick={() => curl.current?.prev()}
         >
-          <span aria-hidden className="glyph">
-            ‹
-          </span>
+          <ChevronLeftIcon aria-hidden className="size-6" />
         </Button>
         <p className="book-counter secondary" aria-live="polite">
           {/* from the first frame on a remembered position, under its still image (the Opening, #157) */}
@@ -541,9 +548,7 @@ export function BookViewer({
           focusableWhenDisabled
           onClick={() => curl.current?.next()}
         >
-          <span aria-hidden className="glyph">
-            ›
-          </span>
+          <ChevronRightIcon aria-hidden className="size-6" />
         </Button>
       </div>
     </div>
