@@ -103,22 +103,33 @@
   }
 
   /*
-   * One window tall, never scrolls: the site title and intro, the Shelf in all the room left, the Podcasts link, the © line at the bottom.
+   * One window tall: the site title and intro, the Shelf in all the room left, the Podcasts link, the © line at the bottom.
+   * It scrolls only where a Cover would be too small to use (`--least`, #439): a page zoomed to 400%, or very large text.
    * The title starts below the language switcher's row; the intro sits close under it and wraps to a readable width.
    */
   .home {
+    --least: 64px; /* a Cover's height; a phone on its side has ~80 px and must not scroll */
+    --shelf-row: minmax(calc(var(--least) + 4.5rem), 1fr); /* with its Title and the Shelf's padding */
+    position: relative; /* the language switcher scrolls with the rest */
     height: 100dvh;
-    overflow: hidden;
+    overflow: hidden auto;
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto var(--shelf-row) auto auto;
     gap: 0.5rem;
     padding-top: max(3.5rem, env(safe-area-inset-top) + 2.5rem);
     text-align: center;
   }
 
+  /* lower than a phone on its side */
+  @media (max-height: 359.98px) {
+    .home {
+      --least: 120px;
+    }
+  }
+
   /* with the Podcasts link hidden its row goes too, so its gap does not stay above the © line */
   .home:not(:has(> .podcasts)) {
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto var(--shelf-row) auto;
   }
 
   .home > p {
@@ -205,7 +216,7 @@
 
   /*
    * Edit mode: one strip across the top of both edit Screens, the first row of their grid, as wide as the window
-   * (neither Screen scrolls). Left: the back control, "Edit mode" and the save status; right, pinned to the edge, the
+   * (neither Screen scrolls at a usual size). Left: the back control, "Edit mode" and the save status; right, pinned to the edge, the
    * rest. A status of another length changes only the gap between the two; labels too long for one row wrap it. No line
    * under it; the button row keeps 0.25rem off its top and bottom, as the public Book screen's top bar (#293).
    */
@@ -244,7 +255,7 @@
 
   /* the edit home screen: the strip is its first row and the site title starts below it */
   .home:has(> .edit-bar) {
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto var(--shelf-row) auto auto;
     padding-top: env(safe-area-inset-top);
   }
 
@@ -353,7 +364,7 @@
    * `sizes` in Shelf.tsx follows these widths.
    */
   .shelf {
-    --tall: min(60dvh, 100cqh - 2.75rem);
+    --tall: max(var(--least), min(60dvh, 100cqh - 2.75rem));
     container-type: size;
     grid-row: 3; /* the room left, also without a site title or intro */
     display: grid;
@@ -1408,6 +1419,63 @@
 @media (width < 40rem), (max-height: 499.98px) {
   .book-bar button:has(> .language-code) {
     padding-inline: 12px;
+  }
+}
+
+/*
+ * The End card in a window so low that the Page's own size leaves its text too small to read (a laptop zoomed to 250% or
+ * more, #439): it fills the Book's box over the row, its text at the Visitor's size, and scrolls. Unlayered, to beat the
+ * components' utilities; `!important` beats the place the curl gives it inline.
+ */
+@media (max-height: 359.98px) {
+  .book-screen:not([data-edit]) {
+    .book-view > div:has(> .end-card[aria-hidden='false']) {
+      inset: 0 !important;
+      z-index: 2 !important; /* over the canvas, which draws the Board at the Page's size */
+      width: auto !important;
+      height: auto !important;
+    }
+
+    .end-card[aria-hidden='false'] {
+      .end-cover {
+        align-content: start;
+        gap: 0.5rem;
+        width: 100%;
+        height: 100cqh;
+        padding: 0.75rem 1rem 1rem 1.75rem;
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y pinch-zoom; /* a finger scrolls the text; it neither Turns nor Switches (scrollsText) */
+        background: linear-gradient(to right, var(--end-spine) 0.75rem, transparent 0.75rem), var(--end-board);
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      .end-cover h2 {
+        font-size: 1.25rem;
+      }
+
+      .end-cover p {
+        font-size: 0.9375rem;
+      }
+
+      .end-write {
+        --write-size: 1rem;
+      }
+
+      .end-line {
+        font-size: 0.875rem;
+      }
+
+      .end-copy {
+        width: 44px;
+      }
+
+      .end-copy svg {
+        width: 20px;
+        height: 20px;
+      }
+    }
   }
 }
 
