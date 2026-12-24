@@ -256,6 +256,17 @@ export class TurnController {
     return was;
   }
 
+  /**
+   * The Board in flight that a press catches wherever it lands (#456): one that falls back, as the hand that let it go
+   * may take it again, and any where there is no Sheet `j` to Turn. One on its way over leaves the press to the next Page.
+   */
+  private boardToCatch(j: number): Turn | undefined {
+    const none = j < 0 || j >= this.stage.nSheets;
+    return this.turns.find(
+      (t) => this.isBoard(t.sheet) && (none || (t.target !== null && t.target === (t.dir === 1 ? 'flat' : 'turned'))),
+    );
+  }
+
   /** Held by its roll's edge: a paper Page coming back where one Page is shown. A board has no roll. */
   private rolls(t: Turn): boolean {
     return t.scale === 2 && !this.isBoard(t.sheet);
@@ -325,7 +336,7 @@ export class TurnController {
     const frozen = this.turns.find((t) => t.target === null);
     const j = forward ? this.firstRight() : this.lastLeft();
     const dir = forward ? 1 : -1;
-    const existing = frozen ?? this.turns.find((t) => t.sheet === j);
+    const existing = frozen ?? this.boardToCatch(j) ?? this.turns.find((t) => t.sheet === j);
     if (cx < EDGE_PX) {
       // leave the left screen edge to the system back swipe
     } else if (existing) {
