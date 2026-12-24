@@ -19,6 +19,7 @@ const withFilesUrl = (b: Book): Book => ({
   cover: atFiles(b.cover),
   pages: b.pages.map(atFiles),
   ...(b.pastedown && { pastedown: atFiles(b.pastedown) }),
+  ...(b.backCover && { backCover: atFiles(b.backCover) }),
 });
 
 /** The Books on the Shelf; Publish refreshes them with `updateTag('published')`. */

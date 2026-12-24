@@ -86,8 +86,8 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
 
 /**
  * Fill a store (`openStore`: a folder or `r2`) from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first
- * Page file being the Cover, + `pastedown.*`) and the optional `<originals>/site.json` (`siteJsonSchema`): web copies of
- * the Cover, the Preview Pages and the Pastedown into `<store>/public`, and the Draft and the published manifest into
+ * Page file being the Cover, + `pastedown.*` and `back-cover.*`) and the optional `<originals>/site.json` (`siteJsonSchema`): web copies of
+ * the Cover, the Preview Pages, the Pastedown and the Back cover into `<store>/public`, and the Draft and the published manifest into
  * `<store>/content`, each merged with the text already there (`withStoreText`).
  * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
  * with no folder stops the seed before anything is written. A thin line of another colour along an edge of a Page, the
@@ -141,11 +141,14 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     const pages = [];
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries())
       pages.push(await image(await read(f), `p${n + 1}`, `Page ${n + 1}`));
-    const pastedownFile = (await visible(dir, false)).find((f) => f.startsWith('pastedown.'));
-    if (!pastedownFile)
-      console.warn(`warning: ${details.slug} has no Pastedown, so its End card is plain: import its Print PDF again`);
-    const pastedown =
-      pastedownFile && (await image(await readFile(join(dir, pastedownFile)), 'pastedown', 'Pastedown'));
+    /** The image beside the Pages folder (`<id>.*`); without one, a warning that says what the Book then lacks. */
+    const beside = async (id: string, name: string, lacks: string) => {
+      const file = (await visible(dir, false)).find((f) => f.startsWith(`${id}.`));
+      if (file) return image(await readFile(join(dir, file)), id, name);
+      console.warn(`warning: ${details.slug} has no ${name}, so ${lacks}: import its Print PDF again`);
+    };
+    const pastedown = await beside('pastedown', 'Pastedown', 'its End card is plain');
+    const backCover = await beside('back-cover', 'Back cover', 'it does not close at the end');
     const original = await read(coverFile);
     // Tone and spine band as the tinted Cover shows them: found on the Original, then multiplied by the tint.
     const main = await mainColour(original);
@@ -158,6 +161,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       cover: await image(original, 'cover', 'Cover', true),
       pages,
       ...(pastedown && { pastedown }),
+      ...(backCover && { backCover }),
       updatedAt,
       tone,
       ...(spine && { spine }),

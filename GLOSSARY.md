@@ -39,11 +39,11 @@ The width and height of a Book's Pages as printed; Books differ in it, and the s
 _Avoid_: format, aspect, trim
 
 **Back cover**:
-The back of a Book; it is the last Page and never part of the Preview.
+The back of a Book, printed on its last Page. It is not part of the Preview, but it is public: a Visitor who Turns past the End card sees the Book closed on it.
 _Avoid_: rear cover, back page
 
 **Board**:
-The hard cover of a Book as the site draws it: it shows as a thin edge around every Page and the End card, and the Cover is its front.
+The hard cover of a Book as the site draws it: it shows as a thin edge around every Page and the End card; the Cover is its front, and the Back cover its back.
 _Avoid_: frame, border
 
 **Print PDF**:
@@ -55,11 +55,11 @@ An image from a Book on its own, without the text set over it on the Page.
 _Avoid_: graphic, artwork, picture
 
 **Original**:
-The full-resolution, private copy of a Page or Illustration; only web copies of the Cover, the Preview and the Pastedown are ever public.
+The full-resolution, private copy of a Page or Illustration; only web copies of the Cover, the Preview, the Pastedown and the Back cover are ever public.
 _Avoid_: master, source, full-res
 
 **Web copy**:
-A resized, public image of a Cover or Preview Page, made from its Original and safe for any Visitor to load.
+A resized, public image of a Cover, a Preview Page, a Pastedown or a Back cover, made from its Original and safe for any Visitor to load.
 _Avoid_: thumbnail, derivative, asset
 
 **Paper tint**:
@@ -143,7 +143,7 @@ The opening pages of a Book that any visitor can turn through; the pages after i
 _Avoid_: sample, demo, free pages
 
 **End card**:
-What a Visitor reaches after the last Preview Page: a short note on how the Books were made and an invitation to get in touch now, and to buy later. It is not a Page: it looks like the inside of the printed Book's hard cover, its Pastedown.
+What a Visitor reaches after the last Preview Page: a short note on how the Books were made and an invitation to get in touch now, and to buy later. It is not a Page: it is the inside of the printed Book's hard cover, its Pastedown, with the Back cover on its other side.
 _Avoid_: paywall, outro, end screen
 
 **Pastedown**:

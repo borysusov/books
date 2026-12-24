@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 
 type Size = { w: number; h: number };
-type StoredBook = { slug: string; tone: string; spine?: { colour: string }; cover: Size; pages: Size[] };
+type StoredBook = {
+  slug: string;
+  tone: string;
+  spine?: { colour: string };
+  cover: Size;
+  pages: Size[];
+  backCover?: Size & { variants: { webp: string; w: number }[] };
+};
 
 /** A Book, by its slug or its path, as the web server's store holds it (`E2E_STORE`: the placeholder Books, or on `pnpm e2e:real` the real ones). */
 export const stored = (book: string) =>
@@ -13,13 +20,16 @@ export const stored = (book: string) =>
 type View = 'spread' | 'page';
 
 /**
- * How many steps a Book's counter counts, from its Preview length, so a longer Preview needs no test edit (#364): the
- * Cover, its Spreads (its Pages on a phone) and the End card.
+ * The step of a Book's End card, from its Preview length, so a longer Preview needs no test edit (#364): it comes after
+ * the Cover and its Spreads (its Pages on a phone).
  */
-export const steps = (book: string, view: View = 'spread') => {
+export const endStep = (book: string, view: View = 'spread') => {
   const pages = stored(book).pages.length;
   return 1 + (view === 'spread' ? Math.ceil(pages / 2) : pages) + 1;
 };
+
+/** How many steps a Book's counter counts: to the End card, and the closed Back cover after it (#425). */
+export const steps = (book: string, view?: View) => endStep(book, view) + (stored(book).backCover ? 1 : 0);
 
 /** The counter's text at step `n`, such as "2 / 6". */
 export const stepAt = (n: number, book: string, view?: View) => `${n} / ${steps(book, view)}`;
