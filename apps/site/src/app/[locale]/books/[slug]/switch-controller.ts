@@ -23,7 +23,8 @@ const empty = (b: Box) => !(b.w > 0 && b.h > 0);
  * Endless (#406): after the last Book comes the first, and before the first the last. With one Book the cube bounces.
  *
  * One Switch at a time: while the cube turns, a request for either of its Books turns it there from where it is, a step
- * only when that is the way it goes; any other request waits for the cube to settle, and only the last one is kept.
+ * only when that is the way it goes; any other request waits for the cube to settle, and only the last one is kept. A
+ * request for the Book it already turns to drops the one waiting (#432).
  */
 export class SwitchController {
   index: number;
@@ -78,9 +79,13 @@ export class SwitchController {
     this.dragOwner = null;
   }
 
-  /** Switch to Book `to` (a Book dot), turning the way it lies on the Shelf. `box`: the Book's, as measured now. */
+  /**
+   * Switch to Book `to` (a Book dot), turning the way it lies on the Shelf. `box`: the Book's, as measured now.
+   * The Book the controller is on or heading to: nothing new to turn, and no waiting request may take it further (#432).
+   */
   request(to: number, box: Box) {
-    if (to !== this.index) this.go(to, null, box);
+    if (to === this.index) this.pending = null;
+    else this.go(to, null, box);
   }
 
   /**
