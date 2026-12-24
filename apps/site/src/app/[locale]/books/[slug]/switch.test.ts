@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring } from './switch';
+import { describe, expect, test } from 'vitest';
+import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, cubeFaces } from './switch';
 import { wheelGesture } from '@books/page-curl/wheel';
 import recordings from './wheel-recordings.json';
 
@@ -144,4 +144,40 @@ test.each([
   const w = wheelGesture();
   const steps = recordings[name].map(([t, dy]) => wheelSwitch(w, 0, dy!, t!));
   expect(steps.filter((s) => s !== 0)).toEqual(expected);
+});
+
+describe('cubeFaces', () => {
+  const large = { x: 600, y: 300, h: 800 };
+  const open = { x: 600, y: 320, h: 500 };
+  const scale = (t: string | null) => Number(/scale\(([\d.]+)\)/.exec(t!)![1]);
+
+  test('at rest the face in front has no transform, and the other does not show', () => {
+    for (const dir of [1, -1] as const) {
+      expect(cubeFaces(0, dir, large, open)).toEqual({ from: 'none', to: null });
+      expect(cubeFaces(dir, dir, large, open)).toEqual({ from: null, to: 'none' });
+    }
+  });
+
+  test('a face shows only while it is turned to the camera, past the end of the turn too', () => {
+    const shown = (turn: number) => Object.values(cubeFaces(turn, 1, large, large)).map((t) => t !== null);
+    expect(shown(0.05)).toEqual([true, false]);
+    expect(shown(0.5)).toEqual([true, true]);
+    expect(shown(0.95)).toEqual([false, true]);
+    expect(shown(1.05)).toEqual([false, true]);
+    expect(shown(-0.05)).toEqual([true, false]);
+  });
+
+  test('between two closed Books nothing changes its size or place', () => {
+    for (const turn of [0.2, 0.5, 0.8]) {
+      const { from, to } = cubeFaces(turn, 1, large, large);
+      for (const t of [from, to]) if (t) expect(t).toMatch(/^translate\(600px, 300px\) .* scale\(1\) /);
+    }
+  });
+
+  test('from a closed Book to an open one both go from the one size to the other as the cube turns', () => {
+    const { from, to } = cubeFaces(0.5, 1, large, open);
+    expect(from).toMatch(/^translate\(600px, 310px\)/);
+    expect(scale(from)).toBeCloseTo(650 / 800);
+    expect(scale(to)).toBeCloseTo(650 / 500);
+  });
 });
