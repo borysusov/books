@@ -167,11 +167,12 @@ export class PageTextures {
 
   /**
    * Swap in a larger copy where the Page grew past the one shown, keeping the shown one until it is in;
-   * never a smaller one. Resolves true when a Page changed.
+   * never a smaller one; only the Pages `which` picks. Resolves true when a Page changed.
    */
-  async upgrade(longCss: number): Promise<boolean> {
+  async upgrade(longCss: number, which: (i: number) => boolean = () => true): Promise<boolean> {
     if (this.loading) return false; // the viewer lays out, and so upgrades, again once `load` is done
     const ups = this.sources.flatMap((v, i) => {
+      if (!which(i)) return [];
       const c = this.pick(v, longCss);
       return long(c) > long(this.chosen[i]!) ? [{ i, c, was: this.chosen[i]! }] : [];
     });
@@ -258,6 +259,15 @@ export class PageTextures {
     tex.magFilter = LinearFilter;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     return tex;
+  }
+
+  /** Frees every texture but those of the Pages `which` picks. */
+  keep(which: (i: number) => boolean): void {
+    for (const [i, { tex }] of this.cache) {
+      if (which(i)) continue;
+      drop(tex);
+      this.cache.delete(i);
+    }
   }
 
   dispose(): void {
