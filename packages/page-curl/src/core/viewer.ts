@@ -4,13 +4,18 @@ import {
   AddEquation,
   Color,
   CustomBlending,
+  DataTexture,
   DoubleSide,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   NormalBlending,
   NoToneMapping,
   OneFactor,
   PerspectiveCamera,
   PlaneGeometry,
+  RGFormat,
+  RepeatWrapping,
   Scene,
   ShaderMaterial,
   SrcAlphaFactor,
@@ -22,6 +27,7 @@ import {
 } from 'three';
 import { DEFAULTS, type Params } from './config';
 import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage, spineAt } from './frame';
+import { edgeImage, linenTile, toneBytes } from './look';
 import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
@@ -84,13 +90,71 @@ const uniforms = () => ({
   uCorner: { value: new Vector2() },
   uRect: { value: new Vector3() },
   uCoverW: { value: 1 },
+  uInsideW: { value: 1 },
   uBackBoard: { value: 0 },
+  uPx: { value: 1 },
+  uEdge: { value: null as Texture | null },
+  uLinen: { value: null as Texture | null },
   uSpine: { value: 0 },
   uFrame: { value: 0 },
   uPageX: { value: 0 },
   uFade: { value: 1 },
 });
 type U = ReturnType<typeof uniforms>;
+
+/** The look's pictures as texture bytes, by density. */
+const lookBytes = new Map<number, Record<'edge' | 'linen', { size: number; bytes: Uint8Array }>>();
+/** The screen's density, 1 to 3 as the CSS images' (globals.css). */
+const lookScale = () => Math.min(Math.max(Math.ceil(globalThis.devicePixelRatio || 1), 1), 3);
+function drawLook(scale: number) {
+  const known = lookBytes.get(scale);
+  if (known) return known;
+  const packed = ({ size, tones }: { size: number; tones: Float32Array }) => {
+    const bytes = new Uint8Array(2 * tones.length);
+    tones.forEach((tone, i) => bytes.set(toneBytes(tone), 2 * i));
+    return { size, bytes };
+  };
+  const made = { edge: packed(edgeImage(scale)), linen: packed(linenTile(scale)) };
+  lookBytes.set(scale, made);
+  return made;
+}
+// as this code comes in, not in `prime`: a first visit's tap may be waiting for that, and goes on in the middle of it
+// when it takes long (the Shelf's `HOLD`), where the Opening then stops (#423)
+if (typeof window !== 'undefined') drawLook(lookScale());
+
+type LookTextures = { scale: number; edge: DataTexture; linen: DataTexture };
+/** Each renderer's pictures of the look (`lookTextures`): made as its shaders are, not at a Book's first draw. */
+const looks = new WeakMap<WebGLRenderer, LookTextures>();
+function toneTexture({ size, bytes }: { size: number; bytes: Uint8Array }): DataTexture {
+  const t = new DataTexture(bytes, size, size, RGFormat);
+  t.magFilter = t.minFilter = LinearFilter; // no mip levels: the edge is only ever drawn at about its own size
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+/** The Board's raised edge and the spine band's linen at the screen's density, so they land as the CSS's do. */
+function lookTextures(r: WebGLRenderer): LookTextures {
+  const scale = lookScale();
+  const known = looks.get(r);
+  if (known?.scale === scale) return known;
+  known?.edge.dispose(); // the page was zoomed, or moved to another screen
+  known?.linen.dispose();
+  const drawn = drawLook(scale);
+  const linen = toneTexture(drawn.linen);
+  linen.wrapS = linen.wrapT = RepeatWrapping;
+  // the Cover Turns on edge: its threads get closer than the screen's px, and would flicker
+  linen.minFilter = LinearMipmapLinearFilter;
+  linen.generateMipmaps = true;
+  linen.anisotropy = 8;
+  const made = { scale, edge: toneTexture(drawn.edge), linen };
+  looks.set(r, made);
+  return made;
+}
+function setLook(u: U, r: WebGLRenderer): void {
+  const { edge, linen } = lookTextures(r);
+  u.uEdge.value = edge;
+  u.uLinen.value = linen;
+}
 
 const underMesh = () =>
   new Mesh(
@@ -188,7 +252,9 @@ async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
 function prime(r: WebGLRenderer): Promise<void> {
   const known = primed.get(r);
   if (known) return known;
-  const scene = new Scene().add(underMesh(), sheetMesh(new PlaneGeometry(1, 1)));
+  const meshes = [underMesh(), sheetMesh(new PlaneGeometry(1, 1))];
+  for (const m of meshes) setLook(m.material.uniforms as unknown as U, r);
+  const scene = new Scene().add(...meshes);
   const camera = new PerspectiveCamera();
   camera.position.z = 1;
   let late = false; // past the cap a Book may be on this canvas, which the draw below would wipe
@@ -283,6 +349,7 @@ export class Viewer {
     coverW: 1,
     corner: [0, 0] as [number, number],
     spine: 0,
+    px: 1,
     coverPx: [0, 0] as [number, number],
     backW: 1,
     backPx: [0, 0] as [number, number],
@@ -652,6 +719,7 @@ export class Viewer {
     v.backW = K;
     v.corner = [COVER_CORNERS[0] / pageCssW, COVER_CORNERS[1] / pageCssW];
     v.spine = COVER_SPINE / pageCssW;
+    v.px = 1 / pageCssW;
     this.stage.pageH = H;
     this.stage.board = B;
     this.stage.coverW = C;
@@ -725,8 +793,11 @@ export class Viewer {
     const turningBack = !!t && this.ctrl.isBack(t.sheet); // for its shadow
     u.uRect.value.set(1 + B, -B, H + B);
     u.uCoverW.value = back || turningBack ? backW : C;
+    u.uInsideW.value = C;
     u.uBackBoard.value = back || turningBack ? 1 : 0;
     u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
+    u.uPx.value = this.view.px;
+    setLook(u, this.renderer);
     u.uSpine.value = cover ? this.view.spine : 0;
     u.uBoard.value.copy(this.boardColour);
     u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);

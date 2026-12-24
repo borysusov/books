@@ -26,7 +26,7 @@ import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { ownerLocale } from '../../../../i18n/routing';
 import { BookViewer, EndCard, forBook, type End } from './BookViewer';
 import { copyUrl } from '../../../../opening/face';
-import { REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
+import { Linen, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
 import { pageOf, registerScreen, rememberPage } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
 import { neighbour, wheelSwitch } from './switch';
@@ -407,6 +407,12 @@ function SeeThrough({ children }: { children: ReactNode }) {
   );
 }
 
+/** The linen on the Board's band, `width` px either side of the spine: its tile starts at the spine, as the curl's (#423). */
+function BoardLinen({ spine, width }: { spine: number; width: number }) {
+  const left = Math.max(0, spine - width);
+  return <span className="linen" style={{ left, width: spine + width - left, backgroundPositionX: spine - left }} />;
+}
+
 /**
  * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box` as the
  * curl places it: its root is the Board's outline. A cube face, or (`still`) the Book's still image under the curl.
@@ -439,6 +445,8 @@ function Face({
       <span className="face-cover" data-back style={{ position: 'absolute', left, top: y - board, width, height }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the copy the curl loads */}
         <img src={pickForDevice(copies, fit.pageLong).url} alt="" style={{ backgroundImage: `url(${blur})` }} />
+        {/* the band is as wide as on the Cover, whatever the Back cover's own width */}
+        {book.end.spine && <span className="linen" style={{ width: book.end.spine.width * coverW }} />}
       </span>
     );
   }
@@ -478,8 +486,12 @@ function Face({
     <div
       className="face-board"
       data-spread={(spread && left !== null) || undefined}
-      style={{ ...outline, '--end-board': colour } as CSSProperties}
+      data-closed={right === 0 || undefined}
+      style={
+        { ...outline, '--end-board': colour, '--spine': `${spine}px`, '--cover-w': `${coverW}px` } as CSSProperties
+      }
     >
+      {band && <BoardLinen spine={spine} width={Math.round(band.to - spine)} />}
       <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>
         {spread && (left === null ? <div /> : seeThrough ? <SeeThrough>{page(left)}</SeeThrough> : page(left))}
         {right === 0 ? (
@@ -487,6 +499,7 @@ function Face({
           <span className="face-cover" style={{ left: from - x, top: -board, width: coverW, height: outline.height }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={copyUrl(book, 0, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[0]})` }} />
+            <Linen spine={book.end.spine} />
           </span>
         ) : (
           page(right)
