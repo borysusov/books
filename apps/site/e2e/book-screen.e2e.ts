@@ -742,7 +742,10 @@ for (const [size, path, slug] of [
       return [live, still] as const;
     };
 
+    // on its side a phone's row of controls lies over the Book's lower edge (#426)
+    const row = await page.addStyleTag({ content: '.book-turns, .book-dots { visibility: hidden !important }' });
     const shut = await check('closed', closed, false);
+    await row.evaluate((style) => (style as Element).remove());
     if (size === 'phone') expect(closed.x, 'the spine is off the screen').toBeLessThan(-9);
     else for (const sides of shut) expectPlainSpine(sides, 'closed');
     if (size === 'landscape') return context.close(); // open, its Board is thinner than what is read here
@@ -859,8 +862,11 @@ for (const [size, path, slug] of [
       expect(like, `${at}: the same threads in the same places`).toBeGreaterThan(0.8);
     };
 
-    const shelved = await shelvedCover(page, slug);
-    expectLook(await spineSide(shelved), 'on the Shelf', shelved.width);
+    // on its side a phone's Shelf is the same one, its Covers too small to read
+    if (size !== 'landscape') {
+      const shelved = await shelvedCover(page, slug);
+      expectLook(await spineSide(shelved), 'on the Shelf', shelved.width);
+    }
 
     await open(page, path, sizes[size]);
     const closed = await closedBook(page);
@@ -925,7 +931,9 @@ const spreadEdges = async (page: Page) => {
     let i = from;
     while (same(row[i]!, row[from]!)) i += step;
     const start = i;
-    while (!same(row[i]!, paper)) i += step;
+    // the Pages begin where the paper goes on: one px of the Board's lit edge may have its tone too
+    const pages = (at: number) => [0, 1, 2, 3, 4, 5].every((k) => same(row[at + k * step]!, paper));
+    while (!pages(i)) i += step;
     return Math.abs(i - start);
   };
   const spine = await pixels(page, { x: p.x - 8, y: p.y + p.height * 0.25, width: 16, height: p.height * 0.5 });
@@ -1461,6 +1469,34 @@ for (const size of ['phone', 'desktop'] as const) {
   });
 }
 
+/** A PNG's mean colours in linear light on an n×n grid, from every px: the browser's own scaling skips some of a large one. */
+const cells = (page: Page, png: string, n: number) =>
+  page.evaluate(
+    async ([png, n]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const [w, h] = [img.naturalWidth, img.naturalHeight];
+      const c = new OffscreenCanvas(w, h).getContext('2d')!;
+      c.drawImage(img, 0, 0);
+      const { data } = c.getImageData(0, 0, w, h);
+      const lin = Array.from({ length: 256 }, (_, i) => {
+        const v = i / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      const px = (cell: number, size: number) => {
+        const from = Math.floor((cell * size) / n);
+        return [from, Math.max(from + 1, Math.floor(((cell + 1) * size) / n))] as const; // one at least, of a thin strip
+      };
+      return Array.from({ length: n * n * 3 }, (_, i) => {
+        const [[x0, x1], [y0, y1]] = [px(Math.floor(i / 3) % n, w), px(Math.floor(i / 3 / n), h)];
+        let sum = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) sum += lin[data[4 * (y * w + x) + (i % 3)]!]!;
+        return sum / ((x1 - x0) * (y1 - y0));
+      });
+    },
+    [png, n] as const,
+  );
 /** A Page-sized area's colours on an n×n grid (inset from the edges), in linear light, from a screenshot. */
 const grid = async (page: Page, box: { x: number; y: number; width: number; height: number }, n = 24) => {
   const inset = 0.05;
@@ -1470,19 +1506,7 @@ const grid = async (page: Page, box: { x: number; y: number; width: number; heig
     width: box.width * (1 - 2 * inset),
     height: box.height * (1 - 2 * inset),
   };
-  const png = (await page.screenshot({ clip })).toString('base64');
-  return page.evaluate(
-    async ([png, n]) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${png}`;
-      await img.decode();
-      const c = new OffscreenCanvas(n, n).getContext('2d')!;
-      c.drawImage(img, 0, 0, n, n);
-      const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-      return Array.from(c.getImageData(0, 0, n, n).data, lin).filter((_, i) => i % 4 !== 3);
-    },
-    [png, n] as const,
-  );
+  return cells(page, (await page.screenshot({ clip })).toString('base64'), n);
 };
 const mirror = (g: number[], n = 24) =>
   g.map((_, i) => {
@@ -1639,9 +1663,9 @@ test('a drag on the back of the Cover closes the Book as a fresh visit shows it:
 
 // #425: after the End card the Book closes on its real Back cover, printed on the back of the board the End card is on
 /** The Back cover's stored picture on `grid`'s n×n grid, filling `box`: the `part` of it that is on the screen. */
-const storedBack = (page: Page, path: string, box: Outline, part: Outline, n = 24) =>
-  page.evaluate(
-    async ([url, aspect, from, share, n]) => {
+const storedBack = async (page: Page, path: string, box: Outline, part: Outline, n = 24) => {
+  const png = await page.evaluate(
+    async ([url, aspect, from, share]) => {
       const img = new Image();
       img.src = url;
       await img.decode();
@@ -1651,20 +1675,21 @@ const storedBack = (page: Page, path: string, box: Outline, part: Outline, n = 2
       ];
       const [x, y] = [(img.naturalWidth - w) / 2 + w * from, (img.naturalHeight - h) / 2];
       const wide = w * share;
-      const c = new OffscreenCanvas(n, n).getContext('2d')!;
-      c.imageSmoothingQuality = 'high';
-      c.drawImage(img, x + wide * 0.05, y + h * 0.05, wide * 0.9, h * 0.9, 0, 0, n, n);
-      const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-      return Array.from(c.getImageData(0, 0, n, n).data, lin).filter((_, i) => i % 4 !== 3);
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [Math.round(wide * 0.9), Math.round(h * 0.9)];
+      const c = canvas.getContext('2d')!;
+      c.drawImage(img, x + wide * 0.05, y + h * 0.05, wide * 0.9, h * 0.9, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png').split(',')[1]!;
     },
     [
       stored(path).backCover!.variants.toSorted((a, b) => b.w - a.w)[0]!.webp,
       box.width / box.height,
       (part.x - box.x) / box.width,
       part.width / box.width,
-      n,
     ] as const,
   );
+  return cells(page, png, n);
+};
 
 for (const [name, path, viewport, view] of [
   ['a portrait Book on a desktop', two, sizes.desktop, 'spread'],
@@ -1694,9 +1719,10 @@ for (const [name, path, viewport, view] of [
     await expect(counter(page)).toContainText(stepAt(turns + 2, path, view));
     expect(await closedBook(page)).toEqual(large);
     const picture = await storedBack(page, path, large, box);
-    await expect.poll(async () => meanDiff(await grid(page, box), picture)).toBeLessThan(0.03);
+    await expect.poll(async () => meanDiff(await grid(page, box), picture)).toBeLessThan(0.02);
     // the spine is on the right: the picture mirrored is another one
-    expect(meanDiff(await grid(page, box), mirror(picture))).toBeGreaterThan(0.03);
+    const shown = await grid(page, box);
+    expect(meanDiff(shown, mirror(picture))).toBeGreaterThan(1.5 * meanDiff(shown, picture));
     for (const [i, side] of (await besides()).entries()) expect(meanDiff(side, empty[i]!)).toBeLessThan(0.005);
     if (!process.env.CI)
       await page.screenshot({
@@ -1731,7 +1757,7 @@ for (const [name, path, viewport, view] of [
       await page.mouse.up();
     };
     const [outer, spine] = [p.x + p.width * 0.95, p.x];
-    const [backOuter, backSpine] = [box.x + box.width * 0.05, box.x + box.width];
+    const [backOuter, backSpine] = [box.x + box.width * 0.1, box.x + box.width]; // clear of a phone's back swipe
     const ways: Record<string, [close: () => Promise<unknown>, open: () => Promise<unknown>]> = {
       // the closed Book covers ‹ on a desktop: it shows, and works, under a keyboard's focus (#426)
       buttons: [() => next(page).click(), () => (view === 'spread' ? prev(page).press('Enter') : prev(page).click())],

@@ -2,7 +2,7 @@ import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
-import { closedPlaces } from './closed-book';
+import { closedBook, closedPlaces } from './closed-book';
 import { endStep, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes
@@ -940,8 +940,7 @@ for (const [width, height] of [
       await page.keyboard.press('ArrowRight');
       await expect(counter(page)).toContainText(`${n} / ${last}`);
     }
-    const closed = page.locator('.face-cover[data-back]'); // the still image under the curl, then the cube's face
-    const still = (await closed.first().boundingBox())!;
+    const still = await closedBook(page);
     const { small, large } = await closedPlaces(page, one, 'backCover', view);
     expect(still).toEqual(large);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -969,6 +968,6 @@ for (const [width, height] of [
     await landed(page);
     // it grows once the cube has settled; the still image, which shows once it stands, is where it was
     await expect(page.locator('.book-still')).toBeVisible({ timeout: 20_000 });
-    expect(await closed.first().boundingBox()).toEqual(still);
+    expect(await closedBook(page)).toEqual(still);
     await expect(counter(page)).toHaveText(`${last} / ${last}${en.Book.backCover}`);
   });

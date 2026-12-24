@@ -55,6 +55,13 @@ const toEnd = async (page: Page, path: string, view: View) => {
     await expect(counter(page)).toContainText(stepAt(n, path, view));
   }
 };
+/** To the End card with the Turns animated: the clicks queue. */
+const turnToEnd = async (page: Page, path: string, view: View) => {
+  await openCover(page);
+  for (let n = 3; n <= endStep(path, view); n++) await next(page).click();
+  await expect(counter(page)).toContainText(stepAt(endStep(path, view), path, view), { timeout: 30_000 });
+  await landed(page);
+};
 /** No Sheet is in flight: the still image is under the canvas again. */
 const landed = async (page: Page) => {
   await expect(page.locator('.book-still, .book-closed').first()).toBeVisible({ timeout: 20_000 });
@@ -68,10 +75,11 @@ const drawn = async (page: Page): Promise<Outline> => {
     content: ':is(.book-bar, .book-titles, .book-turns, .book-dots) { visibility: hidden !important }',
   });
   await frames(page);
+  const bare = (await pixels(page, { x: 2, y: 2, width: 1, height: 1 }))[0]![0]!; // the background: a corner
   const down = (await pixels(page, { x: width / 2, y: 0, width: 1, height })).map((row) => row[0]!);
   const across = (await pixels(page, { x: 0, y: height / 2, width, height: 1 }))[0]!;
   await hide.evaluate((style) => (style as Element).remove());
-  const book = (c: number[]) => c.some((v, ch) => Math.abs(v - down[0]![ch]!) > 0.02); // the margin above is background
+  const book = (c: number[]) => c.some((v, ch) => Math.abs(v - bare[ch]!) > 0.02);
   const [x, y] = [across.findIndex(book), down.findIndex(book)];
   return { x, y, width: across.findLastIndex(book) + 1 - x, height: down.findLastIndex(book) + 1 - y };
 };
@@ -162,9 +170,9 @@ for (const [size, viewport, view] of [
             return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
           });
           expect(onTop, `${name}: on top`).toBe(true);
+          await control.evaluate((e) => (e as HTMLElement).blur()); // it showed its neighbour too
         }
         expect(faded, 'on a phone all of them stay').toBe(view === 'page' ? 0 : 2);
-        await page.locator(':focus').evaluateAll((all) => all.forEach((e) => (e as HTMLElement).blur()));
       }
     }
   });
@@ -211,6 +219,7 @@ for (const [size, viewport, turned, view] of [
       page,
     }) => {
       test.slow(); // animated Turns in CI's software WebGL
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       await plainPictures(page);
       await open(page, path, viewport);
       const places = async (where: string, expected: () => Promise<Outline>) => {
@@ -218,23 +227,25 @@ for (const [size, viewport, turned, view] of [
         for (const to of [viewport, turned, viewport]) {
           await page.setViewportSize(to);
           await expect
-            .poll(async () => ({ at: await drawn(page) }), { message: `${where}, ${to.width}×${to.height}` })
-            .toEqual({ at: await expected() });
+            .poll(
+              async () => {
+                const [at, place] = [await drawn(page), await expected()];
+                return JSON.stringify(at) === JSON.stringify(place) ? 'in its place' : { at, place };
+              },
+              { message: `${where}, ${to.width}×${to.height}` },
+            )
+            .toBe('in its place');
         }
       };
       const closed = (side: 'cover' | 'backCover') => async () =>
         visible(page, (await closedPlaces(page, path, side, view)).large);
-      const animated = () => page.emulateMedia({ reducedMotion: 'no-preference' });
-      await animated();
       await openCover(page);
       await expect(counter(page)).toContainText(stepAt(2, path, view));
       await places('opened', () => openPlace(page, view));
       await page.keyboard.press('ArrowLeft');
       await expect(counter(page)).toContainText(stepAt(1, path, view));
       await places('closed on the Cover', closed('cover'));
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await toEnd(page, path, view);
-      await animated();
+      await turnToEnd(page, path, view);
       await next(page).click();
       await expect(counter(page)).toContainText(stepAt(steps(path, view), path, view));
       await places('closed on the Back cover', closed('backCover'));
@@ -249,9 +260,9 @@ for (const [size, viewport, view] of [
 ] as const) {
   test(`a drag let go before half-way brings the closed Book back to where it was, on ${size}`, async ({ page }) => {
     test.slow(); // held drags in CI's software WebGL
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await plainPictures(page);
     await open(page, one, viewport);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
     const travel = (await pageBox(page)).width * 0.3;
     /** Drags `dir` (-1: to the left) from the outer side of the closed Book, holds it still, lets go. */
     const pull = async (side: 'cover' | 'backCover', dir: 1 | -1) => {
@@ -272,20 +283,18 @@ for (const [size, viewport, view] of [
     };
     await pull('cover', -1);
     await expect(counter(page)).toContainText(stepAt(1, one, view));
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await toEnd(page, one, view);
+    await turnToEnd(page, one, view);
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toContainText(stepAt(steps(one, view), one, view));
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await pull('backCover', 1);
     await expect(counter(page)).toContainText(stepAt(steps(one, view), one, view));
   });
 
   test(`a second press while the Book closes does not make it jump, on ${size}`, async ({ page }) => {
     test.slow(); // held drags in CI's software WebGL
-    await open(page, one, viewport);
-    await toEnd(page, one, view);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page, one, viewport);
+    await turnToEnd(page, one, view);
     /** The End card's own transform follows the back Board: how large the Book is now, and how far that Board is over. */
     await page.evaluate(() => {
       type Pose = { size: number; angle: number };
@@ -309,11 +318,11 @@ for (const [size, viewport, view] of [
     });
     const p = await pageBox(page);
     const y = p.y + p.height * 0.06; // on the End card's art, clear of its button
-    await page.mouse.move(p.x + p.width * 0.95, y);
+    await page.mouse.move(p.x + p.width * 0.95, y); // and it stays on the right half: on a phone the left one Turns back
     await page.mouse.down();
-    await page.mouse.move(p.x + p.width * 0.5, y, { steps: 3 });
+    await page.mouse.move(p.x + p.width * 0.6, y, { steps: 3 });
     await page.waitForTimeout(300); // held still: not a flick
-    await page.mouse.move(p.x + p.width * 0.5, y);
+    await page.mouse.move(p.x + p.width * 0.6, y);
     await page.mouse.up();
     await page.mouse.down(); // as it springs back
     await page.waitForTimeout(500); // held still: not a tap
@@ -358,8 +367,37 @@ for (const [size, viewport, view] of [
     await frames(page);
     const { small, large } = await closedPlaces(page, one, 'backCover', view);
     expect(await drawn(page)).toEqual(visible(page, large));
-    const full = large.height / small.height;
     const sizes = await page.evaluate(() => (window as unknown as { sizes: number[] }).sizes);
-    expect(sizes.filter((s) => Math.abs(s - 1) > 0.001 && Math.abs(s - full) > 0.001)).toEqual([]);
+    const zoomed = [...new Set(sizes.filter((s) => s !== 1))];
+    expect(zoomed.length, `one size besides the open one: ${zoomed}`).toBeLessThanOrEqual(1);
+    for (const s of zoomed) expect(Math.abs(s - large.height / small.height)).toBeLessThan(0.01);
   });
 }
+
+for (const from of ['no-preference', 'reduce'] as const)
+  test(`a Turn is animated${from === 'reduce' ? ' again once reduced motion is switched off on an open Book' : ''}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: from });
+    await open(page, one, desktop);
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toContainText(stepAt(2, one));
+    await landed(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await frames(page);
+    await page.evaluate(() => {
+      const w = window as unknown as { inFlight: number };
+      w.inFlight = 0;
+      const frame = () => {
+        if (!document.querySelector('.book-still')?.checkVisibility({ visibilityProperty: true })) w.inFlight++;
+        requestAnimationFrame(frame);
+      };
+      frame();
+    });
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toContainText(stepAt(3, one));
+    await page.waitForTimeout(500);
+    await landed(page);
+    const inFlight = await page.evaluate(() => (window as unknown as { inFlight: number }).inFlight);
+    expect(inFlight, 'frames with a Sheet in flight').toBeGreaterThan(8);
+  });
