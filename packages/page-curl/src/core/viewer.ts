@@ -32,6 +32,7 @@ import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, raster, type PageSource } from './textures';
+import { scrollsText } from './wheel';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -979,6 +980,7 @@ export class Viewer {
       // a press on a link, a button or editable text in the end slot is theirs: capturing it would retarget
       // the click to the container, and a tap would Turn back instead of placing the caret
       if ((e.target as Element).closest('a, button, [contenteditable]')) return;
+      if (scrollsText(e.target)) return; // the finger scrolls it
       try {
         c.setPointerCapture(e.pointerId);
       } catch {

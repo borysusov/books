@@ -468,6 +468,42 @@ for (const [name, path, viewport, view] of [
       }
   });
 
+// #439: a 1280×800 laptop zoomed to 400%; at the Page's own size the text would be ~4 px
+for (const path of [one, two, three])
+  test(`320×200, ${path}: the End card's text is readable and scrolls to its button, in every Site language, and scrolling neither Turns nor Switches`, async ({
+    page,
+  }) => {
+    await toEndCard(page, path, { width: 320, height: 200 }, 'page');
+    const card = page.locator('.book-view .end-card .end-cover');
+    const { copy } = contactOf(page);
+    for (const [language, { Book: book }] of Object.entries({ ru, be, pl, en })) {
+      const seen = await card.evaluate((el, title) => {
+        const h2 = el.querySelector('h2')!;
+        const was = h2.textContent;
+        h2.textContent = title;
+        const sizes = [...el.querySelectorAll('h2, p, .end-invite, .end-email')].map((e) =>
+          parseFloat(getComputedStyle(e).fontSize),
+        );
+        const sideways = el.scrollWidth - el.clientWidth;
+        h2.textContent = was;
+        return { smallest: Math.min(...sizes), sideways };
+      }, book.endTitle);
+      expect(seen.smallest, language).toBeGreaterThanOrEqual(14);
+      expect(seen.sideways, language).toBe(0);
+    }
+    const last = stepAt(steps(path, 'page'), path, 'page');
+    await expect(counter(page)).toContainText(last);
+    const box = (await card.boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + 20);
+    await page.mouse.wheel(0, 2000);
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    await page.mouse.wheel(0, 300); // at its end too
+    await frames(page);
+    await expect(page.locator('.cube')).toBeHidden();
+    await expect(counter(page)).toContainText(last);
+    await expect(page).toHaveURL(path);
+  });
+
 test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392)', async ({
   page,
 }) => {
