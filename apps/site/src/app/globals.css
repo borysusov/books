@@ -685,7 +685,7 @@
   /*
    * The Book screen: one viewport tall, never scrolls. Top bar, Title rows, the Book in the remaining space,
    * ‹ n / m › at the bottom. Under 500 px tall (a phone on its side) the edit screen's Title rows go and its controls
-   * overlay the Book; on a phone the public screen is the Book and the back arrow only (#211, at the end).
+   * overlay the Book; on a phone the public screen has one slim row under the Book (#437, at the end).
    * A finger never pans it, wherever it lands, also while the cube hides the viewer: only the cube follows (#391).
    */
   .book-screen {
@@ -1247,23 +1247,23 @@
   }
 
   @media (max-height: 499.98px) {
-    .book-screen {
+    .book-screen[data-edit] {
       grid-template-rows: auto minmax(0, 1fr);
     }
 
-    .book-bar {
+    [data-edit] .book-bar {
       padding-block: 0;
     }
 
-    .book-titles {
+    [data-edit] .book-titles {
       display: none;
     }
 
-    .book-stage {
+    [data-edit] .book-stage {
       grid-template-rows: minmax(0, 1fr);
     }
 
-    .book-turns {
+    [data-edit] .book-turns {
       position: absolute;
       inset: 0;
       justify-content: space-between;
@@ -1272,11 +1272,11 @@
       pointer-events: none; /* drags reach the Book between the buttons */
     }
 
-    .book-turns > * {
+    [data-edit] .book-turns > * {
       pointer-events: auto;
     }
 
-    .book-counter {
+    [data-edit] .book-counter {
       position: absolute;
       bottom: 0.25rem;
       left: 50%;
@@ -1291,31 +1291,36 @@
   }
 
   /*
-   * On a phone (#211) the public Book screen is the Book, as large as fits in the safe area, and the back arrow over
-   * its top-left corner. The rest (ⓘ, language switcher, Title rows, Turn buttons, counter, Book dots) is hidden from
-   * sight but kept for screen readers. The edit Book screen keeps everything.
+   * On a phone, and on a laptop zoomed in until its window is as small (#437), the public Book screen is the Book, as
+   * large as the rest leaves it, over one slim row: ‹ n / m › and the Book dots. Upright, the back arrow, ⓘ and the
+   * language menu are a row above it, in height the Book has no use for. The Title rows are for screen readers only.
+   * Nothing overlaps the Book. The controls are in px: larger text must not push one out of the window.
+   * shelf-order.ts `guessBox` follows these sizes.
    */
   @media (width < 40rem), (max-height: 499.98px) {
     .book-screen:not([data-edit]) {
       position: relative;
-      grid-template-rows: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
 
-      .book-bar {
-        position: absolute;
-        z-index: 3; /* over the viewer's canvas and the Turn row */
-        top: env(safe-area-inset-top);
-        left: max(0.25rem, env(safe-area-inset-left));
+      :is(.book-bar, .book-turns, .book-dots) {
+        --spacing: 4px; /* the buttons' own sizes, in px */
+        padding: 0;
       }
 
-      .book-bar > a {
-        outline-offset: -2px; /* the back arrow is at the window's top edge, which would cut its focus ring (#436) */
+      :is(.book-bar, .book-turns, .book-dots) :is(a, button) {
+        min-height: 44px;
+        outline-offset: -2px; /* at the window's edges, which would cut the focus ring (#436) */
+      }
+
+      .book-bar .language-name {
+        display: none;
+      }
+
+      .book-bar .language-code {
+        display: inline;
       }
 
       .book-titles {
-        display: grid; /* dropped under 500 px tall (above): here screen readers keep them */
-      }
-
-      :is(.book-bar > div, .book-titles, .book-turns, .book-dots) {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -1324,7 +1329,85 @@
         clip-path: inset(50%);
         white-space: nowrap;
       }
+
+      /* the Book over the row: ‹ n / m › and the dots, side by side in the middle */
+      .book-main {
+        grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) 44px;
+      }
+
+      .book-stage {
+        display: contents;
+      }
+
+      :is(.book-view, .cube, .book-closed, .book-still) {
+        grid-area: 1 / 1 / 2 / -1;
+      }
+
+      .book-turns {
+        grid-area: 2 / 2;
+        gap: 0;
+      }
+
+      .book-dots {
+        grid-area: 2 / 3;
+        flex-direction: row;
+      }
+
+      .book-counter {
+        min-width: 3.5rem;
+      }
     }
+  }
+
+  /* wide and short: no row above. The back arrow stands beside the Book, ⓘ and the language menu at the row's end */
+  @media (width >= 34rem) and (max-height: 499.98px) {
+    .book-screen:not([data-edit]) {
+      grid-template-rows: minmax(0, 1fr);
+
+      .book-bar {
+        display: contents;
+      }
+
+      .book-bar > * {
+        position: absolute;
+        z-index: 3; /* over the viewer's canvas */
+      }
+
+      .book-bar > a {
+        top: env(safe-area-inset-top);
+        left: max(0.25rem, env(safe-area-inset-left));
+      }
+
+      .book-bar > div {
+        right: max(0.25rem, env(safe-area-inset-right));
+        bottom: env(safe-area-inset-bottom);
+      }
+
+      /* a wide Book stays clear of the back arrow */
+      .book-main {
+        grid-template-columns: 44px minmax(0, 1fr) auto auto minmax(0, 1fr) 44px;
+      }
+
+      :is(.book-view, .cube, .book-closed, .book-still) {
+        grid-column: 2 / -2;
+      }
+
+      .book-turns {
+        grid-column: 3;
+      }
+
+      .book-dots {
+        grid-column: 4;
+      }
+    }
+  }
+}
+
+/* the language menu's button is only its short code there: less padding. Unlayered, to beat the component's utilities. */
+@media (width < 40rem), (max-height: 499.98px) {
+  .book-bar button:has(> .language-code) {
+    padding-inline: 12px;
   }
 }
 

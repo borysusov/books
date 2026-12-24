@@ -95,28 +95,62 @@ test('the top bar, the Title rows and the Book; nothing scrolls, every control i
   }
 });
 
-// #211: on a phone the Book screen is the Book and the back arrow; the rest stays for screen readers only
-for (const size of ['phone', 'landscape'] as const) {
-  test(`${size}: only the Book and the back arrow show, the Book as large as fits`, async ({ page }) => {
-    const viewport = sizes[size];
-    await open(page, one, viewport);
-    const back = page.getByRole('link', { name: en.Book.back });
-    await expect(back).toBeInViewport();
-    const box = (await back.boundingBox())!;
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-    for (const hidden of ['.book-titles', '.book-turns', '.book-dots', '.book-bar > div']) {
-      const r = await page.locator(hidden).evaluate((e) => e.getBoundingClientRect());
-      expect(r.width * r.height, hidden).toBeLessThanOrEqual(1);
+// #437: a phone, upright and on its side, and a 1280×800 laptop zoomed to 175, 200, 250 and 400%
+for (const [width, height, rows] of [
+  [390, 844, 2],
+  [320, 568, 2],
+  [844, 390, 1],
+  [731, 457, 1],
+  [640, 400, 1],
+  [512, 320, 2],
+] as const) {
+  test(`${width}×${height}: every control shows, is at least 44×44 and overlaps neither another nor the Book`, async ({
+    page,
+  }) => {
+    for (const path of [one, three]) {
+      await open(page, path, { width, height });
+      await next(page).click();
+      await expect(counter(page)).toContainText('2 /');
+      const controls = page.locator('.book-screen :is(a, button):visible:not(.end-card *)');
+      const boxes = [{ name: 'the Book', ...(await pageBox(page)) }];
+      for (const control of await controls.all()) {
+        const name = (await control.getAttribute('aria-label')) ?? (await control.innerText());
+        await expect(control, name).toBeInViewport({ ratio: 1 });
+        const box = (await control.boundingBox())!;
+        expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
+        boxes.push({ name, ...box });
+      }
+      expect(boxes).toHaveLength(1 + 5 + 3); // back, ⓘ, the language menu, ‹ and ›; the dots
+      await expect(counter(page)).toBeInViewport({ ratio: 1 });
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1))
+          expect(
+            a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+            `${a.name} and ${b.name}`,
+          ).toBe(true);
+      // the Title rows are for screen readers; the Book has all the rest of the height
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      expect((await page.locator('.book-view').boundingBox())!.height).toBe(height - 44 * rows);
     }
-    // still there for screen readers
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Книга-заглушка');
-    await expect(next(page)).toHaveCount(1);
-    // the Book's box is the whole screen but the 0.25rem side gutters, and the arrow does not cover the Page
-    const view = (await page.locator('.book-view').boundingBox())!;
-    expect(view.height).toBe(viewport.height);
-    expect(view.width).toBe(viewport.width - 8);
-    const p = await pageBox(page);
-    expect(box.y + box.height <= p.y || box.x + box.width <= p.x).toBe(true);
+  });
+}
+
+for (const size of ['phone', 'landscape'] as const) {
+  test.describe(`${size}, by touch`, () => {
+    test.use({ hasTouch: true });
+
+    test('a tap Turns either way and changes the Book either way (#437)', async ({ page }) => {
+      await open(page, one, sizes[size]);
+      await next(page).tap();
+      await expect(counter(page)).toContainText('2 /');
+      await prev(page).tap();
+      await expect(counter(page)).toContainText('1 /');
+      const dots = page.locator('.book-dots button');
+      await dots.nth(1).tap();
+      await expect(page).toHaveURL(two);
+      await dots.nth(0).tap();
+      await expect(page).toHaveURL(one);
+    });
   });
 }
 
@@ -494,7 +528,7 @@ for (const [name, path, slug, viewport, size] of [
             ).toBe(true);
       }
       // one Page's spine is its left edge: the background shows there, not the Board
-      // (on a phone the Page fills the screen's width, #211: only the side gutter is left of it)
+      // (on a phone the Page fills the screen's width: only the side gutter is left of it)
       const spine = Math.max(0, p.x - b * 0.75);
       if (path === one)
         expect(
@@ -1038,7 +1072,7 @@ for (const dpr of [1, 2]) {
 
 /** Clicks › to the `n`th of `m` Turns (the last one shows the End card) and waits until it is drawn. */
 const turn = async (page: Page, n: number, m: number) => {
-  await next(page).dispatchEvent('click'); // on a phone › is there for screen readers only (#211)
+  await next(page).click();
   if (n < m) await expect(counter(page)).toContainText(`${n + 1} /`);
   else await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
   await frames(page);
@@ -1371,7 +1405,6 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
     test(`Book info screenshot: ${locale}, ${size}`, { tag: '@screenshots' }, async ({ page }) => {
       await open(page, `/${locale}/books/placeholder-three`, sizes[size]);
       const infoButton = page.locator('[data-slot=dialog-trigger]');
-      // the phone's public Book screen hides ⓘ visually (#211): it is still pressed from the keyboard
       await infoButton.focus();
       await page.keyboard.press('Enter');
       await expect(page.getByRole('dialog')).toBeVisible();
@@ -1409,7 +1442,7 @@ for (const size of ['phone', 'desktop'] as const) {
       path: `screenshots/landscape-open-right-edge-${size}.png`,
       clip: edge(p.x + p.width + Math.floor(BOARD * p.width)),
     });
-    await prev(page).dispatchEvent('click'); // on a phone ‹ is there for screen readers only (#211)
+    await prev(page).click();
     await expect(counter(page)).toContainText('1 /');
     await frames(page);
     const c = (await page.locator('.book-still .face-cover').boundingBox())!;
