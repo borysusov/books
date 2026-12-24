@@ -366,15 +366,20 @@ for (const [name, path, viewport, view] of [
     await turn(page, 1, turns);
     await expect(page.locator('.end-card')).toHaveCSS('font-family', /PT Sans/); // in before the End card shows
     for (let i = 2; i <= turns; i++) await turn(page, i, turns);
-    for (const drawing of ['.end-card', '.end-still'])
-      await expect(page.locator(`${drawing} .end-pastedown`)).toHaveCount(1);
+    for (const drawing of ['.end-card', '.end-still']) {
+      await expect(page.locator(`${drawing} .end-pastedown`).first()).toBeAttached();
+      await expect(page.locator(`${drawing}:not(:has(.end-pastedown))`)).toHaveCount(0); // one for each closed side
+    }
     const p = await pageBox(page);
     const live = await pixels(page, p);
     const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
     const still = (await pixels(page, p)).flat();
-    const most = live.flat().reduce((m, c, i) => Math.max(m, ...c.map((v, ch) => Math.abs(v - still[i]![ch]!))), 0);
-    // strict in CI's software drawing, where the two are equal, so a wrong shade fails; the Mac's GPU differs by up to 0.09
-    expect(most).toBeLessThanOrEqual(E2E_GPU ? 0.18 : 0.02);
+    const off = live.flat().map((c, i) => Math.max(...c.map((v, ch) => Math.abs(v - still[i]![ch]!))));
+    // CI's software drawing: a wrong shade is off over an area. A few px at the button's round ends and along the Board
+    // (up to 0.12 % of them) are smoothed another way, as the live card is a layer that Turns (#425). The Mac's GPU
+    // differs by up to 0.09 everywhere.
+    if (E2E_GPU) expect(off.reduce((m, d) => Math.max(m, d), 0)).toBeLessThanOrEqual(0.18);
+    else expect(off.filter((d) => d > 0.02).length / off.length).toBeLessThan(0.003);
     await hide.evaluate((style) => (style as Element).remove());
 
     // what is really behind the text, and behind the button, as drawn, with both gone
@@ -1764,11 +1769,19 @@ for (const [name, path, viewport, view] of [
     const pull = async (from: number, to: number, held: boolean) => {
       await page.mouse.move(from, y);
       await page.mouse.down();
-      await page.mouse.move(to, y, { steps: 3 });
-      if (held) {
-        await page.waitForTimeout(300);
-        await page.mouse.move(to, y);
+      if (!held) {
+        // let go on the move, as a finger does: waiting for each step rests the pointer for a slow frame before its release
+        const sent: Promise<void>[] = [];
+        for (const k of [1 / 3, 2 / 3, 1]) {
+          sent.push(page.mouse.move(from + k * (to - from), y));
+          await page.waitForTimeout(20);
+        }
+        await Promise.all([...sent, page.mouse.up()]);
+        return;
       }
+      await page.mouse.move(to, y, { steps: 3 });
+      await page.waitForTimeout(300);
+      await page.mouse.move(to, y);
       await page.mouse.up();
     };
     const [outer, spine] = [p.x + p.width * 0.95, p.x];
