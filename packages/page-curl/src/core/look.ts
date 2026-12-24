@@ -12,8 +12,12 @@ export const CORNER = 6;
  */
 const LIGHT = [-0.5, 0.7, 0.9] as const;
 
-/** The raised edge: its width, how strongly the light and shade show, and how clear the highlight is. */
-export const EDGE = { width: 4.5, depth: 0.85, highlight: 0.4 } as const;
+/**
+ * The raised edge: its width, how strongly the shade (`depth`) and the light (`glow`) show, how clear the highlight in
+ * the light is, and over what length the light fades out towards the corners where the shade begins. The light can be
+ * strong: white hardly shows on a light Cover, and on a dark one it is what shows, as black does not.
+ */
+export const EDGE = { width: 4.5, depth: 0.85, glow: 1, highlight: 0.5, fade: 20 } as const;
 
 /** The Pages' shadow on the Board: as a CSS `box-shadow`'s blur, and how black it is at the Pages' edge. */
 export const PAGES_SHADOW = { blur: 5, black: 0.18 } as const;
@@ -41,6 +45,15 @@ function inside(x: number, y: number, w: number, h: number) {
 }
 
 /**
+ * How much of the light is left at (x, y): it fades along the top towards the right corner and down the left side towards
+ * the bottom one, and is gone at the shaded sides' edge.
+ */
+function fading(x: number, y: number, w: number, h: number) {
+  const t = Math.min(Math.max((Math.min(w - x, h - y) - 2) / (EDGE.fade - 2), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
  * The raised edge's tone at (x, y) from the top left of a w × h Board. The surface rounds off towards the outline, all
  * the way round: a drawing leaves out the spine's side, where a Board has no edge.
  */
@@ -52,11 +65,12 @@ export function relief(x: number, y: number, w: number, h: number): number {
   // the light it gets, 1 on the flat Board; its darkest shade is kept off black
   const lit = Math.max(1 + (dot(normal, light) / light[2] - 1) * EDGE.depth, 0.35);
   const gleam = Math.max(shine(dot(normal, half)) - shine(half[2]), 0) * EDGE.highlight;
-  return (lit < 1 ? lit ** (1 / 2.2) - 1 : 0.3 * (lit - 1)) + gleam;
+  const shade = Math.min(lit, 1) ** (1 / 2.2) - 1;
+  return shade + (EDGE.glow * Math.max(lit - 1, 0) + gleam) * fading(x, y, w, h);
 }
 
-/** `edgeImage`'s cut: this much at each side holds the edge and its corners, the rest between is stretched. */
-export const EDGE_SLICE = 8;
+/** `edgeImage`'s cut: this much at each side holds the corners and the light's fade, the rest between is stretched. */
+export const EDGE_SLICE = EDGE.fade;
 /** `edgeImage`'s side, CSS px. */
 export const EDGE_IMAGE = 2 * EDGE_SLICE + 2;
 

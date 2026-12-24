@@ -26,16 +26,42 @@ describe('the raised edge (#422)', () => {
       }
   });
 
+  /** Along the outline, `d` px in from it: the top side's right part, the corner, the right side's top part, 0.25 px apart. */
+  const roundCorner = (d: number) => {
+    const r = CORNER - d;
+    const steps = (length: number) => Array.from({ length: length * 4 }, (_, i) => i / 4);
+    return [
+      ...steps(30).map((s) => at(W - CORNER - 30 + s, d)),
+      ...steps(Math.ceil((r * Math.PI) / 2)).map((s) => at(W - CORNER + r * Math.sin(s / r), CORNER - r * Math.cos(s / r))),
+      ...steps(30).map((s) => at(W - d, CORNER + s)),
+    ];
+  };
+
+  it('fades its light out towards the corner where the shade begins, with no abrupt end', () => {
+    for (const d of [1, 2, 2.5, 3]) {
+      const tones = roundCorner(d);
+      const most = at(W / 2, d);
+      expect(tones[0], `${d} px in: whole before it fades`).toBeCloseTo(most, 6);
+      const light = tones.slice(0, tones.findIndex((t) => t <= 0));
+      const fading = light.filter((t) => t < 0.95 * most && t > 0.05 * most).length / 4;
+      expect(fading, `${d} px in: the light fades over this many px`).toBeGreaterThan(8);
+      for (let i = 1; i < light.length; i++) {
+        expect(light[i]!, `${d} px in: only ever less light`).toBeLessThanOrEqual(light[i - 1]! + 1e-9);
+        expect(light[i - 1]! - light[i]!, `${d} px in: a step`).toBeLessThan(0.06 * most);
+      }
+    }
+  });
+
   it('runs on round a corner without a step', () => {
-    // along the arc from the top side to the right one, 2 px in from the outline
-    const r = CORNER - 2;
-    const arc = Array.from({ length: 91 }, (_, deg) => {
-      const a = (deg * Math.PI) / 180;
-      return at(W - CORNER + r * Math.sin(a), CORNER - r * Math.cos(a));
-    });
-    expect(arc[0]).toBeCloseTo(at(W / 2, 2), 6);
-    expect(arc[90]).toBeCloseTo(at(W - 2, H / 2), 6);
-    for (let i = 1; i < arc.length; i++) expect(Math.abs(arc[i]! - arc[i - 1]!)).toBeLessThan(0.02);
+    const tones = roundCorner(2);
+    for (let i = 1; i < tones.length; i++) expect(Math.abs(tones[i]! - tones[i - 1]!)).toBeLessThan(0.03);
+  });
+
+  it('shows on a dark Cover, whose light side is all that can show, and hardly on a light one', () => {
+    // how much lighter the brightest line along the top makes a grey, 0 to 1 in sRGB
+    const lighter = (grey: number) => Math.max(...across.map((d) => at(W / 2, d))) * (1 - grey);
+    expect(lighter(0.15)).toBeGreaterThan(0.2);
+    expect(lighter(0.9)).toBeLessThan(0.03);
   });
 });
 

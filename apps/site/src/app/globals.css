@@ -865,7 +865,7 @@
   .face-board::before,
   :root[data-rehearsal] .shelf::before {
     box-sizing: border-box;
-    border: 0.5rem solid transparent;
+    border: var(--board-edge-width) solid transparent;
     border-left-width: 0;
     border-image: var(--board-edge);
   }
@@ -959,7 +959,7 @@
 
   /* the turned Cover's back is the left half: its outer side is the left one */
   .face-board[data-spread]::before {
-    border-left-width: 0.5rem;
+    border-left-width: var(--board-edge-width);
   }
 
   /*

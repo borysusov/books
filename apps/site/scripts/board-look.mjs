@@ -53,7 +53,8 @@ export function css(image = (scale) => png(scale).toString('base64')) {
 :root {
   /* a \`box-shadow\` is half as black at its box's edge */
   --pages-shadow: 0 0 ${PAGES_SHADOW.blur}px rgb(0 0 0 / ${2 * PAGES_SHADOW.black});
-  /* a \`border-image\`; its cut is in the image's own px */
+  /* a \`border-image\`, for a border this wide; its cut is in the image's own px */
+  --board-edge-width: ${EDGE_SLICE}px;
   ${edge(1, '  ')}
 
   @media (resolution > 1x) {
