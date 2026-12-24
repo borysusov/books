@@ -53,7 +53,7 @@ const sampleTurn = (page: Page, ms: number) =>
 test('Book dots: one button per Book in Shelf order, named with its Title, at least 44×44; a tap Switches to it', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no dots (#211)
+  await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, one);
   await expect(dots(page)).toHaveText(['', '', '']);
   for (const [i, dot] of (await dots(page).all()).entries()) {
@@ -86,7 +86,7 @@ const onBook = async (page: Page, i: number) => {
 test('↓/↑ Switch endlessly: down through the Books and from the last to the first, up from the first to the last (#406)', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no dots (#211)
+  await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, one);
   for (const i of [1, 2, 0]) {
     await page.keyboard.press('ArrowDown');
@@ -236,7 +236,7 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
 test('during a Switch the counter shows the new Book from the key press on, and never blanks (#220)', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 }); // a phone shows no counter (#211)
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await page.keyboard.press('ArrowRight');
@@ -911,7 +911,6 @@ for (const [width, height] of [
     await expectSeamlessSwap(page, () => swipe(page, 0.8, 0.3), false);
     await expect(counter(page)).toHaveText(at(2), { timeout: 20_000 });
     // onto the End card, by Book dot
-    // on a phone the dots are there for screen readers only (#211)
     await expectSeamlessSwap(page, () => dots(page).nth(1).dispatchEvent('click'), true);
     await atEnd();
     // onto a Spread (a Page on a phone) in the middle of the Book
