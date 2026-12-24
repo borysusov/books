@@ -320,9 +320,13 @@ test('a step made just after a queued Switch has started is measured from the co
   expect(c.index).toBe(1);
   expect(c.turn).toBe(at); // the running Switch turns back from where it is
   expect(c.switching).toMatchObject({ from: 1, to: 2, dir: 1, settled: false }); // not a queued Switch to Book 0
-  const back = until(c, () => c.switching === null);
-  expect(back.at(-1)).toBe(0);
+  until(c, () => !!c.switching?.settled);
+  // the cube only passed Book 1: the viewer has yet to get it, behind its face
+  expect(c.switching).toMatchObject({ from: 2, to: 1, dir: -1, settled: true });
+  expect(c.turn).toBe(-1);
   expect([c.index, c.shown]).toEqual([1, 1]);
+  c.ready();
+  expect(c.switching).toBeNull();
 });
 
 test('a request for the Book the cube is turning to drops the step waiting behind it (#432)', () => {
@@ -356,4 +360,52 @@ test('a request for the Book the cube is turning to drops the step waiting behin
   c.step(1, BOX);
   until(c, () => !c.moving);
   expect([c.index, c.shown]).toEqual([2, 2]);
+});
+
+test('quick steps go through one Book each, the cube turning on with no stop between, and end as they were asked', () => {
+  const c = make(4);
+  const seen: [number, number][] = [];
+  c.step(1, BOX);
+  let at = frames(c, 3).at(-1)!;
+  c.step(1, BOX);
+  c.step(1, BOX);
+  let n = 0;
+  let from = 0;
+  while (!c.switching?.settled) {
+    c.tick(1 / 60);
+    n++;
+    const sw = c.switching!;
+    if (!seen.some(([f]) => f === sw.from)) seen.push([sw.from, sw.to]);
+    // the whole way turned, in quarter turns: always on, and never a jump a fast frame would not make
+    const way = sw.from + c.turn;
+    if (!sw.settled && sw.to < 3) expect(way).toBeGreaterThan(from + at - 0.02);
+    expect(Math.abs(way - (from + at))).toBeLessThan(0.3);
+    [from, at] = [sw.from, c.turn];
+  }
+  expect(seen).toEqual([
+    [0, 1],
+    [1, 2],
+    [2, 3],
+  ]);
+  expect([c.index, c.shown]).toEqual([3, 3]);
+  expect(n / 60).toBeLessThan(1);
+});
+
+test('a step back takes the last waiting step away', () => {
+  const c = make(4);
+  c.step(1, BOX);
+  frames(c, 3);
+  c.step(1, BOX);
+  c.step(-1, BOX);
+  until(c, () => !!c.switching?.settled);
+  expect([c.index, c.shown]).toEqual([1, 1]);
+});
+
+test('the speed a Switch takes over swings it little past its Book', () => {
+  const c = make(4);
+  c.step(1, BOX);
+  frames(c, 2);
+  c.step(1, BOX);
+  until(c, () => c.switching?.from === 1);
+  expect(Math.max(...until(c, () => !!c.switching?.settled))).toBeLessThan(1.15);
 });

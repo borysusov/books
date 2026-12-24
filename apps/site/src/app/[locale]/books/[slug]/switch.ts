@@ -8,6 +8,8 @@ export type Spring = { x: number; v: number };
 
 const OMEGA = 16; // rad/s
 const ZETA = 0.7;
+/** The spring of a turn with another one waiting behind it, which it gives way to as soon as it is there. */
+const OMEGA_QUICK = 24;
 const H = 1 / 1000; // fixed substep, s
 /** Starting velocity of the bounce of a Shelf with one Book (quarter turns/s): a ~10° swing out and back. */
 export const BOUNCE = 4;
@@ -16,11 +18,12 @@ export const BOUNCE = 4;
 export const neighbour = (i: number, dir: 1 | -1, count: number) => (i + dir + count) % count;
 
 /** Advance by `dt` seconds towards `target`; true (and exactly on `target`) once nothing visible moves any more. */
-export function stepSwitch(s: Spring, target: number, dt: number): boolean {
+export function stepSwitch(s: Spring, target: number, dt: number, quick = false): boolean {
+  const w = quick ? OMEGA_QUICK : OMEGA;
   // a long frame (a background tab, a slow CI machine) must not blow the integration up
   for (let left = Math.min(dt, 0.1); left > 0; left -= H) {
     const h = Math.min(H, left);
-    s.v += (-OMEGA * OMEGA * (s.x - target) - 2 * ZETA * OMEGA * s.v) * h;
+    s.v += (-w * w * (s.x - target) - 2 * ZETA * w * s.v) * h;
     s.x += s.v * h;
   }
   if (Math.abs(s.x - target) > 0.005 || Math.abs(s.v) > 0.05) return false;
