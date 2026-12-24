@@ -50,6 +50,20 @@ describe('TurnController gestures', () => {
     expect(c.index).toBe(1);
   });
 
+  it('a quick swipe Turns the Page also where slow frames let few of its moves through', () => {
+    const c = make();
+    c.down(1, 190, 150, 0);
+    for (const [x, t] of [
+      [180, 3],
+      [165, 71],
+      [150, 132],
+    ] as const)
+      c.move(1, x, 150, t);
+    c.up(1, 150, 150, 174); // 25 px in the last 100 ms, but the only moves in them are at the same place
+    settle(c);
+    expect(c.index).toBe(1);
+  });
+
   it('a vertical drag is reported with progress and release velocity, and Turns nothing', () => {
     const events: VerticalDrag[] = [];
     const c = make((d) => events.push(d));
@@ -852,6 +866,37 @@ describe('TurnController: a closed Book changes its size and place as its Board 
       }
     },
   );
+
+  it.each([
+    ['desktop', 1090, 380],
+    ['phone', 340, 39],
+  ] as const)(
+    '%s: the swipe that closes the Book opens it again, though the closed one is larger',
+    (screen, from, back) => {
+      const { c, places } = make(screen, 3);
+      const swipe = (x: number, dir: number) => {
+        const way = 0.45 * places.fit.pageW * dir; // over 1 s: a little more than a flick
+        c.down(1, x, 420, 0);
+        for (let i = 1; i <= 20; i++) c.move(1, x + (way * i) / 20, 420, i * 50);
+        c.up(1, x + way, 420, 1000);
+        for (let i = 0; i < 400; i++) c.tick(1 / 60);
+      };
+      swipe(from, -1);
+      expect(c.index).toBe(4);
+      swipe(back, 1);
+      expect(c.index).toBe(3);
+    },
+  );
+
+  it('a drag whose release never came goes on by where the Board is', () => {
+    const { c } = make('desktop', 3);
+    c.down(1, 1090, 420, 0);
+    for (let i = 1; i <= 10; i++) c.move(1, 1090 - 5 * i, 420, i * 10);
+    c.letGo();
+    for (let i = 0; i < 400; i++) c.tick(1 / 60);
+    expect(c.index).toBe(3);
+    expect(c.turns).toEqual([]);
+  });
 
   it('turned round in the middle, it runs back from there', () => {
     const { c } = make('desktop', 0);

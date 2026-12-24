@@ -409,7 +409,7 @@ export class TurnController {
     ptr.x = cx;
     ptr.y = cy;
     ptr.samples.push({ t: time, cx, cy });
-    while (ptr.samples.length > 2 && time - ptr.samples[0]!.t > 100) ptr.samples.shift();
+    this.trim(ptr.samples, time - 100);
     if (ptr.state === 'pressed') {
       const dx = cx - ptr.downX;
       const dy = cy - ptr.downY;
@@ -439,6 +439,18 @@ export class TurnController {
     if (ptr.state === 'vertical') this.reportVertical(ptr, 'move');
   }
 
+  /**
+   * The samples from `start` on, the first of them where the pointer was right then, between two moves. On slow frames
+   * the moves come so far apart that the later ones alone may all lie at the release point: a swipe with no speed.
+   */
+  private trim(samples: Pointer['samples'], start: number): void {
+    while (samples.length > 1 && samples[1]!.t <= start) samples.shift();
+    const [a, b] = samples;
+    if (!a || !b || a.t >= start) return;
+    const k = (start - a.t) / (b.t - a.t);
+    samples[0] = { t: start, cx: a.cx + k * (b.cx - a.cx), cy: a.cy + k * (b.cy - a.cy) };
+  }
+
   private reportVertical(ptr: Pointer, phase: VerticalDrag['phase']): void {
     const a = ptr.samples[0]!;
     const b = ptr.samples[ptr.samples.length - 1]!;
@@ -459,13 +471,14 @@ export class TurnController {
     return true;
   }
 
-  private velocity(ptr: Pointer): Vec2 {
+  /** How fast the finger moves on the Book as `closed` says, by default as it is now. */
+  private velocity(ptr: Pointer, closed?: Closed): Vec2 {
     const a = ptr.samples[0]!;
     const b = ptr.samples[ptr.samples.length - 1]!;
     const dt = (b.t - a.t) / 1000;
-    if (dt <= 0.004) return { x: 0, y: 0 };
+    if (!(dt > 0.004)) return { x: 0, y: 0 }; // also NaN: `letGo`, which has no time
     // both seen with the Book as it is now: its size may have changed between them
-    const [from, to] = [a, b].map((s) => this.stage.project(s.cx, s.cy, 0)) as [Vec2, Vec2];
+    const [from, to] = [a, b].map((s) => this.stage.project(s.cx, s.cy, 0, closed)) as [Vec2, Vec2];
     return { x: (to.x - from.x) / dt, y: (to.y - from.y) / dt };
   }
 
@@ -473,7 +486,7 @@ export class TurnController {
   private boardVelocity(ptr: Pointer, t: Turn): Vec2 {
     const [a, b] = [ptr.samples[0]!, ptr.samples[ptr.samples.length - 1]!];
     const dt = (b.t - a.t) / 1000;
-    if (dt <= 0.004) return { x: 0, y: 0 };
+    if (!(dt > 0.004)) return { x: 0, y: 0 }; // also NaN: `letGo`, which has no time
     const perPx = (this.boardUnder(t, b.cx + 1, b.cy) - this.boardUnder(t, b.cx - 1, b.cy)) / 2;
     return { x: (-2 * t.g.x * perPx * (b.cx - a.cx)) / dt, y: 0 };
   }
@@ -523,7 +536,8 @@ export class TurnController {
       }
     } else {
       t.s.v = this.isBoard(t.sheet) ? this.boardVelocity(ptr, t) : { x: vf.x * t.scale, y: vf.y * t.scale };
-      this.settleTo(t, this.decide(t, vf));
+      // a closed Book is larger: the same swipe closes it and opens it again, measured on the open one
+      this.settleTo(t, this.decide(t, this.isBoard(t.sheet) ? this.velocity(ptr, { front: 0, back: 0 }) : vf));
     }
   }
 
