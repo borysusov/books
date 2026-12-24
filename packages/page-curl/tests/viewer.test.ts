@@ -485,6 +485,17 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
     close(v);
   });
 
+  it('leaves no Sheet out as off the screen: a Turned one lies where three.js does not expect it', async () => {
+    const { v } = await open(4);
+    const render = vi.spyOn(v.renderer, 'render');
+    v.setStill(true); // draws the closed Back cover
+    const sheets = render.mock.calls.map(([drawn]) => drawn as { isMesh?: boolean; frustumCulled: boolean });
+    const drawn = sheets.flatMap((s) => (s.isMesh ? [s] : (s as unknown as { children: typeof sheets }).children));
+    expect(drawn.length).toBeGreaterThan(1);
+    expect(drawn.filter((m) => m.frustumCulled)).toEqual([]);
+    close(v);
+  });
+
   it('after a Switch it starts at the size of the open Book, and grows, waiting while the cube stands in', async () => {
     const onTurning = vi.fn();
     const { v, sy } = await open(0, { onTurning });
