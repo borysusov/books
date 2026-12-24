@@ -18,6 +18,12 @@ export const stored = (book: string) =>
     (b) => b.slug === book.split('/').at(-1),
   )!;
 
+/** One endpaper lies across the Book's first Spread and its last, whose right half is the Pastedown (#459). */
+export const hasEndpaper = (book: string) => {
+  const { pages, pastedown } = stored(book);
+  return !!pastedown && pastedown.hash === pages[1]?.hash;
+};
+
 /** What the Book shows at a time: a Spread, or one Page on a phone. */
 type View = 'spread' | 'page';
 

@@ -14,7 +14,7 @@ import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } 
 import { landed, liesStill, pressAt } from './cube';
 import { hydrated } from './hydrated';
 import { frames, PLAIN, pixels, plainPictures, plainPng, type Outline } from './pixels';
-import { endStep, stepAt, steps, stored } from './stored';
+import { endStep, hasEndpaper, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in the real Books' shapes (`features/books/shapes.json`, #272):
 // each a Cover and its Preview, all Spreads; `steps` counts a Book's steps from its Preview length.
@@ -1524,6 +1524,7 @@ const meanDiff = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.ab
 test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({
   page,
 }) => {
+  test.skip(hasEndpaper(two), 'the endpaper lies there');
   await open(page, two); // the Cover and an even number of Pages: the last Sheet has a front only
   const lastSpread = endStep(two) - 1;
   await openCover(page);
@@ -1549,6 +1550,37 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
   await frames(page);
   expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.002);
+});
+
+test('the endpaper lies across the last Spread as across the first: beside the End card its left half, at rest, in the still image and pressed (#459)', async ({
+  page,
+}) => {
+  expect(hasEndpaper(three)).toBe(true);
+  await open(page, three);
+  await openCover(page);
+  const right = await pageBox(page);
+  const left = { ...right, x: right.x - right.width };
+  await frames(page);
+  const first = await grid(page, left);
+  const end = endStep(three);
+  for (let n = 3; n <= end; n++) {
+    await next(page).click();
+    await expect(counter(page)).toContainText(stepAt(n, three));
+  }
+  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+  await expect.poll(async () => meanDiff(await grid(page, left), first)).toBeLessThan(0.005);
+  // the Book's still image, one drawing with its side of the cube
+  const hide = await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
+  await frames(page);
+  expect(meanDiff(await grid(page, left), first)).toBeLessThan(0.01);
+  await expect(page.locator('.book-still .see-through')).toHaveCount(0);
+  await hide.evaluate((el) => (el as HTMLElement).remove());
+  // held, the Sheet's back is drawn by the mesh
+  await page.mouse.move(left.x + left.width * 0.5, left.y + left.height * 0.5);
+  await page.mouse.down();
+  await frames(page);
+  expect(meanDiff(await grid(page, left), first)).toBeLessThan(0.02);
+  await page.mouse.up();
 });
 
 test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover keeps its own unless that falls short of the Board (#154, #198, #295)', async ({

@@ -3,6 +3,14 @@ import { pageAspect, viewerCopies } from '../../../../opening/face';
 import type { ScreenBook } from './BookScreen';
 
 /**
+ * The Page on the last Sheet's back, beside the End card (#459): the endpaper's left half. A Print PDF has one endpaper
+ * for the Book's first Spread and its last, so where the Pastedown is the very picture of the first Spread's right Page,
+ * its left Page is the other half. Counted with the Cover, as `pages` here.
+ */
+const endpaperLeft = (b: Book) =>
+  b.pastedown && b.pages[1]?.variants[0]?.webp === b.pastedown.variants[0]?.webp ? 1 : undefined;
+
+/**
  * `shelf` as the Book screen needs it, with `endNote` (the End card's note, one for every Book), the Owner text in
  * every Site language: the screen shows the Site language's and switches it in place (#188). `edit`: the edit Book screen.
  */
@@ -23,6 +31,7 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
       aspect: b.backCover.w / b.backCover.h,
       band: b.backSpineWidth ? { width: b.backSpineWidth, side: b.backSpineSide ?? 'right' } : undefined,
     },
+    lastBack: endpaperLeft(b),
     aspect: pageAspect(b),
     end: {
       tone: b.tone,

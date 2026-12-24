@@ -408,6 +408,8 @@ export class Viewer {
   private backAspect: number | undefined;
   /** The Book has a back Board, its last Sheet: the Back cover's image is the last of `textures` (#425). */
   private hasBack = false;
+  /** The Page on the back of a Spread Book's last Sheet, where no Page of its own lies: the endpaper's left half (#459). */
+  private lastBack: number | undefined;
   private endPose: EndPose = { transform: '', hidden: false };
   /** Sheets turned to open at once the Pages are in: `setPages`'s, or a later `goTo` while they load. */
   private openIndex = 0;
@@ -532,14 +534,16 @@ export class Viewer {
 
   /**
    * Load Page images in order (Cover first) and open at `index` Sheets turned. `back`: the Back cover, which the Book
-   * closes on after the end card; it loads after the Pages.
+   * closes on after the end card; it loads after the Pages. `lastBack`: the Page that the last Sheet of a Spread Book has
+   * on its back when the Pages leave that empty; without it the back shows the last Page through the paper.
    */
-  async setPages(pages: PageSource[], index = 0, back?: PageSource): Promise<void> {
+  async setPages(pages: PageSource[], index = 0, back?: PageSource, lastBack?: number): Promise<void> {
     this.hasBack = this.stage.back = !!back;
+    this.lastBack = lastBack;
     // the Pages shown at `index` and those a Turn either way shows: the Cover and first Spread on an Opening, so the
     // Cover Turns without waiting for the rest (#241)
     const at = this.imageAt(index, pages.length);
-    const near = (i: number) => Math.abs(i - at) <= 2;
+    const near = (i: number) => Math.abs(i - at) <= 2 || (i === lastBack && at + 2 >= pages.length);
     const id = ++this.loadId;
     this.opening = true;
     this.loading = true;
@@ -561,7 +565,7 @@ export class Viewer {
     this.loading = false;
     if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
     this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(this.openIndex, this.sheetCount)));
-    if (!(await this.ahead(at - 1, at + 3)) || id !== this.loadId) return;
+    if (!(await this.ahead(at - 1, at + 3, at)) || id !== this.loadId) return;
     await prime(this.renderer);
     if (this.disposed || id !== this.loadId) return;
     this.opening = false;
@@ -639,7 +643,7 @@ export class Viewer {
   private get boardReady(): boolean {
     // zoomed in, textures are made only as they show (`nearby`)
     const end = this.pageCount;
-    const made = [end - 2, end - 1, end].every((i) => i < 0 || this.textures.has(i));
+    const made = [end - 2, end - 1, end, ...this.endpaper(end)].every((i) => i < 0 || this.textures.has(i));
     return this.endReady && (this.detail > 1 || made);
   }
 
@@ -736,13 +740,20 @@ export class Viewer {
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
+  /** The Page on the last Sheet's back (`lastBack`), once the Book at image `at` is a Turn or two from showing it. */
+  private endpaper(at: number): number[] {
+    const own = this.pageCount % 2 === 0; // the last Sheet's back is a Page of its own
+    if (this.lastBack === undefined || own || this.params.layout !== 'spread' || at + 3 < this.pageCount) return [];
+    return [this.lastBack];
+  }
+
   /**
-   * Pages `from` to `to` (not included): their textures drawn off the main thread, then uploaded one a frame while
-   * no Turn moves. Made on it, or in one task, they would cost a host's animation (the Opening, which the viewer starts
+   * Pages `from` to `to` (not included), and the `endpaper` of a Book at `at`: their textures drawn off the main
+   * thread, then uploaded one a frame while no Turn moves. Made on it, or in one task, they would cost a host's animation (the Opening, which the viewer starts
    * under, #239, #254) or a Turn (#285) frames. False when the viewer closed meanwhile.
    */
-  private async ahead(from: number, to: number): Promise<boolean> {
-    const pages: number[] = [];
+  private async ahead(from: number, to: number, at = from): Promise<boolean> {
+    const pages = this.endpaper(at).filter((i) => i < from || i >= to);
     for (let i = Math.max(0, from); i < Math.min(this.textures.count, to); i++) pages.push(i);
     await Promise.all(pages.map((i) => this.prepare(i)));
     if (this.disposed) {
@@ -850,11 +861,17 @@ export class Viewer {
     };
   }
 
+  /** Which Pages show, or are one Turn away, with the Book at image `at`. */
+  private inSight(at: number): (i: number) => boolean {
+    const end = this.endpaper(at);
+    return (i) => Math.abs(i - at) <= 1 || end.includes(i);
+  }
+
   /** The Pages the next Turn either way shows are made ahead; zoomed in, their textures are too large to keep several. */
   private nearby(): void {
     const at = this.imageAt(this.ctrl.index);
-    if (this.detail === 1) void this.ahead(at - 3, at + 3);
-    else this.textures.keep((i) => Math.abs(i - at) <= 1);
+    if (this.detail === 1) void this.ahead(at - 3, at + 3, at);
+    else this.textures.keep(this.inSight(at));
   }
 
   dispose(): void {
@@ -1019,7 +1036,7 @@ export class Viewer {
   /** Larger copies where the Book needs them; zoomed in, only of the Pages in sight. */
   private upgrade(): void {
     const at = this.imageAt(this.ctrl.index);
-    const which = this.detail === 1 ? undefined : (i: number) => Math.abs(i - at) <= 1;
+    const which = this.detail === 1 ? undefined : this.inSight(at);
     const long = this.longs();
     void this.textures
       .upgrade(
@@ -1070,7 +1087,8 @@ export class Viewer {
 
   private backPage(j: number): number {
     if (this.ctrl.isBack(j)) return this.pageCount;
-    return this.params.layout === 'spread' && 2 * j + 1 < this.pageCount ? 2 * j + 1 : -1;
+    if (this.params.layout !== 'spread') return -1;
+    return 2 * j + 1 < this.pageCount ? 2 * j + 1 : (this.lastBack ?? -1);
   }
 
   private sheetMesh(i: number) {

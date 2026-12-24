@@ -234,16 +234,18 @@ type Props = {
   pages: PageSource[];
   /** The Back cover, its web copies and shape: the Book closes on it after the End card (#425). */
   back?: { copies: ImageVariant[]; aspect: number; band?: BackBand };
+  /** The Page on the last Sheet's back, in a Spread: the endpaper's left half (#459). */
+  lastBack?: number;
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
-  /**
-   * While the cube stands in: the Pages shown and the page count of the Book the screen is on, as the Titles and dots
   /**
    * The controls that stay faded under a closed Book while the cube stands in: a viewer that comes up meanwhile has them so
    * from its first drawing, or they would show and fade away again.
    */
   covered?: string;
+  /**
+   * While the cube stands in: the Pages shown and the page count of the Book the screen is on, as the Titles and dots
    * show it, for the counter: the viewer changes Book only once the cube settles (#220).
    */
   counterBook?: { shown: number; pages: number; hasBack: boolean };
@@ -464,12 +466,13 @@ export function BookViewer({
   aspect,
   pages,
   back,
+  lastBack,
   end,
   switching = false,
+  covered: coveredFrom,
   counterBook,
   onReady,
   onVerticalDrag,
-  covered: coveredFrom,
   wish,
   onTurn,
   face,
@@ -485,10 +488,10 @@ export function BookViewer({
   // a Sheet in flight: the still image under the canvas would show through where none lies yet (#195)
   const [turning, setTurning] = useState(false);
   const hidden = switching;
+  const [marked] = useState(coveredFrom); // the first drawing's only: the mark is written on the element from then on
   const stillHidden = hidden || turning;
   const afterTransition = useAfterTransition();
   const started = useNextFrame();
-  const [marked] = useState(coveredFrom); // the first drawing's only: the mark is written on the element from then on
   const curlLoaded = useCurlLoaded();
   // on a page load the still image is painted sharp before the curl's set-up, a long task the picture would wait for
   const [painted, setPainted] = useState(() => switching || shelfSeen());
@@ -662,6 +665,7 @@ export function BookViewer({
           className="book-view"
           pages={pages}
           back={back?.copies}
+          lastBack={lastBack}
           backAspect={backAspect}
           backBand={back?.band}
           layout={spread ? 'spread' : 'single'}

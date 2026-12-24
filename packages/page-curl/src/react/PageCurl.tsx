@@ -30,6 +30,11 @@ export type PageCurlProps = {
   pages: PageSource[];
   /** The Back cover's image: with one, the Book closes on it after the End card (#425). */
   back?: PageSource;
+  /**
+   * The index of the Page that a Spread Book's last Sheet has on its back when the Pages leave that empty (#459); without
+   * it the back shows the last Page through the paper.
+   */
+  lastBack?: number;
   layout?: Params['layout'];
   /**
    * The Pages shown to open at: 0 = the Cover, the page count = the End card, one more = the Back cover. When it changes to a position other than
@@ -81,6 +86,7 @@ const HIDDEN = '0.002';
 export function PageCurl({
   pages,
   back,
+  lastBack,
   layout = 'single',
   openAt = 0,
   params,
@@ -193,8 +199,8 @@ export function PageCurl({
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
-    void v.setPages(pages, sheets(start.current), back);
-  }, [pages, back, aspect, coverAspect, backAspect]);
+    void v.setPages(pages, sheets(start.current), back, lastBack);
+  }, [pages, back, lastBack, aspect, coverAspect, backAspect]);
 
   // before paint: the host's picture goes in this very commit
   useLayoutEffect(() => {
