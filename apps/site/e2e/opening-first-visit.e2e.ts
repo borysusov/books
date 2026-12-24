@@ -67,12 +67,13 @@ test('a press before a Book’s first Pages are in lifts its Cover, and the zoom
         .map((e) => ({ path: new URL(e.name).pathname, asked: e.startTime, came: e.responseEnd })),
     one.slug,
   );
-  const before = pictures.filter((p) => p.asked < zoom!);
+  // asked for on the Shelf: the Book screen asks for the closed Book's own copy as the zoom starts
+  const before = pictures.filter((p) => p.asked < lifted!);
   expect(before.filter((p) => p.came > zoom!)).toEqual([]);
   expect(before).toHaveLength(3);
   // and the viewer has them from the Shelf: Safari would ask for them again, and the Book stand closed meanwhile. (The
   // still image under the canvas asks for its own once the Cover Turns, which waits for nothing)
-  const again = pictures.filter((p) => p.asked >= zoom! && p.asked < end! && before.some((b) => b.path === p.path));
+  const again = pictures.filter((p) => p.asked >= lifted! && p.asked < end! && before.some((b) => b.path === p.path));
   expect(again).toEqual([]);
 });
 
