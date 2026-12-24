@@ -27,7 +27,7 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           pages: [b.cover, ...b.pages.slice(0, 2)].map(viewerCopies),
         }))}
       >
-        {books.map(({ id, slug, title, language, cover, titleTranslation, description }, i) => {
+        {books.map(({ id, slug, title, language, cover, titleTranslation, description, spine }, i) => {
           const href = `/${locale}${edit ? '/edit' : ''}/books/${slug}`;
           return (
             <li
@@ -42,7 +42,7 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
               <Link prefetch={releaseBuild ? undefined : true} href={href} aria-label={title} lang={language}>
                 <Opening slug={slug}>
                   {/* above the fold on the home screen */}
-                  <CoverPicture cover={cover} fetchPriority="high" />
+                  <CoverPicture cover={cover} spine={spine} fetchPriority="high" />
                 </Opening>
               </Link>
               {/* the Title opens the Book too, but keyboards and screen readers get one stop: the Cover's link; then ⓘ */}

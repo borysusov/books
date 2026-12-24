@@ -4,7 +4,7 @@ type Size = { w: number; h: number };
 type StoredBook = {
   slug: string;
   tone: string;
-  spine?: { colour: string };
+  spine?: { colour: string; width: number };
   cover: Size;
   pages: Size[];
   backCover?: Size & { variants: { webp: string; w: number }[] };

@@ -46,6 +46,14 @@ _Avoid_: rear cover, back page
 The hard cover of a Book as the site draws it: it shows as a thin edge around every Page and the End card; the Cover is its front, and the Back cover its back.
 _Avoid_: frame, border
 
+**Spine band**:
+The strip of a Cover along the spine in its own colour, as the cloth of a printed hardcover; the Board shows it too, either side of the spine.
+_Avoid_: spine cloth, stripe
+
+**Joint**:
+The soft dent along a Cover beside the spine, where a hard cover hinges.
+_Avoid_: groove, hinge, gutter
+
 **Print PDF**:
 The file a Book was printed from; every Page and Illustration of the Book is taken from it.
 _Avoid_: source file, master, InDesign file
