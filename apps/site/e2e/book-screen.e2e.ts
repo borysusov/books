@@ -361,6 +361,7 @@ for (const [name, path, viewport, view] of [
   test(`the End card's small cover fits its Pastedown in every Site language, its text and button stand off what is behind them, and the still image under it is the same picture: ${name} (#392, #424)`, async ({
     page,
   }) => {
+    test.slow(); // CI's software WebGL
     await open(page, path, viewport);
     const turns = endStep(path, view) - 1;
     await turn(page, 1, turns);
@@ -370,6 +371,8 @@ for (const [name, path, viewport, view] of [
       await expect(page.locator(`${drawing} .end-pastedown`).first()).toBeAttached();
       await expect(page.locator(`${drawing}:not(:has(.end-pastedown))`)).toHaveCount(0); // one for each closed side
     }
+    await landed(page);
+    await liesStill(page);
     const p = await pageBox(page);
     const live = await pixels(page, p);
     const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
@@ -1586,6 +1589,7 @@ test('the endpaper lies across the last Spread as across the first: beside the E
 test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover keeps its own unless that falls short of the Board (#154, #198, #295)', async ({
   page,
 }) => {
+  test.slow(); // held and animated Switches in CI's software WebGL
   // landscape Pages and a squarer Cover, as a Print PDF Cover with a turn-in comes out of the import
   const { cover, pages } = stored('placeholder-three');
   const pageAspect = pages[0]!.w / pages[0]!.h;
@@ -1637,22 +1641,25 @@ test('a Cover of another shape than its Pages (placeholder-three, #67): the Book
  */
 const leftShadow = async (page: Page, cover: Outline) => {
   const middle = Math.round(cover.y + cover.height / 2);
-  const row = (await pixels(page, { x: 0, y: middle, width: Math.round(cover.x + cover.width), height: 1 }))[0]!;
-  const bare = (
-    await pixels(page, { x: 2, y: Math.round(page.viewportSize()!.height / 4), width: 1, height: 1 })
-  )[0]![0]!;
+  // one picture for all of it: in CI's software drawing each waits long behind a held Sheet's frames
+  const seen = await pixels(page, { x: 0, y: 0, width: Math.round(cover.x + cover.width), height: middle + 1 });
+  const row = seen[middle]!;
+  const bare = seen[Math.round(page.viewportSize()!.height / 4)]![2]!;
   /** How light the background is at a px, 1 with no shadow on it; null where it is not the background. */
   const light = (c: number[]) => {
     const [r, g, b] = c.map((v, ch) => v / bare[ch]!) as [number, number, number];
     return Math.max(r, g, b) - Math.min(r, g, b) < 0.06 ? r : null;
   };
   const spine = row.findIndex((c) => light(c) === null); // the Cover starts there
-  const upwards = async (x: number) =>
-    (await pixels(page, { x, y: 0, width: 1, height: middle })).map((r) => light(r[0]!)).reverse();
+  const upwards = (x: number) =>
+    seen
+      .slice(0, middle)
+      .map((r) => light(r[x]!))
+      .reverse();
   if (spine < 40) return { dark: false, even: false, toTheTop: false };
-  const shade = await upwards(Math.round(spine - cover.width * 0.055));
+  const shade = upwards(Math.round(spine - cover.width * 0.055));
   const top = shade.findIndex((v, i) => i > 0 && v! - shade[i - 1]! > 0.05); // px above the middle
-  const coverTop = (await upwards(spine + 3)).findIndex((v) => v !== null);
+  const coverTop = upwards(spine + 3).findIndex((v) => v !== null);
   return {
     dark: shade[0]! < 0.8,
     even: top > 0 && Math.abs(shade[top - 3]! - shade[0]!) < 0.03,
@@ -1684,7 +1691,7 @@ for (const size of ['phone', 'desktop'] as const) {
       // eases to the pointer: slowly in CI's software WebGL
       if (size === 'desktop' && at === 'low')
         await expect
-          .poll(() => leftShadow(page, box), { timeout: 15_000 })
+          .poll(() => leftShadow(page, box), { timeout: 45_000 })
           .toEqual({ dark: true, even: true, toTheTop: true });
     }
     await page.mouse.up();
