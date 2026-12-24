@@ -7,9 +7,12 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { fillsPage } from './frame';
+import { keptPicture } from './pictures';
 import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
 async function loadImage(url: string, priority: 'high' | 'low' | 'auto' = 'auto'): Promise<HTMLImageElement> {
+  const kept = await keptPicture(url);
+  if (kept) return kept;
   const img = new Image();
   img.decoding = 'async';
   img.fetchPriority = priority;

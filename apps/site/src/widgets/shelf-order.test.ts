@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { holdRise } from './shelf-early';
-import { guessBox, HOLD, loadInOrder, riseOver } from './shelf-order';
+import { guessBox, HOLD, loadInOrder, riseOver, TAP_HOLD } from './shelf-order';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
@@ -35,20 +35,28 @@ it.each([
 });
 
 /** The loading order with every step in the test's hands. */
-function order(tap?: string) {
+function order(tap?: string, hold?: number) {
   const [risen, graphics, one, two] = [step(), step(), step(), step()];
   const early: { tap?: string; onTap?: () => void } = { tap };
   const loadGraphics = vi.fn(() => graphics.promise);
-  const loadPictures = vi.fn(() => [one.promise, two.promise]);
+  const three = step();
+  const loadPictures = vi.fn((i: number) => [one, two, three][i]!.promise);
+  const at: { pointed?: number } = {};
   const play = vi.fn();
-  const stop = loadInOrder(early, {
-    risen: risen.promise,
-    graphics: loadGraphics,
-    pictures: loadPictures,
-    held: () => 1, // the second Book
-    play,
-  });
-  return { risen, graphics, one, two, early, loadGraphics, loadPictures, play, stop };
+  const stop = loadInOrder(
+    early,
+    {
+      risen: risen.promise,
+      graphics: loadGraphics,
+      books: 3,
+      pictures: loadPictures,
+      pointed: () => at.pointed,
+      held: () => 1, // the second Book
+      play,
+    },
+    hold,
+  );
+  return { risen, graphics, one, two, three, at, early, loadGraphics, loadPictures, play, stop };
 }
 
 describe('the first visit’s loading order (#384)', () => {
@@ -60,12 +68,13 @@ describe('the first visit’s loading order (#384)', () => {
     o.risen.resolve();
     await tick();
     expect(o.loadGraphics).toHaveBeenCalledOnce();
-    expect(o.loadPictures).toHaveBeenCalledOnce();
+    expect(o.loadPictures.mock.calls).toEqual([[0]]); // one Book after another
     o.graphics.resolve();
     o.one.resolve();
+    o.two.resolve();
     await tick();
     expect(o.play).not.toHaveBeenCalled();
-    o.two.resolve();
+    o.three.resolve();
     await tick();
     expect(o.play).toHaveBeenCalledOnce();
   });
@@ -75,6 +84,33 @@ describe('the first visit’s loading order (#384)', () => {
     o.risen.resolve();
     await vi.advanceTimersByTimeAsync(10 * HOLD);
     expect(o.play).not.toHaveBeenCalled();
+  });
+
+  it('the Book pointed at loads next, and one pressed at once (#425)', async () => {
+    const o = order();
+    o.risen.resolve();
+    await tick();
+    o.at.pointed = 2;
+    o.one.resolve();
+    await tick();
+    expect(o.loadPictures.mock.calls).toEqual([[0], [2]]);
+    o.early.onTap!();
+    await tick();
+    expect(o.loadPictures.mock.calls).toEqual([[0], [2], [1]]);
+  });
+
+  it.each([
+    ['long after the rise', undefined],
+    ['on a Shelf shown again, with no rise', 0],
+  ])('a tap %s still waits, TAP_HOLD at most (#425)', async (_, hold) => {
+    const o = order(undefined, hold);
+    o.risen.resolve();
+    await vi.advanceTimersByTimeAsync(3 * HOLD);
+    o.early.onTap!();
+    await vi.advanceTimersByTimeAsync(TAP_HOLD - 1);
+    expect(o.play).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(o.play).toHaveBeenCalledOnce();
   });
 
   it('a tap waits for the graphics and its own Book’s pictures, not the other Books’', async () => {
