@@ -50,6 +50,26 @@ const sampleTurn = (page: Page, ms: number) =>
     ms,
   );
 
+test("after a Turn the Book's side of the cube is drawn again before a Switch, not in the middle of it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, one);
+  const side = page.locator('.cube-face').first();
+  const pictures = () => side.locator('img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).currentSrc));
+  await expect(page.locator('.cube-face')).toHaveCount(3, { timeout: 20_000 });
+  const before = await pictures();
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toContainText('2 /');
+  await expect.poll(pictures).not.toEqual(before);
+  await expect(page.locator('.cube')).toHaveCount(0); // no Switch asked for it
+  await expect(side).toHaveCSS('opacity', '0'); // nor does it stay, seen or not, over the Book
+  const ready = await pictures();
+  await page.keyboard.press('ArrowDown');
+  await landed(page);
+  expect(await pictures()).toEqual(ready);
+});
+
 test('Book dots: one button per Book in Shelf order, named with its Title, at least 44×44; a tap Switches to it', async ({
   page,
 }) => {
@@ -768,7 +788,7 @@ for (const [how, twice] of [
             had = !!cube;
             const faces = cube
               ? [...cube.querySelectorAll<HTMLElement>('.cube-face')]
-                  .filter((f) => f.style.opacity === '1')
+                  .filter((f) => getComputedStyle(f).opacity === '1')
                   .map((f) => f.querySelector('.face-board, .face-cover')!)
               : [...document.querySelectorAll('.book-view')].filter((v) =>
                   v.checkVisibility({ visibilityProperty: true }),

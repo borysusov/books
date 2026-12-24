@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, cubeFaces } from './switch';
+import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, cubeFaces, cubePath } from './switch';
 import { wheelGesture } from '@books/page-curl/wheel';
 import recordings from './wheel-recordings.json';
 
@@ -179,5 +179,30 @@ describe('cubeFaces', () => {
     expect(from).toMatch(/^translate\(600px, 310px\)/);
     expect(scale(from)).toBeCloseTo(650 / 800);
     expect(scale(to)).toBeCloseTo(650 / 500);
+  });
+});
+
+describe('cubePath', () => {
+  const side = { x: 600, y: 300, h: 800 };
+  const angle = (k: Keyframe) => Number(/rotateX\((-?[\d.e-]+)deg\)/.exec(String(k.transform))![1]);
+
+  test('the whole rest of a turn, as the spring makes it, ending flat on the next face', () => {
+    const path = cubePath({ x: 0, v: 0 }, 1, false, 1, side, side);
+    expect(angle(path.from[0]!)).toBe(0);
+    expect(angle(path.to.at(-1)!)).toBe(0);
+    expect([path.from[0]!.opacity, path.to[0]!.opacity]).toEqual([1, 0]);
+    expect([path.from.at(-1)!.opacity, path.to.at(-1)!.opacity]).toEqual([0, 1]);
+    const spring = { x: 0, v: 0 };
+    stepSwitch(spring, 1, 0.1);
+    expect(angle(path.from[12]!)).toBeCloseTo(spring.x * 90, 1);
+    expect(path.duration).toBeCloseTo((path.from.length - 1) * (1000 / 120), 6);
+  });
+
+  test('from the middle of a turn, with its speed; hurried, it is there sooner', () => {
+    const at = { x: 0.4, v: 5 };
+    const path = cubePath(at, 1, false, 1, side, side);
+    expect(angle(path.from[0]!)).toBeCloseTo(36);
+    expect(at).toEqual({ x: 0.4, v: 5 });
+    expect(cubePath(at, 1, true, 1, side, side).duration).toBeLessThan(path.duration * 0.7);
   });
 });

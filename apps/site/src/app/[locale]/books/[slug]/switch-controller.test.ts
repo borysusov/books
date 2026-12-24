@@ -362,7 +362,7 @@ test('a request for the Book the cube is turning to drops the step waiting behin
   expect([c.index, c.shown]).toEqual([2, 2]);
 });
 
-test('quick steps go through one Book each, the cube turning on with no stop between, and end as they were asked', () => {
+test('quick steps count one Book each, and one turn with no stop before it goes straight to where they lead', () => {
   const c = make(4);
   const seen: [number, number][] = [];
   c.step(1, BOX);
@@ -377,18 +377,25 @@ test('quick steps go through one Book each, the cube turning on with no stop bet
     const sw = c.switching!;
     if (!seen.some(([f]) => f === sw.from)) seen.push([sw.from, sw.to]);
     // the whole way turned, in quarter turns: always on, and never a jump a fast frame would not make
-    const way = sw.from + c.turn;
-    if (!sw.settled && sw.to < 3) expect(way).toBeGreaterThan(from + at - 0.02);
-    expect(Math.abs(way - (from + at))).toBeLessThan(0.3);
+    const way = (sw.from ? 1 : 0) + c.turn; // Book 3 comes right after Book 1
+    if (!sw.settled && sw.to < 3) expect(way).toBeGreaterThan((from ? 1 : 0) + at - 0.02);
+    expect(Math.abs(way - ((from ? 1 : 0) + at))).toBeLessThan(0.45);
     [from, at] = [sw.from, c.turn];
   }
   expect(seen).toEqual([
     [0, 1],
-    [1, 2],
-    [2, 3],
+    [1, 3],
   ]);
   expect([c.index, c.shown]).toEqual([3, 3]);
   expect(n / 60).toBeLessThan(1);
+});
+
+test('steps all the way round, back to the Book the cube already turns to, leave nothing waiting', () => {
+  const c = make(3);
+  for (let i = 0; i < 4; i++) c.step(1, BOX);
+  until(c, () => !!c.switching?.settled);
+  expect(c.switching).toMatchObject({ from: 0, to: 1 });
+  expect([c.index, c.shown]).toEqual([1, 1]);
 });
 
 test('a step back takes the last waiting step away', () => {
