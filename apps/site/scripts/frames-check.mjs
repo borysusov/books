@@ -25,6 +25,7 @@ const URL = `http://localhost:${PORT}`;
 const { base: BASE, firstVisits: MANY } = options(process.argv.slice(2));
 const SLOW = PORT + 1; // the throttled line in front of the server, for the first visit's Opening (#384)
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
+const WALKS = 4; // round the Shelf, to photograph every pair's settled cube
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -173,6 +174,13 @@ async function motions(browser, paths) {
   return out;
 }
 
+/** In the page: the cube stands still on the incoming Book. A cube before #426 says so itself, a later one's face lies flat. */
+const cubeRests = () => {
+  if (document.querySelector('.cube[data-rest]')) return true;
+  const to = document.querySelector('.cube [data-face=to]');
+  return to?.style.opacity === '1' && to.style.transform === 'none';
+};
+
 /** The settled cube face against the curl that takes over from it: the px the Book's box moved. */
 async function settle(browser, count) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -216,19 +224,20 @@ async function settle(browser, count) {
   for (const locale of LOCALES) {
     await page.goto(`${URL}/${locale}${(await books(page))[0].replace(/^\/en/, '')}`);
     await wait(3000);
-    // round the Shelf and back: every neighbouring pair, both ways
-    for (const { key, at, to } of shelfWalk(count)) {
-      await page.keyboard.press(key);
-      await page.waitForFunction(() => document.querySelector('.cube')?.hasAttribute('data-rest'), null, {
-        polling: 'raf',
-        timeout: 10_000,
-      });
-      const face = await page.screenshot();
-      await page.waitForFunction(() => !document.querySelector('.cube'), null, { polling: 'raf', timeout: 10_000 });
-      await wait(600);
-      out[`${locale} ${at}→${to}`] = await compare(face, await page.screenshot(), await place());
-      await wait(800);
-    }
+    // round the Shelf and back: every neighbouring pair, both ways; again for a pair whose cube face went to the viewer
+    // while it was photographed (a Book already loaded takes over at once)
+    for (let walk = 0; walk < WALKS; walk++)
+      for (const { key, at, to } of shelfWalk(count)) {
+        await page.keyboard.press(key);
+        await page.waitForFunction(cubeRests, null, { polling: 'raf', timeout: 10_000 });
+        const face = await page.screenshot();
+        const caught = await page.evaluate(cubeRests);
+        await page.waitForFunction(() => !document.querySelector('.cube'), null, { polling: 'raf', timeout: 10_000 });
+        await wait(600);
+        const pair = `${locale} ${at}→${to}`;
+        if (caught && !out[pair]) out[pair] = await compare(face, await page.screenshot(), await place());
+        await wait(800);
+      }
   }
   await ctx.close();
   return out;
