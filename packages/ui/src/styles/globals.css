@@ -71,7 +71,7 @@
   }
   /* the one focus ring (#436): the full colour, at least 3:1 on every background, set off from the edge; an outline,
      so Windows' high contrast draws it too. A component changes at most its offset, never its colour or width;
-     text edited in place keeps its own dashed line (the site's `.editable`). */
+     a part of a coloured button (`plain`) takes its label's colour, and text edited in place keeps its own dashed line (the site's `.editable`). */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
