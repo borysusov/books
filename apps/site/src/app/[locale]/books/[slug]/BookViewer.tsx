@@ -46,6 +46,7 @@ import {
   shelfSeen,
   takeOpening,
 } from '../../../../opening/position-memory';
+import type { Wish } from './wish';
 import { boxOf, roomOf } from '../../../../opening/face';
 import { Picture } from '../../../../opening/Picture';
 import {
@@ -245,6 +246,10 @@ type Props = {
   onReady?(): void;
   /** A vertical drag on the Book (the Switch); the axis locks at the drag threshold. */
   onVerticalDrag?(drag: VerticalDrag): void;
+  /** The Turn asked for before this viewer was up: it makes it. */
+  wish: Wish;
+  /** A Sheet starts to move. */
+  onTurn(): void;
   /** Shown over the Book, in its place (the Switch's cube). */
   children?: ReactNode;
   /** The Book in `box` at its remembered position, as a still image (BookStill). */
@@ -461,6 +466,8 @@ export function BookViewer({
   counterBook,
   onReady,
   onVerticalDrag,
+  wish,
+  onTurn,
   children,
   face,
 }: Props) {
@@ -493,7 +500,7 @@ export function BookViewer({
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
   useLayoutEffect(() => catchUp(), []);
-  const { turned, end: atEnd } = openAt(pagesShown, pages.length, spread, !!back);
+  const { end: atEnd } = openAt(pagesShown, pages.length, spread, !!back);
   const counter = counterBook
     ? counterAt(counterBook.shown, counterBook.pages, wide, counterBook.hasBack)
     : counterAt(pagesShown, pages.length, spread, !!back);
@@ -591,12 +598,46 @@ export function BookViewer({
     [slug, onReady],
   );
 
-  // while the Switch's cube stands in for the Book, nothing Turns it; read when the key comes, so a key right after
+  useEffect(() => {
+    if (hidden || !ready) return;
+    let raf = 0;
+    const act = () => {
+      cancelAnimationFrame(raf);
+      // two frames on, the canvas has taken over from the cube's face
+      raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => {
+          const dir = wish.take();
+          if (dir > 0) curl.current?.next();
+          else if (dir < 0) curl.current?.prev();
+        });
+      });
+    };
+    wish.onAsk(act);
+    if (wish.waits()) act();
+    return () => {
+      cancelAnimationFrame(raf);
+      wish.onAsk(null);
+    };
+  }, [hidden, ready, wish]);
+  const turn = (dir: 1 | -1) => {
+    if (hidden) wish.ask(dir);
+    else if (dir > 0) curl.current?.next();
+    else curl.current?.prev();
+  };
+  const onTurning = useCallback(
+    (on: boolean) => {
+      setTurning(on);
+      if (on) onTurn();
+    },
+    [onTurn],
+  );
+
+  // while the Switch's cube stands in for the Book, a Turn waits for it; read when the key comes, so a key right after
   // the cube goes is not lost to a listener still waiting to be re-added
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (hidden || !forBook(e)) return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') curl.current?.next();
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') curl.current?.prev();
+    if (!forBook(e)) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') turn(1);
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') turn(-1);
     else return;
     e.preventDefault();
   });
@@ -628,7 +669,7 @@ export function BookViewer({
           openAt={pagesShown}
           params={params}
           onPageChange={onPageChange}
-          onTurning={setTurning}
+          onTurning={onTurning}
           onVerticalDrag={onVerticalDrag}
           aspect={aspect}
           coverAspect={coverAspect}
@@ -646,9 +687,9 @@ export function BookViewer({
           variant="ghost"
           size="icon"
           aria-label={t('prev')}
-          disabled={hidden || !ready || turned === 0}
+          disabled={(!hidden && !ready) || counter.n === 1}
           focusableWhenDisabled
-          onClick={() => curl.current?.prev()}
+          onClick={() => turn(-1)}
         >
           <ChevronLeftIcon aria-hidden className="size-6" />
         </Button>
@@ -674,9 +715,9 @@ export function BookViewer({
           variant="ghost"
           size="icon"
           aria-label={t('next')}
-          disabled={hidden || !ready || counter.n === counter.m}
+          disabled={(!hidden && !ready) || counter.n === counter.m}
           focusableWhenDisabled
-          onClick={() => curl.current?.next()}
+          onClick={() => turn(1)}
         >
           <ChevronRightIcon aria-hidden className="size-6" />
         </Button>
