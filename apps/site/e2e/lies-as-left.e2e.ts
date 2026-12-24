@@ -20,25 +20,27 @@ const counter = (page: Page) => page.locator('.book-counter:visible');
  * Every text the counter shows from now until a cube has come and gone and 30 frames after it, so also a Book that opens
  * or closes once it has landed.
  */
-const sampleCounters = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<string[]>((done) => {
-        const texts = new Set<string>();
-        let had = false;
-        let after = 0;
-        const frame = () => {
-          const cube = !!document.querySelector('.cube');
-          had ||= cube;
-          const shown = [...document.querySelectorAll('.book-counter')].find((c) => c.checkVisibility());
-          texts.add(shown?.querySelector('[aria-hidden]')?.textContent ?? '');
-          if (had && !cube) after++;
-          if (after > 30) done([...texts]);
-          else requestAnimationFrame(frame);
-        };
-        frame();
-      }),
-  );
+const sampleCounters = async (page: Page) => {
+  await page.evaluate(() => {
+    (window as unknown as { seen: Promise<string[]> }).seen = new Promise<string[]>((done) => {
+      const texts = new Set<string>();
+      let had = false;
+      let after = 0;
+      const frame = () => {
+        const cube = !!document.querySelector('.cube');
+        had ||= cube;
+        const shown = [...document.querySelectorAll('.book-counter')].find((c) => c.checkVisibility());
+        texts.add(shown?.querySelector('[aria-hidden]')?.textContent ?? '');
+        if (had && !cube) after++;
+        if (after > 30) done([...texts]);
+        else requestAnimationFrame(frame);
+      };
+      frame();
+    });
+  });
+  // the watch has begun: a key may overtake an evaluate that is not awaited
+  return () => page.evaluate(() => (window as unknown as { seen: Promise<string[]> }).seen);
+};
 
 /** A hand's swipe: every other event leans further sideways than down, the sum of them down (`dir` 1) or up. */
 const crooked = (dir: 1 | -1) =>
@@ -83,10 +85,10 @@ for (const [how, go] of [
       const to = (at + dir + books.length) % books.length;
       await test.step(`${books[at]} to ${books[to]}`, async () => {
         await liesStill(page);
-        const seen = sampleCounters(page);
+        const seen = await sampleCounters(page);
         await go(page, dir);
         // the Book it leaves, till the cube comes, then the one it brings: nothing else on any frame
-        expect(await seen).toEqual([lies(at), lies(to)]);
+        expect(await seen()).toEqual([lies(at), lies(to)]);
         await expect(page).toHaveURL(path(to));
       });
       at = to;

@@ -61,7 +61,7 @@ const runs = (page: Page) => page.evaluate(() => (window as unknown as { runs: R
 const transition = async (page: Page, act: () => Promise<void>) => {
   const n = (await runs(page)).length;
   await act();
-  await expect.poll(async () => (await runs(page))[n]?.finished).toBe(true);
+  await expect.poll(async () => (await runs(page))[n]?.finished, { timeout: 20_000 }).toBe(true); // slow in CI's software drawing
   return (await runs(page))[n]!;
 };
 const open = (page: Page, title: string) => transition(page, () => page.getByRole('link', { name: title }).click());
@@ -391,6 +391,7 @@ const heading = (page: Page, title: string) =>
 test('a tap on Cover N opens Book N: after load, after returning from a Book, and after a Switch there (#209)', async ({
   page,
 }) => {
+  test.slow(); // CI's software WebGL
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -479,7 +480,11 @@ for (const size of [
     const hash = (url: string) => url.split('/').pop()!.split('-')[0];
     const hashes = new Set([...preloaded].map(hash));
     expect(
-      asked.filter((a) => !a.onShelf && hashes.has(hash(a.url)) && !preloaded.has(a.url)).map((a) => a.url),
+      // its own only: the Books beside it load for the cube, and placeholder Books share pictures
+      asked
+        .filter((a) => !a.onShelf && a.url.startsWith(`/books/${one.slug}/`))
+        .filter((a) => hashes.has(hash(a.url)) && !preloaded.has(a.url))
+        .map((a) => a.url),
     ).toEqual([]);
   });
 }
@@ -527,7 +532,7 @@ test('on a slow connection, after the Shelf has been idle a moment, the Cover st
   await expect.poll(() => data.size, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
   await expect.poll(() => quiet(), { timeout: 10_000 }).toBeGreaterThanOrEqual(500);
   const run = await open(page, one.title);
-  await expect(counter(page)).toContainText(stepAt(2, one.slug));
+  await expect(counter(page)).toContainText(stepAt(2, one.slug), { timeout: 20_000 });
   const turnAt = await turnStart(page);
   // in order, as on a fast connection (#239); how soon is `frames:check`'s to measure, not CI's (ADR-0009)
   expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
