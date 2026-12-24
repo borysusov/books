@@ -12,6 +12,7 @@
     "./look": "./src/core/look.ts",
     "./config": "./src/core/config.ts",
     "./wheel": "./src/core/wheel.ts",
+    "./zoom": "./src/core/zoom.ts",
     "./placeholders": "./scripts/placeholder-page.mjs"
   },
   "scripts": {
