@@ -163,35 +163,48 @@ function setLook(u: U, r: WebGLRenderer): void {
   u.uLinen.value = linen;
 }
 
+/**
+ * three.js skips a mesh whose flat shape is off the screen, but the shader Turns a Sheet to the other side of the
+ * spine: a phone's camera on a wide Book's Back cover saw no Board there (#426).
+ */
+const alwaysDrawn = <M extends Mesh>(m: M): M => {
+  m.frustumCulled = false;
+  return m;
+};
+
 const underMesh = () =>
-  new Mesh(
-    new PlaneGeometry(1, 1),
-    new ShaderMaterial({
-      vertexShader: underVertex,
-      fragmentShader: underFragment,
-      uniforms: uniforms(),
-      transparent: true,
-      depthWrite: false,
-      depthTest: false,
-    }),
+  alwaysDrawn(
+    new Mesh(
+      new PlaneGeometry(1, 1),
+      new ShaderMaterial({
+        vertexShader: underVertex,
+        fragmentShader: underFragment,
+        uniforms: uniforms(),
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+      }),
+    ),
   );
 // transparent: the Cover's rounded corners blend into what lies below
 const sheetMesh = (geo: PlaneGeometry) =>
-  new Mesh(
-    geo,
-    new ShaderMaterial({
-      vertexShader: sheetVertex,
-      fragmentShader: sheetFragment,
-      uniforms: uniforms(),
-      side: DoubleSide,
-      transparent: true,
-      // what `CustomBlending` does (`draw`): the Sheet in place of what is under it, not over it
-      blendEquation: AddEquation,
-      blendSrc: SrcAlphaFactor,
-      blendDst: ZeroFactor,
-      blendSrcAlpha: OneFactor,
-      blendDstAlpha: ZeroFactor,
-    }),
+  alwaysDrawn(
+    new Mesh(
+      geo,
+      new ShaderMaterial({
+        vertexShader: sheetVertex,
+        fragmentShader: sheetFragment,
+        uniforms: uniforms(),
+        side: DoubleSide,
+        transparent: true,
+        // what `CustomBlending` does (`draw`): the Sheet in place of what is under it, not over it
+        blendEquation: AddEquation,
+        blendSrc: SrcAlphaFactor,
+        blendDst: ZeroFactor,
+        blendSrcAlpha: OneFactor,
+        blendDstAlpha: ZeroFactor,
+      }),
+    ),
   );
 
 // MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
