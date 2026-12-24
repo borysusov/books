@@ -2,7 +2,17 @@
 // Several turns can be in flight at once (a flick while the previous page is still settling).
 
 import type { Params } from './config';
-import { anchorAtEdge, axisFromPointer, deformPoint, spineLimit, type Axis, type Spine, type Vec2 } from './math';
+import type { Closed } from './frame';
+import {
+  anchorAtEdge,
+  axisFromPointer,
+  boardAngle,
+  deformPoint,
+  spineLimit,
+  type Axis,
+  type Spine,
+  type Vec2,
+} from './math';
 import { isSettled, stepSpring, type Spring } from './spring';
 import { wheelGesture, wheelStep } from './wheel';
 
@@ -30,6 +40,8 @@ export type Turn = {
   scale: number;
   /** curl mode: the edge-tracking correction at the anchor (keeps a caught page from jumping) */
   anchorC: Vec2;
+  /** a held Board (`isBoard`): the finger's px across and how far over the Board was when grabbed, and how far the finger is then from its grab point */
+  board: { cx: number; part: number; off: number };
   /** radius cap set when the turn is re-anchored at the page edge (keeps that frame identical) */
   rCap: number;
 };
@@ -43,7 +55,7 @@ type Pointer = {
   x: number;
   y: number;
   turn: Turn | null;
-  samples: { t: number; f: Vec2; cx: number; cy: number }[];
+  samples: { t: number; cx: number; cy: number }[];
   fresh: boolean;
   /** pressed beside the Page (a drag from there still grabs it; a click does nothing) */
   outside: boolean;
@@ -63,14 +75,14 @@ export type Stage = {
   nSheets: number;
   /** the Cover's Board past the Page above and below (page widths): Sheet 0 is [0, coverW] × [−board, pageH + board] */
   board?: number;
-  /** the Cover's width from the spine (page widths, `coverWidth`); 1 + board without it */
+  /** the Cover's width from the spine (page widths, `coverWidth`): with it, Sheet 0 Turns as a stiff board */
   coverW?: number;
   /** The last Sheet is the back Board: stiff as the Cover, the End card on its front and the Back cover on its back (#425). */
   back?: boolean;
   /** the Back cover's width from the spine (page widths, `coverWidth`); 1 + board without it */
   backW?: number;
-  /** client px → point on the plane z = h (sheet coordinates) */
-  project(cx: number, cy: number, h: number): Vec2;
+  /** client px → point on the plane z = h (sheet coordinates), with the Book closed so far: as it is, unless given (#426) */
+  project(cx: number, cy: number, h: number, closed?: Closed): Vec2;
 };
 
 const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R → 0
@@ -117,6 +129,11 @@ export class TurnController {
     return this.pointer !== null || this.turns.some((t) => t.target !== null);
   }
 
+  /** Sheet j Turns as a stiff board: the Cover, or the back Board. */
+  private isBoard(j: number): boolean {
+    return (j === 0 && this.stage.coverW !== undefined) || this.isBack(j);
+  }
+
   /** Sheet j is the back Board. */
   isBack(j: number): boolean {
     return !!this.stage.back && j === this.stage.nSheets - 1;
@@ -131,11 +148,23 @@ export class TurnController {
   }
 
   /**
-   * How far a held Turn's image moves for the finger's way. One Page shown, a Page coming back is off the screen, so the
-   * finger leads its fold, half way between; and the Book moves over as its back Board closes, half the Board's way.
+   * How far the Book is closed at either end, as its Boards lie, or with Sheet `j` `part` of the way over. With
+   * `jumpZoom` a Board counts by its side (`side`).
    */
-  private scaleFor(sheet: number, dir: 1 | -1): number {
-    return this.stage.layout === 'spread' || (dir === 1 && !this.isBack(sheet)) ? 1 : 2;
+  closed(j = -1, part = 0): Closed {
+    const over = (k: number) => {
+      if (this.params.jumpZoom) return Number(this.side(k) === 'L');
+      if (k === j) return part;
+      const t = this.turns.find((x) => x.sheet === k);
+      return t ? this.turnedPart(t) : Number(!!this.turned[k]);
+    };
+    const last = this.stage.nSheets - 1;
+    return { front: last < 0 ? 0 : 1 - over(0), back: this.isBack(last) ? over(last) : 0 };
+  }
+
+  /** How far a held Page's image moves for the finger's way: one Page shown, a Page coming back is off the screen, so the finger leads its fold, half way between. */
+  private scaleFor(dir: 1 | -1): number {
+    return this.stage.layout === 'spread' || dir === 1 ? 1 : 2;
   }
 
   private side(j: number): 'L' | 'R' {
@@ -197,6 +226,7 @@ export class TurnController {
       anchorF: { x: 0, y: 0 },
       scale: 1,
       anchorC: { x: 0, y: 0 },
+      board: { cx: 0, part: 0, off: 0 },
       rCap: Infinity,
     };
     this.turns.push(t);
@@ -204,9 +234,15 @@ export class TurnController {
   }
 
   /** Hold a Turn under the pointer; returns its target and velocity before. */
-  private grab(t: Turn, f: Vec2, scale: number): { target: Target | null; v: Vec2 } {
+  private grab(t: Turn, f: Vec2, scale: number, cx: number, cy: number): { target: Target | null; v: Vec2 } {
     const was = { target: t.target, v: { ...t.s.v } };
     t.target = null;
+    if (this.isBoard(t.sheet)) {
+      const part = this.turnedPart(t);
+      t.board = { cx, part, off: this.boardOff(t, cx, cy, part) };
+      t.s.v = { x: 0, y: 0 };
+      return was;
+    }
     t.corrected = false;
     t.anchorP = { ...t.s.x };
     t.anchorF = f;
@@ -218,78 +254,116 @@ export class TurnController {
 
   /** Held by its roll's edge: a paper Page coming back where one Page is shown. A board has no roll. */
   private rolls(t: Turn): boolean {
-    return t.scale === 2 && !this.isBack(t.sheet);
+    return t.scale === 2 && !this.isBoard(t.sheet);
+  }
+
+  /**
+   * A held Board keeps its grab point under the finger, while the Book changes size and place with it (#426). Not where
+   * one Page is shown and the Board lies off the screen (the turned Cover) or its edge hardly moves at first (the back
+   * one, as the Book grows): there a Page's width of the finger's way Turns it over.
+   */
+  private followsEdge(t: Turn): boolean {
+    return this.stage.layout === 'spread' || (t.sheet === 0 && t.dir === 1);
+  }
+
+  /** How far right of a Board's grab point the finger is (page widths), were the Board `part` of the way over. */
+  private boardOff(t: Turn, cx: number, cy: number, part: number): number {
+    const angle = boardAngle(part);
+    const closed = this.closed(t.sheet, part);
+    return this.stage.project(cx, cy, t.g.x * Math.sin(angle), closed).x - t.g.x * Math.cos(angle);
+  }
+
+  /** How far over the finger holds Board `t`. */
+  private boardUnder(t: Turn, cx: number, cy: number): number {
+    const { cx: from, part, off } = t.board;
+    if (!this.followsEdge(t)) {
+      const open = { front: 0, back: 0 };
+      const way = this.stage.project(cx, cy, 0, open).x - this.stage.project(from, cy, 0, open).x;
+      return Math.min(1, Math.max(0, part - way));
+    }
+    // the further over, the further left the grab point lies, so `boardOff` grows: halve towards the grabbed one
+    if (this.boardOff(t, cx, cy, 0) >= off) return 0;
+    if (this.boardOff(t, cx, cy, 1) <= off) return 1;
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (this.boardOff(t, cx, cy, mid) < off) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
   }
 
   down(id: number, cx: number, cy: number, time: number): void {
     if (this.pointer) return;
     const p = this.params;
     const raw = this.stage.project(cx, cy, 0);
-    const H = this.stage.pageH;
     const spread = this.stage.layout === 'spread';
-    const left = spread ? -1 : 0;
+    // a closed Book is its Board: as wide, and past the Page above and below
+    const shutBack = this.isBack(this.lastLeft());
+    const shut = shutBack ? this.extent(this.stage.nSheets - 1) : this.index === 0 ? this.extent(0) : null;
+    const left = shutBack ? -shut!.w : spread ? -1 : 0;
+    const right = shut && !shutBack ? shut.w : 1;
+    const over = shut?.board ?? 0;
     // a touch in the white margin around the page grabs the nearest point of the page
-    const f = { x: Math.min(Math.max(raw.x, left), 1), y: Math.min(Math.max(raw.y, 0), H) };
+    const f = {
+      x: Math.min(Math.max(raw.x, left), right),
+      y: Math.min(Math.max(raw.y, -over), this.stage.pageH + over),
+    };
     const outside = f.x !== raw.x || f.y !== raw.y;
     const edge = f.x > 1 - p.grabZone || f.x < left + p.grabZone;
-    const forward = f.x >= (spread ? 0 : 0.5);
+    // where one Page is shown, its right half; the closed Back cover lies as the Cover does, mirrored
+    const forward = f.x >= (spread ? 0 : shutBack ? -0.5 : 0.5);
     // away from the outer edge the Page is grabbed by that edge, which then eases to the finger (#69)
-    const catchUp = !edge && !outside && p.catchUp > 0;
+    let catchUp = !edge && !outside && p.catchUp > 0;
     let turn: Turn | null = null;
     let was: Pointer['was'] = null;
     const frozen = this.turns.find((t) => t.target === null);
+    const j = forward ? this.firstRight() : this.lastLeft();
+    const dir = forward ? 1 : -1;
+    const existing = frozen ?? this.turns.find((t) => t.sheet === j);
     if (cx < EDGE_PX) {
       // leave the left screen edge to the system back swipe
-    } else if (frozen) {
-      turn = frozen;
-      was = this.grab(turn, f, this.scaleFor(turn.sheet, turn.dir));
+    } else if (existing) {
+      turn = existing;
+      was = this.grab(turn, f, this.scaleFor(turn.dir), cx, cy);
+    } else if (j < 0 || j >= this.stage.nSheets) {
+      // nothing to Turn that way
+    } else if (this.isBoard(j)) {
+      const g = { x: edge && !outside ? Math.max(Math.abs(f.x), 0.5) : 1, y: f.y };
+      const gEnd = { x: -g.x, y: g.y };
+      turn = this.newTurn(j, dir, g, gEnd, forward ? g : gEnd);
+      const exact = this.followsEdge(turn);
+      if (!exact) catchUp = false;
+      // held as it lies; grabbed on the Book, its edge comes under the finger
+      this.grab(turn, f, 1, cx, cy);
+      if (exact && !outside) turn.board.off = 0;
     } else if (forward) {
       // a drag can start anywhere: right half (right page) turns forward, left half back
-      const j = this.firstRight();
-      if (j < this.stage.nSheets) {
-        const existing = this.turns.find((t) => t.sheet === j);
-        if (existing) {
-          turn = existing;
-          was = this.grab(turn, f, this.scaleFor(j, existing.dir));
-        } else {
-          const g = catchUp ? { x: 1, y: f.y } : f;
-          turn = this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g);
-          // the back Board where one Page is shown: its outer edge stays under the finger as the Book moves over
-          if (this.scaleFor(j, 1) === 2) this.grab(turn, g, 2);
-          else turn.corrected = true;
-        }
-      }
+      const g = catchUp ? { x: 1, y: f.y } : f;
+      turn = this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g);
+      turn.corrected = true;
+    } else if (spread) {
+      // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine.
+      const g = catchUp ? { x: 1, y: f.y } : { x: -f.x, y: f.y };
+      const gEnd = { x: -g.x, y: g.y };
+      turn = this.newTurn(j, -1, g, gEnd, gEnd);
+      turn.corrected = true;
     } else {
-      const j = this.lastLeft();
-      if (j >= 0) {
-        const existing = this.turns.find((t) => t.sheet === j);
-        if (existing) {
-          turn = existing;
-          was = this.grab(turn, f, this.scaleFor(j, existing.dir));
-        } else if (spread) {
-          // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine.
-          const g = catchUp ? { x: 1, y: f.y } : { x: -f.x, y: f.y };
-          const gEnd = { x: -g.x, y: g.y };
-          turn = this.newTurn(j, -1, g, gEnd, gEnd);
-          turn.corrected = true;
-        } else {
-          // Single page: the turned page is off-screen. The finger drives the curl itself:
-          // P = gEnd + 2·(F − F0) puts the fold (the bisector of G and P) under the finger.
-          const g = { x: 1, y: f.y };
-          const gEnd = { x: -1, y: f.y };
-          turn = this.newTurn(j, -1, g, gEnd, gEnd);
-          this.grab(turn, f, 2);
-          if (catchUp) {
-            // the roll's edge follows the finger 1:1 from where it lies; anchor it so it sits under the finger
-            this.computeAxis(turn);
-            const a = turn.axis;
-            turn.anchorF = { x: a ? a.p0.x + a.r * a.n.x : 0, y: f.y };
-          }
-        }
+      // Single page: the turned page is off-screen. The finger drives the curl itself:
+      // P = gEnd + 2·(F − F0) puts the fold (the bisector of G and P) under the finger.
+      const g = { x: 1, y: f.y };
+      const gEnd = { x: -1, y: f.y };
+      turn = this.newTurn(j, -1, g, gEnd, gEnd);
+      this.grab(turn, f, 2, cx, cy);
+      if (catchUp) {
+        // the roll's edge follows the finger 1:1 from where it lies; anchor it so it sits under the finger
+        this.computeAxis(turn);
+        const a = turn.axis;
+        turn.anchorF = { x: a ? a.p0.x + a.r * a.n.x : 0, y: f.y };
       }
     }
     // from the margin the grabbed page point follows the finger's displacement (no jump to the finger)
-    if (turn && outside && !was) this.grab(turn, raw, turn.corrected ? 1 : turn.scale);
+    if (turn && outside && !was) this.grab(turn, raw, turn.corrected ? 1 : turn.scale, cx, cy);
     const fresh = !!turn && !was;
     this.pointer = {
       id,
@@ -306,7 +380,7 @@ export class TurnController {
       was,
       catchUp: catchUp && fresh,
       lag: null,
-      samples: [{ t: time, f, cx, cy }],
+      samples: [{ t: time, cx, cy }],
     };
   }
 
@@ -315,7 +389,7 @@ export class TurnController {
     if (!ptr || ptr.id !== id) return;
     ptr.x = cx;
     ptr.y = cy;
-    ptr.samples.push({ t: time, f: this.stage.project(cx, cy, 0), cx, cy });
+    ptr.samples.push({ t: time, cx, cy });
     while (ptr.samples.length > 2 && time - ptr.samples[0]!.t > 100) ptr.samples.shift();
     if (ptr.state === 'pressed') {
       const dx = cx - ptr.downX;
@@ -371,7 +445,18 @@ export class TurnController {
     const b = ptr.samples[ptr.samples.length - 1]!;
     const dt = (b.t - a.t) / 1000;
     if (dt <= 0.004) return { x: 0, y: 0 };
-    return { x: (b.f.x - a.f.x) / dt, y: (b.f.y - a.f.y) / dt };
+    // both seen with the Book as it is now: its size may have changed between them
+    const [from, to] = [a, b].map((s) => this.stage.project(s.cx, s.cy, 0)) as [Vec2, Vec2];
+    return { x: (to.x - from.x) / dt, y: (to.y - from.y) / dt };
+  }
+
+  /** How fast the finger moves a held Board's grab point's image. */
+  private boardVelocity(ptr: Pointer, t: Turn): Vec2 {
+    const [a, b] = [ptr.samples[0]!, ptr.samples[ptr.samples.length - 1]!];
+    const dt = (b.t - a.t) / 1000;
+    if (dt <= 0.004) return { x: 0, y: 0 };
+    const perPx = (this.boardUnder(t, b.cx + 1, b.cy) - this.boardUnder(t, b.cx - 1, b.cy)) / 2;
+    return { x: (-2 * t.g.x * perPx * (b.cx - a.cx)) / dt, y: 0 };
   }
 
   /** Release rule: a flick wins; otherwise the progress of the pose decides. */
@@ -381,7 +466,7 @@ export class TurnController {
     if (vf.x > p.flickVelocity) return 'flat';
     const P = t.s.x;
     if (t.dir === 1) {
-      const stageLeft = this.scaleFor(t.sheet, 1) === 2 || this.stage.layout === 'spread' ? -1 : 0;
+      const stageLeft = this.isBack(t.sheet) || this.stage.layout === 'spread' ? -1 : 0;
       const span = t.g.x - Math.max(t.gEnd.x, stageLeft);
       return span > 0 && (t.g.x - P.x) / span > p.completeAt ? 'turned' : 'flat';
     }
@@ -414,7 +499,7 @@ export class TurnController {
         else this.prev();
       }
     } else {
-      t.s.v = { x: vf.x * t.scale, y: vf.y * t.scale };
+      t.s.v = this.isBoard(t.sheet) ? this.boardVelocity(ptr, t) : { x: vf.x * t.scale, y: vf.y * t.scale };
       this.settleTo(t, this.decide(t, vf));
     }
   }
@@ -466,6 +551,7 @@ export class TurnController {
 
   /** How far a Sheet is over, 0 (flat on the right) to 1 (flat on the left); 0.5 is about upright. */
   turnedPart(t: Turn): number {
+    if (this.isBoard(t.sheet)) return Math.min(1, Math.max(0, (t.g.x - t.s.x.x) / (2 * t.g.x)));
     if (!t.axis) return 0;
     const lMax = spineLimit(t.g, t.axis.n, this.spine);
     return lMax > 0 ? Math.min(1, t.axis.l / lMax) : 0;
@@ -491,7 +577,7 @@ export class TurnController {
    */
   settleTo(t: Turn, target: Target): void {
     t.target = target;
-    if (target !== 'flat') return;
+    if (target !== 'flat' || this.isBoard(t.sheet)) return; // a stiff board has no crease to unroll
     this.computeAxis(t);
     if (!t.axis) return;
     const { n } = t.axis;
@@ -567,6 +653,10 @@ export class TurnController {
 
   /** Held pose from the finger (client px). */
   private setHeld(t: Turn, cx: number, cy: number): void {
+    if (this.isBoard(t.sheet)) {
+      t.s.x = { x: t.g.x * (1 - 2 * this.boardUnder(t, cx, cy)), y: t.g.y };
+      return;
+    }
     if (!t.corrected) {
       const f = this.stage.project(cx, cy, 0);
       const base = {

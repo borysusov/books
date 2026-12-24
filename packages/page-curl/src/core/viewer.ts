@@ -26,16 +26,15 @@ import {
   type Texture,
 } from 'three';
 import { DEFAULTS, type Params } from './config';
-import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage, spineAt } from './frame';
+import { bookPlaces, COVER_CORNERS, COVER_SPINE, zoomAt, type Box, type Closed, type Rect, type Zoom } from './frame';
 import { edgeImage, linenTile, toneBytes } from './look';
 import { boardAngle } from './math';
+import { isSettled, stepSpring, type Spring } from './spring';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
-import { PageTextures, raster, type PageSource } from './textures';
+import { PageTextures, raster, type PageSource, type TextureSize } from './textures';
 import { scrollsText } from './wheel';
 import { detailAt, onZoom, touchAction, zoomed } from './zoom';
-
-export type Rect = { x: number; y: number; w: number; h: number };
 
 export type EndPose = { transform: string; hidden: boolean };
 
@@ -44,6 +43,11 @@ export type ViewerOptions = {
   container: HTMLElement;
   /** Live parameters: the host may mutate them and call update(key). */
   params?: Params;
+  /**
+   * The part of the screen a closed Book fills (`Box`'s `room`), measured from the top left corner of the container it is
+   * given; asked at every layout. Without it a closed Book keeps the open one's size.
+   */
+  room?(container: HTMLElement): Rect | undefined;
   /** Rect of the (right-hand) Page inside the container, in CSS px, for an end card under it. */
   onLayout?(page: Rect): void;
   /**
@@ -54,7 +58,7 @@ export type ViewerOptions = {
   /** Number of Sheets turned changed: a Turn counts once committed (click, key, or a release that completes it), not when it lands; 0 = Cover showing, count = end reached; first called once the pages load. */
   onPageChange?(index: number): void;
   /**
-   * A Sheet is in flight (true) or every Sheet lies flat again (false). While one is, the canvas is see-through
+   * A Sheet is in flight or a closed Book grows (`setStill`) (true), or all lies still again (false). While one is, the canvas is see-through
    * wherever no Sheet lies yet (the left of a Spread while the Cover Turns): a host picture under it must not show there.
    */
   onTurning?(turning: boolean): void;
@@ -329,6 +333,10 @@ function takeRenderer(dprCap: number): WebGLRenderer {
   return r;
 }
 
+/** A closed Cover is drawn from at most so many texture px per CSS px: its copy has no more (`pickVariant`), and a phone's memory is small. */
+const COVER_DPR = 2;
+const GROWN = { x: 1, y: 0 };
+
 /** Params that change the layout or the textures, not just the shading. */
 const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'mesh', 'fov', 'dprCap'];
 
@@ -349,15 +357,23 @@ export class Viewer {
     pagePx: [0, 0] as [number, number],
     board: 0,
     coverW: 1,
-    corner: [0, 0] as [number, number],
-    spine: 0,
     px: 1,
     coverPx: [0, 0] as [number, number],
     backW: 1,
     backPx: [0, 0] as [number, number],
-    /** How far the Book moves over as it closes on its Back cover, px. */
-    over: 0,
   };
+  /** Where the Book lies open and closed (`layout`), and how the camera is zoomed for how far it is closed now (#426). */
+  private places: ReturnType<typeof bookPlaces> | undefined;
+  private zoom: Zoom = { sx: 1, sy: 1, x: 0, y: 0 };
+  private aimed = '';
+  /** The canvas's place and size, px: the camera's window (`aim`). */
+  private window = { left: 0, top: 0, w: 1, h: 1 };
+  /** How far a closed Book has grown from the open one's size, 0 to 1, on its spring (`setStill`). */
+  private readonly grow: Spring = { x: { x: 1, y: 0 }, v: { x: 0, y: 0 } };
+  private growing = false;
+  /** A closed Book reaches past the container: this takes the presses on it there. */
+  private readonly press: HTMLElement | undefined;
+  private pressed = '';
   /**
    * A Page's width / height as the host knows it (the original image's). Without it, the loaded copy's, which is
    * rounded to whole px and can make `fitPage` round the Book a px apart from the host's own static image (#187).
@@ -428,6 +444,11 @@ export class Viewer {
       zIndex: '1',
     });
     c.append(this.canvas);
+    if (opts.room) {
+      this.press = document.createElement('div');
+      Object.assign(this.press.style, { position: 'absolute', zIndex: '0', display: 'none' });
+      c.append(this.press);
+    }
     this.textures = new PageTextures(this.renderer);
     void prime(this.renderer).then(() => {
       this.primed = true;
@@ -440,10 +461,11 @@ export class Viewer {
       layout: this.params.layout,
       pageH: this.view.pageH,
       nSheets: 0,
-      project(cx, cy, h) {
+      project: (cx, cy, h, closed) => {
         const r = c.getBoundingClientRect();
-        const nx = ((cx - r.left) / view.boxW) * 2 - 1;
-        const ny = 1 - ((cy - r.top) / view.boxH) * 2;
+        const z = closed ? this.zoomFor(closed) : this.zoom;
+        const nx = ((cx - r.left - z.x) / z.sx / view.boxW) * 2 - 1;
+        const ny = 1 - ((cy - r.top - z.y) / z.sy / view.boxH) * 2;
         const tan = Math.tan((camera.fov * Math.PI) / 360);
         const dist = camera.position.z - h;
         return { x: camera.position.x + nx * tan * camera.aspect * dist, y: camera.position.y + ny * tan * dist };
@@ -489,7 +511,7 @@ export class Viewer {
     // a later Page drawn as it comes in, not while the first textures are made one a frame
     await this.textures.load(
       back ? [...pages, back] : pages,
-      () => this.measure()?.pageLong ?? 0,
+      this.longs(),
       near,
       (i) => {
         if (this.opening) return;
@@ -522,6 +544,27 @@ export class Viewer {
   setParams(params: Partial<Params> | undefined, layout: Params['layout']): void {
     Object.assign(this.params, params, { layout });
     this.update('layout');
+  }
+
+  /**
+   * A host's own picture stands in for the Book, closed at the open one's size (the Switch's cube): while it does, a Book
+   * that is growing waits, and one that comes with it (`from` 0) starts at that size. Then it grows to its place (#426).
+   */
+  setStill(still: boolean, from?: number): void {
+    if (from !== undefined) this.grow.x.x = from;
+    this.grow.v.x = 0;
+    const { front, back } = this.ctrl.closed();
+    // nothing to see grow: an open Book, or reduced motion
+    if (!still && ((!front && !back) || this.params.jumpZoom)) this.grow.x.x = 1;
+    this.growing = !still && this.grow.x.x < 1;
+    this.reportTurning(); // at once: the host's still image has the grown size
+    this.draw();
+    if (this.growing) this.wake();
+  }
+
+  /** How far a closed Book has grown, 0 (the open one's size) to 1. */
+  get grown(): number {
+    return this.grow.x.x;
   }
 
   /** Where a vertical drag goes; without one, vertical drags do nothing. */
@@ -611,7 +654,7 @@ export class Viewer {
       return false;
     }
     for (const i of pages) {
-      while (this.ctrl.animating && !this.disposed) await new Promise(requestAnimationFrame);
+      while (this.moving && !this.disposed) await new Promise(requestAnimationFrame);
       if (this.disposed) return false;
       const t = this.tex(i);
       if (t) this.renderer.initTexture(t);
@@ -620,16 +663,50 @@ export class Viewer {
     return !this.disposed;
   }
 
+  /** A Turn, or a closed Book growing. */
+  private get moving(): boolean {
+    return this.ctrl.animating || this.growing;
+  }
+
+  /** Waits for a frame in which nothing moves, one after another for each call; false when the viewer closed. */
+  private stillFrame(): Promise<boolean> {
+    const next = this.lastStill.then(async () => {
+      do await new Promise(requestAnimationFrame);
+      while (this.moving && !this.disposed);
+      return !this.disposed;
+    });
+    this.lastStill = next;
+    return next;
+  }
+  private lastStill: Promise<unknown> = Promise.resolve();
+
+  /** The long side, CSS px, each image is shown at: the Cover's and the Back cover's closed. Measured at the first call. */
+  private longs(): (i: number) => number {
+    let places: ReturnType<typeof bookPlaces> | undefined;
+    return (i) => {
+      places ??= this.measure()?.places;
+      if (!places) return 0;
+      const closed = i === 0 ? places.front : this.hasBack && i === this.textures.last ? places.back : null;
+      return closed ? Math.max(closed.large.w, closed.large.h) : places.fit.pageLong;
+    };
+  }
+
   /** Makes `tex(page)` off the main thread. */
   private prepare(page: number): Promise<void> {
     return this.textures.prepare(page, ...this.textureSize(page));
   }
 
   /** The size a Page's texture has, and whether its image fills it: the Cover (0) and the Back cover fill their Boards. */
-  private textureSize(page: number): [w: number, h: number, fill: boolean, dpr: number] {
+  private textureSize(page: number): TextureSize {
     const { coverPx, backPx, pagePx, dpr } = this.view;
     const back = this.hasBack && page === this.pageCount;
-    return [...(page === 0 ? coverPx : back ? backPx : pagePx), page === 0 || back, dpr];
+    const cover = page === 0 || back;
+    return [...(page === 0 ? coverPx : back ? backPx : pagePx), cover, cover ? this.coverDpr(dpr) : dpr];
+  }
+
+  /** A closed Cover's texture px per CSS px; a pinch zoom makes them finer, as a Page's (#440). */
+  private coverDpr(dpr: number): number {
+    return Math.min(dpr, COVER_DPR * this.detail);
   }
 
   /** Texture of Page i at the current device-pixel size. */
@@ -646,7 +723,7 @@ export class Viewer {
     clearTimeout(this.zoomTimer);
     this.zoomTimer = setTimeout(() => {
       if (this.disposed) return;
-      if (this.opening || this.ctrl.animating) return this.sharpen();
+      if (this.opening || this.moving) return this.sharpen();
       const { w, h } = this.screen();
       const dpr = Math.min(window.devicePixelRatio || 1, this.params.dprCap);
       const scale = zoomed() ? window.visualViewport!.scale : 1;
@@ -695,25 +772,69 @@ export class Viewer {
     this.renderer.dispose();
     this.renderer.forceContextLoss(); // free the context now: React Strict Mode mounts twice
     this.canvas.remove();
+    this.press?.remove();
   }
 
   // ---------- layout ----------
 
-  /** The Page (or Spread) in the container, in CSS px (`fitPage`); null while the container has no size. */
+  /** Where the Book lies in the container, in CSS px (`bookPlaces`); null while the container has no size. */
   private measure() {
-    const { width, height } = this.opts.container.getBoundingClientRect();
+    const c = this.opts.container;
+    const { width, height } = c.getBoundingClientRect();
     if (width < 1 || height < 1) return null;
     const spread = this.params.layout === 'spread';
-    const box = { w: width, h: height };
-    const fit = fitPage(this.aspect ?? this.textures.aspect, box, spread);
-    return { spread, ...fit, over: spineAt(fit, box, spread, true) - spineAt(fit, box, spread, false) };
+    const box: Box = { w: width, h: height, room: this.opts.room?.(c) };
+    const { coverAspect, backAspect } = this;
+    const places = bookPlaces({ aspect: this.aspect ?? this.textures.aspect, coverAspect, backAspect }, box, spread);
+    return { spread, places };
+  }
+
+  private zoomFor(closed: Closed): Zoom {
+    return this.places ? zoomAt(this.places, closed, this.grow.x.x) : this.zoom;
+  }
+
+  /**
+   * Points the camera at the Book as far as it is closed now. Its view is moved and scaled, and the canvas keeps its
+   * size: a new drawing buffer in the middle of a motion would cost frames (#254).
+   */
+  private aim(): void {
+    const closed = this.ctrl.closed();
+    const { sx, sy, x, y } = (this.zoom = this.zoomFor(closed));
+    const { boxW, boxH } = this.view;
+    const { left, top, w, h } = this.window;
+    const at = [boxW, boxH, (-left - x) / sx, (-top - y) / sy, w / sx, h / sy] as const;
+    const key = at.join();
+    if (key !== this.aimed) {
+      this.aimed = key;
+      this.camera.setViewOffset(...at); // sets the aspect and the projection
+    }
+    if (!this.press || !this.places) return;
+    const shut = closed.front ? this.places.front : closed.back ? this.places.back : null;
+    const display = shut ? 'block' : 'none';
+    if (this.press.style.display !== display) this.press.style.display = display;
+    if (!shut) return;
+    // no further than the screen
+    const { large } = shut;
+    const [x0, y0] = [Math.max(large.x, -left), Math.max(large.y, -top)];
+    const [x1, y1] = [Math.min(large.x + large.w, w - 1 - left), Math.min(large.y + large.h, h - 1 - top)];
+    const place = `${y0}px ${x1}px ${y1}px ${x0}px`;
+    if (place === this.pressed) return;
+    this.pressed = place;
+    Object.assign(this.press.style, {
+      left: `${x0}px`,
+      top: `${y0}px`,
+      width: `${x1 - x0}px`,
+      height: `${y1 - y0}px`,
+    });
   }
 
   layout(): void {
     const p = this.params;
     const m = this.measure();
     if (!m) return;
-    const { w, h, x: ox, y: oy, spread, pageW: pageCssW, board } = m;
+    const { spread, places } = m;
+    const { w, h, x: ox, y: oy, pageW: pageCssW, board } = places.fit;
+    this.places = places;
     // The camera frames the container with the Page (or Spread) centred in it; whole-px offsets keep the Page on the
     // pixel grid. The canvas covers the screen and shows its part of that view, so a lifted Sheet is drawn over
     // whatever is round the Book, up to the screen edges (#70); at rest everything outside the Page stays transparent.
@@ -745,13 +866,15 @@ export class Viewer {
     }
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
-    const ownWidth = (own?: number) => (own ? coverWidth(h, board, own, pageCssW) : pageCssW + board);
-    const coverCssW = ownWidth(this.coverAspect);
-    const backCssW = ownWidth(this.backAspect);
-    const boardPxH = Math.round((h + 2 * board) * v.dpr);
-    v.coverPx = [Math.round(coverCssW * v.dpr), boardPxH];
-    v.backPx = [Math.round(backCssW * v.dpr), boardPxH];
-    v.over = m.over;
+    // a texture as large as the closed Cover; as it Turns and shrinks, its mip levels serve
+    const px = ({ w, h }: Rect): [number, number] => {
+      const dpr = this.coverDpr(v.dpr);
+      return [Math.round(w * dpr), Math.round(h * dpr)];
+    };
+    v.coverPx = px(places.front.large);
+    v.backPx = px(places.back.large);
+    const coverCssW = places.front.flat.w;
+    const backCssW = places.back.flat.w;
     const B = board / pageCssW;
     const C = coverCssW / pageCssW;
     const K = backCssW / pageCssW;
@@ -765,8 +888,6 @@ export class Viewer {
     v.board = B;
     v.coverW = C;
     v.backW = K;
-    v.corner = [COVER_CORNERS[0] / pageCssW, COVER_CORNERS[1] / pageCssW];
-    v.spine = COVER_SPINE / pageCssW;
     v.px = 1 / pageCssW;
     this.stage.pageH = H;
     this.stage.board = B;
@@ -780,17 +901,32 @@ export class Viewer {
     cam.position.set(spread ? 0 : 0.5, H / 2, dist);
     cam.near = dist * 0.05;
     cam.far = dist * 3;
-    cam.setViewOffset(bw, bh, -left, -top, screenW, screenH); // sets the aspect and the projection
+    this.window = { left, top, w: screenW, h: screenH };
+    this.aimed = ''; // the camera itself changed
+    this.aim();
     this.opts.onLayout?.({ x: spread ? ox + pageCssW : ox, y: oy, w: pageCssW, h });
     this.draw();
-    this.upgrade(m.pageLong);
+    this.upgrade();
   }
 
   /** Larger copies where the Book needs them; zoomed in, only of the Pages in sight. */
-  private upgrade(pageLong: number): void {
+  private upgrade(): void {
     const at = this.imageAt(this.ctrl.index);
     const which = this.detail === 1 ? undefined : (i: number) => Math.abs(i - at) <= 1;
-    void this.textures.upgrade(pageLong * this.detail, which).then((changed) => changed && this.draw());
+    const long = this.longs();
+    void this.textures
+      .upgrade(
+        (i) => long(i) * this.detail,
+        (i) => this.textureSize(i),
+        () => this.stillFrame(),
+        which,
+      )
+      .then((changed) => {
+        if (!changed) return;
+        if (this.disposed) return this.textures.dispose();
+        this.draw();
+        if (!this.opening) this.nearby(); // uploaded now, not in a Turn
+      });
   }
 
   private rebuildGeometry(): void {
@@ -840,7 +976,10 @@ export class Viewer {
   /** `sheet`: the Sheet drawn, or -1 for the Pages underneath. */
   private applyShared(u: U, t: Turn | null, sheet = -1): void {
     const p = this.params;
-    const { pageH: H, board: B, coverW: C, backW, corner } = this.view;
+    const { pageH: H, board: B, coverW: C, backW } = this.view;
+    // the look's sizes are CSS px of the screen, however large the Book is drawn (#426)
+    const px = this.view.px / this.zoom.sx;
+    const corner = COVER_CORNERS.map((c) => c * px) as [number, number];
     u.uSize.value.set(1, H);
     // the Board's outline with its rounded corners; the Cover's front its own, as on the Shelf (#198)
     const back = sheet >= 0 && this.ctrl.isBack(sheet);
@@ -851,9 +990,9 @@ export class Viewer {
     u.uInsideW.value = C;
     u.uBackBoard.value = back || turningBack ? 1 : 0;
     u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
-    u.uPx.value = this.view.px;
+    u.uPx.value = px;
     setLook(u, this.renderer);
-    u.uSpine.value = cover ? this.view.spine : 0;
+    u.uSpine.value = cover ? COVER_SPINE * px : 0;
     u.uBoard.value.copy(this.boardColour);
     u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);
     u.uSpineW.value = (this.spineBand?.width ?? 0) * C; // page widths from the spine
@@ -863,7 +1002,7 @@ export class Viewer {
     u.uFlapSigma.value = p.flapSigma;
     // the Cover and the back Board Turn as stiff boards, and cast a board's shadow (#161, #425); the back one lies turned
     // over once closed
-    const stiff = t ? (t.sheet === 0 || turningBack) && t.axis : back;
+    const stiff = t ? t.sheet === 0 || turningBack : back;
     u.uStiff.value = stiff ? boardAngle(t ? this.ctrl.turnedPart(t) : 1) : -1;
     if (t?.axis) {
       u.uP0.value.set(t.axis.p0.x, t.axis.p0.y);
@@ -880,15 +1019,13 @@ export class Viewer {
 
   draw(): void {
     if (!this.view.cssW || !this.primed) return;
+    this.aim();
     const p = this.params;
     const turns = [...this.ctrl.turns].sort((a, b) => b.sheet - a.sheet);
     const { left, right } = this.ctrl.underSheets();
     const n = this.sheetCount;
     const spread = p.layout === 'spread';
-    // the Book closed on its Back cover, or on the way there: where one Page is shown, it moves over
     const closing = this.ctrl.closing;
-    const over = (closing * this.view.over) / (this.view.cssW / (spread ? 2 : 1)); // page widths
-    this.underScene.position.x = over;
     const topTurn = turns[0] ?? null; // highest Sheet: directly above the right-hand stack
     const bottomTurn = turns[turns.length - 1] ?? null;
 
@@ -947,7 +1084,6 @@ export class Viewer {
           : this.ctrl.isBack(sheet)
             ? this.backGeo[inside ? 'inside' : 'back']
             : this.sheetGeo;
-      m.position.x = over;
       u.uFront.value = this.tex(this.frontPage(sheet));
       const bp = this.backPage(sheet);
       u.uBack.value = bp >= 0 ? this.tex(bp) : null;
@@ -965,25 +1101,33 @@ export class Viewer {
     this.reportTurning();
   }
 
-  /** The end card lies on the back Board's inside: the host turns its element with it, seen by the canvas's camera. */
+  /**
+   * The end card lies on the back Board's inside: the host turns and zooms its element with it, seen by the canvas's
+   * camera. While the Book closes on its Cover the card is under the Pages, and could show beside a larger Book.
+   */
   private moveEnd(closing: number): void {
-    const { cssW, cssH, boxH, over } = this.view;
+    const { cssW, cssH, boxH } = this.view;
     const angle = boardAngle(closing);
     let transform = '';
-    if (closing > 0 && closing < 1) {
+    if (closing > 0 && closing < 1 && this.places) {
+      const { fit } = this.places;
+      const spread = this.params.layout === 'spread';
+      const [left, top] = [spread ? fit.x + fit.pageW : fit.x, fit.y];
       // the camera looks at the box's middle: the spine of a Spread, the middle of one Page
-      const x = this.params.layout === 'spread' ? 0 : cssW / 2;
+      const x = spread ? 0 : cssW / 2;
       const y = cssH / 2;
       const far = boxH / 2 / Math.tan((this.params.fov * Math.PI) / 360);
-      transform = `translate(${x}px, ${y}px) perspective(${far}px) translate(${closing * over - x}px, ${-y}px) rotateY(${-angle}rad)`;
+      const { sx, sy, x: mx, y: my } = this.zoom;
+      const zoom = `translate(${mx + (sx - 1) * left}px, ${my + (sy - 1) * top}px) scale(${sx}, ${sy})`;
+      transform = `${zoom} translate(${x}px, ${y}px) perspective(${far}px) translate(${-x}px, ${-y}px) rotateY(${-angle}rad)`;
     }
-    const hidden = angle >= Math.PI / 2;
+    const hidden = angle >= Math.PI / 2 || (!!this.opts.room && this.ctrl.closed().front > 0);
     if (transform === this.endPose.transform && hidden === this.endPose.hidden) return;
     this.endPose = { transform, hidden };
     this.opts.onEndMove?.(this.endPose);
   }
 
-  private reportTurning(now = this.ctrl.turns.length > 0): void {
+  private reportTurning(now = this.ctrl.turns.length > 0 || this.growing): void {
     if (now === this.turning) return;
     this.turning = now;
     this.opts.onTurning?.(now);
@@ -998,9 +1142,17 @@ export class Viewer {
     const dt = this.lastT ? Math.min((now - this.lastT) / 1000, 1) : 1 / 60;
     this.lastT = now;
     this.ctrl.tick(dt);
+    if (this.growing) {
+      const { omega, zeta } = this.params;
+      stepSpring(this.grow, GROWN, omega, zeta, dt);
+      if (isSettled(this.grow, GROWN)) {
+        this.growing = false;
+        this.grow.x.x = 1;
+      }
+    }
     this.draw();
     this.emitPage();
-    if (this.ctrl.animating) this.wake();
+    if (this.moving) this.wake();
     else this.lastT = 0;
   }
 
@@ -1018,7 +1170,7 @@ export class Viewer {
     this.opts.onPageChange?.(i);
     // the Pages the next Turn either way shows: a Turn that met them here would draw and upload them in its frames
     if (!this.opening) this.nearby();
-    if (this.detail > 1) this.upgrade(this.measure()?.pageLong ?? 0);
+    if (this.detail > 1) this.upgrade();
   }
 
   // ---------- input ----------

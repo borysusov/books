@@ -63,6 +63,7 @@ vi.mock('three', async (actual) => ({
 }));
 
 const { Viewer, warmUp } = await import('../src/core/viewer');
+const { DEFAULTS } = await import('../src/core/config');
 const { WebGLRenderer } = (await import('three')) as unknown as { WebGLRenderer: { made: number } };
 
 const noop = () => {};
@@ -438,5 +439,83 @@ describe('fingers on the Book (#440)', () => {
     down({ clientX: 280, pointerType: 'mouse' });
     expect(ctrl.pointer?.id).toBe(1);
     v.dispose();
+  });
+});
+
+describe('Viewer: a closed Book is large, and the camera brings it to its place (#426)', () => {
+  // a screen of 600 × 400 with the Book's box in the middle of it
+  const large = () => ({ x: -50, y: -50, w: 600, h: 500 });
+  const open = async (index: number, opts: Partial<ConstructorParameters<typeof Viewer>[0]> = {}) => {
+    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => (setTimeout(() => f(performance.now()), 0), 1));
+    const v = new Viewer({ container: container(), room: large, ...opts });
+    v.setAspect(0.75, 0.75, 0.8);
+    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
+      v.textures.urls = pages.map(String);
+    });
+    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
+    vi.spyOn(v.textures, 'get').mockReturnValue(null);
+    await v.setPages(['p0', 'p1', 'p2', 'p3'], index, 'back');
+    const sy = () => v.camera.view!.fullHeight && 401 / v.camera.view!.height; // the canvas is a px larger than the screen
+    return { v, sy };
+  };
+  const close = (v: InstanceType<typeof Viewer>) => {
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    v.dispose();
+  };
+
+  it.each([
+    ['opens at the Cover', 0, 'next'],
+    ['closes on the Back cover', 4, 'next'],
+    ['closes on the Cover', 1, 'prev'],
+  ] as const)('%s with the drawing buffer never resized', async (_, index, step) => {
+    const { v, sy } = await open(index);
+    const r = v.renderer as unknown as { resized: number };
+    const resized = r.resized;
+    const sizes = new Set([sy()]);
+    vi.spyOn(v.camera, 'setViewOffset').mockImplementation(function (this: unknown, ...a) {
+      Object.assign(v.camera.view!, { height: a[5], width: a[4] });
+      sizes.add(sy());
+    });
+    v[step]();
+    await vi.waitFor(() => expect(v['ctrl'].turns).toHaveLength(0), { timeout: 5000 });
+    expect(sizes.size).toBeGreaterThan(5);
+    expect(r.resized).toBe(resized);
+    if (index === 0) expect(sy()).toBeCloseTo(1, 9);
+    else expect(sy()).toBeGreaterThan(1.05);
+    close(v);
+  });
+
+  it('after a Switch it starts at the size of the open Book, and grows, waiting while the cube stands in', async () => {
+    const onTurning = vi.fn();
+    const { v, sy } = await open(0, { onTurning });
+    const whole = sy();
+    v.setStill(true, 0);
+    expect(sy()).toBeCloseTo(1, 9);
+    expect(v.grown).toBe(0);
+    v.setStill(false);
+    expect(onTurning).toHaveBeenLastCalledWith(true); // the host hides its own, large picture
+    await vi.waitFor(() => expect(v.grown).toBeGreaterThan(0));
+    v.setStill(true); // another Switch
+    const at = v.grown;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(v.grown).toBe(at);
+    v.setStill(false);
+    await vi.waitFor(() => expect(v.grown).toBe(1), { timeout: 5000 });
+    expect(onTurning).toHaveBeenLastCalledWith(false);
+    expect(sy()).toBeCloseTo(whole, 9);
+    close(v);
+  });
+
+  it('an open Book, or one under reduced motion, has nothing to grow', async () => {
+    const book = await open(2);
+    book.v.setStill(true, 0);
+    book.v.setStill(false);
+    expect(book.v.grown).toBe(1);
+    close(book.v);
+    const reduced = await open(0, { params: { ...DEFAULTS, omega: 1000, jumpZoom: true } });
+    reduced.v.setStill(true, 0);
+    reduced.v.setStill(false);
+    expect(reduced.v.grown).toBe(1);
+    close(reduced.v);
   });
 });

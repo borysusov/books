@@ -2,7 +2,7 @@
 
 import { EditableText, type SaveInput } from '@books/editor';
 import { localizeElement, type PageImage } from '@books/books';
-import { coverWidth, fitPage, openAt, type Box } from '@books/page-curl/frame';
+import { bookPlaces, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
 import {
@@ -40,6 +40,7 @@ import {
   shelfSeen,
   takeOpening,
 } from '../../../../opening/position-memory';
+import { boxOf, roomOf } from '../../../../opening/face';
 import {
   loadEndCardFont,
   loadPastedown,
@@ -93,14 +94,14 @@ function ClosedBook({
     (box: HTMLDivElement) => {
       const picture = box.firstElementChild as HTMLElement;
       const fit = () => {
-        const r = box.getBoundingClientRect();
-        const { h, x, y, pageW, board } = fitPage(aspect, { w: r.width, h: r.height }, spread);
+        const { front } = bookPlaces({ aspect, coverAspect: cover.w / cover.h }, boxOf(box), spread);
+        const { x, y, w, h } = front.large;
         // the right half of a Spread; the Cover is the front Board: as tall as the Board's outline, the whole image (#198), never short of the Board (#295)
         Object.assign(picture.style, {
-          width: `${coverWidth(h, board, cover.w / cover.h, pageW)}px`,
-          height: `${h + 2 * board}px`,
-          left: `${x + (spread ? pageW : 0)}px`,
-          top: `${y - board}px`,
+          width: `${w}px`,
+          height: `${h}px`,
+          left: `${x}px`,
+          top: `${y}px`,
         });
       };
       fit();
@@ -129,8 +130,8 @@ function BookStill({ slug, face, hidden }: { slug: string; face: (box: Box) => R
   const [box, setBox] = useState<Box | null>(null);
   const measure = useCallback((el: HTMLDivElement) => {
     const fit = () => {
-      const { width: w, height: h } = el.getBoundingClientRect();
-      setBox((b) => (b?.w === w && b.h === h ? b : { w, h }));
+      const box = boxOf(el);
+      setBox((b) => (JSON.stringify(b) === JSON.stringify(box) ? b : box));
     };
     fit();
     const resize = new ResizeObserver(fit);
@@ -142,6 +143,33 @@ function BookStill({ slug, face, hidden }: { slug: string; face: (box: Box) => R
       {box && <Opening slug={slug}>{face(box)}</Opening>}
     </div>
   );
+}
+
+/** The controls a large closed Book may cover, by their names in `data-large` (globals.css). */
+const COVERED = {
+  bar: '.book-bar > *',
+  titles: '.book-titles',
+  turns: '.book-turns',
+  dots: '.book-dots',
+};
+
+/** Which controls the closed Book that `place` gives covers, or comes closer to than 4 px. */
+function covered(stage: HTMLElement, place: (box: Box) => { x: number; y: number; w: number; h: number }): string {
+  const screen = stage.closest('.book-screen');
+  const el = stage.querySelector('.book-still, .book-closed');
+  if (!screen || !el || !roomOf(el)) return '';
+  const from = el.getBoundingClientRect();
+  const { x, y, w, h } = place(boxOf(el));
+  const [left, top] = [from.left + x - 4, from.top + y - 4];
+  return Object.entries(COVERED)
+    .filter(([, selector]) =>
+      [...screen.querySelectorAll(selector)].some((control) => {
+        const r = control.getBoundingClientRect();
+        return r.left < left + w + 8 && r.right > left && r.top < top + h + 8 && r.bottom > top;
+      }),
+    )
+    .map(([name]) => name)
+    .join(' ');
 }
 
 type Props = {
@@ -391,6 +419,7 @@ export function BookViewer({
   const spread = wide; // every Book is a Spread on wide screens, one Page on phones
   const reduce = useMedia(REDUCE);
   const curl = useRef<PageCurlHandle>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [pagesShown, setPagesShown] = useState(() => pageOf(slug));
   const [ready, setReady] = useState(false);
   // a Sheet in flight: the still image under the canvas would show through where none lies yet (#195)
@@ -416,6 +445,29 @@ export function BookViewer({
   const counter = counterBook
     ? counterAt(counterBook.shown, counterBook.pages, wide, counterBook.hasBack)
     : counterAt(pagesShown, pages.length, spread, !!back);
+  // a closed Book is large (#426), but not while the cube stands in: the controls it covers fade, or stand on it
+  const shut = !switching && (pagesShown === 0 || pagesShown > pages.length);
+  const coverAspect = cover.w / cover.h;
+  const backAspect = back?.aspect;
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!shut || !el) return;
+    const mark = () => {
+      const places = (box: Box) => bookPlaces({ aspect, coverAspect, backAspect }, box, spread);
+      el.dataset.large = covered(el, (box) => places(box)[pagesShown === 0 ? 'front' : 'back'].large);
+    };
+    mark();
+    window.addEventListener('resize', mark);
+    return () => {
+      window.removeEventListener('resize', mark);
+      delete el.dataset.large;
+    };
+  }, [shut, pagesShown, aspect, coverAspect, backAspect, spread]);
+  // the cube starts from the size the closed Book has: 0 for one a Switch has just brought, whose viewer is not up yet
+  const [brought] = useState(switching);
+  useLayoutEffect(() => {
+    if (switching) stage.current?.style.setProperty('--grown-from', String(curl.current?.grown() ?? (brought ? 0 : 1)));
+  }, [switching, brought]);
   // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
   // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
   const openCover = useRef(false);
@@ -458,8 +510,9 @@ export function BookViewer({
   useEffect(() => {
     if (lying && pastedown) void loadPastedown(pastedown);
   }, [lying, pastedown]);
-  // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too)
-  const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
+  // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too), and the
+  // Book is large or not, with no zoom between, under a finger too (#426)
+  const params = useMemo(() => (reduce ? { omega: 1000, jumpZoom: true } : undefined), [reduce]);
 
   const onPageChange = useCallback(
     (n: number) => {
@@ -492,7 +545,7 @@ export function BookViewer({
   }, []);
 
   return (
-    <div className="book-stage">
+    <div ref={stage} className="book-stage">
       {/* On the Cover after the Shelf, the Shelf's own Cover copy: the Opening waits for no download. Anywhere else
           (a direct visit loads no Cover copy but the curl's) the still image of the open Page. */}
       {shelfSeen() && pagesShown === 0 ? (
@@ -507,7 +560,7 @@ export function BookViewer({
           className="book-view"
           pages={pages}
           back={back?.copies}
-          backAspect={back?.aspect}
+          backAspect={backAspect}
           layout={spread ? 'spread' : 'single'}
           openAt={pagesShown}
           params={params}
@@ -515,7 +568,9 @@ export function BookViewer({
           onTurning={setTurning}
           onVerticalDrag={onVerticalDrag}
           aspect={aspect}
-          coverAspect={cover.w / cover.h}
+          coverAspect={coverAspect}
+          room={roomOf}
+          still={switching}
           board={endCardColours(end.tone)['--end-board']}
           spine={end.spine}
           style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
