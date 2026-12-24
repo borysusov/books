@@ -367,6 +367,7 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
   });
 
   it.each([
+    ['shows it', 3, 'next', 4],
     ['closes', 4, 'next', 5],
     ['opens from the back', 5, 'prev', 4],
   ] as const)('%s only once the End card is ready, and then by itself (#425)', async (_, index, step, to) => {
@@ -384,6 +385,7 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
     const { v } = await open(4);
     v.setEndReady(false);
     v.next();
+    expect(v['waiting']).toBeDefined();
     v.prev();
     expect(v['ctrl'].index).toBe(3); // an own Page: nothing to wait for
     expect(v['waiting']).toBeUndefined();
@@ -494,6 +496,20 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
     vi.stubGlobal('requestAnimationFrame', () => 1);
     v.dispose();
   };
+
+  it('shows the End card under the last Page also while the Cover has not settled yet: quick presses (#425)', async () => {
+    const onEndMove = vi.fn();
+    const { v } = await open(0, { onEndMove });
+    const hidden = () => (onEndMove.mock.lastCall?.[0] as { hidden: boolean }).hidden;
+    v.next();
+    await vi.waitFor(() => expect(v['ctrl'].closed().front).toBeLessThan(0.9));
+    expect(hidden()).toBe(true);
+    for (let i = 0; i < 3; i++) v.next();
+    v.draw();
+    expect(v['ctrl'].closed().front).toBeGreaterThan(0);
+    expect(hidden()).toBe(false);
+    close(v);
+  });
 
   it.each([
     ['opens at the Cover', 0, 'next'],

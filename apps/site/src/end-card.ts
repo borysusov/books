@@ -57,7 +57,7 @@ const sources = ({ copies }: Pastedown) => ({
 });
 
 /**
- * Loads and decodes a Pastedown, then shows it on the Book's End cards, unless `still` says a motion began meanwhile;
+ * Loads and decodes a Pastedown, then shows it on the Book's End cards, unless `still` says it may not change now;
  * until then, or if it fails, they show its blur.
  */
 export async function loadPastedown(pastedown: Pastedown, still = () => true) {
