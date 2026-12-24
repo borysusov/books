@@ -21,6 +21,8 @@ async function loadImage(url: string, priority: 'high' | 'low' | 'auto' = 'auto'
 export { pickVariant, type ImageVariant, type PageSource } from './pick';
 
 type Rect = [x: number, y: number, w: number, h: number];
+/** A texture's px, whether its image fills it, and the px it has per CSS px. */
+export type TextureSize = [w: number, h: number, fill: boolean, dpr: number];
 
 /**
  * Where a Page's `iw`×`ih` image goes on its `w`×`h` px texture: fitted inside on white ("contain"), stretched when it
@@ -125,14 +127,14 @@ export class PageTextures {
   }
 
   /**
-   * Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss()` CSS px. Resolves once
+   * Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss(i)` CSS px. Resolves once
    * the Pages `first` picks are in (those the viewer opens at and its next Turn shows, #241); the others load
    * behind them, at low priority, and `onLate` runs as each one comes in. `count` covers them all from then on:
    * a Page not in yet has no texture, and the viewer draws it blank until it is. `last`: only once all others are in.
    */
   async load(
     pages: PageSource[],
-    longCss: () => number,
+    longCss: (i: number) => number,
     first: (i: number) => boolean = () => true,
     onLate?: (i: number) => void,
     last: (i: number) => boolean = () => false,
@@ -140,8 +142,8 @@ export class PageTextures {
     this.dispose();
     this.loading = true;
     const sources = (this.sources = pages.map((p) => (typeof p === 'string' ? [{ w: 0, h: 0, url: p }] : p)));
-    const need = longCss(); // after `sources`: the Page shape comes from them until the images are in
-    this.chosen = this.sources.map((v) => this.pick(v, need));
+    // after `sources`: the Page shape comes from them until the images are in
+    this.chosen = this.sources.map((v, i) => this.pick(v, longCss(i)));
     this.imgs = this.chosen.map(() => null);
     let late = false;
     const load = async (i: number) => {
@@ -167,13 +169,20 @@ export class PageTextures {
 
   /**
    * Swap in a larger copy where the Page grew past the one shown, keeping the shown one until it is in;
-   * never a smaller one; only the Pages `which` picks. Resolves true when a Page changed.
+   * never a smaller one; only the Pages `which` picks. A texture the Page already has is made anew in the Worker, of the size `size(i)`, and takes its
+   * place once `still` resolves: drawn on the main thread, or in the middle of a Turn, it would cost frames (#426).
+   * `still` resolves false when the viewer closed. Resolves true when a Page changed.
    */
-  async upgrade(longCss: number, which: (i: number) => boolean = () => true): Promise<boolean> {
+  async upgrade(
+    longCss: (i: number) => number,
+    size: (i: number) => TextureSize,
+    still: () => Promise<boolean>,
+    which: (i: number) => boolean = () => true,
+  ): Promise<boolean> {
     if (this.loading) return false; // the viewer lays out, and so upgrades, again once `load` is done
     const ups = this.sources.flatMap((v, i) => {
       if (!which(i)) return [];
-      const c = this.pick(v, longCss);
+      const c = this.pick(v, longCss(i));
       return long(c) > long(this.chosen[i]!) ? [{ i, c, was: this.chosen[i]! }] : [];
     });
     for (const { i, c } of ups) this.chosen[i] = c;
@@ -185,10 +194,26 @@ export class PageTextures {
           this.chosen[i] = was; // the next layout tries again
           return false;
         }
+        let drawn: { key: string; bm: ImageBitmap } | undefined;
+        if (this.cache.has(i)) {
+          const [w, h, fill, dpr] = size(i);
+          const at = place(img.naturalWidth || w, img.naturalHeight || h, w, h, fill, dpr);
+          const bm = await raster(img.src, w, h, at);
+          if (bm) drawn = { key: `${w}x${h}`, bm };
+        }
+        if (!(await still()) || this.chosen[i] !== c) {
+          drawn?.bm.close();
+          return false;
+        }
         this.imgs[i] = img;
         const hit = this.cache.get(i);
-        if (hit) drop(hit.tex);
-        this.cache.delete(i);
+        if (hit && drawn?.key === hit.key) this.put(i, drawn.key, drawn.bm);
+        else {
+          // no Worker, or the Page changed its size meanwhile: `get` draws it
+          drawn?.bm.close();
+          if (hit) drop(hit.tex);
+          this.cache.delete(i);
+        }
         return true;
       }),
     );
@@ -204,6 +229,11 @@ export class PageTextures {
     const v = this.sources[k]?.[0]; // its smallest copy: every copy has the same shape
     const i = this.imgs[k]?.naturalWidth ? this.imgs[k] : v?.w ? null : this.imgs.find((x) => x?.naturalWidth);
     return i ? i.naturalWidth / i.naturalHeight : v?.w ? v.w / v.h : 0.75;
+  }
+
+  /** The last image's index, also while they load. */
+  get last(): number {
+    return this.sources.length - 1;
   }
 
   get count(): number {
@@ -223,6 +253,11 @@ export class PageTextures {
     if (!bm) return;
     // a later load or upgrade took over, or `get` drew it meanwhile
     if (this.imgs[i] !== img || this.cache.get(i)?.key === key) return bm.close();
+    this.put(i, key, bm);
+  }
+
+  /** Page i's texture is `bm` from now on, drawn in the Worker. */
+  private put(i: number, key: string, bm: ImageBitmap): void {
     const hit = this.cache.get(i);
     if (hit) drop(hit.tex);
     const tex = this.texture(new Texture(bm));
