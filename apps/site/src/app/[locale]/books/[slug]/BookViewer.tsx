@@ -507,27 +507,24 @@ export function BookViewer({
       still = false;
     };
   }, [reading]);
-  // drawn, unseen under the Pages, once the Book first lies still: a new browser stops for the first drawing of each new
-  // kind (rehearsal.ts), which the card's shadows are, and in the Opening that showed
-  const [drawn, setDrawn] = useState(false);
-  if (!drawn && (lying || atEnd)) setDrawn(true);
-  // its Pastedown (#424): shown only while nothing moves, or a card that turned blurred would be sharp in the middle of
-  // its Turn. The back Board, which carries the card, waits for it (`endReady`, #425)
+  // the card and its Pastedown (#424), drawn unseen under the Pages before a Turn can show them: once the Book first lies
+  // still (in the Opening a new browser would stop for the first drawing of the card's shadows, rehearsal.ts), or for a
+  // reader who Turns on and on, from the second Turn. Never in sight and moving: a blurred card would turn sharp in the
+  // middle of its Turn. The curl makes no Turn that shows the card until it is `endReady` (#425)
   const { pastedown } = end;
+  const readOn = ready && pagesShown > 2 && pagesShown <= pages.length && !atEnd;
+  const unseen = lying || readOn;
+  const [drawn, setDrawn] = useState(false);
+  if (!drawn && (unseen || atEnd)) setDrawn(true);
   const [settled, setSettled] = useState<Pastedown>();
   useEffect(() => {
-    if (!lying || !pastedown) return;
-    let still = true;
-    void loadPastedown(pastedown, () => still).then(() => still && setSettled(pastedown)); // also when it failed
+    if (!unseen || !pastedown) return;
+    let may = true;
+    void loadPastedown(pastedown, () => may).then(() => may && setSettled(pastedown)); // also when it failed
     return () => {
-      still = false;
+      may = false;
     };
-  }, [lying, pastedown]);
-  // a reader who Turns on and on never lets the Book lie: loaded meanwhile, so that wait is short
-  const wellIn = ready && pagesShown > 2;
-  useEffect(() => {
-    if (wellIn && pastedown) void loadPastedown(pastedown, () => false);
-  }, [wellIn, pastedown]);
+  }, [unseen, pastedown]);
   const endReady = drawn && settled === pastedown;
   // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too), and the
   // Book is large or not, with no zoom between, under a finger too (#426)

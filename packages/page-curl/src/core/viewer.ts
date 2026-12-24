@@ -501,7 +501,7 @@ export class Viewer {
 
     this.ctrl.mayTurn = (sheet, dir) => {
       this.stopWaiting(); // a newer wish
-      if (!this.ctrl.isBack(sheet) || this.boardReady) return true;
+      if (this.readyFor(sheet, dir)) return true;
       this.waiting = { dir, timer: setTimeout(() => this.turnWaiting(), BOARD_CAP) };
       return false;
     };
@@ -601,8 +601,8 @@ export class Viewer {
   }
 
   /**
-   * Whether the end card is drawn as it will stay, its pictures sharp. Until it is, and the Back cover's texture made, the
-   * back Board does not Turn: a Turn asked for waits, so no picture changes in the middle of it (#425).
+   * Whether the end card is drawn as it will stay, its pictures sharp. Until it is, no Turn shows it: one asked for waits,
+   * so there is never a hole or a blur in its place (#425).
    */
   setEndReady(ready: boolean): void {
     if (!ready) {
@@ -618,9 +618,26 @@ export class Viewer {
     );
   }
 
+  /**
+   * Whether all a new Turn of Sheet `sheet` shows is in: for the last Page's, the end card under it; for the back Board's,
+   * also the Back cover and the last Pages. A closed Cover never waits: what it shows is loaded first (`setPages`).
+   */
+  private readyFor(sheet: number, dir: 1 | -1): boolean {
+    if (this.ctrl.isBack(sheet)) return this.boardReady;
+    const last = this.sheetCount - 1 - Number(this.hasBack);
+    return this.endReady || dir < 0 || sheet === 0 || sheet !== last;
+  }
+
+  /** The Sheet a waiting Turn is of. */
+  private wished(dir: 1 | -1): [sheet: number, dir: 1 | -1] {
+    return [dir > 0 ? this.ctrl.index : this.ctrl.index - 1, dir];
+  }
+
   private get boardReady(): boolean {
     // zoomed in, textures are made only as they show (`nearby`)
-    return this.endReady && (this.detail > 1 || this.textures.has(this.pageCount));
+    const end = this.pageCount;
+    const made = [end - 2, end - 1, end].every((i) => i < 0 || this.textures.has(i));
+    return this.endReady && (this.detail > 1 || made);
   }
 
   private stopWaiting(): void {
@@ -631,7 +648,7 @@ export class Viewer {
   /** Makes the back Board's Turn that was asked for; `ifReady`: only when its pictures are in. */
   private turnWaiting(ifReady = false): void {
     const wish = this.waiting;
-    if (!wish || this.disposed || (ifReady && !this.boardReady)) return;
+    if (!wish || this.disposed || (ifReady && !this.readyFor(...this.wished(wish.dir)))) return;
     const may = this.ctrl.mayTurn;
     this.stopWaiting();
     this.ctrl.mayTurn = undefined;
@@ -1184,13 +1201,17 @@ export class Viewer {
 
   /**
    * The end card lies on the back Board's inside: the host turns and zooms its element with it, seen by the canvas's
-   * camera. While the Book closes on its Cover the card is under the Pages, and could show beside a larger Book.
+   * camera. While the Book closes on its Cover the card is under the Pages, and could show beside a larger Book: hidden
+   * then, but not where the last Page Turns before the Cover has settled (quick presses), as nothing else lies there.
    */
   private moveEnd(closing: number): void {
     const { cssW, cssH, boxH } = this.view;
     const angle = boardAngle(closing);
     let transform = '';
-    if (closing > 0 && closing < 1 && this.places) {
+    const { front } = this.ctrl.closed();
+    const last = this.sheetCount - 1 - Number(this.hasBack);
+    const bare = this.ctrl.underSheets().right > last; // no Page over it but one that Turns
+    if (((closing > 0 && closing < 1) || (front > 0 && bare)) && this.places) {
       const { fit } = this.places;
       const spread = this.params.layout === 'spread';
       const [left, top] = [spread ? fit.x + fit.pageW : fit.x, fit.y];
@@ -1202,7 +1223,7 @@ export class Viewer {
       const zoom = `translate(${mx + (sx - 1) * left}px, ${my + (sy - 1) * top}px) scale(${sx}, ${sy})`;
       transform = `${zoom} translate(${x}px, ${y}px) perspective(${far}px) translate(${-x}px, ${-y}px) rotateY(${-angle}rad)`;
     }
-    const hidden = angle >= Math.PI / 2 || (!!this.opts.room && this.ctrl.closed().front > 0);
+    const hidden = angle >= Math.PI / 2 || (!!this.opts.room && front > 0 && !bare);
     if (transform === this.endPose.transform && hidden === this.endPose.hidden) return;
     this.endPose = { transform, hidden };
     this.opts.onEndMove?.(this.endPose);
