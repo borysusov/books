@@ -55,8 +55,8 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     ...devices['Desktop Chrome'],
     trace: 'retain-on-failure',
-    // on a Mac, a real GPU, as the owner's browser has, so the tight `frameBudget` bounds hold (#271); headless
-    // Chromium renders WebGL in software otherwise, as on CI, where they scale
+    // on a Mac, a real GPU, as the owner's browser has; headless Chromium renders WebGL in software
+    // otherwise, as on CI
     ...(E2E_GPU && { launchOptions: { args: ['--use-angle=metal', '--ignore-gpu-blocklist'] } }),
   },
   webServer: {

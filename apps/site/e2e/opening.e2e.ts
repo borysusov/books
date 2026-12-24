@@ -1,4 +1,4 @@
-import { expect, frameBudget, test, type Page, type Request } from './test';
+import { expect, test, type Page, type Request } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { hydrated } from './hydrated';
 import { stepAt, steps } from './stored';
@@ -531,7 +531,6 @@ test('on a slow connection, after the Shelf has been idle a moment, the Cover st
   const run = await open(page, one.title);
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
   const turnAt = await turnStart(page);
-  // as on a fast connection (#239): without the Shelf's preload the Turn waits ~600 ms more for the Pages
+  // in order, as on a fast connection (#239); how soon is `frames:check`'s to measure, not CI's (ADR-0009)
   expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
-  expect(turnAt - run.finishedAt!).toBeLessThan(await frameBudget(page, 60));
 });
