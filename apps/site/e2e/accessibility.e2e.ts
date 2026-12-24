@@ -74,6 +74,23 @@ test('every control on the home screen, Book info and the language menu shows th
   await expect.poll(ring, '✕').toEqual(blue);
 });
 
+test('the back arrow’s focus ring is whole on a phone, upright and on its side', async ({ page }) => {
+  for (const viewport of [sizes.phone, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport);
+    await openBook(page);
+    await page.keyboard.press('Tab');
+    const back = page.getByRole('link', { name: en.Book.back });
+    await expect(back).toBeFocused();
+    const { top, left } = await back.evaluate((el) => {
+      const { outlineWidth, outlineOffset } = getComputedStyle(el);
+      const reach = parseFloat(outlineWidth) + parseFloat(outlineOffset);
+      const box = el.getBoundingClientRect();
+      return { top: box.top - reach, left: box.left - reach };
+    });
+    expect(Math.min(top, left), `${viewport.width}×${viewport.height}`).toBeGreaterThanOrEqual(0);
+  }
+});
+
 test('each ⓘ on the Shelf is named after its Book, the Title in its own language', async ({ page }) => {
   await openHome(page);
   const buttons = page.getByRole('list').getByRole('button');

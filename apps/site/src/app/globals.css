@@ -1199,6 +1199,10 @@
         left: max(0.25rem, env(safe-area-inset-left));
       }
 
+      .book-bar > a {
+        outline-offset: -2px; /* the back arrow is at the window's top edge, which would cut its focus ring (#436) */
+      }
+
       .book-titles {
         display: grid; /* dropped under 500 px tall (above): here screen readers keep them */
       }
