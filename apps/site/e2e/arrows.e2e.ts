@@ -29,7 +29,7 @@ const open = async (page: Page, path: string, viewport = desktop) => {
 
 for (const { screen, path, viewport, arrows } of [
   { screen: 'public, desktop', path: one, viewport: desktop, arrows: [back, prev, next] },
-  { screen: 'public, phone', path: one, viewport: phone, arrows: [back] }, // the others are for screen readers only (#211)
+  { screen: 'public, phone', path: one, viewport: phone, arrows: [back, prev, next] },
   { screen: 'edit, desktop', path: '/en/edit/books/placeholder-one', viewport: desktop, arrows: [back, prev, next] },
   { screen: 'edit, phone', path: '/en/edit/books/placeholder-one', viewport: phone, arrows: [back, prev, next] },
 ]) {
