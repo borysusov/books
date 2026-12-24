@@ -190,7 +190,8 @@ test('End card → Switch → Switch back shows the End card', async ({ page }) 
  */
 const ahead = (book: string) => {
   const { cover, pages, backCover, pastedown } = stored(book);
-  return [cover, ...pages.slice(0, 2), backCover, pastedown].flatMap((image) => (image ? [image.hash] : [])).sort();
+  const images = [cover, ...pages.slice(0, 2), backCover, pastedown].flatMap((image) => (image ? [image.hash] : []));
+  return [...new Set(images)].sort(); // a Pastedown may be one of the Pages
 };
 /** Each image the page has asked for, once per copy, by the Book's slug: the image's stored name. */
 const imagesOf = (urls: Iterable<string>, book: string) =>
