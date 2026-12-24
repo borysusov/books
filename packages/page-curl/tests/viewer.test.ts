@@ -421,17 +421,19 @@ describe('fingers on the Book (#440)', () => {
   type Handler = (e: Partial<PointerEvent>) => void;
   /** A viewer of two Pages, its handlers, and its controller. */
   const held = (scale = 1) => {
-    const [box, win]: Record<string, Handler>[] = [{}, {}];
+    const [box, win]: Record<string, Handler[]>[] = [{}, {}];
+    const into = (to: Record<string, Handler[]>) => (type: string, fn: Handler) => (to[type] ??= []).push(fn);
     const viewport = Object.assign(new EventTarget(), { scale });
     vi.stubGlobal('window', {
       ...window,
       visualViewport: viewport,
-      addEventListener: (type: string, fn: Handler) => (win![type] = fn),
+      addEventListener: into(win!),
     });
     const el = container();
-    el.addEventListener = ((type: string, fn: Handler) => (box![type] = fn)) as typeof el.addEventListener;
+    el.addEventListener = into(box!) as unknown as typeof el.addEventListener;
     el.setPointerCapture = noop;
-    const v = new Viewer({ container: el });
+    const onVerticalDrag = vi.fn();
+    const v = new Viewer({ container: el, onVerticalDrag });
     const ctrl = v['ctrl'];
     v.layout(); // the Page fills the 300 × 400 box
     ctrl.reset(2, 0);
@@ -443,11 +445,15 @@ describe('fingers on the Book (#440)', () => {
       pointerId: 1,
       clientY: 200,
       timeStamp: 0,
+      buttons: 1,
       target,
       ...e,
     });
-    const down = (e: Partial<PointerEvent>) => [box!, win!].forEach((h) => h.pointerdown!(finger(e)));
-    return { v, ctrl, el, down, move: (e: Partial<PointerEvent>) => box!.pointermove!(finger(e)) };
+    // the window hears an event before the Book does
+    const send = (type: string) => (e: Partial<PointerEvent>) =>
+      [win!, box!].forEach((h) => h[type]?.forEach((fn) => fn(finger(e))));
+    const phases = () => onVerticalDrag.mock.calls.map(([d]) => (d as { phase: string }).phase);
+    return { v, ctrl, el, send, down: send('pointerdown'), move: send('pointermove'), phases };
   };
 
   it('a second finger lets the held Page fall back, and neither finger Turns after that', () => {
@@ -462,6 +468,35 @@ describe('fingers on the Book (#440)', () => {
     move({ clientX: 20, timeStamp: 100 });
     expect([ctrl.pointer, ctrl.index]).toEqual([null, 0]);
     v.dispose();
+  });
+
+  // the Switch's cube waits for the end of a drag: without one it stood still for good
+  it.each([
+    ['the mouse comes back with no button held', 'pointermove', { buttons: 0 }],
+    ['the wheel moves with no button held', 'wheel', { buttons: 0, preventDefault: noop }],
+    ['the mouse is pressed again', 'pointerdown', {}],
+    ['a key is pressed', 'keydown', {}],
+    ["the system's menu opens", 'contextmenu', {}],
+  ] as const)('a vertical drag whose release never came ends when %s', (_, type, e) => {
+    const { v, send, down, move, phases } = held();
+    down({ clientX: 280, pointerType: 'mouse' });
+    move({ clientX: 280, clientY: 100, timeStamp: 50, pointerType: 'mouse' });
+    move({ clientX: 280, clientY: 90, timeStamp: 5000, pointerType: 'mouse' }); // held still for long: no end
+    expect(phases()).not.toContain('release');
+    send(type)({ pointerType: 'mouse', timeStamp: 6000, ...e });
+    expect(phases().filter((p) => p !== 'move')).toEqual(['release']);
+    v.dispose();
+  });
+
+  it.each([
+    ['jumps to another Page', (v: InstanceType<typeof Viewer>) => v.goTo(1)],
+    ['closes', (v: InstanceType<typeof Viewer>) => v.dispose()],
+  ])('a vertical drag is cancelled when the viewer %s', (_, end) => {
+    const { v, down, move, phases } = held();
+    down({ clientX: 280 });
+    move({ clientX: 280, clientY: 100, timeStamp: 50 });
+    end(v);
+    expect(phases().at(-1)).toBe('cancel');
   });
 
   it('zoomed in, a finger moves the view and a mouse still Turns', () => {

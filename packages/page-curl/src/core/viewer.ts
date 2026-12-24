@@ -847,6 +847,7 @@ export class Viewer {
   }
 
   dispose(): void {
+    if (this.ctrl.pointer) this.ctrl.cancel(this.ctrl.pointer.id); // or the host waits for the drag's end for good
     this.disposed = true;
     this.stopWaiting();
     cancelAnimationFrame(this.raf);
@@ -1277,6 +1278,9 @@ export class Viewer {
 
   // ---------- input ----------
 
+  /** The press is a mouse's, whose `buttons` tell whether it is still held. */
+  private mouse = false;
+
   private listen(): void {
     const c = this.opts.container;
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void) => {
@@ -1296,6 +1300,7 @@ export class Viewer {
       } catch {
         /* synthetic or already released pointer */
       }
+      this.mouse = e.pointerType === 'mouse';
       this.ctrl.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.wake();
     });
@@ -1308,12 +1313,38 @@ export class Viewer {
     };
     window.addEventListener('pointerdown', second);
     this.off.push(() => window.removeEventListener('pointerdown', second));
-    on('pointermove', (e) => {
+    // on the window, before anything else hears them: the canvas is hidden while the Switch's cube stands in for it
+    const onWindow = <K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void) => {
+      window.addEventListener(type, fn, true);
+      this.off.push(() => window.removeEventListener(type, fn, true));
+    };
+    // The release of a mouse may never come (a system menu, another window): then the cube would wait for it for good.
+    // Any sign that the button is up, or that the Visitor went on to something else, ends the drag.
+    const letGo = () => {
+      this.ctrl.letGo();
+      this.committed();
+      this.wake();
+    };
+    const lost = (e: MouseEvent) => this.ctrl.pointer !== null && this.mouse && !(e.buttons & 1);
+    onWindow('pointerdown', (e) => {
+      if (this.mouse && this.ctrl.pointer && e.button === 0) letGo();
+    });
+    onWindow('wheel', (e) => {
+      if (lost(e)) letGo();
+    });
+    onWindow('keydown', () => {
+      if (this.ctrl.pointer?.state === 'vertical') letGo();
+    });
+    onWindow('contextmenu', () => {
+      if (this.mouse && this.ctrl.pointer) letGo();
+    });
+    onWindow('pointermove', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
+      if (lost(e)) return letGo();
       this.ctrl.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.wake();
     });
-    on('pointerup', (e) => {
+    onWindow('pointerup', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
       this.ctrl.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.committed();
@@ -1327,7 +1358,7 @@ export class Viewer {
         this.wake();
       }
     });
-    on('pointercancel', (e) => {
+    onWindow('pointercancel', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
       this.ctrl.cancel(e.pointerId);
       this.wake();
