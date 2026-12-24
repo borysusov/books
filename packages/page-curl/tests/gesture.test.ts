@@ -761,6 +761,39 @@ describe('TurnController: a closed Book changes its size and place as its Board 
   );
 
   it.each([
+    ['phone', 3, 370, 230],
+    ['phone', 0, 380, 300],
+    ['desktop', 3, 1090, 800],
+  ] as const)(
+    'a press anywhere catches a Board that falls back, and a drag from it moves that Board only: %s, %i turned (#456)',
+    (screen, turned, from, to) => {
+      const width = screens[screen][0];
+      for (const at of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        const { c } = make(screen, turned);
+        c.down(1, from, 420, 0);
+        for (let i = 1; i <= 10; i++) c.move(1, from + ((to - from) * i) / 10, 420, i * 10);
+        c.tick(1 / 60);
+        c.move(1, to, 420, 500); // held still: no flick
+        c.up(1, to, 420, 510);
+        for (let i = 0; i < 3; i++) c.tick(1 / 60);
+        expect(c.turns[0]!.target, 'on its way back').not.toBeNull();
+        const before = total(c.closed());
+        c.down(2, width * at, 420, 600);
+        for (let i = 0; i < 10; i++) c.tick(1 / 60);
+        expect(total(c.closed()), `pressed at ${at}`).toBeCloseTo(before, 6);
+        for (let i = 1; i <= 10; i++) {
+          c.move(2, width * at + 5 * i, 420, 600 + i * 10);
+          c.tick(1 / 60);
+        }
+        expect(c.turns.map((t) => t.sheet)).toEqual([turned]);
+        c.up(2, width * at + 50, 420, 1200);
+        settle(c);
+        expect(c.index).toBe(turned);
+      }
+    },
+  );
+
+  it.each([
     ['the Back cover closing', 3, 370, -1],
     ['the Back cover opening', 4, 60, 1],
     ['the Cover closing', 1, 60, 1],
