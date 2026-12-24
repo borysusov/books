@@ -47,6 +47,7 @@ import {
   takeOpening,
 } from '../../../../opening/position-memory';
 import { boxOf, roomOf } from '../../../../opening/face';
+import { Picture } from '../../../../opening/Picture';
 import {
   loadEndCardFont,
   loadPastedown,
@@ -126,14 +127,50 @@ function ClosedBook({
   );
 }
 
+/** How long a Book page waits for the still image's pictures before it goes on without them, ms. */
+const PICTURE_CAP = 1000;
+/** This document came by a refresh. */
+const refreshed = () =>
+  (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+
 /**
  * The Book at its open Page or End card, as a still image under the canvas (the Switch's `Face`): where the Opening
  * lands and what going back shrinks on any Page, and what shows until the curl has drawn, so a new curl (the Opening)
  * is never a blank Book (#157). The Book's box is measured before the View Transition's
  * snapshot.
  */
-function BookStill({ slug, face, hidden }: { slug: string; face: (box: Box) => ReactNode; hidden: boolean }) {
+function BookStill({
+  slug,
+  face,
+  hidden,
+  painted,
+  onPainted,
+}: {
+  slug: string;
+  face: (box: Box) => ReactNode;
+  hidden: boolean;
+  /** `onPainted` has run in this viewer. */
+  painted: boolean;
+  /** Its pictures are in, or have taken too long. */
+  onPainted(): void;
+}) {
   const [box, setBox] = useState<Box | null>(null);
+  const still = useRef<HTMLDivElement>(null);
+  // a refresh: the Visitor has just seen this Book sharp, and the browser has its pictures. Their blur placeholders
+  // would only flash before them. By `box`, so not in the render that hydrates
+  const quiet = !!box && !painted && refreshed();
+  const tell = useEffectEvent(onPainted);
+  useEffect(() => {
+    if (!box) return;
+    let on = true;
+    const imgs = [...still.current!.querySelectorAll('img')].map((img) => img.decode().catch(() => {}));
+    void Promise.race([Promise.all(imgs), new Promise((done) => setTimeout(done, PICTURE_CAP))]).then(
+      () => on && tell(),
+    );
+    return () => {
+      on = false;
+    };
+  }, [box]);
   const measure = useCallback((el: HTMLDivElement) => {
     const fit = () => {
       const box = boxOf(el);
@@ -145,8 +182,16 @@ function BookStill({ slug, face, hidden }: { slug: string; face: (box: Box) => R
     return () => resize.disconnect();
   }, []);
   return (
-    <div ref={measure} className="book-still" aria-hidden inert style={hidden ? { visibility: 'hidden' } : undefined}>
-      {box && <Opening slug={slug}>{face(box)}</Opening>}
+    <div
+      ref={measure}
+      className="book-still"
+      aria-hidden
+      inert
+      style={hidden || quiet ? { visibility: 'hidden' } : undefined}
+    >
+      <div ref={still} className="contents">
+        {box && <Opening slug={slug}>{face(box)}</Opening>}
+      </div>
     </div>
   );
 }
@@ -379,8 +424,7 @@ export function EndCard({
       inert={hidden}
     >
       <div className="end-page" style={pastedown && { backgroundImage: `url(${pastedown.blur})` }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- its web copies are made by the seed */}
-        {image && <img className="end-pastedown" {...image} alt="" decoding="sync" draggable={false} />}
+        {image && <Picture source={image} className="end-pastedown" />}
         <div className="end-cover" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>
@@ -435,6 +479,8 @@ export function BookViewer({
   const afterTransition = useAfterTransition();
   const started = useNextFrame();
   const curlLoaded = useCurlLoaded();
+  // on a page load the still image is painted sharp before the curl's set-up, a long task the picture would wait for
+  const [painted, setPainted] = useState(() => switching || shelfSeen());
   // back to the Cover: the curl jumps there in place when its "open at" changes (#327)
   const [reset] = useState(() => () => setPagesShown(0));
   // in render, not an effect: a hidden Screen's effects are torn down, and it is a hidden one the Shelf must reach
@@ -567,10 +613,10 @@ export function BookViewer({
       {shelfSeen() && pagesShown === 0 ? (
         <ClosedBook slug={slug} cover={cover} spine={end.spine} aspect={aspect} spread={spread} hidden={stillHidden} />
       ) : (
-        <BookStill slug={slug} face={face} hidden={stillHidden} />
+        <BookStill slug={slug} face={face} hidden={stillHidden} painted={painted} onPainted={() => setPainted(true)} />
       )}
       {/* from the frame after the Screen shows (useNextFrame), hidden while a View Transition runs (useAfterTransition) */}
-      {started && curlLoaded && (
+      {started && curlLoaded && painted && (
         <PageCurl
           ref={curl}
           className="book-view"

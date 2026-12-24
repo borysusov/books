@@ -27,8 +27,9 @@ import { ownerLocale } from '../../../../i18n/routing';
 import { BookViewer, EndCard, forBook, type End } from './BookViewer';
 import { loadPastedown } from '../../../../end-card';
 import { boxOf, copyUrl } from '../../../../opening/face';
+import { keepPictures, loadPicture, Picture } from '../../../../opening/Picture';
 import { Linen, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
-import { pageOf, registerScreen, rememberPage } from '../../../../opening/position-memory';
+import { pageOf, registerScreen, rememberPage, shelfSeen } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
 import { cubeFaces, wheelSwitch, type Side } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
@@ -272,8 +273,8 @@ export function BookScreen({
    * then the faces are drawn one by one. `box`: the Book's, which they are fitted in.
    */
   const [waiting, setWaiting] = useState<{ box: Box; faces: number } | null>(null);
-  const pictures = useRef(new Map<string, HTMLImageElement>()); // kept, so the browser keeps them decoded
-  const prepare = useEffectEvent(async (current: () => boolean) => {
+  /** Loads and decodes every picture a Switch from here can show, and gives the Book's box; none before it has one. */
+  const loadPictures = useEffectEvent(async () => {
     const box = viewBox();
     if (!box.w || !box.h) return;
     const urls = new Set<string>();
@@ -286,18 +287,14 @@ export function BookScreen({
         if (k < count) urls.add(copyUrl(b, k, wide, box));
       if (b.back) urls.add(backUrl(b, wide, box));
     }
-    for (const url of pictures.current.keys()) if (!urls.has(url)) pictures.current.delete(url);
+    keepPictures(urls);
     for (const b of books) if (b.end.pastedown) void loadPastedown(b.end.pastedown);
-    await Promise.all(
-      [...urls].map((url) => {
-        const img = pictures.current.get(url) ?? new Image();
-        if (!pictures.current.has(url)) {
-          pictures.current.set(url, img);
-          img.src = url;
-        }
-        return img.decode().catch(() => pictures.current.delete(url));
-      }),
-    );
+    await Promise.all([...urls].map((url) => loadPicture(url)));
+    return box;
+  });
+  const prepare = useEffectEvent(async (current: () => boolean) => {
+    const box = await loadPictures();
+    if (!box) return;
     for (let faces = 1; faces <= books.length; faces++) {
       if (!current() || ctl.switching) return;
       setWaiting((w) => ({ box, faces: Math.max(faces, w?.faces ?? 0) }));
@@ -306,8 +303,14 @@ export function BookScreen({
   });
   /** Prepares once the Book has lain still from now on. */
   const prepareSoon = useRef(() => {});
+  /** Loads the pictures at once, the first time: on a page load no Opening runs that it could slow (#425). */
+  const loadNow = useRef(() => {});
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    loadNow.current = () => {
+      loadNow.current = () => {};
+      if (!shelfSeen()) void loadPictures();
+    };
     prepareSoon.current = () => {
       clearTimeout(timer);
       const id = setTimeout(() => void prepare(() => timer === id), LIES_STILL_MS);
@@ -343,6 +346,7 @@ export function BookScreen({
     ctl.ready();
     if (was && !ctl.switching) setLanding(was);
     setSwitching(ctl.switching);
+    loadNow.current(); // a Switch may come before the Book has lain still
     prepareSoon.current();
   }, [ctl]);
 
@@ -351,7 +355,7 @@ export function BookScreen({
   const viewing = books[shown]!;
   const onCube = switching ?? landing;
   const face = (i: number, box: Box, n = shows(i, switching)) => (
-    <Face book={books[i]!} shown={n} spread={wide} box={box} decoded={!!onCube} />
+    <Face book={books[i]!} shown={n} spread={wide} box={box} />
   );
   const box = onCube?.box ?? waiting?.box;
   /** The Books on the cube: the two that turn, and those that wait, as they would come from the Book the screen is on. */
@@ -568,22 +572,8 @@ function CubeStage({
 /**
  * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box` as the
  * curl places it: its root is the Board's outline. A cube face, or the Book's still image under the curl: one drawing.
- * `decoded`: its pictures are in and decoded, so it is painted with them, never first with their blur placeholders.
  */
-function Face({
-  book,
-  shown,
-  spread,
-  box,
-  decoded,
-}: {
-  book: ScreenBook;
-  shown: number;
-  spread: boolean;
-  box: Box;
-  decoded?: boolean;
-}) {
-  const decoding = decoded ? 'sync' : undefined;
+function Face({ book, shown, spread, box }: { book: ScreenBook; shown: number; spread: boolean; box: Box }) {
   const { left, right, seeThrough, back } = openAt(shown, book.pages.length, spread, !!book.back);
   const shapes = { aspect: book.aspect, coverAspect: book.cover.w / book.cover.h, backAspect: book.back?.aspect };
   const places = bookPlaces(shapes, box, spread);
@@ -600,12 +590,7 @@ function Face({
     const at = standing(places.back);
     return (
       <span className="face-cover" data-back={band?.side ?? 'plain'} style={at}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the copy the curl loads */}
-        <img
-          src={pickForDevice(copies, Math.max(large.w, large.h)).url}
-          alt=""
-          style={{ backgroundImage: `url(${blur})` }}
-        />
+        <Picture key={`${book.slug}/back`} source={pickForDevice(copies, Math.max(large.w, large.h)).url} blur={blur} />
         {band && <span className="linen" style={{ width: `${band.width * 100}%` }} />}
       </span>
     );
@@ -613,13 +598,7 @@ function Face({
   if (right === 0)
     return (
       <span className="face-cover" style={standing(places.front)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={copyUrl(book, 0, spread, box)}
-          alt=""
-          decoding={decoding}
-          style={{ backgroundImage: `url(${book.blurs[0]})` }}
-        />
+        <Picture key={`${book.slug}/0`} source={copyUrl(book, 0, spread, box)} blur={book.blurs[0]!} />
         <Linen spine={book.end.spine} />
       </span>
     );
@@ -631,14 +610,7 @@ function Face({
   const page = (i: number) =>
     i < book.pages.length ? (
       // the exact URL the curl loads, so a prefetched or already seen Page comes from the cache
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        key={i} // another Page is another picture, never the last one's till it is in
-        src={copyUrl(book, i, spread, box)}
-        alt=""
-        decoding={decoding}
-        style={{ backgroundImage: `url(${book.blurs[i]})`, objectFit: fill(i) }}
-      />
+      <Picture key={`${book.slug}/${i}`} source={copyUrl(book, i, spread, box)} blur={book.blurs[i]!} fit={fill(i)} />
     ) : (
       <EndCard {...book.end} still />
     );

@@ -5,6 +5,7 @@ import { PT_Sans } from 'next/font/google';
 import { useSyncExternalStore } from 'react';
 import { loadFont } from './load-font';
 import { WIDE } from './opening/Opening';
+import { loadPicture, pictureIn } from './opening/Picture';
 
 /** Close to the printed Covers' own font. Never preloaded, as Literata. */
 const ptSans = PT_Sans({
@@ -61,21 +62,16 @@ const sources = ({ copies }: Pastedown) => ({
  * until then, or if it fails, they show its blur.
  */
 export async function loadPastedown(pastedown: Pastedown, still = () => true) {
-  const { srcSet, sizes } = sources(pastedown);
-  if (pastedownsIn.has(srcSet)) return;
-  const img = new Image();
-  Object.assign(img, { sizes, srcset: srcSet });
-  try {
-    await img.decode();
-  } catch {
-    return;
-  }
+  const source = sources(pastedown);
+  if (pastedownsIn.has(source.srcSet)) return;
+  await loadPicture(source);
+  if (!pictureIn(source)) return;
   if (!still()) return;
-  pastedownsIn.add(srcSet);
+  pastedownsIn.add(source.srcSet);
   updateCards();
 }
 
-/** The `<img>` props of a Pastedown once it is in. */
+/** The source of a Pastedown once it is in. */
 export function usePastedown(pastedown: Pastedown | undefined) {
   const props = pastedown && sources(pastedown);
   const shown = useSyncExternalStore(
