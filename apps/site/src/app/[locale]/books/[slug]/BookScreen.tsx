@@ -3,7 +3,7 @@
 import { DEFAULTS } from '@books/page-curl/config';
 import { bookPlaces, fillsPage, openAt, type Box, type ClosedPlace } from '@books/page-curl/frame';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
-import type { VerticalDrag } from '@books/page-curl/react';
+import type { BackBand, VerticalDrag } from '@books/page-curl/react';
 import type { Book, PageImage } from '@books/books';
 import { EditableText, EditBar, useLatestText } from '@books/editor';
 import { Button, buttonVariants, ChevronLeftIcon } from '@books/ui';
@@ -55,7 +55,7 @@ export type ScreenBook = {
   pages: ImageVariant[][];
   blurs: string[];
   /** The Back cover, which the Book closes on after the End card (#425): its web copies, blur placeholder and shape; none in a store seeded before it. */
-  back?: { copies: ImageVariant[]; blur: string; aspect: number; spineWidth?: number };
+  back?: { copies: ImageVariant[]; blur: string; aspect: number; band?: BackBand };
   /** A Page's width / height (the Cover may differ a little, and is fitted inside). */
   aspect: number;
   end: End;
@@ -595,18 +595,18 @@ function Face({
     ({ position: 'absolute', left, top, width, height }) as const;
   if (back && book.back) {
     // closed on its Back cover: the back Board, left of the spine as the Cover is right of it (#425)
-    const { copies, blur, spineWidth } = book.back;
+    const { copies, blur, band } = book.back;
     const { large } = places.back;
     const at = standing(places.back);
     return (
-      <span className="face-cover" data-back style={at}>
+      <span className="face-cover" data-back={band?.side ?? 'plain'} style={at}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the copy the curl loads */}
         <img
           src={pickForDevice(copies, Math.max(large.w, large.h)).url}
           alt=""
           style={{ backgroundImage: `url(${blur})` }}
         />
-        {spineWidth && <span className="linen" style={{ width: `${spineWidth * 100}%` }} />}
+        {band && <span className="linen" style={{ width: `${band.width * 100}%` }} />}
       </span>
     );
   }
