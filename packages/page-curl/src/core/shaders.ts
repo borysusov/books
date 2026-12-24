@@ -32,6 +32,7 @@ const boardColour = /* glsl */ `
   uniform vec3 uRect;    // the Board's outline: its outer edge's distance from the spine, its bottom and top
   uniform float uCoverW; // the Cover's front Board: its own shape, a little wider than the Board's outline (#198); the Back cover's, on the back Board
   uniform float uInsideW; // the Cover's, whatever is drawn: the Joint's measure on the Board round the Pages
+  uniform float uBackSpineW; // the band along the Back cover's spine, its own width; 0 without one
   uniform float uBackBoard; // the stiff Sheet is the back Board (#425): the End card in its frame on the front, the Back cover on the back
   uniform float uPx;     // one CSS px, in page widths
   uniform sampler2D uEdge; // the raised edge (look.ts edgeImage): black and white opacities
@@ -64,8 +65,8 @@ const boardColour = /* glsl */ `
     vec2 blackWhite = texture2D(uLinen, vec2(p.x, uRect.z - p.y) / uPx / ${float(LINEN.threads)}).rg;
     return blackWhite.g - blackWhite.r;
   }
-  vec3 withLinen(vec3 c, float x, float tone) {
-    return abs(x) < uSpineW ? withTone(c, tone) : c;
+  vec3 withLinen(vec3 c, float x, float band, float tone) {
+    return abs(x) < band ? withTone(c, tone) : c;
   }
 
   // the Joint's tone (#423, look.ts joint) at x from the spine on the screen, on a Cover w wide
@@ -99,7 +100,7 @@ const boardColour = /* glsl */ `
 
   // the Board as it lies round the Pages, at p from the spine on the screen
   vec3 boardRoundPages(vec2 p, float edge, float linen) {
-    vec3 c = withTone(withLinen(board(p.x), p.x, linen), joint(p.x, uInsideW));
+    vec3 c = withTone(withLinen(board(p.x), p.x, uSpineW, linen), joint(p.x, uInsideW));
     return over(withTone(c, edge), vec3(0.0), pagesShadow(p));
   }
 
@@ -223,7 +224,7 @@ export const sheetFragment = /* glsl */ `
 
   // the Cover's or the Back cover's picture c as an object, at p from the spine on the screen, w wide (#422, #423)
   vec3 coverLook(vec3 c, vec2 p, float w, float edge, float linen) {
-    return withTone(withTone(spineEdge(withLinen(c, p.x, linen), abs(p.x)), joint(p.x, w)), edge);
+    return withTone(withTone(spineEdge(withLinen(c, p.x, p.x < 0.0 ? uBackSpineW : uSpineW, linen), abs(p.x)), joint(p.x, w)), edge);
   }
 
   void main() {

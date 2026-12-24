@@ -44,6 +44,8 @@ export type PageCurlProps = {
   board?: string;
   /** The band along the Cover's spine, which the Board takes at the spine (`Viewer.setBoard`). */
   spine?: { colour: string; width: number };
+  /** The width of the band along the Back cover's spine, a share of the Back cover's. */
+  backSpineWidth?: number;
   /** Shown after the last Page (the End card), on the inside of the back Board where there is one; placed once the first Page is drawn. */
   end?: ReactNode;
   className?: string;
@@ -70,6 +72,7 @@ export function PageCurl({
   backAspect,
   board,
   spine,
+  backSpineWidth,
   end,
   className,
   style,
@@ -172,8 +175,8 @@ export function PageCurl({
   }, [openAt]);
 
   useEffect(() => {
-    if (board) viewer.current?.setBoard(board, spine);
-  }, [board, spine]);
+    if (board) viewer.current?.setBoard(board, spine, backSpineWidth);
+  }, [board, spine, backSpineWidth]);
 
   useImperativeHandle(
     ref,
