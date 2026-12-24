@@ -1,5 +1,6 @@
 import type { Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
+import { keepPicture } from '@books/page-curl/pictures';
 import { copyUrl } from '../opening/face';
 import { WIDE } from '../opening/Opening';
 
@@ -18,22 +19,30 @@ export const riseOver = (ul: Element): Promise<unknown> =>
       .map((a) => a.finished),
   );
 
+/** And however late after the rise it comes, this long, ms: a press must not seem dead. */
+export const TAP_HOLD = 1000;
+
 /**
- * The first visit's loading order (#384). The Covers rise first (`holdRise` starts them), with nothing heavy beside
- * them: in a new browser the curl's set-up holds the GPU, which the page's own frames need too. Once they are up,
- * `graphics` (the curl's code and shaders) and `pictures` (one promise per Book) load, and then `play` runs: the
- * links open Books from then on. A tap before that waits for the graphics and its own Book's pictures only, `HOLD`
- * after the rise at most. `held` is the place of the tapped Book. Returns its stop.
+ * The Shelf's loading order (#384). On a first visit the Covers rise first (`holdRise` starts them), with nothing heavy
+ * beside them: in a new browser the curl's set-up holds the GPU, which the page's own frames need too. Once they are up,
+ * `graphics` (the curl's code and shaders) and the Books' `pictures` load, one Book after another, the one the Visitor
+ * points at (`pointed`) next, and then `play` runs: the links open Books from then on. A tap before that waits for the
+ * graphics and its own Book's pictures only, so the Opening and the Cover Turn are one motion: at most `hold` ms from the
+ * rise's end or `TAP_HOLD` from the tap, whichever is later (#425). `held` is the place of the tapped Book. Returns its
+ * stop.
  */
 export function loadInOrder(
   early: { tap?: string; onTap?: () => void },
   steps: {
     risen: Promise<unknown>;
     graphics(): Promise<unknown>;
-    pictures(): Promise<unknown>[];
+    books: number;
+    pictures(book: number): Promise<unknown>;
+    pointed(): number | undefined;
     held(): number;
     play(): void;
   },
+  hold = HOLD,
 ): () => void {
   let over = false;
   const play = () => {
@@ -42,19 +51,35 @@ export function loadInOrder(
     early.onTap = undefined;
     steps.play();
   };
+  const loads = new Map<number, Promise<unknown>>();
+  const load = (book: number) => {
+    const known = loads.get(book) ?? steps.pictures(book).catch(() => {});
+    loads.set(book, known);
+    return known;
+  };
+  const inTurn = async () => {
+    const left = new Set(Array.from({ length: steps.books }, (_, i) => i));
+    while (left.size && !over) {
+      const wish = steps.pointed();
+      const book = wish !== undefined && left.has(wish) ? wish : [...left][0]!;
+      left.delete(book);
+      await load(book);
+    }
+  };
   const loading = steps.risen.then(() => {
     if (over) return; // the Shelf was left: the Book screen loads its own
     // code that never comes must not hold a tap: the Book screen then does what it can
     const graphics = steps.graphics().catch(() => {});
-    const pictures = steps.pictures();
-    void Promise.all([graphics, ...pictures]).then(play);
+    void Promise.all([graphics, inTurn()]).then(play);
     // from the rise, not the tap: let go in the middle of the graphics' set-up, the Opening is what stops
-    const longest = new Promise((done) => setTimeout(done, HOLD));
-    return { graphics, pictures, longest };
+    return { graphics, longest: after(hold) };
   });
   early.onTap = () => {
     const book = steps.held();
-    void loading.then((l) => l && Promise.race([Promise.all([l.graphics, l.pictures[book]]), l.longest])).then(play);
+    const seen = after(TAP_HOLD);
+    void loading
+      .then((l) => l && Promise.race([Promise.all([l.graphics, load(book)]), Promise.all([l.longest, seen])]))
+      .then(play);
   };
   if (early.tap) early.onTap();
   return () => {
@@ -62,6 +87,7 @@ export function loadInOrder(
     early.onTap = undefined;
   };
 }
+const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /**
  * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): on a phone
@@ -80,23 +106,11 @@ export const guessBox = (): Box => {
 };
 
 /**
- * Loads each Book's first Pages, as the copies the viewer will load, so the Cover Turns as the Opening lands on a slow
- * connection too (#241). A promise per Book: its Pages are in, or failed.
+ * Loads a Book's first Pages, as the copies the viewer will load, and keeps them for it, so the Cover Turns as the Opening
+ * lands on a slow connection too (#241). Resolves once they are in, or failed.
  */
-export function openingPictures(books: Preload[]): Promise<unknown>[] {
+export function openingPictures(b: Preload): Promise<unknown> {
   const wide = matchMedia(WIDE).matches;
   const box = guessBox();
-  return books.map((b) =>
-    Promise.all(
-      b.pages.map(
-        (_, i) =>
-          new Promise<void>((done) => {
-            const img = new Image();
-            img.fetchPriority = 'low';
-            img.onload = img.onerror = () => done();
-            img.src = copyUrl(b, i, wide, box);
-          }),
-      ),
-    ),
-  );
+  return Promise.all(b.pages.map((_, i) => keepPicture(copyUrl(b, i, wide, box))));
 }

@@ -206,6 +206,29 @@ describe('Viewer.setPages (#254)', () => {
 });
 
 describe('Viewer: a Turn (#285)', () => {
+  it('a frame that comes meanwhile draws no Page itself and reports none (#425)', async () => {
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+    const onPageChange = vi.fn();
+    const v = new Viewer({ container: container(), onPageChange });
+    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
+      v.textures.urls = ['p0', 'p1', 'p2'];
+    });
+    let made!: () => void;
+    vi.spyOn(v.textures, 'prepare').mockReturnValue(new Promise<void>((r) => (made = r)));
+    const get = vi.spyOn(v.textures, 'get').mockReturnValue(null);
+    v.layout();
+    const opening = v.setPages(['p0', 'p1', 'p2']);
+    v.wake(); // as the layout and the params of a new viewer do
+    await new Promise((r) => setTimeout(r, 30));
+    expect(get).not.toHaveBeenCalled();
+    expect(onPageChange).not.toHaveBeenCalled();
+    made();
+    await opening;
+    expect(get).toHaveBeenCalled();
+    expect(onPageChange).toHaveBeenCalledOnce();
+    v.dispose();
+  });
+
   it("has the next Turn's Pages drawn off the main thread, and uploads them only once the Turn has settled", async () => {
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
     const v = new Viewer({ container: container() });
