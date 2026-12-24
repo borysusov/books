@@ -327,10 +327,8 @@ test('the Opening starts on the click, no WebGL set-up runs during it (#157), an
     );
   await expect.poll(async () => (await fonts()).length).toBeGreaterThan(0);
   expect(Math.min(...(await fonts()))).toBeGreaterThan(turnAt);
-  // no still moment between the grow and the Turn: the curl started during the Opening, with its Pages in by its end.
-  // a few frames (frameBudget)
+  // the Turn starts once the grow is over; how soon is `frames:check`'s to measure, not CI's (ADR-0009)
   expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
-  expect(turnAt - run.finishedAt!).toBeLessThan(await frameBudget(page, 60));
 });
 
 test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195)', async ({
