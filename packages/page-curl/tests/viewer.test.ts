@@ -255,6 +255,18 @@ describe('Viewer: a Turn (#285)', () => {
   });
 });
 
+describe('Viewer.setParams (#457)', () => {
+  it('a setting no longer given goes back to its own value', () => {
+    const v = new Viewer({ container: container(), params: { ...DEFAULTS, zeta: 0.9 } });
+    const now = () => (v as unknown as { params: typeof DEFAULTS }).params;
+    v.setParams({ omega: 1000, jumpZoom: true }, 'spread');
+    expect(now()).toMatchObject({ omega: 1000, jumpZoom: true, zeta: 0.9, layout: 'spread' });
+    v.setParams(undefined, 'spread');
+    expect(now()).toEqual({ ...DEFAULTS, zeta: 0.9, layout: 'spread' });
+    v.dispose();
+  });
+});
+
 describe('Viewer: the TurnController is private (#352)', () => {
   it('cannot be reached from outside the Viewer except through bracket access', () => {
     const v = new Viewer({ container: container() });
