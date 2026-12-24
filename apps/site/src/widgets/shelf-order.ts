@@ -65,14 +65,18 @@ export function loadInOrder(
 
 /**
  * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): on a phone
- * the Book has the screen less its side padding; elsewhere less the bar, the Title rows and the Turn row too.
- * ponytail: measured at 1280×800 and 390×844 (52 × 171 px, 8 × 0 px); a longer Title or a safe area changes it a
+ * the Book has the screen less its side padding and a row of controls above and below (#437), on its side less the row
+ * below and the back arrow's room; elsewhere less the bar, the Title rows and the Turn row too.
+ * ponytail: measured at 1280×800 (52 × 171 px), a phone's from the CSS; a longer Title or a safe area changes it a
  * little, so a copy is missed only when the Book's size sits at a copy's edge. Measure the Book screen if that matters.
  */
-const guessBox = (): Box =>
-  matchMedia('(width < 40rem), (max-height: 499.98px)').matches
-    ? { w: innerWidth - 8, h: innerHeight }
+export const guessBox = (): Box => {
+  if (matchMedia('(width >= 34rem) and (max-height: 499.98px)').matches)
+    return { w: innerWidth - 96, h: innerHeight - 44 };
+  return matchMedia('(width < 40rem), (max-height: 499.98px)').matches
+    ? { w: innerWidth - 8, h: innerHeight - 88 }
     : { w: innerWidth - 52, h: innerHeight - 171 };
+};
 
 /**
  * Loads each Book's first Pages, as the copies the viewer will load, so the Cover Turns as the Opening lands on a slow

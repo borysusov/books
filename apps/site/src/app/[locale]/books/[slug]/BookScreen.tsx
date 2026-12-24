@@ -53,8 +53,8 @@ export type ScreenBook = {
 };
 
 /**
- * The Book screen: top bar, Title rows, the Book, and the Book dots; on a phone only the Book and the back arrow show
- * (globals.css, #211). A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book in place, like a cube
+ * The Book screen: top bar, Title rows, the Book, and the Book dots; on a phone the Title rows are for screen readers
+ * only and the dots stand beside ‹ n / m › (globals.css, #437). A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book in place, like a cube
  * turning on a spring, and replaces the URL, so Back still returns to the home screen.
  *
  * `edit`: the edit Book screen, inside an `<Editor>`: the top bar is the edit bar (with the Owner's `email` and
