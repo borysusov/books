@@ -633,6 +633,9 @@
   :root[data-rehearsal] .shelf::after {
     left: 72px;
     height: 90vh; /* too tall for one piece, as a Cover is */
+    /* none: it would reach past the screen's top, and a picture cut there is drawn another way than one on whole pixels,
+       which the Opening's first frame is when the Shelf's Cover happens to lie on them (#461) */
+    box-shadow: none;
     background: /* and the spine band's linen (#423) */
       var(--board-linen) 0 0 / var(--board-linen-size),
       var(--grain),
