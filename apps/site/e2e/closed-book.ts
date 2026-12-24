@@ -3,16 +3,21 @@ import { BOARD, coverWidth } from '@books/page-curl/frame';
 import type { Outline } from './pixels';
 import { stored } from './stored';
 
+/** A box as the browser paints it: at whole px, where the canvas draws the Book too. A layout may put it at 31.56. */
+const painted = ({ x, y, width, height }: Outline): Outline => ({ x: Math.round(x), y: Math.round(y), width, height });
+
 /** The Page (the right-hand one in a Spread) of the open Book, also while it is closed: the End card under it has the same rect. */
-export const pageBox = async (page: Page) => (await page.locator('.end-card').boundingBox())!;
+export const pageBox = async (page: Page) => painted((await page.locator('.end-card').boundingBox())!);
 
 /** Where the closed Book stands, on its Cover or its Back cover: its still image, under the canvas. */
 export const closedBook = async (page: Page): Promise<Outline> =>
-  (await page
-    .locator('.book-closed picture, .book-still .face-cover')
-    .filter({ visible: true })
-    .first()
-    .boundingBox())!;
+  painted(
+    (await page
+      .locator('.book-closed picture, .book-still .face-cover')
+      .filter({ visible: true })
+      .first()
+      .boundingBox())!,
+  );
 
 /** The part of `box` on the screen: a large closed Book may reach past its sides (#426). */
 export const visible = (page: Page, box: Outline): Outline => {
