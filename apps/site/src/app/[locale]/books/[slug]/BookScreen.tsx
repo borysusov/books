@@ -6,7 +6,7 @@ import type { ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import type { Book, PageImage } from '@books/books';
 import { EditableText, EditBar, useLatestText } from '@books/editor';
-import { Button, buttonVariants } from '@books/ui';
+import { Button, buttonVariants, ChevronLeftIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   useCallback,
@@ -242,9 +242,7 @@ export function BookScreen({
       className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'no-underline' })}
       aria-label={t('back')}
     >
-      <span aria-hidden className="glyph">
-        ‹
-      </span>
+      <ChevronLeftIcon aria-hidden className="size-6" />
     </Link>
   );
   // ⓘ and the language switcher, on the right
