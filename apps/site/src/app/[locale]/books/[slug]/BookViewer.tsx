@@ -590,7 +590,6 @@ export function BookViewer({
           aspect={aspect}
           coverAspect={coverAspect}
           room={roomOf}
-          still={switching}
           board={endCardColours(end.tone)['--end-board']}
           spine={end.spine}
           style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
