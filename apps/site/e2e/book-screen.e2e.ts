@@ -1310,3 +1310,64 @@ test('a drag on the back of the Cover closes the Book: nothing on the left', asy
   expect(meanDiff(await grid(page, left), closed)).toBeLessThan(0.005); // and stays so once the Sheet lands
   await page.screenshot({ path: 'screenshots/cover-closed-by-drag-desktop.png' });
 });
+
+// #440: two fingers zoom the page, as anywhere; zoomed in, one finger moves the view
+test.describe('pinch zoom, by touch', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: sizes.phone });
+
+  type Finger = { x: number; y: number };
+  const touches = async (page: Page) => {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...fingers: Finger[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: fingers.map((f, id) => ({ ...f, id })) });
+    return send;
+  };
+  const scale = (page: Page) => page.evaluate(() => visualViewport!.scale);
+  /** Two fingers apart from the middle of the Page, `to` px each. */
+  const pinch = async (page: Page, to = 120) => {
+    const p = await pageBox(page);
+    const [x, y] = [p.x + p.width / 2, p.y + p.height / 2];
+    const send = await touches(page);
+    await send('touchStart', { x: x - 30, y }, { x: x + 30, y });
+    for (let d = 40; d <= to; d += 10) await send('touchMove', { x: x - d, y }, { x: x + d, y });
+    await send('touchEnd');
+  };
+
+  test('two fingers on the Book zoom the page; one finger then moves the view, and ‹ › still Turn', async ({
+    page,
+  }) => {
+    await open(page, one, sizes.phone);
+    await pinch(page);
+    await expect.poll(() => scale(page)).toBeGreaterThan(1.5);
+    await expect(page.locator('.book-screen')).toHaveAttribute('data-zoomed');
+    await expect(counter(page)).toContainText('1 /');
+    const left = () => page.evaluate(() => visualViewport!.offsetLeft);
+    const before = await left();
+    const send = await touches(page);
+    await send('touchStart', { x: 250, y: 400 });
+    for (const x of [230, 200, 170, 140, 110]) await send('touchMove', { x, y: 400 });
+    await send('touchEnd');
+    await expect.poll(left).toBeGreaterThan(before);
+    await expect(counter(page)).toContainText('1 /');
+    await next(page).dispatchEvent('click'); // wherever the view stands
+    await expect(counter(page)).toContainText('2 /');
+  });
+
+  test('a second finger during a Turn lets the Page fall back', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page, one, sizes.phone);
+    const p = await pageBox(page);
+    const y = p.y + p.height / 2;
+    const send = await touches(page);
+    const first = (part: number) => ({ x: p.x + p.width * part, y });
+    await send('touchStart', first(0.9));
+    for (const part of [0.8, 0.6, 0.4]) await send('touchMove', first(part));
+    await frames(page);
+    await send('touchStart', first(0.4), { x: p.x + p.width * 0.7, y: y + 80 });
+    await send('touchMove', first(0.3), { x: p.x + p.width * 0.7, y: y + 80 });
+    await send('touchEnd');
+    // the still image under the canvas shows again once every Sheet lies flat
+    await expect(page.locator('.book-still, .book-closed').first()).toBeVisible();
+    await expect(counter(page)).toContainText('1 /');
+  });
+});

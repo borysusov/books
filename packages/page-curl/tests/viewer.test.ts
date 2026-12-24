@@ -324,3 +324,61 @@ describe('Viewer.setPages: overlapping loads (#354)', () => {
     done();
   });
 });
+
+describe('fingers on the Book (#440)', () => {
+  type Handler = (e: Partial<PointerEvent>) => void;
+  /** A viewer of two Pages, its handlers, and its controller. */
+  const held = (scale = 1) => {
+    const [box, win]: Record<string, Handler>[] = [{}, {}];
+    const viewport = Object.assign(new EventTarget(), { scale });
+    vi.stubGlobal('window', {
+      ...window,
+      visualViewport: viewport,
+      addEventListener: (type: string, fn: Handler) => (win![type] = fn),
+    });
+    const el = container();
+    el.addEventListener = ((type: string, fn: Handler) => (box![type] = fn)) as typeof el.addEventListener;
+    el.setPointerCapture = noop;
+    const v = new Viewer({ container: el });
+    const ctrl = v['ctrl'];
+    v.layout(); // the Page fills the 300 × 400 box
+    ctrl.reset(2, 0);
+    const target = { closest: () => null } as unknown as EventTarget;
+    const finger = (e: Partial<PointerEvent>) => ({
+      button: 0,
+      pointerType: 'touch',
+      isPrimary: true,
+      pointerId: 1,
+      clientY: 200,
+      timeStamp: 0,
+      target,
+      ...e,
+    });
+    const down = (e: Partial<PointerEvent>) => [box!, win!].forEach((h) => h.pointerdown!(finger(e)));
+    return { v, ctrl, el, down, move: (e: Partial<PointerEvent>) => box!.pointermove!(finger(e)) };
+  };
+
+  it('a second finger lets the held Page fall back, and neither finger Turns after that', () => {
+    const { v, ctrl, el, down, move } = held();
+    expect(el.style.touchAction).toBe('pinch-zoom');
+    down({ clientX: 280 });
+    move({ clientX: 150, timeStamp: 50 });
+    expect(ctrl.pointer?.state).toBe('dragging');
+    down({ pointerId: 2, isPrimary: false, clientX: 100 });
+    expect(ctrl.pointer).toBeNull();
+    expect(ctrl.turns.map((t) => t.target)).toEqual(['flat']);
+    move({ clientX: 20, timeStamp: 100 });
+    expect([ctrl.pointer, ctrl.index]).toEqual([null, 0]);
+    v.dispose();
+  });
+
+  it('zoomed in, a finger moves the view and a mouse still Turns', () => {
+    const { v, ctrl, el, down } = held(2);
+    expect(el.style.touchAction).toBe('pan-x pan-y pinch-zoom');
+    down({ clientX: 280 });
+    expect(ctrl.pointer).toBeNull();
+    down({ clientX: 280, pointerType: 'mouse' });
+    expect(ctrl.pointer?.id).toBe(1);
+    v.dispose();
+  });
+});
