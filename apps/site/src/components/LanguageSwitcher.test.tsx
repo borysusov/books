@@ -23,6 +23,6 @@ const switcher = async (routeLocale: string) => {
 };
 
 test('the button stays after a switch from a draft language to English, so focus is not lost (#436)', async () => {
-  expect(await switcher('pl')).toContain('aria-label="Language: English (EN)"');
+  expect(await switcher('pl')).toContain('aria-label="Language: English, EN"');
   expect(await switcher('en')).toBe(''); // one language: nothing to switch to
 });
