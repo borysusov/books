@@ -1765,25 +1765,39 @@ for (const [name, path, viewport, view] of [
     for (let i = 1; i < end; i++) await turn(page, i, end - 1);
     const at = (n: number) => expect(counter(page)).toContainText(stepAt(n, path, view));
     const y = p.y + p.height * 0.06; // on the End card's art, clear of its button
-    /** A press at `from` to `to`; `held`: let go at rest, a drag, not a flick. */
-    const pull = async (from: number, to: number, held: boolean) => {
+    /** A drag from `from` to `to`, let go at rest. */
+    const pull = async (from: number, to: number) => {
       await page.mouse.move(from, y);
       await page.mouse.down();
-      if (!held) {
-        // let go on the move, as a finger does: waiting for each step rests the pointer for a slow frame before its release
-        const sent: Promise<void>[] = [];
-        for (const k of [1 / 3, 2 / 3, 1]) {
-          sent.push(page.mouse.move(from + k * (to - from), y));
-          await page.waitForTimeout(20);
-        }
-        await Promise.all([...sent, page.mouse.up()]);
-        return;
-      }
       await page.mouse.move(to, y, { steps: 3 });
       await page.waitForTimeout(300);
       await page.mouse.move(to, y);
       await page.mouse.up();
     };
+    /** A swipe, let go on the move. Its events carry a finger's times: a slow machine sends the mouse's too far apart. */
+    const swipe = (from: number, to: number) =>
+      page.evaluate(
+        ([from, to, y]) => {
+          const target = document.elementFromPoint(from, y)!;
+          const start = performance.now();
+          const send = (type: string, k: number) => {
+            const at = { clientX: from + k * (to - from), clientY: y, buttons: type === 'pointerup' ? 0 : 1 };
+            const e = new PointerEvent(type, {
+              ...at,
+              pointerId: 1,
+              pointerType: 'mouse',
+              isPrimary: true,
+              bubbles: true,
+            });
+            Object.defineProperty(e, 'timeStamp', { value: start + 100 * k });
+            target.dispatchEvent(e);
+          };
+          send('pointerdown', 0);
+          for (let i = 1; i <= 6; i++) send('pointermove', i / 6);
+          send('pointerup', 1);
+        },
+        [from, to, y] as const,
+      );
     const [outer, spine] = [p.x + p.width * 0.95, p.x];
     const [backOuter, backSpine] = [box.x + box.width * 0.1, box.x + box.width]; // clear of a phone's back swipe
     const ways: Record<string, [close: () => Promise<unknown>, open: () => Promise<unknown>]> = {
@@ -1792,13 +1806,10 @@ for (const [name, path, viewport, view] of [
       keys: [() => page.keyboard.press('ArrowRight'), () => page.keyboard.press('ArrowLeft')],
       tap: [() => page.mouse.click(outer, y), () => page.mouse.click(backOuter, y)],
       drag: [
-        () => pull(outer, view === 'spread' ? spine - p.width * 0.6 : p.x + p.width * 0.05, true),
-        () => pull(backOuter, view === 'spread' ? backSpine + p.width * 0.6 : backSpine - box.width * 0.05, true),
+        () => pull(outer, view === 'spread' ? spine - p.width * 0.6 : p.x + p.width * 0.05),
+        () => pull(backOuter, view === 'spread' ? backSpine + p.width * 0.6 : backSpine - box.width * 0.05),
       ],
-      swipe: [
-        () => pull(outer, outer - p.width * 0.35, false),
-        () => pull(backOuter, backOuter + p.width * 0.35, false),
-      ],
+      swipe: [() => swipe(outer, outer - p.width * 0.35), () => swipe(backOuter, backOuter + p.width * 0.35)],
     };
     for (const [way, [close, reopen]] of Object.entries(ways))
       await test.step(way, async () => {
