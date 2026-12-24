@@ -363,6 +363,8 @@ const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'mesh', 'fov', 'dprCap'];
 
 export class Viewer {
   private readonly params: Params;
+  /** The params as the Viewer was made with them: what a setting no longer overridden goes back to. */
+  private readonly own: Params;
   private readonly ctrl: TurnController;
   readonly renderer: WebGLRenderer;
   readonly camera = new PerspectiveCamera(25, 1, 0.1, 100);
@@ -451,6 +453,7 @@ export class Viewer {
   constructor(opts: ViewerOptions) {
     this.opts = opts;
     this.params = opts.params ?? { ...DEFAULTS };
+    this.own = { ...this.params };
     const c = opts.container;
     if (getComputedStyle(c).position === 'static') c.style.position = 'relative';
     // horizontal drags Turn Pages, vertical drags go to the host; two fingers are the browser's, to zoom (#440)
@@ -573,9 +576,9 @@ export class Viewer {
     this.backAspect = backAspect;
   }
 
-  /** Overrides of the params, and the layout: re-lays the Book out and opens it at the Cover (`update('layout')`). */
+  /** Overrides of the params, those not given back at their own values, and the layout: re-lays the Book out and opens it at the Cover (`update('layout')`). */
   setParams(params: Partial<Params> | undefined, layout: Params['layout']): void {
-    Object.assign(this.params, params, { layout });
+    Object.assign(this.params, this.own, params, { layout });
     this.update('layout');
   }
 
