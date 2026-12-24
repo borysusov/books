@@ -29,12 +29,12 @@ import { loadPastedown } from '../../../../end-card';
 import { boxOf, copyUrl } from '../../../../opening/face';
 import { keepPictures, loadPicture, Picture } from '../../../../opening/Picture';
 import { Linen, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
-import { pageOf, registerScreen, rememberPage, shelfSeen } from '../../../../opening/position-memory';
+import { pageOf, registerScreen, shelfSeen } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
 import { cubeFaces, wheelSwitch, type Side } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
 import { frameLoop } from './frame-loop';
-import { scrollsText, wheelGesture } from '@books/page-curl/wheel';
+import { scrollsText, swipeAxis, wheelGesture } from '@books/page-curl/wheel';
 import { onZoom, zoomed } from '@books/page-curl/zoom';
 
 /** How long the Book lies still before the cube's faces are drawn: past a Turn, which nothing may disturb, ms. */
@@ -123,20 +123,14 @@ export function BookScreen({
   const [frames] = useState(frameLoop);
   useEffect(() => () => frames.stop(), [frames]);
 
-  /** Book `i` lies open: not closed on its Cover, nor on its Back cover. */
-  const open = (i: number) => {
-    const shown = pageOf(books[i]!.slug);
-    return shown > 0 && shown <= books[i]!.pages.length;
-  };
-  /** The Pages Book `i` shows: its remembered ones; brought by a Switch from an open Book, never its Cover (#390). */
-  const shows = (i: number, sw: Pick<Switching, 'from' | 'to'> | null) =>
-    pageOf(books[i]!.slug) || (sw && i === sw.to && open(sw.from) ? 1 : 0);
+  /** The Pages Book `i` shows: as its reader left it. A Switch never opens or closes a Book (#426). */
+  const shows = (i: number) => pageOf(books[i]!.slug);
 
   const closed = (n: number, i: number) => n === 0 || n > books[i]!.pages.length;
   /** The cube's side with Book `i` on it: a closed Book's fills the screen, as the Book does, an open one's the box. */
   const sideOf = (i: number, sw: Switching): Side => {
     const { w, h, room } = sw.box;
-    return closed(shows(i, sw), i) && room
+    return closed(shows(i), i) && room
       ? { x: room.x + room.w / 2, y: room.y + room.h / 2, h: room.h }
       : { x: w / 2, y: h / 2, h };
   };
@@ -167,7 +161,7 @@ export function BookScreen({
   const covered = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     if (!switching || covered.current === undefined) return;
-    if (![switching.from, switching.to].every((i) => closed(shows(i, switching), i))) return;
+    if (![switching.from, switching.to].every((i) => closed(shows(i), i))) return;
     main.current?.querySelector<HTMLElement>('.book-stage')?.setAttribute('data-large', covered.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
   }, [switching, shown]);
@@ -182,9 +176,6 @@ export function BookScreen({
     }
     if (ctl.shown !== at.current.shown) {
       at.current.shown = ctl.shown;
-      // the Switch is done: only now does the Book it brought stay open, not when it springs back (#390)
-      const n = shows(ctl.shown, sw);
-      if (n) rememberPage(books[ctl.shown]!.slug, n);
     }
     if (sw && !switching) covered.current = main.current?.querySelector<HTMLElement>('.book-stage')?.dataset.large;
     setIndex(ctl.index);
@@ -239,12 +230,13 @@ export function BookScreen({
   // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
   const wheel = useRef(wheelGesture());
   const onWheel = useEffectEvent((e: WheelEvent) => {
+    const { axis, d } = swipeAxis(e); // of every event, or a swipe's start is missed
     if (!forBook(e) || zoomed()) return;
-    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && scrollsText(e.target)) return; // the End card's text scrolls (#439)
-    // the browser must not pull the page (#391); a horizontal one off the Book stays its own (back and forward)
-    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
-    const k = e.deltaMode === 1 ? 16 : 1; // lines → px
-    const step = wheelSwitch(wheel.current, e.deltaX * k, e.deltaY * k, e.timeStamp);
+    if (axis ? axis === 'x' : Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // off the Book the browser's: back and forward
+    if (scrollsText(e.target)) return; // the End card's text scrolls (#439)
+    e.preventDefault(); // the browser must not pull the page (#391)
+    if (!axis) return;
+    const step = wheelSwitch(wheel.current, 0, d, e.timeStamp);
     if (step) switchTo({ step });
   });
   useEffect(() => {
@@ -279,7 +271,7 @@ export function BookScreen({
     if (!box.w || !box.h) return;
     const urls = new Set<string>();
     for (const [i, b] of books.entries()) {
-      const n = shows(i, { from: index, to: i });
+      const n = shows(i);
       const count = b.pages.length;
       const step = wide ? 2 : 1;
       const at = [n, n - step, n + step].filter((k) => k >= 0 && k <= count).map((k) => openAt(k, count, wide));
@@ -354,9 +346,7 @@ export function BookScreen({
   const translated = book.texts.titleTranslation[content];
   const viewing = books[shown]!;
   const onCube = switching ?? landing;
-  const face = (i: number, box: Box, n = shows(i, switching)) => (
-    <Face book={books[i]!} shown={n} spread={wide} box={box} />
-  );
+  const face = (i: number, box: Box) => <Face book={books[i]!} shown={shows(i)} spread={wide} box={box} />;
   const box = onCube?.box ?? waiting?.box;
   /** The Books on the cube: the two that turn, and those that wait, as they would come from the Book the screen is on. */
   const sides = !box
@@ -444,11 +434,7 @@ export function BookScreen({
                   className="cube-face"
                   data-face={i === onCube?.to ? 'to' : i === onCube?.from ? 'from' : undefined}
                 >
-                  {face(
-                    i,
-                    box,
-                    shows(i, onCube && (i === onCube.from || i === onCube.to) ? onCube : { from: index, to: i }),
-                  )}
+                  {face(i, box)}
                 </div>
               ))}
             </CubeStage>
@@ -463,7 +449,7 @@ export function BookScreen({
             end={viewing.end}
             switching={!!switching}
             counterBook={
-              switching ? { shown: shows(index, switching), pages: book.pages.length, hasBack: !!book.back } : undefined
+              switching ? { shown: shows(index), pages: book.pages.length, hasBack: !!book.back } : undefined
             }
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}

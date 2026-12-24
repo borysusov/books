@@ -33,7 +33,7 @@ import { isSettled, stepSpring, type Spring } from './spring';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, raster, type PageSource, type TextureSize } from './textures';
-import { scrollsText } from './wheel';
+import { scrollsText, swipeAxis } from './wheel';
 import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
 export type EndPose = { transform: string; hidden: boolean };
@@ -1352,11 +1352,10 @@ export class Viewer {
     });
     on('wheel', (e) => {
       if (zoomed()) return; // it moves the view
-      const k = e.deltaMode === 1 ? 16 : 1; // lines → px
-      if (this.ctrl.wheel(e.deltaX * k, e.deltaY * k, e.timeStamp)) {
-        e.preventDefault(); // no browser back/forward swipe
-        this.wake();
-      }
+      const { axis, d } = swipeAxis(e);
+      if (axis ? axis === 'y' : Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault(); // no browser back/forward swipe
+      if (axis && this.ctrl.wheel(d, 0, e.timeStamp)) this.wake();
     });
     onWindow('pointercancel', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
