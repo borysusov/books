@@ -19,13 +19,13 @@ const openHome = async (page: Page) => {
   await page.goto('/en');
   await hydrated(page);
 };
-const openBook = async (page: Page, slug = 'placeholder-one') => {
-  await page.goto(`/en/books/${slug}`);
+const openBook = async (page: Page) => {
+  await page.goto('/en/books/placeholder-one');
   await hydrated(page);
   await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
 };
-const openEndCard = async (page: Page, slug?: string) => {
-  await openBook(page, slug);
+const openEndCard = async (page: Page) => {
+  await openBook(page);
   await expect(async () => {
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.book-view .end-card')).toHaveAttribute('aria-hidden', 'false', { timeout: 500 });
@@ -98,39 +98,36 @@ test('the back arrow’s focus ring is whole on a phone, upright and on its side
   }
 });
 
-test('each part of the End card’s button has one focus ring, at least 3:1 on the button in every Book’s colours', async ({
-  page,
-}) => {
-  for (const slug of ['placeholder-one', 'placeholder-two', 'placeholder-three']) {
-    await openEndCard(page, slug);
-    for (const part of ['.end-write', '.end-copy']) {
-      await page.keyboard.press('Shift'); // the keyboard in use, so a focus shows its ring
-      const control = page.locator(`.book-view .end-card ${part}`);
-      await control.focus();
-      const ring = () =>
-        control.evaluate((el) => {
-          // any CSS colour as the sRGB a canvas paints, and its WCAG luminance
-          const luminance = (colour: string) => {
-            const context = document.createElement('canvas').getContext('2d')!;
-            context.fillStyle = colour;
-            context.fillRect(0, 0, 1, 1);
-            const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) =>
-              v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
-            );
-            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-          };
-          const { outlineStyle, outlineWidth, outlineColor, boxShadow } = getComputedStyle(el);
-          const button = getComputedStyle(el.closest('.end-contact')!).backgroundColor;
-          const [dark, light] = [outlineColor, button].map(luminance).sort((a, b) => a - b);
-          return {
-            line: `${outlineStyle} ${outlineWidth}`,
-            contrast: (light! + 0.05) / (dark! + 0.05) >= 3,
-            // Tailwind leaves see-through shadows of no size: a second ring would have a spread
-            shadow: /[1-9]\d*px/.test(boxShadow),
-          };
-        });
-      await expect.poll(ring, `${slug} ${part}`).toEqual({ line: 'solid 2px', contrast: true, shadow: false });
-    }
+// the ring is in the label's colour, which tone.test.ts checks on every Book's button
+test('each part of the End card’s button has one focus ring, at least 3:1 on the button', async ({ page }) => {
+  await openEndCard(page);
+  for (const part of ['.end-write', '.end-copy']) {
+    await page.keyboard.press('Shift'); // the keyboard in use, so a focus shows its ring
+    const control = page.locator(`.book-view .end-card ${part}`);
+    await control.focus();
+    const ring = () =>
+      control.evaluate((el) => {
+        // any CSS colour as the sRGB a canvas paints, and its WCAG luminance
+        const luminance = (colour: string) => {
+          const context = document.createElement('canvas').getContext('2d')!;
+          context.fillStyle = colour;
+          context.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) =>
+            v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+          );
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        const { outlineStyle, outlineWidth, outlineColor, boxShadow } = getComputedStyle(el);
+        const button = getComputedStyle(el.closest('.end-contact')!).backgroundColor;
+        const [dark, light] = [outlineColor, button].map(luminance).sort((a, b) => a - b);
+        return {
+          line: `${outlineStyle} ${outlineWidth}`,
+          contrast: (light! + 0.05) / (dark! + 0.05) >= 3,
+          // Tailwind leaves see-through shadows of no size: a second ring would have a spread
+          shadow: /[1-9]\d*px/.test(boxShadow),
+        };
+      });
+    await expect.poll(ring, part).toEqual({ line: 'solid 2px', contrast: true, shadow: false });
   }
 });
 
@@ -176,11 +173,11 @@ const screens: Record<string, (page: Page) => Promise<void>> = {
     await expect(page.getByRole('menu')).toHaveCSS('opacity', '1');
   },
   'the Book screen': openBook,
-  'the End card': (page) => openEndCard(page),
+  'the End card': openEndCard,
 };
 for (const [name, open] of Object.entries(screens))
-  test(`axe finds no WCAG 2.2 AA fault on ${name}`, async ({ page }) => {
-    for (const [size, viewport] of Object.entries(sizes)) {
+  for (const [size, viewport] of Object.entries(sizes))
+    test(`axe finds no WCAG 2.2 AA fault on ${name}, ${size}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await open(page);
       const { violations } = await new AxeBuilder({ page })
@@ -188,6 +185,5 @@ for (const [name, open] of Object.entries(screens))
         .disableRules(Object.keys(IGNORED))
         .analyze();
       const found = violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')} (${v.help})`));
-      expect(found, size).toEqual([]);
-    }
-  });
+      expect(found).toEqual([]);
+    });
