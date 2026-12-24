@@ -20,6 +20,9 @@ const buttonVariants = cva(
           'text-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
         destructive:
           'bg-secondary text-destructive hover:bg-[color-mix(in_srgb,var(--secondary),var(--foreground)_5%)] focus-visible:border-destructive/40 focus-visible:ring-destructive/20',
+        // no colours of its own: it takes those of what it lies in, such as a ButtonGroup in one colour
+        plain:
+          'text-inherit focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-5 focus-visible:outline-current active:not-aria-[haspopup]:translate-y-0',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -44,4 +47,16 @@ function Button({
   return <ButtonPrimitive data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />;
 }
 
-export { Button, buttonVariants };
+/** A link that looks like a Button and stays a link: Base UI's `render` would give it the button role. */
+function ButtonLink({
+  className,
+  variant,
+  size,
+  ...props
+}: React.ComponentProps<'a'> & VariantProps<typeof buttonVariants>) {
+  return (
+    <a data-slot="button" className={cn('no-underline', buttonVariants({ variant, size, className }))} {...props} />
+  );
+}
+
+export { Button, ButtonLink, buttonVariants };

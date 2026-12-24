@@ -21,7 +21,7 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     end: {
       tone: b.tone,
       spine: b.spine,
-      endpaper: b.endpaper,
+      pastedown: b.pastedown && { copies: viewerCopies(b.pastedown), blur: b.pastedown.blurDataURL },
       notes: endNote,
       contact: email ? { email, title: b.title } : undefined,
       edit,

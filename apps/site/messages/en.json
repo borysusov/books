@@ -55,7 +55,7 @@
     "endBody": "The rest is in the printed book.",
     "contact": "Write to us",
     "contactSubject": "About the book “{title}”",
-    "copy": "Copy",
-    "copied": "Copied"
+    "copy": "Copy the address",
+    "copied": "Address copied"
   }
 }

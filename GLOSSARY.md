@@ -55,7 +55,7 @@ An image from a Book on its own, without the text set over it on the Page.
 _Avoid_: graphic, artwork, picture
 
 **Original**:
-The full-resolution, private copy of a Page or Illustration; only web copies of the Cover and the Preview are ever public.
+The full-resolution, private copy of a Page or Illustration; only web copies of the Cover, the Preview and the Pastedown are ever public.
 _Avoid_: master, source, full-res
 
 **Web copy**:
@@ -143,5 +143,9 @@ The opening pages of a Book that any visitor can turn through; the pages after i
 _Avoid_: sample, demo, free pages
 
 **End card**:
-What a Visitor reaches after the last Preview Page: a short note on how the Books were made and an invitation to get in touch now, and to buy later. It is not a Page: it looks like the inside of the printed Book's hard cover.
+What a Visitor reaches after the last Preview Page: a short note on how the Books were made and an invitation to get in touch now, and to buy later. It is not a Page: it looks like the inside of the printed Book's hard cover, its Pastedown.
 _Avoid_: paywall, outro, end screen
+
+**Pastedown**:
+The page glued to the inside of a printed Book's back cover: the last Spread's right half in its Print PDF, art without text. It is the End card's background, and public as the Cover and the Preview are.
+_Avoid_: endpaper, back page, last page
