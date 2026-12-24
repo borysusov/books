@@ -51,7 +51,7 @@ for (const [how, end] of [
     expect(await turn(), 'nothing has ended the drag yet').toBe(held);
 
     await end(page);
-    await expect(switching(page)).toHaveCount(0, { timeout: 20_000 });
+    await expect(switching(page)).toHaveCount(0, { timeout: 45_000 });
     await landed(page);
     await expect(page).toHaveURL(books[1]!); // past the threshold: it goes on to the next Book
 

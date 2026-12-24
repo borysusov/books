@@ -374,6 +374,11 @@ for (const [name, path, viewport, view] of [
     await landed(page);
     await liesStill(page);
     const p = await pageBox(page);
+    // Linux smooths the letters of a layer that Turns in grey and those of the still image in colour (the letters alone
+    // are 2.8 % of a desktop's px), so in CI's software drawing the two are compared without them
+    const noText = E2E_GPU
+      ? undefined
+      : await page.addStyleTag({ content: ':is(.end-card, .end-still) * { color: transparent !important }' });
     const live = await pixels(page, p);
     const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
     const still = (await pixels(page, p)).flat();
@@ -382,8 +387,18 @@ for (const [name, path, viewport, view] of [
     // (up to 0.12 % of them) are smoothed another way, as the live card is a layer that Turns (#425). The Mac's GPU
     // differs by up to 0.09 everywhere.
     if (E2E_GPU) expect(off.reduce((m, d) => Math.max(m, d), 0)).toBeLessThanOrEqual(0.18);
-    else expect(off.filter((d) => d > 0.02).length / off.length).toBeLessThan(0.003);
+    else {
+      const wide = live[0]!.length;
+      const at = off.flatMap((d, i) => (d > 0.02 ? [[i % wide, Math.floor(i / wide)] as const] : []));
+      const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+      const where = `px off, x ${Math.min(...xs)}–${Math.max(...xs)}, y ${Math.min(...ys)}–${Math.max(...ys)}`;
+      expect(at.length / off.length, where).toBeLessThan(0.003);
+    }
+    await noText?.evaluate((style) => (style as Element).remove());
     await hide.evaluate((style) => (style as Element).remove());
+    // the button's own colours fade back in
+    const fades = () => document.getAnimations().filter((f) => f instanceof CSSTransition).length;
+    await expect.poll(() => page.evaluate(fades)).toBe(0);
 
     // what is really behind the text, and behind the button, as drawn, with both gone
     const colours = await page.locator('.end-card').evaluate((card) => {
