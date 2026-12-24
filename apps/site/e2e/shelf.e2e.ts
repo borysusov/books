@@ -94,7 +94,8 @@ test('on a phone only the screen cuts the peeking Cover, and the page does not s
 // where the first Cover stood and how wide each was before the Shelf reached the screen's edges (#411)
 for (const [size, viewport, left, widths] of [
   ['phone', phone, 28, [292.5, 292.5, 292.5]],
-  ['desktop', desktop, 48.4, [378, 375.7, 397.33]], // a little smaller since the Title row grew (#428)
+  // where 60% of the window's height sets the Covers' size: at 1280×800 the room left does, which the font's lines change (#428)
+  ['desktop', { width: 1440, height: 900 }, 49.8, [430.4, 427.4, 450.7]],
 ] as const)
   test(`${size}: the first Cover's place and every Cover's size`, async ({ page }) => {
     await page.setViewportSize(viewport);
