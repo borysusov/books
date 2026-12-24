@@ -288,14 +288,16 @@ describe('Viewer.setPages: overlapping loads (#354)', () => {
     const v = new Viewer({ container: container(), onPageChange });
     v.layout();
     const finish: (() => void)[] = [];
+    const fail: ((e: Error) => void)[] = [];
     vi.spyOn(v.textures, 'load').mockImplementation(
       () =>
-        new Promise<void>((r) =>
+        new Promise<void>((r, no) => {
+          fail.push(no);
           finish.push(() => {
             v.textures.urls = [...PAGES];
             r();
-          }),
-        ),
+          });
+        }),
     );
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
@@ -304,7 +306,7 @@ describe('Viewer.setPages: overlapping loads (#354)', () => {
       vi.stubGlobal('requestAnimationFrame', () => 1);
       v.dispose();
     };
-    return { v, onPageChange, finish, ctrl, done };
+    return { v, onPageChange, finish, fail, ctrl, done };
   }
 
   it('opens where the last goTo said, when the goTo comes after the first of two loads finishes', async () => {
@@ -357,6 +359,61 @@ describe('Viewer.setPages: overlapping loads (#354)', () => {
     expect(ctrl.index).toBe(5);
     expect(onPageChange.mock.calls).toEqual([[3], [5]]);
     expect(v['opening']).toBe(false);
+    done();
+  });
+
+  it('a load that rejects says so and leaves the viewer free: a goTo is applied, and the next setPages opens the Book (#376)', async () => {
+    const { v, onPageChange, finish, fail, ctrl, done } = overlapping();
+    const a = v.setPages(PAGES, 1);
+    finish[0]!();
+    await a;
+
+    const error = new Error('no picture');
+    const b = v.setPages(PAGES, 2);
+    fail[1]!(error);
+    await expect(b).rejects.toBe(error);
+    expect(v['opening']).toBe(false);
+    v.goTo(4);
+    expect(ctrl.index).toBe(4);
+
+    const c = v.setPages(PAGES, 3);
+    finish[2]!();
+    await c;
+    expect(ctrl.index).toBe(3);
+    expect(onPageChange).toHaveBeenLastCalledWith(3);
+    done();
+  });
+
+  it('an earlier load that rejects leaves the later one loading, and it opens where the last goTo said (#376)', async () => {
+    const { v, finish, fail, ctrl, done } = overlapping();
+    const start = ctrl.index;
+    const a = v.setPages(PAGES, 1);
+    const b = v.setPages(PAGES, 3);
+    fail[0]!(new Error('no picture'));
+    await expect(a).rejects.toThrow('no picture');
+    expect(v['opening']).toBe(true);
+    v.goTo(5);
+    expect(ctrl.index).toBe(start); // kept for the load that still runs
+
+    finish[1]!();
+    await b;
+    expect(ctrl.index).toBe(5);
+    expect(v['opening']).toBe(false);
+    done();
+  });
+
+  it('a texture that cannot be made after the load leaves the viewer not opening, and the next setPages opens the Book (#376)', async () => {
+    const { v, finish, ctrl, done } = overlapping();
+    vi.mocked(v.textures.prepare).mockRejectedValueOnce(new Error('no texture'));
+    const a = v.setPages(PAGES, 1);
+    finish[0]!();
+    await expect(a).rejects.toThrow('no texture');
+    expect(v['opening']).toBe(false);
+
+    const b = v.setPages(PAGES, 3);
+    finish[1]!();
+    await b;
+    expect(ctrl.index).toBe(3);
     done();
   });
 });

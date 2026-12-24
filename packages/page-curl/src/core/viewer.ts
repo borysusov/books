@@ -548,29 +548,35 @@ export class Viewer {
     this.opening = true;
     this.loading = true;
     this.openIndex = index;
-    // a later Page drawn as it comes in, not while the first textures are made one a frame
-    await this.textures.load(
-      back ? [...pages, back] : pages,
-      this.longs(),
-      near,
-      (i) => {
-        if (this.opening) return;
-        this.draw();
-        // the Back cover comes in last, perhaps after the Visitor got near the end: made ready for the next Turn now
-        if (i === this.pageCount && this.imageAt(this.ctrl.index) >= i - 3) void this.ahead(i, i + 1);
-      },
-      (i) => i === pages.length,
-    );
-    if (id !== this.loadId) return; // a later setPages started meanwhile: it opens the Book (#354)
-    this.loading = false;
-    if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
-    this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(this.openIndex, this.sheetCount)));
-    if (!(await this.ahead(at - 1, at + 3, at)) || id !== this.loadId) return;
-    await prime(this.renderer);
-    if (this.disposed || id !== this.loadId) return;
-    this.opening = false;
-    this.layout();
-    this.emitPage();
+    try {
+      // a later Page drawn as it comes in, not while the first textures are made one a frame
+      await this.textures.load(
+        back ? [...pages, back] : pages,
+        this.longs(),
+        near,
+        (i) => {
+          if (this.opening) return;
+          this.draw();
+          // the Back cover comes in last, perhaps after the Visitor got near the end: made ready for the next Turn now
+          if (i === this.pageCount && this.imageAt(this.ctrl.index) >= i - 3) void this.ahead(i, i + 1);
+        },
+        (i) => i === pages.length,
+      );
+      if (id !== this.loadId) return; // a later setPages started meanwhile: it opens the Book (#354)
+      this.loading = false;
+      if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
+      this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(this.openIndex, this.sheetCount)));
+      if (!(await this.ahead(at - 1, at + 3, at)) || id !== this.loadId) return;
+      await prime(this.renderer);
+      if (this.disposed || id !== this.loadId) return;
+      this.opening = false;
+      this.layout();
+      this.emitPage();
+    } catch (e) {
+      // the Book is not stuck half opened, unless a later setPages is opening it (#376)
+      if (id === this.loadId) this.loading = this.opening = false;
+      throw e;
+    }
   }
 
   /** A Page's, the Cover's and the Back cover's width / height, the original images': applied at the next layout. */
