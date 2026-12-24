@@ -969,7 +969,8 @@ test.describe('neighbouring fields (#260)', () => {
       await expect(page.locator('.book-counter')).toContainText('1 /');
       // to the End card
       const next = page.getByRole('button', { name: en.Book.next });
-      while (await next.isEnabled()) await next.click();
+      const view = size === 'phone' ? 'page' : 'spread';
+      for (let n = 2; n <= endStep('placeholder-one', view); n++) await next.click(); // the Back cover comes after it
       await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
       await check('.end-card', 'end-card');
     });

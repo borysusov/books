@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
+import { openCover } from './closed-book';
 import { hydrated } from './hydrated';
 import { signInAsOwner } from './owner';
 import { stepAt } from './stored';
@@ -54,12 +55,14 @@ for (const [how, press] of [
 ] as const) {
   test(`‹, › and the back arrow keep their names and work by ${how}`, async ({ page }) => {
     await open(page, one);
+    await openCover(page); // the closed Book covers ‹ and › on a desktop (#426; closed-book.e2e.ts)
+    await expect(counter(page)).toContainText(stepAt(2, one));
     await expect(next(page)).toBeEnabled();
     await press(page, next);
-    await expect(counter(page)).toContainText(stepAt(2, one));
+    await expect(counter(page)).toContainText(stepAt(3, one));
     await expect(prev(page)).toBeEnabled();
     await press(page, prev);
-    await expect(counter(page)).toContainText(stepAt(1, one));
+    await expect(counter(page)).toContainText(stepAt(2, one));
     await press(page, back);
     await expect(page).toHaveURL('/en');
   });
