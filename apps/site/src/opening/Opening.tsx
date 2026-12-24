@@ -1,6 +1,6 @@
 'use client';
 
-import type { PageImage } from '@books/books';
+import type { Book, PageImage } from '@books/books';
 import { useSyncExternalStore, ViewTransition, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 // The Opening's pieces the Shelf and the Book screen share (docs/plan.md "Opening"); the Shelf imports nothing from
@@ -40,15 +40,22 @@ const sizes = (aspect: number) => {
   return `(max-width: 40rem) min(75vw, ${tall}), min(${tall}, (100vw - 5.5rem) / 3)`;
 };
 
+/** The linen on a Cover's spine band (globals.css, #423): the first child of whatever draws the band after its picture. */
+export const Linen = ({ spine }: { spine: Book['spine'] }) =>
+  spine ? <span className="linen" style={{ width: `${spine.width * 100}%` }} /> : null;
+
 /**
  * A Book's Cover as the Shelf shows it. The closed Book on the Book screen uses the same `srcset` and `sizes`, so
  * the browser picks the copy the Shelf already has and the Opening does not wait for a download.
  */
 export function CoverPicture({
   cover,
+  spine,
   fetchPriority,
 }: {
   cover: PageImage;
+  /** The band along the Cover's spine, if it has one: it is drawn as linen. */
+  spine: Book['spine'];
   fetchPriority?: ComponentProps<'img'>['fetchPriority'];
 }) {
   return (
@@ -65,6 +72,7 @@ export function CoverPicture({
         fetchPriority={fetchPriority}
         {...{ elementtiming: 'cover' }} // when the Shelf's Covers reach the screen (`holdRise`)
       />
+      <Linen spine={spine} />
     </picture>
   );
 }

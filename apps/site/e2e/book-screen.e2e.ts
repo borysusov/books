@@ -7,7 +7,8 @@ import { E2E_CONTACT, E2E_GPU } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { contrast, hex } from '@books/books';
 import { DEFAULTS } from '@books/page-curl';
-import { BOARD, coverWidth } from '@books/page-curl/frame';
+import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
+import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
 import { crc32, deflateSync } from 'node:zlib';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { hydrated } from './hydrated';
@@ -468,24 +469,27 @@ for (const [name, path, slug, viewport, size] of [
       const p = await pageBox(page);
       const b = Math.floor(BOARD * p.width); // docs/plan.md "Book frame"
       const left = path === two ? p.x - p.width : p.x; // a Spread's left Page
+      // the Board's own colour shows between its raised edge and the Pages' shadow (#422), a line 2 px wide on a phone
+      const flat = 2;
+      const out = b - EDGE.width - flat; // from the Pages
       const strips = [
-        { x: p.x + p.width + b * 0.25, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }, // outer side
-        { x: p.x + p.width * 0.25, y: p.y - b * 0.75, width: p.width * 0.5, height: b * 0.5 }, // top
-        { x: p.x + p.width * 0.25, y: p.y + p.height + b * 0.25, width: p.width * 0.5, height: b * 0.5 }, // bottom
+        { x: p.x + p.width + out, y: p.y + p.height * 0.25, width: flat, height: p.height * 0.5 }, // outer side
+        { x: p.x + p.width * 0.25, y: p.y - out - flat, width: p.width * 0.5, height: flat }, // top
+        { x: p.x + p.width * 0.25, y: p.y + p.height + out, width: p.width * 0.5, height: flat }, // bottom
         ...(path === two
-          ? [{ x: left - b * 0.75, y: p.y + p.height * 0.25, width: b * 0.5, height: p.height * 0.5 }]
+          ? [{ x: left - out - flat, y: p.y + p.height * 0.25, width: flat, height: p.height * 0.5 }]
           : []),
       ];
       for (const strip of strips)
         expect(near(await mean(page, strip), board), `Turn ${i + 1}, ${JSON.stringify(strip)}`).toBe(true);
       // both Covers have a band along their spine, 14% of their width: the Board takes its colour by the spine, top and
-      // bottom, either side of it in a Spread (#208)
+      // bottom, either side of it in a Spread (#208); read past the Joint, where only the linen's threads are on it (#423)
       {
         const spineColour = stored(slug).spine!.colour;
-        for (const x of [p.x + p.width * 0.02, ...(path === two ? [p.x - p.width * 0.1] : [])])
-          for (const y of [p.y - b * 0.75, p.y + p.height + b * 0.25])
+        for (const x of [p.x + p.width * 0.085, ...(path === two ? [p.x - p.width * 0.13] : [])])
+          for (const y of [p.y - out - flat, p.y + p.height + out])
             expect(
-              near(await mean(page, { x, y, width: p.width * 0.08, height: b * 0.5 }), spineColour),
+              near(await mean(page, { x, y, width: p.width * 0.045, height: flat }), spineColour, 0.06),
               `Turn ${i + 1}, spine band at ${x}, ${y}`,
             ).toBe(true);
       }
@@ -550,22 +554,355 @@ const plainPng = (w: number, h: number, rgb: readonly [number, number, number]) 
 };
 
 /**
+ * How much the still image and the live Book may differ at a handover, linear light. Twice the larger measurement
+ * (ADR-0009): 0.0152 on the Mac's GPU, 0.0197 in CI's software drawing, both at a round corner.
+ */
+const HANDOVER = 0.04;
+
+type Outline = { x: number; y: number; width: number; height: number };
+/**
+ * A Board's sides from its outline in, a colour (linear) per device px, each the mean along the side's middle half, so its
+ * grain is out of it; and its two outer corners' 6 × 6 px. `spread`: its left side is an outer one too.
+ */
+const boardSides = async (page: Page, o: Outline, spread = false) => {
+  const IN = 9; // CSS px: the edge and the flat Board, on a phone's Board (11 px) most of the Pages' shadow
+  const along = (v: number, size: number) => [v + size * 0.25, size * 0.5] as const;
+  const [x, width] = spread ? ([o.x + o.width * 0.6, o.width * 0.3] as const) : along(o.x, o.width); // clear of the spine band
+  const [y, height] = along(o.y, o.height);
+  const [right, bottom] = [o.x + o.width, o.y + o.height];
+  const seen = right <= page.viewportSize()!.width; // a phone's closed Cover runs off the screen (#211)
+  const lines = async (box: Outline, across: 'x' | 'y', flip = false) => {
+    const px = await pixels(page, box);
+    const rows = across === 'y' ? px : px[0]!.map((_, i) => px.map((row) => row[i]!));
+    const means = rows.map((row) => [0, 1, 2].map((ch) => row.reduce((sum, c) => sum + c[ch]!, 0) / row.length));
+    return flip ? means.reverse() : means;
+  };
+  const corner = async (y: number) => {
+    const all = (await pixels(page, { x: right - 6, y, width: 6, height: 6 })).flat();
+    return [0, 1, 2].map((ch) => all.reduce((sum, c) => sum + c[ch]!, 0) / all.length);
+  };
+  return {
+    top: await lines({ x, y: o.y, width, height: IN }, 'y'),
+    bottom: await lines({ x, y: bottom - IN, width, height: IN }, 'y', true),
+    left: await lines({ x: o.x, y, width: IN, height }, 'x'),
+    right: seen ? await lines({ x: right - IN, y, width: IN, height }, 'x', true) : [],
+    corners: seen ? [await corner(o.y), await corner(bottom - 6)] : [],
+  };
+};
+type Sides = Awaited<ReturnType<typeof boardSides>>;
+
+/** The top and left sides are lit and the bottom and right ones shaded, against the flat Board inside the edge (#422). */
+const expectLit = (sides: Sides, at: string, leftToo: boolean) => {
+  const light = (lines: number[][], from: number, to: number) => {
+    const dpr = lines.length / 9;
+    const part = lines.slice(Math.round(from * dpr), Math.round(to * dpr)).flat();
+    return part.reduce((sum, v) => sum + v, 0) / part.length;
+  };
+  const against = (lines: number[][]) => light(lines, 1, 3) - light(lines, 5, 7);
+  expect(against(sides.top), `${at}: the top edge is lit`).toBeGreaterThan(0.005);
+  expect(against(sides.bottom), `${at}: the bottom edge is shaded`).toBeLessThan(-0.005);
+  if (sides.right.length) expect(against(sides.right), `${at}: the right edge is shaded`).toBeLessThan(-0.005);
+  if (leftToo) expect(against(sides.left), `${at}: the left edge is lit`).toBeGreaterThan(0.005);
+};
+
+const srgb = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+/**
+ * How far a Cover's spine is from its own shading (globals.css) on a plain colour, about 2 px in, linear light: a raised
+ * edge there, if one is drawn by mistake, is at its lightest (#422).
+ */
+const offSpine = (left: number[][], plain: readonly number[]) => {
+  const dpr = left.length / 9;
+  const lin = (v: number) => ((v + 0.055) / 1.055) ** 2.4;
+  return Math.max(
+    ...[1.5, 2].flatMap((css) => {
+      const t = (css + 0.5 / dpr) / 6 / 0.55; // from the dark at the spine to the light ridge
+      const [white, opacity] = [0.18 * t, 0.22 + (0.18 - 0.22) * t];
+      return plain.map((v, ch) => Math.abs(left[css * dpr]![ch]! - lin((v / 255) * (1 - opacity) + white)));
+    }),
+  );
+};
+/** How black the Pages' shadow is on the Board just right of the Page `p`, 0.5 to 1 px out, against the flat Board. */
+const shadowBeside = async (page: Page, p: Outline, board: number) => {
+  const px = await pixels(page, { x: p.x + p.width, y: p.y + p.height / 4, width: board, height: p.height / 2 });
+  const dpr = px[0]!.length / Math.round(board);
+  const light = (css: number, size: number) => {
+    const part = px.flatMap((row) => row.slice(Math.round(css * dpr), Math.round((css + size) * dpr))).flat();
+    return srgb(part.reduce((sum, v) => sum + v, 0) / part.length);
+  };
+  return 1 - light(0.5, 0.5) / light(board - 6, 1);
+};
+
+/** How far two drawings of one Board are apart: the largest difference of a line of its sides, or of a corner, and where. */
+const apart = (a: Sides, b: Sides) =>
+  (Object.keys(a) as (keyof Sides)[])
+    .flatMap((side) =>
+      a[side].map((c, i) => ({
+        off: Math.max(...c.map((v, ch) => Math.abs(v - b[side][i]![ch]!))),
+        at: `${side} ${i}`,
+      })),
+    )
+    .reduce((most, one) => (one.off > most.off ? one : most));
+
+/** Every Cover and Page one plain colour: a picture's own light and dark would hide the Board's look. */
+const PLAIN = [168, 150, 140] as const;
+const plainPictures = (page: Page) =>
+  page.route(/\/books\/placeholder-\w+\/[0-9a-f]+-(\d+)w?\.(webp|avif)$/, (route) => {
+    const slug = /placeholder-\w+/.exec(route.request().url())![0];
+    const { w, h } = stored(slug).pages[0]!;
+    const body = plainPng(400, Math.round((400 * h) / w), PLAIN);
+    return route.fulfill({ contentType: 'image/png', body });
+  });
+/** A Cover on the Shelf, scrolled to, once the Covers are up; its box on whole px across, as Chrome draws it. */
+const shelvedCover = async (page: Page, slug: string): Promise<Outline> => {
+  await page.goto('/en');
+  await expect(page.locator('.shelf[data-rise]')).toHaveCount(0);
+  const picture = page.locator(`.shelf li:has(a[href$="${slug}"]) picture`);
+  await picture.scrollIntoViewIfNeeded();
+  const cover = (await picture.boundingBox())!;
+  const x = Math.round(cover.x);
+  return { ...cover, x, width: Math.round(cover.x + cover.width) - x };
+};
+const closedCover = async (page: Page): Promise<Outline> =>
+  (await page
+    .locator('.book-closed picture, .book-still .face-cover')
+    .filter({ visible: true })
+    .first()
+    .boundingBox())!;
+/** What `read` finds on the Book as the curl draws it, then as its still image does. */
+const liveAndStill = async <T>(page: Page, read: () => Promise<T>) => {
+  const live = await read();
+  const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
+  await frames(page);
+  const still = await read();
+  await hide.evaluate((style: HTMLElement) => style.remove());
+  await frames(page);
+  return [live, still] as const;
+};
+
+// #422, on plain Covers and Pages
+for (const [size, path, slug] of [
+  ['phone', one, 'placeholder-one'],
+  ['desktop', two, 'placeholder-two'],
+] as const) {
+  test(`the Board's raised edge is lit from the top left on the Shelf, the closed Book and the open one, and the still image matches the live Book, ${size} (#422)`, async ({
+    browser,
+  }) => {
+    test.slow(); // three positions, each read from many screenshots
+    const note = (type: string, description: string) => test.info().annotations.push({ type, description });
+    const context = await browser.newContext({
+      viewport: sizes[size],
+      deviceScaleFactor: 2,
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    await plainPictures(page);
+    const shelved = await boardSides(page, await shelvedCover(page, slug));
+    expectLit(shelved, 'on the Shelf', false);
+    /** The spine has its own shading and no raised edge over it. */
+    const expectPlainSpine = (sides: Sides, at: string) => {
+      const off = offSpine(sides.left, PLAIN);
+      note('spine', `${at}: ${off.toFixed(4)}`);
+      expect(off, `${at}: the spine`).toBeLessThan(0.03); // the linen's threads (#423): twice the most measured, 0.015
+    };
+    expectPlainSpine(shelved, 'on the Shelf');
+
+    await open(page, path, sizes[size]);
+    const spread = size === 'desktop';
+    const p = await pageBox(page);
+    const b = Math.floor(BOARD * p.width);
+    const opened: Outline = {
+      x: spread ? p.x - p.width - b : p.x,
+      y: p.y - b,
+      width: (spread ? 2 * p.width + b : p.width) + b,
+      height: p.height + 2 * b,
+    };
+    const closed = await closedCover(page);
+    const both = <T>(read: () => Promise<T>) => liveAndStill(page, read);
+    const check = async (at: string, outline: Outline, open: boolean) => {
+      const [live, still] = await both(() => boardSides(page, outline, open && spread));
+      expectLit(live, at, open && spread);
+      expectLit(still, `${at}, still`, open && spread);
+      const off = apart(live, still);
+      note('apart', `${at}: ${off.off.toFixed(4)} (${off.at})`);
+      expect(off.off, `${at}: the still image against the live Book, ${off.at}`).toBeLessThan(HANDOVER);
+      return [live, still] as const;
+    };
+
+    for (const sides of await check('closed', closed, false)) expectPlainSpine(sides, 'closed');
+    if (spread) {
+      // a closed Book's empty side is the page's background, right up to the spine
+      const empty = { x: p.x - 40, y: p.y - b, width: 40, height: p.height + 2 * b };
+      for (const drawn of await both(() => pixels(page, empty))) {
+        const other = drawn.flat().filter((c) => c.some((v, ch) => Math.abs(v - drawn[0]![0]![ch]!) > 0.004));
+        expect(other, 'left of the closed Book').toHaveLength(0);
+      }
+    }
+    const turns = steps(slug, spread ? 'spread' : 'page') - 1;
+    for (let i = 1; i <= turns; i++) {
+      await turn(page, i, turns);
+      if (i > 1) continue;
+      await check('open', opened, true);
+      for (const black of await both(() => shadowBeside(page, p, b))) {
+        note('shadow', black.toFixed(3));
+        expect(black, 'the Pages’ shadow beside the Page').toBeGreaterThan(PAGES_SHADOW.black / 2);
+        expect(black, 'the Pages’ shadow beside the Page').toBeLessThan(PAGES_SHADOW.black);
+      }
+    }
+    await check('End card', opened, true);
+    await context.close();
+  });
+}
+
+/** A drawing of what lies along the spine: `px[row][column]`, sRGB 0 to 1, the mean of the three channels. */
+type Strip = { px: number[][]; dpr: number };
+const strip = async (page: Page, box: Outline): Promise<Strip> => {
+  const px = await pixels(page, box);
+  return {
+    px: px.map((row) => row.map((c) => c.reduce((sum, v) => sum + srgb(v), 0) / 3)),
+    dpr: px[0]!.length / box.width,
+  };
+};
+const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+/** The px of the columns between two places, CSS px from the strip's left. */
+const between = ({ px, dpr }: Strip, from: number, to: number) =>
+  px.map((row) => row.slice(Math.ceil(from * dpr), Math.floor(to * dpr)));
+/** How uneven an area is: its px' standard deviation from their column's mean, so that no shade across it counts. */
+const unevenness = (px: number[][]) => {
+  const columns = px[0]!.map((_, i) => px.map((row) => row[i]!));
+  return Math.sqrt(average(columns.flatMap((c) => c.map((v) => (v - average(c)) ** 2))));
+};
+/** How alike two drawings of one area are, px by px: 1 the same light and dark, 0 nothing in common. */
+const likeness = (a: number[][], b: number[][]) => {
+  const [x, y] = [a.flat(), b.flat()];
+  const [mx, my] = [average(x), average(y)];
+  const spread = (v: number[], m: number) => Math.sqrt(average(v.map((one) => (one - m) ** 2)));
+  return average(x.map((v, i) => (v - mx) * (y[i]! - my))) / (spread(x, mx) * spread(y, my));
+};
+
+// #423, on plain Covers and Pages: placeholder-three's Cover has no spine band
+for (const [size, path, slug] of [
+  ['phone', one, 'placeholder-one'],
+  ['desktop', two, 'placeholder-two'],
+  ['desktop', three, 'placeholder-three'],
+] as const) {
+  test(`the spine band is linen and the Joint lies beside the spine, on the Shelf, the closed Book and the open one, and the still image matches the live Book, ${size}, ${slug} (#423)`, async ({
+    browser,
+  }) => {
+    test.slow(); // three positions, each read from screenshots
+    const note = (type: string, description: string) => test.info().annotations.push({ type, description });
+    const context = await browser.newContext({ viewport: sizes[size], deviceScaleFactor: 2, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await plainPictures(page);
+    const band = stored(slug).spine?.width ?? 0;
+    const plain = average(PLAIN.map((v) => v / 255));
+
+    /** A Cover's spine side, down its middle. */
+    const spineSide = (cover: Outline) =>
+      strip(page, {
+        x: cover.x,
+        y: Math.round(cover.y + cover.height * 0.3),
+        width: Math.round(cover.width * (Math.max(band, 0.08) + 0.1)),
+        height: 128, // two of the linen's tiles
+      });
+    const [from, to] = [JOINT.centre - JOINT.half, JOINT.centre + JOINT.half];
+    const expectLook = (s: Strip, at: string, width: number) => {
+      // the Joint: its left wall dark, its right one light, and no tone past it
+      const wall = (a: number, b: number) => average(between(s, a * width, b * width).flat()) - plain;
+      const [dark, light] = [wall(from, JOINT.centre), wall(JOINT.centre, to)];
+      note('joint', `${at}: ${dark.toFixed(3)}, ${light.toFixed(3)}`);
+      expect(dark, `${at}: the Joint's left wall`).toBeLessThan(-0.05);
+      expect(light, `${at}: the Joint's right wall`).toBeGreaterThan(0.01);
+      // the linen: on the band only, in its colour
+      const right = Math.max(band, to) * width + 2;
+      const beside = between(s, right, right + 0.05 * width);
+      expect(unevenness(beside), `${at}: no linen beside the band`).toBeLessThan(0.004);
+      expect(Math.abs(average(beside.flat()) - plain), `${at}: no tone beside the band and the Joint`).toBeLessThan(
+        0.01,
+      );
+      if (!band) {
+        expect(unevenness(between(s, 0, width * to)), `${at}: a Cover without a band has no linen`).toBeLessThan(0.004);
+        return;
+      }
+      const cloth = [between(s, COVER_SPINE + 1, from * width - 1), between(s, to * width + 1, band * width - 1)];
+      const uneven = unevenness(cloth[1]!);
+      const off = average(cloth.flatMap((px) => px.flat())) - plain;
+      note('linen', `${at}: uneven ${uneven.toFixed(3)}, ${off.toFixed(3)} off the band's colour`);
+      expect(uneven, `${at}: the linen shows`).toBeGreaterThan(0.02);
+      expect(Math.abs(off), `${at}: the band keeps its colour on average`).toBeLessThan(0.03);
+    };
+    const expectAlike = (live: Strip, still: Strip, at: string) => {
+      // each column's mean, both walls of the Joint and the spine's shading included
+      const columns = ({ px }: Strip) => px[0]!.map((_, i) => average(px.map((row) => row[i]!)));
+      const theirs = columns(still);
+      const off = Math.max(...columns(live).map((v, i) => Math.abs(v - theirs[i]!)));
+      const like = band ? likeness(live.px, still.px) : 1;
+      note('apart', `${at}: ${off.toFixed(4)}, likeness ${like.toFixed(3)}`);
+      expect(off, `${at}: the still image against the live Book`).toBeLessThan(HANDOVER);
+      expect(like, `${at}: the same threads in the same places`).toBeGreaterThan(0.8);
+    };
+
+    const shelved = await shelvedCover(page, slug);
+    expectLook(await spineSide(shelved), 'on the Shelf', shelved.width);
+
+    await open(page, path, sizes[size]);
+    const closed = await closedCover(page);
+    const [live, still] = await liveAndStill(page, () => spineSide(closed));
+    expectLook(live, 'closed', closed.width);
+    expectLook(still, 'closed, still', closed.width);
+    expectAlike(live, still, 'closed');
+
+    // the open Book's Board over the Pages, either side of the spine: a line of it clear of the edge and the Pages' shadow
+    const spread = size === 'desktop';
+    await turn(page, 1, steps(slug, spread ? 'spread' : 'page') - 1);
+    const p = await pageBox(page);
+    const b = Math.floor(BOARD * p.width);
+    const { w, h } = stored(slug).cover;
+    const coverW = coverWidth(p.height, b, w / h, p.width);
+    const line = (left: number, width: number) =>
+      strip(page, { x: left, y: Math.ceil(p.y - b + EDGE.width), width: Math.round(width), height: 2 });
+    for (const side of spread ? [1, -1] : [1]) {
+      const wide = coverW * (Math.max(band, to) + 0.05);
+      const [open, openStill] = await liveAndStill(page, () => line(side > 0 ? p.x : Math.round(p.x - wide), wide));
+      const at = side > 0 ? 'open, right of the spine' : 'open, left of the spine';
+      for (const [s, name] of [
+        [open, at],
+        [openStill, `${at}, still`],
+      ] as const) {
+        // the light is the screen's: the Joint's left wall is the dark one on either side
+        const start = side > 0 ? from * coverW : wide - to * coverW;
+        const half = JOINT.half * coverW;
+        const dark = average(between(s, start, start + half).flat());
+        const light = average(between(s, start + half, start + 2 * half).flat());
+        note('joint', `${name}: ${dark.toFixed(3)}, ${light.toFixed(3)}`);
+        expect(light - dark, `${name}: the Joint`).toBeGreaterThan(0.05);
+      }
+      const like = likeness(open.px, openStill.px); // the Board's own grain differs
+      note('apart', `${at}: likeness ${like.toFixed(3)}`);
+      expect(like, `${at}: the still image against the live Book`).toBeGreaterThan(0.6);
+    }
+    await context.close();
+  });
+}
+
+/**
  * #207, in a Spread: the Board's width left and right of the Pages (device px, along a row across the Book at
  * mid-height), and how far the columns along the spine (2 CSS px either side) are from those 5 to 8 px away, down the
  * middle half of the Pages (linear light). With plain Pages any difference there is the spine's line.
  */
-const spreadEdges = async (page: Page, hex: string) => {
+const spreadEdges = async (page: Page) => {
   const p = await pageBox(page);
   const b = Math.floor(BOARD * p.width);
   const row = (
     await pixels(page, { x: p.x - p.width - 3 * b, y: p.y + p.height / 2, width: 2 * p.width + 6 * b, height: 1 })
   )[0]!;
-  const board = row.map((c) => near(c, hex));
+  // from the background to the Pages, both plain: the Board between them has its edge and the Pages' shadow on it (#422)
+  const same = (a: number[], b: number[]) => a.every((v, ch) => Math.abs(v - b[ch]!) < 0.02);
   const run = (from: number, step: number) => {
+    const paper = row[Math.round(row.length / 2 + (from - row.length / 2) / 2)]!; // the middle of that side's Page
     let i = from;
-    while (!board[i]) i += step; // the background outside the Book
+    while (same(row[i]!, row[from]!)) i += step;
     const start = i;
-    while (board[i]) i += step;
+    while (!same(row[i]!, paper)) i += step;
     return Math.abs(i - start);
   };
   const spine = await pixels(page, { x: p.x - 8, y: p.y + p.height * 0.25, width: 16, height: p.height * 0.5 });
@@ -601,9 +938,8 @@ for (const dpr of [1, 1.25, 2]) {
       });
     });
     await open(page, two, sizes.desktop);
-    const hex = endCardColours(toneOf('placeholder-two'))['--end-board'];
     const check = async (at: string) => {
-      const e = await spreadEdges(page, hex);
+      const e = await spreadEdges(page);
       expect(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
       expect(e.seam, `${at}: ${JSON.stringify(e)}`).toBeLessThan(0.01);
     };
@@ -654,8 +990,7 @@ for (const dpr of [1, 2]) {
       });
     });
     await open(page, three, sizes.desktop);
-    const hex = endCardColours(toneOf('placeholder-three'))['--end-board'];
-    /** Columns (device px) right of the closed Cover's right edge, down its middle half, mostly in the Board's colour. */
+    /** Columns (device px) right of the closed Cover's right edge, down its middle half, that are not the background. */
     const boardRightOfCover = async (at: string) => {
       const c = (await page
         .locator('.book-closed picture, .book-still .face-cover')
@@ -666,13 +1001,14 @@ for (const dpr of [1, 2]) {
       const columns = px[0]!.map((_, x) => px.map((r) => r[x]!));
       expect
         .soft(
-          columns.filter((col) => col.filter((p) => near(p, hex)).length > col.length / 2).length,
+          columns.filter((col) => col.some((p) => p.some((v, ch) => Math.abs(v - columns.at(-1)![0]![ch]!) > 0.02)))
+            .length,
           `Board right of the closed Cover, ${at}`,
         )
         .toBe(0);
     };
     const spread = async (at: string) => {
-      const e = await spreadEdges(page, hex);
+      const e = await spreadEdges(page);
       expect.soft(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
     };
     await boardRightOfCover('on a direct visit');
@@ -713,12 +1049,12 @@ const mean = async (page: Page, box: { x: number; y: number; width: number; heig
   const g = await grid(page, box, 4);
   return [0, 1, 2].map((ch) => g.filter((_, i) => i % 3 === ch).reduce((a, v) => a + v, 0) / (g.length / 3));
 };
-/** Within the Board's faint grain (up to 10% darker) of `hex`. */
-const near = (lin: number[], hex: string) =>
+/** Within the Board's faint grain (up to 10% darker) of `hex`, and `off` more either way (linear light). */
+const near = (lin: number[], hex: string, off = 0.005) =>
   [1, 3, 5].every((k, ch) => {
     const v = parseInt(hex.slice(k, k + 2), 16) / 255;
     const want = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    return lin[ch]! <= want * 1.01 + 0.005 && lin[ch]! >= want * 0.88 - 0.005;
+    return lin[ch]! <= want * 1.01 + off && lin[ch]! >= want * 0.88 - off;
   });
 
 test('arrow keys Turn', async ({ page }) => {
