@@ -71,6 +71,8 @@ const bookFields = z.strictObject({
   tone: colour.optional(),
   /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
   spine: z.object({ colour, width: z.number().gt(0).max(0.5) }).optional(),
+  /** The band along the Back cover's spine, its right edge: its width as a share of the Back cover's, which need not be the Cover's (#425). */
+  backSpineWidth: z.number().gt(0).max(0.5).optional(),
   buyUrl: z.url().optional(),
 });
 
@@ -92,7 +94,16 @@ export const bookSchema = z.preprocess(withoutEndpaper, publicBook);
 
 /** A Book folder's `book.json`: the Book's details without its images and colours, which seed fills in. */
 export const bookJsonSchema = bookFields
-  .omit({ cover: true, pages: true, pastedown: true, backCover: true, updatedAt: true, tone: true, spine: true })
+  .omit({
+    cover: true,
+    pages: true,
+    pastedown: true,
+    backCover: true,
+    updatedAt: true,
+    tone: true,
+    spine: true,
+    backSpineWidth: true,
+  })
   .extend({
     /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
     paperTint: colour.optional(),

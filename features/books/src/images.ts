@@ -236,3 +236,9 @@ export async function spineBand(
   while (end < Math.min((x + 1) / W, 0.5) * F && fine.mostly(end, near)) end++;
   return { colour: hex(colour), width: Math.min(end / F, 0.5) };
 }
+
+/** The width of the band along the Back cover's spine, its right edge, as `spineBand` measures the Cover's (#425). */
+export const backSpineWidth = async (original: Buffer, main: string): Promise<number | undefined> => {
+  const mirrored = await sharp(original, { limitInputPixels: 50_000_000 }).autoOrient().flop().png().toBuffer();
+  return (await spineBand(mirrored, main))?.width;
+};

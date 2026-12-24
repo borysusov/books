@@ -13,7 +13,7 @@ import {
   type SiteJson,
 } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { mainColour, multiply, processImage, spineBand } from './images.ts';
+import { backSpineWidth, mainColour, multiply, processImage, spineBand } from './images.ts';
 import { openStore } from './r2.ts';
 import type { Storage } from './storage.ts';
 
@@ -142,8 +142,9 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries())
       pages.push(await image(await read(f), `p${n + 1}`, `Page ${n + 1}`));
     /** The image beside the Pages folder (`<id>.*`); without one, a warning that says what the Book then lacks. */
+    const fileBeside = async (id: string) => (await visible(dir, false)).find((f) => f.startsWith(`${id}.`));
     const beside = async (id: string, name: string, lacks: string) => {
-      const file = (await visible(dir, false)).find((f) => f.startsWith(`${id}.`));
+      const file = await fileBeside(id);
       if (file) return image(await readFile(join(dir, file)), id, name);
       console.warn(`warning: ${details.slug} has no ${name}, so ${lacks}: import its Print PDF again`);
     };
@@ -153,6 +154,8 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     // Tone and spine band as the tinted Cover shows them: found on the Original, then multiplied by the tint.
     const main = await mainColour(original);
     const band = await spineBand(original, main);
+    const backFile = await fileBeside('back-cover');
+    const backBand = backFile && (await backSpineWidth(await readFile(join(dir, backFile)), main));
     const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
     const tone = tinted(main);
     const spine = band && { ...band, colour: tinted(band.colour) };
@@ -165,6 +168,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       updatedAt,
       tone,
       ...(spine && { spine }),
+      ...(backBand && { backSpineWidth: backBand }),
     });
   }
 

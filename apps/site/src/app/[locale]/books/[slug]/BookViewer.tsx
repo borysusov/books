@@ -153,7 +153,7 @@ type Props = {
   /** Page images, Cover first, each as its web copies. */
   pages: PageSource[];
   /** The Back cover, its web copies and shape: the Book closes on it after the End card (#425). */
-  back?: { copies: ImageVariant[]; aspect: number };
+  back?: { copies: ImageVariant[]; aspect: number; spineWidth?: number };
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
@@ -508,6 +508,7 @@ export function BookViewer({
           pages={pages}
           back={back?.copies}
           backAspect={back?.aspect}
+          backSpineWidth={back?.spineWidth}
           layout={spread ? 'spread' : 'single'}
           openAt={pagesShown}
           params={params}

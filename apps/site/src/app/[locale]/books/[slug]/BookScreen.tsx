@@ -49,7 +49,7 @@ export type ScreenBook = {
   pages: ImageVariant[][];
   blurs: string[];
   /** The Back cover, which the Book closes on after the End card (#425): its web copies, blur placeholder and shape; none in a store seeded before it. */
-  back?: { copies: ImageVariant[]; blur: string; aspect: number };
+  back?: { copies: ImageVariant[]; blur: string; aspect: number; spineWidth?: number };
   /** A Page's width / height (the Cover may differ a little, and is fitted inside). */
   aspect: number;
   end: End;
@@ -445,7 +445,7 @@ function Face({
   const coverW = coverWidth(h, board, book.cover.w / book.cover.h, pageW);
   if (back && book.back) {
     // closed on its Back cover: the back Board, left of the spine as the Cover is right of it (#425)
-    const { copies, blur, aspect } = book.back;
+    const { copies, blur, aspect, spineWidth } = book.back;
     const height = h + 2 * board;
     const width = coverWidth(h, board, aspect, pageW);
     const left = spineAt(fit, box, spread, true) - width;
@@ -453,8 +453,7 @@ function Face({
       <span className="face-cover" data-back style={{ position: 'absolute', left, top: y - board, width, height }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the copy the curl loads */}
         <img src={pickForDevice(copies, fit.pageLong).url} alt="" style={{ backgroundImage: `url(${blur})` }} />
-        {/* the band is as wide as on the Cover, whatever the Back cover's own width */}
-        {book.end.spine && <span className="linen" style={{ width: book.end.spine.width * coverW }} />}
+        {spineWidth && <span className="linen" style={{ width: `${spineWidth * 100}%` }} />}
       </span>
     );
   }
