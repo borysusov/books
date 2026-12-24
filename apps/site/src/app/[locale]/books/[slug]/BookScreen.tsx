@@ -32,7 +32,7 @@ import { endCardColours } from './tone';
 import { neighbour, wheelSwitch } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
 import { frameLoop } from './frame-loop';
-import { wheelGesture } from '@books/page-curl/wheel';
+import { scrollsText, wheelGesture } from '@books/page-curl/wheel';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
 export type ScreenBook = {
@@ -185,6 +185,7 @@ export function BookScreen({
   const wheel = useRef(wheelGesture());
   const onWheel = useEffectEvent((e: WheelEvent) => {
     if (!forBook(e)) return;
+    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && scrollsText(e.target)) return; // the End card's text scrolls (#439)
     // the browser must not pull the page (#391); a horizontal one off the Book stays its own (back and forward)
     if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : 1; // lines → px
@@ -199,7 +200,7 @@ export function BookScreen({
   }, []);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (!forBook(e)) return;
+    if (!forBook(e) || scrollsText(e.target)) return;
     if (e.key === 'ArrowDown') switchTo({ step: 1 });
     else if (e.key === 'ArrowUp') switchTo({ step: -1 });
     else return;
