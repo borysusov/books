@@ -59,12 +59,14 @@ function PageCurl(props: ComponentProps<typeof PageCurlType>) {
 function ClosedBook({
   slug,
   cover,
+  spine,
   aspect,
   spread,
   hidden,
 }: {
   slug: string;
   cover: PageImage;
+  spine: End['spine'];
   aspect: number;
   spread: boolean;
   hidden: boolean;
@@ -94,7 +96,7 @@ function ClosedBook({
   return (
     <div ref={place} className="book-closed" aria-hidden style={hidden ? { visibility: 'hidden' } : undefined}>
       <Opening slug={slug}>
-        <CoverPicture cover={cover} />
+        <CoverPicture cover={cover} spine={spine} />
       </Opening>
     </div>
   );
@@ -450,7 +452,7 @@ export function BookViewer({
       {/* On the Cover after the Shelf, the Shelf's own Cover copy: the Opening waits for no download. Anywhere else
           (a direct visit loads no Cover copy but the curl's) the still image of the open Page. */}
       {shelfSeen() && pagesShown === 0 ? (
-        <ClosedBook slug={slug} cover={cover} aspect={aspect} spread={spread} hidden={stillHidden} />
+        <ClosedBook slug={slug} cover={cover} spine={end.spine} aspect={aspect} spread={spread} hidden={stillHidden} />
       ) : (
         <BookStill slug={slug} face={face} hidden={stillHidden} />
       )}

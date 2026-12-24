@@ -5,11 +5,13 @@ import {
   DataTexture,
   DoubleSide,
   LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   NoToneMapping,
   PerspectiveCamera,
   PlaneGeometry,
   RGFormat,
+  RepeatWrapping,
   Scene,
   ShaderMaterial,
   Vector2,
@@ -19,7 +21,7 @@ import {
 } from 'three';
 import { DEFAULTS, type Params } from './config';
 import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage } from './frame';
-import { edgeImage, toneBytes } from './look';
+import { edgeImage, linenTile, toneBytes } from './look';
 import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
@@ -77,27 +79,65 @@ const uniforms = () => ({
   uCoverW: { value: 1 },
   uPx: { value: 1 },
   uEdge: { value: null as Texture | null },
+  uLinen: { value: null as Texture | null },
   uSpine: { value: 0 },
   uFrame: { value: 0 },
   uPageX: { value: 0 },
 });
 type U = ReturnType<typeof uniforms>;
 
-/** Each renderer's raised edge (`edgeTexture`): made as its shaders are, not at a Book's first draw. */
-const edges = new WeakMap<WebGLRenderer, { scale: number; texture: DataTexture }>();
-/** The Board's raised edge at the screen's density, 1 to 3 as the CSS images' (globals.css), so both land the same. */
-function edgeTexture(r: WebGLRenderer): DataTexture {
-  const scale = Math.min(Math.max(Math.ceil(globalThis.devicePixelRatio || 1), 1), 3);
-  const known = edges.get(r);
-  if (known?.scale === scale) return known.texture;
-  known?.texture.dispose(); // the page was zoomed, or moved to another screen
-  const { size, tones } = edgeImage(scale);
-  const t = new DataTexture(Uint8Array.from(Array.from(tones).flatMap(toneBytes)), size, size, RGFormat);
-  t.magFilter = t.minFilter = LinearFilter; // no mip levels: it is only ever drawn at about its own size
+/** The look's pictures as texture bytes, by density. */
+const lookBytes = new Map<number, Record<'edge' | 'linen', { size: number; bytes: Uint8Array }>>();
+/** The screen's density, 1 to 3 as the CSS images' (globals.css). */
+const lookScale = () => Math.min(Math.max(Math.ceil(globalThis.devicePixelRatio || 1), 1), 3);
+function drawLook(scale: number) {
+  const known = lookBytes.get(scale);
+  if (known) return known;
+  const packed = ({ size, tones }: { size: number; tones: Float32Array }) => {
+    const bytes = new Uint8Array(2 * tones.length);
+    tones.forEach((tone, i) => bytes.set(toneBytes(tone), 2 * i));
+    return { size, bytes };
+  };
+  const made = { edge: packed(edgeImage(scale)), linen: packed(linenTile(scale)) };
+  lookBytes.set(scale, made);
+  return made;
+}
+// as this code comes in, not in `prime`: a first visit's tap may be waiting for that, and goes on in the middle of it
+// when it takes long (the Shelf's `HOLD`), where the Opening then stops (#423)
+if (typeof window !== 'undefined') drawLook(lookScale());
+
+type LookTextures = { scale: number; edge: DataTexture; linen: DataTexture };
+/** Each renderer's pictures of the look (`lookTextures`): made as its shaders are, not at a Book's first draw. */
+const looks = new WeakMap<WebGLRenderer, LookTextures>();
+function toneTexture({ size, bytes }: { size: number; bytes: Uint8Array }): DataTexture {
+  const t = new DataTexture(bytes, size, size, RGFormat);
+  t.magFilter = t.minFilter = LinearFilter; // no mip levels: the edge is only ever drawn at about its own size
   t.unpackAlignment = 1;
   t.needsUpdate = true;
-  edges.set(r, { scale, texture: t });
   return t;
+}
+/** The Board's raised edge and the spine band's linen at the screen's density, so they land as the CSS's do. */
+function lookTextures(r: WebGLRenderer): LookTextures {
+  const scale = lookScale();
+  const known = looks.get(r);
+  if (known?.scale === scale) return known;
+  known?.edge.dispose(); // the page was zoomed, or moved to another screen
+  known?.linen.dispose();
+  const drawn = drawLook(scale);
+  const linen = toneTexture(drawn.linen);
+  linen.wrapS = linen.wrapT = RepeatWrapping;
+  // the Cover Turns on edge: its threads get closer than the screen's px, and would flicker
+  linen.minFilter = LinearMipmapLinearFilter;
+  linen.generateMipmaps = true;
+  linen.anisotropy = 8;
+  const made = { scale, edge: toneTexture(drawn.edge), linen };
+  looks.set(r, made);
+  return made;
+}
+function setLook(u: U, r: WebGLRenderer): void {
+  const { edge, linen } = lookTextures(r);
+  u.uEdge.value = edge;
+  u.uLinen.value = linen;
 }
 
 const underMesh = () =>
@@ -191,7 +231,7 @@ function prime(r: WebGLRenderer): Promise<void> {
   const known = primed.get(r);
   if (known) return known;
   const meshes = [underMesh(), sheetMesh(new PlaneGeometry(1, 1))];
-  for (const m of meshes) (m.material.uniforms as unknown as U).uEdge.value = edgeTexture(r);
+  for (const m of meshes) setLook(m.material.uniforms as unknown as U, r);
   const scene = new Scene().add(...meshes);
   const camera = new PerspectiveCamera();
   camera.position.z = 1;
@@ -672,7 +712,7 @@ export class Viewer {
     u.uCoverW.value = C;
     u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
     u.uPx.value = this.view.px;
-    u.uEdge.value = edgeTexture(this.renderer);
+    setLook(u, this.renderer);
     u.uSpine.value = cover ? this.view.spine : 0;
     u.uBoard.value.copy(this.boardColour);
     u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);

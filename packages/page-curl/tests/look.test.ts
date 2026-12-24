@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CORNER, EDGE, EDGE_SLICE, edgeImage, relief } from '../src/core/look';
+import {
+  CORNER,
+  EDGE,
+  EDGE_SLICE,
+  JOINT,
+  LINEN,
+  edgeImage,
+  joint,
+  jointStops,
+  linenTile,
+  relief,
+} from '../src/core/look';
 
 // a Board 100 × 140 CSS px; its four sides are raised, a drawing leaves out the spine's
 const W = 100;
@@ -32,7 +43,9 @@ describe('the raised edge (#422)', () => {
     const steps = (length: number) => Array.from({ length: length * 4 }, (_, i) => i / 4);
     return [
       ...steps(30).map((s) => at(W - CORNER - 30 + s, d)),
-      ...steps(Math.ceil((r * Math.PI) / 2)).map((s) => at(W - CORNER + r * Math.sin(s / r), CORNER - r * Math.cos(s / r))),
+      ...steps(Math.ceil((r * Math.PI) / 2)).map((s) =>
+        at(W - CORNER + r * Math.sin(s / r), CORNER - r * Math.cos(s / r)),
+      ),
       ...steps(30).map((s) => at(W - d, CORNER + s)),
     ];
   };
@@ -42,7 +55,10 @@ describe('the raised edge (#422)', () => {
       const tones = roundCorner(d);
       const most = at(W / 2, d);
       expect(tones[0], `${d} px in: whole before it fades`).toBeCloseTo(most, 6);
-      const light = tones.slice(0, tones.findIndex((t) => t <= 0));
+      const light = tones.slice(
+        0,
+        tones.findIndex((t) => t <= 0),
+      );
       const fading = light.filter((t) => t < 0.95 * most && t > 0.05 * most).length / 4;
       expect(fading, `${d} px in: the light fades over this many px`).toBeGreaterThan(8);
       for (let i = 1; i < light.length; i++) {
@@ -83,5 +99,72 @@ describe('its image, cut in nine', () => {
       expect(tone(mid, scale)).toBeCloseTo(at(W / 2, 1 + 0.5 / scale), 6);
       expect(tone(size - 1 - scale, mid)).toBeCloseTo(at(W - 1 - 0.5 / scale, H / 2), 6);
       expect(tone(size - 1, 0)).toBeCloseTo(0, 10); // outside the round corner
+    });
+});
+
+describe('the Joint (#423)', () => {
+  const [from, to] = [JOINT.centre - JOINT.half, JOINT.centre + JOINT.half];
+
+  it('has no tone outside its own width, and comes in and goes out without a step', () => {
+    for (let x = 0; x <= 1; x += 0.001)
+      if (x <= from || x >= to) for (const side of [x, -x]) expect(joint(side), `${side}`).toBeCloseTo(0, 10);
+    const step = JOINT.half / 100;
+    for (const side of [1, -1])
+      for (let x = from - 5 * step; x <= to + 5 * step; x += step)
+        expect(Math.abs(joint(side * (x + step)) - joint(side * x))).toBeLessThan(0.05 * JOINT.strength);
+  });
+
+  it('is a dent lit from the left either side of the spine: its left wall dark, its right one light', () => {
+    for (const middle of [JOINT.centre, -JOINT.centre]) {
+      expect(joint(middle - JOINT.half / 2)).toBeLessThan(-0.05);
+      expect(joint(middle + JOINT.half / 2)).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('is the same between the stops of its CSS gradient, within 2 of 255', () => {
+    for (const side of [1, -1] as const) {
+      const stops = jointStops(side);
+      expect(stops[0]).toEqual([0, expect.closeTo(0, 10)]);
+      expect(stops.at(-1)).toEqual([1, expect.closeTo(0, 10)]);
+      for (let i = 1; i < stops.length; i++) {
+        const [[a, before], [b, after]] = [stops[i - 1]!, stops[i]!];
+        const x = side * JOINT.centre + JOINT.half * (a + b - 1); // half way between the two
+        expect(Math.abs((before + after) / 2 - joint(x))).toBeLessThan(2 / 255);
+      }
+    }
+  });
+});
+
+describe('the linen (#423)', () => {
+  for (const scale of [1, 2, 3])
+    it(`repeats without a seam, at ${scale}x`, () => {
+      const { size, tones } = linenTile(scale);
+      expect(size).toBe(LINEN.threads * scale);
+      const tone = (x: number, y: number) => tones[(y % size) * size + (x % size)]!;
+      /** How far the px on each side of a line between two threads are apart, all along it. */
+      const off = (at: number, down: boolean) => {
+        let sum = 0;
+        for (let i = 0; i < size; i++)
+          sum += Math.abs(down ? tone(at, i) - tone(at - 1, i) : tone(i, at) - tone(i, at - 1));
+        return sum / size;
+      };
+      for (const down of [true, false]) {
+        const inside = Array.from({ length: LINEN.threads - 1 }, (_, i) => off((i + 1) * scale, down));
+        const seam = off(size, down); // the tile's last px and the next one's first
+        expect(seam).toBeLessThanOrEqual(Math.max(...inside));
+        expect(seam).toBeGreaterThanOrEqual(Math.min(...inside));
+      }
+    });
+
+  for (const scale of [1, 2, 3])
+    it(`keeps the band's colour on average, and is uneven, at ${scale}x`, () => {
+      const { size, tones } = linenTile(scale);
+      const average = (t: ArrayLike<number>) => Array.from(t).reduce((a, b) => a + b, 0) / t.length;
+      expect(Math.abs(average(tones))).toBeLessThan(0.03);
+      // two threads across that lie the same way differ: no printed grid
+      const row = (y: number) => tones.subarray(y * scale * size, (y * scale + 1) * size);
+      const two = Array.from({ length: LINEN.threads - 2 }, (_, y) => Math.abs(average(row(y)) - average(row(y + 2))));
+      expect(average(two)).toBeGreaterThan(0.01);
+      expect(linenTile(scale).tones).toEqual(tones); // the same on every call
     });
 });

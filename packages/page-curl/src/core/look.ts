@@ -22,6 +22,18 @@ export const EDGE = { width: 4.5, depth: 0.85, glow: 1, highlight: 0.5, fade: 20
 /** The Pages' shadow on the Board: as a CSS `box-shadow`'s blur, and how black it is at the Pages' edge. */
 export const PAGES_SHADOW = { blur: 5, black: 0.18 } as const;
 
+/**
+ * The spine band's linen: its tile's threads, each 1 CSS px on every screen, how strongly the weave shows, and in how
+ * many steps from no tone to a full one (few: the CSS's images hold 16 tones at most).
+ */
+export const LINEN = { threads: 64, strength: 0.75, steps: 20 } as const;
+
+/**
+ * The Joint, the soft dent along a Cover beside its spine: its centre and half its width as shares of the Cover's width,
+ * past the lettering printed on a spine band, and how strongly it shows.
+ */
+export const JOINT = { centre: 0.057, half: 0.0163, strength: 0.2 } as const;
+
 type Vec3 = readonly [number, number, number];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (v: Vec3): Vec3 => {
@@ -87,6 +99,83 @@ export function edgeImage(scale: number): { size: number; tones: Float32Array } 
     const covered = Math.min(Math.max(depth * scale + 0.5, 0), 1); // how much of the px the Board fills
     tones[i] = covered * relief(x, y, EDGE_IMAGE, EDGE_IMAGE);
   }
+  return { size, tones };
+}
+
+/**
+ * The Joint's tone at `x` from the spine, a share of the Cover's width, < 0 left of the spine: its side towards the light
+ * is in the shade. The curl's shader has the same formula.
+ */
+export function joint(x: number): number {
+  const u = (Math.abs(x) - JOINT.centre) / JOINT.half;
+  if (Math.abs(u) >= 1) return 0;
+  const tone = Math.sin(Math.PI * u) * Math.sign(x) - 0.25 * (1 + Math.cos(Math.PI * u));
+  return JOINT.strength * (tone > 0 ? 0.8 * tone : tone);
+}
+
+/**
+ * The Joint as a CSS gradient's stops, from left to right: [share of its width, tone]. `side`: right of the spine (1) or
+ * left of it (-1).
+ */
+export const jointStops = (side: 1 | -1, count = 16): [number, number][] =>
+  Array.from({ length: count + 1 }, (_, i) => {
+    const across = (2 * i) / count - 1;
+    return [i / count, joint(side * JOINT.centre + JOINT.half * across)];
+  });
+
+/**
+ * The linen's tile, `scale` px to a thread: tones, row by row. A plain weave, each thread over the next one and then
+ * under it, and uneven: a thread differs from the others in tone, and along its length in tone and in place. It repeats
+ * without a seam, and is the same on every call.
+ */
+export function linenTile(scale: number): { size: number; tones: Float32Array } {
+  const n = LINEN.threads;
+  const each = <T>(f: () => T) => Array.from({ length: n }, f);
+  let seed = 7;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const normal = (sigma: number) =>
+    sigma * Math.sqrt(-2 * Math.log(random() + 1e-9)) * Math.cos(2 * Math.PI * random());
+  /** Slow changes along a thread, running on from its end to its start. */
+  const slow = (sigma: number) => {
+    const raw = each(() => normal(1));
+    return raw.map(
+      (_, i) => (sigma * [1, 2, 3, 2, 1].reduce((sum, k, j) => sum + k * raw[(i + j - 2 + n) % n]!, 0)) / 4.4,
+    );
+  };
+  // the threads across, then the ones down
+  const both = <T>(f: () => T) => [each(f), each(f)] as const;
+  const own = both(() => normal(0.1));
+  const along = both(() => slow(0.13));
+  const shift = both(() => slow(0.09));
+  const crossing = each(() => each(() => normal(0.07)));
+
+  const size = n * scale;
+  const tones = new Float32Array(size * size);
+  // plain loops with no arrays made in them: a new browser runs this once, unoptimised, ahead of the first Opening
+  const fine = 2 * scale; // points a thread, two to a px each way
+  const from = (i: number) => (i + 0.5) / fine - 0.5; // from the middle of the crossing
+  for (let row = 0; row < n; row++)
+    for (let column = 0; column < n; column++) {
+      const over = (column + row) % 2; // which thread lies on top here: 0 across, 1 down
+      const thread = over ? column : row;
+      const place = over ? row : column;
+      const off = shift[over]![thread]![place]!;
+      const uneven = own[over]![thread]! + along[over]![thread]![place]! + crossing[row]![column]!;
+      const flat = uneven - 0.76 + (over ? -0.05 : 0.05);
+      for (let across = 0; across < scale; across++) {
+        const a = from(2 * across) + off;
+        const b = from(2 * across + 1) + off;
+        const round = Math.sqrt(Math.max(1 - 3.2 * a * a, 0)) + Math.sqrt(Math.max(1 - 3.2 * b * b, 0));
+        for (let on = 0; on < scale; on++) {
+          const c = from(2 * on);
+          const d = from(2 * on + 1);
+          const tone = 0.5 * LINEN.strength * ((round * (2 - 1.1 * (c * c + d * d))) / 4 + flat);
+          const x = column * scale + (over ? across : on);
+          const y = row * scale + (over ? on : across);
+          tones[y * size + x] = Math.round(tone * LINEN.steps) / LINEN.steps;
+        }
+      }
+    }
   return { size, tones };
 }
 

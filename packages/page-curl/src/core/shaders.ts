@@ -1,7 +1,7 @@
 // GLSL for the turning sheet and the pages underneath. The vertex deformation mirrors
 // deformPoint() in math.ts; the fragment shader recomputes d per pixel from the
 // flat position (d is linear in it), so shading is exact and shows no mesh facets.
-import { EDGE_IMAGE, PAGES_SHADOW } from './look';
+import { EDGE_IMAGE, JOINT, LINEN, PAGES_SHADOW } from './look';
 
 /** A number as GLSL's float. */
 const float = (n: number) => n.toFixed(4);
@@ -33,6 +33,7 @@ const boardColour = /* glsl */ `
   uniform float uCoverW; // the Cover's front Board: its own shape, a little wider than the Board's outline (#198)
   uniform float uPx;     // one CSS px, in page widths
   uniform sampler2D uEdge; // the raised edge (look.ts edgeImage): black and white opacities
+  uniform sampler2D uLinen; // the spine band's weave (look.ts linenTile), the same way
 
   // ink over c at opacity a, blended in sRGB, as CSS blends it: on a dark colour a linear blend shows a brighter white
   vec3 over(vec3 c, vec3 ink, float a) {
@@ -51,8 +52,26 @@ const boardColour = /* glsl */ `
     vec2 blackWhite = texture2D(uEdge, at / ${float(EDGE_IMAGE)}).rg;
     return blackWhite.g - blackWhite.r;
   }
-  vec3 withEdge(vec3 c, float tone) {
+  vec3 withTone(vec3 c, float tone) {
     return over(c, vec3(step(0.0, tone)), abs(tone));
+  }
+
+  // the spine band's linen (#423) at p from the spine on the screen: its tile starts at the spine and the outline's top,
+  // as the CSS's. Read it before any branch too.
+  float weave(vec2 p) {
+    vec2 blackWhite = texture2D(uLinen, vec2(p.x, uRect.z - p.y) / uPx / ${float(LINEN.threads)}).rg;
+    return blackWhite.g - blackWhite.r;
+  }
+  vec3 withLinen(vec3 c, float x, float tone) {
+    return abs(x) < uSpineW ? withTone(c, tone) : c;
+  }
+
+  // the Joint's tone (#423, look.ts joint) at x from the spine on the screen
+  float joint(float x) {
+    float u = (abs(x) / uCoverW - ${float(JOINT.centre)}) / ${float(JOINT.half)};
+    if (abs(u) >= 1.0) return 0.0;
+    float tone = sin(PI * u) * sign(x) - 0.25 * (1.0 + cos(PI * u));
+    return ${float(JOINT.strength)} * (tone > 0.0 ? 0.8 * tone : tone);
   }
 
   // the Pages' soft shadow on the Board round them, a CSS box-shadow's: blurred by a Gaussian, half as black at the
@@ -77,8 +96,9 @@ const boardColour = /* glsl */ `
   }
 
   // the Board as it lies round the Pages, at p from the spine on the screen
-  vec3 boardRoundPages(vec2 p, float edge) {
-    return over(withEdge(board(p.x), edge), vec3(0.0), pagesShadow(p));
+  vec3 boardRoundPages(vec2 p, float edge, float linen) {
+    vec3 c = withTone(withLinen(board(p.x), p.x, linen), joint(p.x));
+    return over(withTone(c, edge), vec3(0.0), pagesShadow(p));
   }
 
   // q in the Page's own coordinates (0..1 both ways) lies on the Page, not on the Board round it
@@ -205,14 +225,15 @@ export const sheetFragment = /* glsl */ `
     float a = inOutline(vXY, w, coverFront ? uCorner : vec2(0.0, uCorner.y));
     vec2 seen = vec2(gl_FrontFacing ? vXY.x : -vXY.x, vXY.y); // turned, it lies left of the spine
     float edge = raisedEdge(seen, w);
+    float linen = weave(seen);
     float d = dot(vXY - uP0, uN);
     float r = uR;
     float t = uStiff >= 0.0 ? uStiff : d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));
     vec3 c;
     float m;
     if (gl_FrontFacing) {
-      c = spineEdge(texture2D(uFront, vUv).rgb, vXY.x);
-      if (coverFront) c = withEdge(c, edge);
+      c = texture2D(uFront, vUv).rgb;
+      if (coverFront) c = withTone(withTone(spineEdge(withLinen(c, vXY.x, linen), vXY.x), joint(vXY.x)), edge);
       m = 1.0 - uSelfShadow * (1.0 - cos(min(t, 0.5 * PI)));
       if (d <= 0.0 && uStiff < 0.0) m *= 1.0 - flapShadow(vXY, d, r);
     } else {
@@ -221,7 +242,7 @@ export const sheetFragment = /* glsl */ `
       vec3 back = texture2D(uBack, q).rgb; // outside the onPage choice, as in underFragment (#187)
       c = uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
         : inPage(q) ? back
-        : boardRoundPages(seen, edge);
+        : boardRoundPages(seen, edge, linen);
       float nz = -cos(max(t, 0.5 * PI));
       // a real back page (spread) lying flat at t = π must match the resting page exactly
       float shade = uHasBack > 0.5 ? 0.0 : uBackShade;
@@ -271,6 +292,7 @@ export const underFragment = /* glsl */ `
     float a = inOutline(vXY, uRect.x, uCorner);
     bool onPage = inPage(q);
     float edge = raisedEdge(vXY, uRect.x);
+    float linen = weave(vXY);
     // read before any branch on onPage: where a 2x2 pixel block straddles the Page's edge (the spine), a read only
     // some of it makes has no mip level to go by, and draws the Page's blurred average as a line (#187)
     vec3 t = texture2D(uTex, uSeeThrough > 0.5 ? vec2(1.0 - q.x, q.y) : q).rgb;
@@ -285,7 +307,7 @@ export const underFragment = /* glsl */ `
     if (uFrame < 0.5 && !onPage) {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s * a);
     } else if (!onPage) {
-      gl_FragColor = vec4(boardRoundPages(vXY, edge) * (1.0 - s), a);
+      gl_FragColor = vec4(boardRoundPages(vXY, edge, linen) * (1.0 - s), a);
     } else if (uHasTex > 0.5) {
       vec3 c = uSeeThrough > 0.5 ? mix(t, vec3(1.0), uBackWhite) * (1.0 - uBackShade) : t;
       gl_FragColor = vec4(c * (1.0 - s), a);
