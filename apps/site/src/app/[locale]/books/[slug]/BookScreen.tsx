@@ -1,7 +1,7 @@
 'use client';
 
 import { DEFAULTS } from '@books/page-curl/config';
-import { bookPlaces, fillsPage, openAt, zoomTo, type Box, type ClosedPlace } from '@books/page-curl/frame';
+import { bookPlaces, fillsPage, openAt, type Box, type ClosedPlace } from '@books/page-curl/frame';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import type { Book, PageImage } from '@books/books';
@@ -25,15 +25,21 @@ import Link from 'next/link';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { ownerLocale } from '../../../../i18n/routing';
 import { BookViewer, EndCard, forBook, type End } from './BookViewer';
+import { loadPastedown } from '../../../../end-card';
 import { boxOf, copyUrl } from '../../../../opening/face';
 import { Linen, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
 import { pageOf, registerScreen, rememberPage } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
-import { neighbour, wheelSwitch } from './switch';
+import { cubeFaces, wheelSwitch, type Side } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
 import { frameLoop } from './frame-loop';
 import { scrollsText, wheelGesture } from '@books/page-curl/wheel';
 import { onZoom, zoomed } from '@books/page-curl/zoom';
+
+/** How long the Book lies still before the cube's faces are drawn: past a Turn, which nothing may disturb, ms. */
+const LIES_STILL_MS = 900;
+/** How long the cube's face stays under the viewer that takes over from it, ms. */
+const LANDING_MS = 150;
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
 export type ScreenBook = {
@@ -88,6 +94,8 @@ export function BookScreen({
   /** The Book in the viewer: it changes only once the cube has settled, so the rest of a Book loads after it. */
   const [shown, setShown] = useState(start);
   const [switching, setSwitching] = useState<Switching | null>(null);
+  /** The Switch the viewer has just taken over: its face stays under the canvas till that has been on the screen. */
+  const [landing, setLanding] = useState<Switching | null>(null);
   /** The Book of the URL and title, and the Book in the viewer, as last written. */
   const at = useRef({ index: start, shown: start });
   // back on the Book of its URL whenever the Shelf shows (showShelf); in render, as a hidden Screen has no effects
@@ -97,28 +105,22 @@ export function BookScreen({
     setIndex(start);
     setShown(start);
     setSwitching(null);
+    setLanding(null);
   });
   registerScreen(reset);
   useEffect(() => ctl.setReduce(reduce), [ctl, reduce]);
-  const cube = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
-  // the canvas, else the cube in its place: the frame a Switch settles the viewer of its Book has no canvas yet, and a
-  // Switch queued behind it starts then (#291)
+  /** The cube's faces, each Book's own element for as long as it is on the Shelf's near side: painted once, then moved. */
+  const faces = useRef(new Map<number, HTMLElement>());
+  // the Book's still image lies in its box from the viewer's first render on, before there is a canvas (#291)
+  const bookBox = () => main.current?.querySelector('.book-still, .book-closed');
   const viewBox = (): Box => {
-    const el = main.current?.querySelector('.book-view, .cube');
+    const el = bookBox();
     return el ? boxOf(el) : { w: 0, h: 0 };
   };
   /** The cube's frames; a Book screen hidden mid-Switch stops them, and the next Switch there runs them again. */
   const [frames] = useState(frameLoop);
   useEffect(() => () => frames.stop(), [frames]);
-
-  /** The Switch the cube shows (its faces), as React last committed it. */
-  const drawn = useRef<Switching | null>(null);
-  // a new cube (other faces): its turn once React has drawn it, never on the faces of the one before
-  useLayoutEffect(() => {
-    drawn.current = switching;
-    if (switching && !switching.settled) cube.current?.style.setProperty('--turn', String(ctl.turn));
-  }, [ctl, switching]);
 
   /** Book `i` lies open: not closed on its Cover, nor on its Back cover. */
   const open = (i: number) => {
@@ -126,8 +128,48 @@ export function BookScreen({
     return shown > 0 && shown <= books[i]!.pages.length;
   };
   /** The Pages Book `i` shows: its remembered ones; brought by a Switch from an open Book, never its Cover (#390). */
-  const shows = (i: number, sw: Switching | null) =>
+  const shows = (i: number, sw: Pick<Switching, 'from' | 'to'> | null) =>
     pageOf(books[i]!.slug) || (sw && i === sw.to && open(sw.from) ? 1 : 0);
+
+  const closed = (n: number, i: number) => n === 0 || n > books[i]!.pages.length;
+  /** The cube's side with Book `i` on it: a closed Book's fills the screen, as the Book does, an open one's the box. */
+  const sideOf = (i: number, sw: Switching): Side => {
+    const { w, h, room } = sw.box;
+    return closed(shows(i, sw), i) && room
+      ? { x: room.x + room.w / 2, y: room.y + room.h / 2, h: room.h }
+      : { x: w / 2, y: h / 2, h };
+  };
+
+  /** The Switch on the cube's faces, as React last committed it, with its two sides. */
+  const drawn = useRef<{ sw: Switching; from: Side; to: Side } | null>(null);
+  /** Turns the drawn faces to `turn`; at rest one lies flat, as a 3D layer facing front is still resampled (#187). */
+  const pose = (turn: number) => {
+    if (!drawn.current) return;
+    const { sw, from, to } = drawn.current;
+    const at = cubeFaces(turn, sw.dir, from, to);
+    for (const [i, el] of faces.current) {
+      const transform = i === sw.from ? at.from : i === sw.to ? at.to : null;
+      el.style.opacity = transform ? '1' : '0';
+      if (transform) el.style.transform = transform;
+    }
+  };
+  // a new Switch: its turn once React has drawn its faces, never on the ones of the Switch before
+  useLayoutEffect(() => {
+    if (!switching) return;
+    drawn.current = { sw: switching, from: sideOf(switching.from, switching), to: sideOf(switching.to, switching) };
+    pose(switching.settled ? switching.dir : ctl.turn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the sides are the Switch's own, from where each Book was left
+  }, [ctl, switching]);
+
+  // the controls a large closed Book covers stay faded while the cube turns to another closed one; the viewer, which
+  // marks them (`data-large`), takes its mark away for a Switch
+  const covered = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!switching || covered.current === undefined) return;
+    if (![switching.from, switching.to].every((i) => closed(shows(i, switching), i))) return;
+    main.current?.querySelector<HTMLElement>('.book-stage')?.setAttribute('data-large', covered.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
+  }, [switching, shown]);
 
   /** Show what the controller says: the URL and title, the Books, the cube; Next.js keeps its router in step. */
   const sync = () => {
@@ -143,9 +185,11 @@ export function BookScreen({
       const n = shows(ctl.shown, sw);
       if (n) rememberPage(books[ctl.shown]!.slug, n);
     }
+    if (sw && !switching) covered.current = main.current?.querySelector<HTMLElement>('.book-stage')?.dataset.large;
     setIndex(ctl.index);
     setShown(ctl.shown);
     setSwitching(sw);
+    if (sw) setLanding(null);
   };
 
   /** The cube's frames, while its spring runs or a queued Switch waits. */
@@ -153,15 +197,11 @@ export function BookScreen({
     if (!ctl.moving) return;
     frames.start((dt) => {
       ctl.tick(dt);
-      const was = drawn.current;
+      const was = drawn.current?.sw;
       const sw = ctl.switching;
-      const el = cube.current;
-      // the cube React shows, still the same faces: its turn now
-      if (el && was && (!sw || (sw.from === was.from && sw.to === was.to && sw.dir === was.dir))) {
-        el.style.setProperty('--turn', String(ctl.turn));
-        // flat in this very frame: a 3D layer at rest is still resampled, a px off and soft, so the change to the
-        // flat Book would show a frame after the motion ends (#187)
-        if (!sw || sw.settled) el.dataset.rest = sw ? 'to' : 'from';
+      // the faces React shows, still the same: their turn now, flat in the very frame the spring lands (#187)
+      if (was && (!sw || (sw.from === was.from && sw.to === was.to && sw.dir === was.dir))) {
+        pose(sw ? (sw.settled ? sw.dir : ctl.turn) : 0);
       }
       sync();
       return ctl.moving;
@@ -183,9 +223,7 @@ export function BookScreen({
     ctl.drag(d, viewBox());
     sync();
     // following the finger: the cube React shows takes the turn now
-    if (d.phase === 'move' && ctl.switching === drawn.current) {
-      cube.current?.style.setProperty('--turn', String(ctl.turn));
-    }
+    if (d.phase === 'move' && ctl.switching === drawn.current?.sw) pose(ctl.turn);
     run();
   };
 
@@ -228,30 +266,98 @@ export function BookScreen({
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  // the neighbours' Cover and first Page or Spread, so their face is ready when a Switch starts, closed or open (#390);
-  // the Shelf goes round (#406), so with two Books both neighbours are one, and with one it is the Book itself
-  useEffect(() => {
+  /**
+   * The faces wait painted (globals.css `.cube-face`), so a Switch starts with nothing to load, decode or paint: once the
+   * viewer has its Book's Pages in and has lain still, every picture any Book can be switched to is loaded and decoded,
+   * then the faces are drawn one by one. `box`: the Book's, which they are fitted in.
+   */
+  const [waiting, setWaiting] = useState<{ box: Box; faces: number } | null>(null);
+  const pictures = useRef(new Map<string, HTMLImageElement>()); // kept, so the browser keeps them decoded
+  const prepare = useEffectEvent(async (current: () => boolean) => {
     const box = viewBox();
-    const near = new Set(([1, -1] as const).map((dir) => neighbour(index, dir, books.length)));
-    near.delete(index);
-    for (const n of near) {
-      const b = books[n]!;
-      for (const i of b.pages.slice(0, wide ? 3 : 2).keys()) new Image().src = copyUrl(b, i, wide, box);
+    if (!box.w || !box.h) return;
+    const urls = new Set<string>();
+    for (const [i, b] of books.entries()) {
+      const n = shows(i, { from: index, to: i });
+      const count = b.pages.length;
+      const step = wide ? 2 : 1;
+      const at = [n, n - step, n + step].filter((k) => k >= 0 && k <= count).map((k) => openAt(k, count, wide));
+      for (const k of new Set([0, ...at.flatMap(({ left, right }) => [left ?? right, right])]))
+        if (k < count) urls.add(copyUrl(b, k, wide, box));
+      if (b.back) urls.add(backUrl(b, wide, box));
     }
-  }, [books, index, wide]);
+    for (const url of pictures.current.keys()) if (!urls.has(url)) pictures.current.delete(url);
+    for (const b of books) if (b.end.pastedown) void loadPastedown(b.end.pastedown);
+    await Promise.all(
+      [...urls].map((url) => {
+        const img = pictures.current.get(url) ?? new Image();
+        if (!pictures.current.has(url)) {
+          pictures.current.set(url, img);
+          img.src = url;
+        }
+        return img.decode().catch(() => pictures.current.delete(url));
+      }),
+    );
+    for (let faces = 1; faces <= books.length; faces++) {
+      if (!current() || ctl.switching) return;
+      setWaiting((w) => ({ box, faces: Math.max(faces, w?.faces ?? 0) }));
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  });
+  /** Prepares once the Book has lain still from now on. */
+  const prepareSoon = useRef(() => {});
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    prepareSoon.current = () => {
+      clearTimeout(timer);
+      const id = setTimeout(() => void prepare(() => timer === id), LIES_STILL_MS);
+      timer = id;
+    };
+    // the faces are fitted in the Book's box: again in a new one
+    let first = true;
+    const resize = new ResizeObserver(() => {
+      if (!first) prepareSoon.current();
+      first = false;
+    });
+    if (main.current) resize.observe(main.current);
+    return () => {
+      resize.disconnect();
+      clearTimeout(timer);
+      timer = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!landing) return;
+    const timer = setTimeout(() => setLanding(null), LANDING_MS);
+    return () => clearTimeout(timer);
+  }, [landing]);
+  useLayoutEffect(() => {
+    if (switching || landing) return;
+    for (const el of faces.current.values()) el.style.opacity = '0';
+  }, [switching, landing]);
 
   // the viewer has the incoming Book's pages in: the curl takes over from the cube's static face
   const onReady = useCallback(() => {
+    const was = ctl.switching;
     ctl.ready();
+    if (was && !ctl.switching) setLanding(was);
     setSwitching(ctl.switching);
+    prepareSoon.current();
   }, [ctl]);
 
   const book = books[index]!;
   const translated = book.texts.titleTranslation[content];
   const viewing = books[shown]!;
-  const face = (i: number, box: Box, still?: boolean) => (
-    <Face book={books[i]!} shown={shows(i, switching)} spread={wide} box={box} still={still} />
+  const onCube = switching ?? landing;
+  const face = (i: number, box: Box, n = shows(i, switching)) => (
+    <Face book={books[i]!} shown={n} spread={wide} box={box} decoded={!!onCube} />
   );
+  const box = onCube?.box ?? waiting?.box;
+  /** The Books on the cube: the two that turn, and those that wait, as they would come from the Book the screen is on. */
+  const sides = !box
+    ? []
+    : [...books.keys()].filter((i) => i === onCube?.from || i === onCube?.to || (waiting && i < waiting.faces));
   // the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider)
   const back = (
     <Link
@@ -320,7 +426,29 @@ export function BookScreen({
               goes to, or the Book jumps once the cube, fitted in the box from before the Switch, is gone (#253) */}
           {!edit && !translated && <p aria-hidden>{'\u00a0'}</p>}
         </div>
-        <div ref={main} className="book-main">
+        <div ref={main} className="book-main" data-switching={switching ? '' : undefined}>
+          {box && (
+            <CubeStage at={bookBox} box={box} switching={onCube}>
+              {sides.map((i) => (
+                <div
+                  key={books[i]!.slug}
+                  ref={(el) => {
+                    if (!el) return;
+                    faces.current.set(i, el);
+                    return () => void faces.current.delete(i);
+                  }}
+                  className="cube-face"
+                  data-face={i === onCube?.to ? 'to' : i === onCube?.from ? 'from' : undefined}
+                >
+                  {face(
+                    i,
+                    box,
+                    shows(i, onCube && (i === onCube.from || i === onCube.to) ? onCube : { from: index, to: i }),
+                  )}
+                </div>
+              ))}
+            </CubeStage>
+          )}
           <BookViewer
             key={viewing.slug}
             slug={viewing.slug}
@@ -335,39 +463,8 @@ export function BookScreen({
             }
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}
-            face={(box) => face(shown, box, true)}
-          >
-            {switching && (
-              <div
-                ref={cube}
-                className="cube"
-                aria-hidden
-                inert
-                data-rest={switching.settled ? 'to' : undefined}
-                style={
-                  { '--dir': switching.dir, '--turn': switching.settled ? switching.dir : undefined } as CSSProperties
-                }
-              >
-                <div className="cube-body">
-                  <div className="cube-face" data-face="from">
-                    <Shrinking
-                      book={books[switching.from]!}
-                      shown={shows(switching.from, switching)}
-                      spread={wide}
-                      box={switching.box}
-                    >
-                      {face(switching.from, switching.box)}
-                    </Shrinking>
-                  </div>
-                  {switching.to !== switching.from && (
-                    <div className="cube-face" data-face="to">
-                      {face(switching.to, switching.box)}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </BookViewer>
+            face={(box) => face(shown, box)}
+          />
           <nav className="book-dots" aria-label={t('books')}>
             {books.map((b, i) => (
               <Button
@@ -428,31 +525,41 @@ function BoardLinen({ spine, width }: { spine: number; width: number }) {
   return <span className="linen" style={{ left, width: spine + width - left, backgroundPositionX: spine - left }} />;
 }
 
-/**
- * Round the face of the Book a Switch leaves: closed, it is large, and comes to the cube's size as the cube starts to
- * turn, or back with it (globals.css `.cube-large`, #426).
- */
-function Shrinking({
-  book,
-  shown,
-  spread,
+/** The Back cover's web copy the curl loads: the closed Book's, which is large (#426). */
+const backUrl = (book: ScreenBook, spread: boolean, box: Box) => {
+  const { aspect, back } = book;
+  const { large } = bookPlaces({ aspect, backAspect: back!.aspect }, box, spread).back;
+  return pickForDevice(back!.copies, Math.max(large.w, large.h)).url;
+};
+
+/** The cube's place: over the Book's box, whose element `at` finds. `.cube` only while it stands in for the viewer. */
+function CubeStage({
+  at,
   box,
+  switching,
   children,
 }: {
-  book: ScreenBook;
-  shown: number;
-  spread: boolean;
+  at: () => Element | null | undefined;
   box: Box;
+  switching: Switching | null;
   children: ReactNode;
 }) {
-  const { right, back } = openAt(shown, book.pages.length, spread, !!book.back);
-  const shapes = { aspect: book.aspect, coverAspect: book.cover.w / book.cover.h, backAspect: book.back?.aspect };
-  const places = bookPlaces(shapes, box, spread);
-  const closed = back ? places.back : right === 0 ? places.front : null;
-  if (!closed || !box.room) return children;
-  const { sx, sy, x, y } = zoomTo(closed.small, closed.large);
+  const ref = useRef<HTMLDivElement>(null);
+  const place = useEffectEvent(() => {
+    const [el, book] = [ref.current, at()];
+    if (!el || !book) return;
+    const [r, main] = [book.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
+    Object.assign(el.style, { left: `${r.left - main.left}px`, top: `${r.top - main.top}px` });
+  });
+  useLayoutEffect(() => place(), [box]);
   return (
-    <div className="cube-large" style={{ '--sx': sx, '--sy': sy, '--x': `${x}px`, '--y': `${y}px` } as CSSProperties}>
+    <div
+      ref={ref}
+      className={switching ? 'cube-stage cube' : 'cube-stage'}
+      style={{ width: box.w, height: box.h }}
+      aria-hidden
+      inert
+    >
       {children}
     </div>
   );
@@ -460,32 +567,32 @@ function Shrinking({
 
 /**
  * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box` as the
- * curl places it: its root is the Board's outline. A cube face, or (`still`) the Book's still image under the curl.
+ * curl places it: its root is the Board's outline. A cube face, or the Book's still image under the curl: one drawing.
+ * `decoded`: its pictures are in and decoded, so it is painted with them, never first with their blur placeholders.
  */
 function Face({
   book,
   shown,
   spread,
   box,
-  still,
+  decoded,
 }: {
   book: ScreenBook;
   shown: number;
   spread: boolean;
   box: Box;
-  still?: boolean;
+  decoded?: boolean;
 }) {
+  const decoding = decoded ? 'sync' : undefined;
   const { left, right, seeThrough, back } = openAt(shown, book.pages.length, spread, !!book.back);
   const shapes = { aspect: book.aspect, coverAspect: book.cover.w / book.cover.h, backAspect: book.back?.aspect };
   const places = bookPlaces(shapes, box, spread);
   const { w, h, x, y, board, pageW } = places.fit;
   // the Cover: as tall as the Board's outline, the whole image across from the spine (#198), never short of the Board (#295)
   const coverW = places.front.small.w;
-  // a closed Book is large in the still image, and as large as an open one on the cube (#426)
-  const standing = ({ small, large }: ClosedPlace) => {
-    const { x: left, y: top, w: width, h: height } = still ? large : small;
-    return { position: 'absolute', left, top, width, height } as const;
-  };
+  // a closed Book is large (#426)
+  const standing = ({ large: { x: left, y: top, w: width, h: height } }: ClosedPlace) =>
+    ({ position: 'absolute', left, top, width, height }) as const;
   if (back && book.back) {
     // closed on its Back cover: the back Board, left of the spine as the Cover is right of it (#425)
     const { copies, blur, spineWidth } = book.back;
@@ -503,11 +610,16 @@ function Face({
       </span>
     );
   }
-  if (still && right === 0)
+  if (right === 0)
     return (
       <span className="face-cover" style={standing(places.front)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={copyUrl(book, 0, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[0]})` }} />
+        <img
+          src={copyUrl(book, 0, spread, box)}
+          alt=""
+          decoding={decoding}
+          style={{ backgroundImage: `url(${book.blurs[0]})` }}
+        />
         <Linen spine={book.end.spine} />
       </span>
     );
@@ -521,12 +633,14 @@ function Face({
       // the exact URL the curl loads, so a prefetched or already seen Page comes from the cache
       // eslint-disable-next-line @next/next/no-img-element
       <img
+        key={i} // another Page is another picture, never the last one's till it is in
         src={copyUrl(book, i, spread, box)}
         alt=""
+        decoding={decoding}
         style={{ backgroundImage: `url(${book.blurs[i]})`, objectFit: fill(i) }}
       />
     ) : (
-      <EndCard {...book.end} still={still} />
+      <EndCard {...book.end} still />
     );
   // the Board's outline: the right half of a Spread until the Cover is turned (its back is the left half's Board, as
   // wide as the right one, #207)
@@ -547,7 +661,6 @@ function Face({
     <div
       className="face-board"
       data-spread={(spread && left !== null) || undefined}
-      data-closed={right === 0 || undefined}
       style={
         { ...outline, '--end-board': colour, '--spine': `${spine}px`, '--cover-w': `${coverW}px` } as CSSProperties
       }
@@ -555,16 +668,7 @@ function Face({
       {band && <BoardLinen spine={spine} width={Math.round(band.to - spine)} />}
       <div className="cube-page" style={{ width: w, height: h, left: x - from, top: board }}>
         {spread && (left === null ? <div /> : seeThrough ? <SeeThrough>{page(left)}</SeeThrough> : page(left))}
-        {right === 0 ? (
-          // the Cover is the front Board, the object the Shelf shows
-          <span className="face-cover" style={{ left: from - x, top: -board, width: coverW, height: outline.height }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={copyUrl(book, 0, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[0]})` }} />
-            <Linen spine={book.end.spine} />
-          </span>
-        ) : (
-          page(right)
-        )}
+        {page(right)}
       </div>
     </div>
   );

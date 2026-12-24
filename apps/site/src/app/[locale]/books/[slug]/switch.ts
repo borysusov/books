@@ -51,3 +51,30 @@ const WHEEL_THRESHOLD = 40; // CSS px, as for a horizontal wheel Turn
 export function wheelSwitch(w: WheelGesture, dx: number, dy: number, time: number): -1 | 0 | 1 {
   return Math.abs(dy) > Math.abs(dx) ? wheelStep(w, dy, time, WHEEL_THRESHOLD) : 0;
 }
+
+/** Where a Book's side of the cube lies when it faces front, CSS px in the Book's box: its middle and its height. */
+export type Side = { x: number; y: number; h: number };
+/** The perspective of the curl's camera (25° field of view): this many of the cube's heights away. */
+const CAMERA = 2.26;
+
+/**
+ * The transforms of the cube's two faces at `turn` quarter turns, the way `dir` says; null for one that has turned away
+ * from the camera, so no other Book shows. The cube is as high as the side in front, and goes to the next one's height
+ * and place as it turns, both Books with it: a closed Book is large, an open one is not (#426). Each face is laid out
+ * where its Book stands, so at rest it has no transform. Written on the faces themselves: nothing in them changes, so the
+ * browser moves two finished layers and paints nothing.
+ */
+export function cubeFaces(turn: number, dir: 1 | -1, from: Side, to: Side) {
+  const part = turn * dir;
+  const mix = (k: keyof Side) => from[k] + (to[k] - from[k]) * part;
+  const [x, y, h] = [mix('x'), mix('y'), mix('h')];
+  const face = (side: Side, quarters: number) => {
+    if (quarters === 0) return 'none';
+    if (Math.cos((quarters * Math.PI) / 2) <= 0.5 / (CAMERA + 0.5)) return null;
+    return (
+      `translate(${x}px, ${y}px) perspective(${CAMERA * h}px) translateZ(${-h / 2}px) rotateX(${quarters * 90}deg) ` +
+      `translateZ(${h / 2}px) scale(${h / side.h}) translate(${-side.x}px, ${-side.y}px)`
+    );
+  };
+  return { from: face(from, turn), to: face(to, turn - dir) };
+}
