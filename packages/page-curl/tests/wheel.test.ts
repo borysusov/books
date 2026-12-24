@@ -67,7 +67,7 @@ it.each([16, 30, 45, 60, 80, 110, 140])(
     const [across, along] = [wheelGesture(), wheelGesture()];
     const steps = { x: [] as number[], y: [] as number[] };
     let t = 0;
-    for (const dir of [1, -1, 1]) {
+    for (const dir of [1, 1, -1, -1]) {
       [3, 9, 20, 26, 18, 9, 4, 2].forEach((v, i) => {
         const e = { timeStamp: (t += every), deltaX: i % 2 ? -v * 1.5 : v * 0.2, deltaY: dir * v, deltaMode: 0 };
         const s = axis(e);
@@ -76,6 +76,6 @@ it.each([16, 30, 45, 60, 80, 110, 140])(
       t += 1500;
     }
     expect(steps.x.filter(Boolean)).toEqual([]);
-    expect(steps.y.filter(Boolean)).toEqual([1, -1, 1]);
+    expect(steps.y.filter(Boolean)).toEqual([1, 1, -1, -1]);
   },
 );

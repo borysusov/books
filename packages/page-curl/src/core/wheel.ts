@@ -8,6 +8,7 @@ export function scrollsText(target: EventTarget | null): boolean {
 }
 
 const WHEEL_IDLE_MS = 150; // a wheel gap this long, before a step, ends a gesture
+const WHEEL_OVER_MS = 400; // and one this long also after it: momentum has shorter gaps, on a busy main thread
 // during momentum a speed over twice the lowest since it began to fall plus this many px a frame is a new swipe (tail jitter is ~1 px)
 const WHEEL_RISE_PX = 4;
 const FRAME_MS = 16; // speeds are in px per 16 ms
@@ -37,7 +38,7 @@ export const wheelGesture = (): WheelGesture => ({
 
 /**
  * A wheel event's delta along the gesture's axis (CSS px, ms): ±1 once per swipe, when |Σdelta| passes `threshold`;
- * later events, momentum included, give 0. A new swipe starts after an idle gap before the step, on a reversal, or on a
+ * later events, momentum included, give 0. A new swipe starts after an idle gap (a longer one after the step), on a reversal, or on a
  * clear rise: momentum only decays, and a swipe made during it brings no idle gap (#155), so a speed well above the
  * lowest of the decay is a new swipe. The speed is the distance over the last 100 ms, not one event's delta: on a busy
  * main thread Chromium merges wheel events into one whose delta is their sum, at uneven times (#196).
@@ -48,7 +49,7 @@ export function wheelStep(w: WheelGesture, d: number, time: number, threshold: n
   w.recent.push([time, Math.abs(d)]);
   const dist = w.recent.reduce((s, [, x]) => s + x, 0);
   const a = (dist * FRAME_MS) / WINDOW_MS;
-  if ((!w.done && time - w.t > WHEEL_IDLE_MS) || d * w.acc < 0) {
+  if (time - w.t > (w.done ? WHEEL_OVER_MS : WHEEL_IDLE_MS) || d * w.acc < 0) {
     w.acc = 0;
     w.done = false;
   } else if (w.done && a > 2 * w.low + WHEEL_RISE_PX) {
