@@ -1,7 +1,7 @@
 'use client';
 
 import { DEFAULTS } from '@books/page-curl/config';
-import { coverWidth, fillsPage, fitPage, openAt, spineAt, type Box } from '@books/page-curl/frame';
+import { bookPlaces, fillsPage, openAt, zoomTo, type Box, type ClosedPlace } from '@books/page-curl/frame';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import type { VerticalDrag } from '@books/page-curl/react';
 import type { Book, PageImage } from '@books/books';
@@ -25,7 +25,7 @@ import Link from 'next/link';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { ownerLocale } from '../../../../i18n/routing';
 import { BookViewer, EndCard, forBook, type End } from './BookViewer';
-import { copyUrl } from '../../../../opening/face';
+import { boxOf, copyUrl } from '../../../../opening/face';
 import { Linen, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
 import { pageOf, registerScreen, rememberPage } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
@@ -105,8 +105,8 @@ export function BookScreen({
   // the canvas, else the cube in its place: the frame a Switch settles the viewer of its Book has no canvas yet, and a
   // Switch queued behind it starts then (#291)
   const viewBox = (): Box => {
-    const r = main.current?.querySelector('.book-view, .cube')?.getBoundingClientRect();
-    return { w: r?.width ?? 0, h: r?.height ?? 0 };
+    const el = main.current?.querySelector('.book-view, .cube');
+    return el ? boxOf(el) : { w: 0, h: 0 };
   };
   /** The cube's frames; a Book screen hidden mid-Switch stops them, and the next Switch there runs them again. */
   const [frames] = useState(frameLoop);
@@ -350,7 +350,14 @@ export function BookScreen({
               >
                 <div className="cube-body">
                   <div className="cube-face" data-face="from">
-                    {face(switching.from, switching.box)}
+                    <Shrinking
+                      book={books[switching.from]!}
+                      shown={shows(switching.from, switching)}
+                      spread={wide}
+                      box={switching.box}
+                    >
+                      {face(switching.from, switching.box)}
+                    </Shrinking>
                   </div>
                   {switching.to !== switching.from && (
                     <div className="cube-face" data-face="to">
@@ -422,6 +429,36 @@ function BoardLinen({ spine, width }: { spine: number; width: number }) {
 }
 
 /**
+ * Round the face of the Book a Switch leaves: closed, it is large, and comes to the cube's size as the cube starts to
+ * turn, or back with it (globals.css `.cube-large`, #426).
+ */
+function Shrinking({
+  book,
+  shown,
+  spread,
+  box,
+  children,
+}: {
+  book: ScreenBook;
+  shown: number;
+  spread: boolean;
+  box: Box;
+  children: ReactNode;
+}) {
+  const { right, back } = openAt(shown, book.pages.length, spread, !!book.back);
+  const shapes = { aspect: book.aspect, coverAspect: book.cover.w / book.cover.h, backAspect: book.back?.aspect };
+  const places = bookPlaces(shapes, box, spread);
+  const closed = back ? places.back : right === 0 ? places.front : null;
+  if (!closed || !box.room) return children;
+  const { sx, sy, x, y } = zoomTo(closed.small, closed.large);
+  return (
+    <div className="cube-large" style={{ '--sx': sx, '--sy': sy, '--x': `${x}px`, '--y': `${y}px` } as CSSProperties}>
+      {children}
+    </div>
+  );
+}
+
+/**
  * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box` as the
  * curl places it: its root is the Board's outline. A cube face, or (`still`) the Book's still image under the curl.
  */
@@ -439,24 +476,41 @@ function Face({
   still?: boolean;
 }) {
   const { left, right, seeThrough, back } = openAt(shown, book.pages.length, spread, !!book.back);
-  const fit = fitPage(book.aspect, box, spread);
-  const { w, h, x, y, board, pageW } = fit;
+  const shapes = { aspect: book.aspect, coverAspect: book.cover.w / book.cover.h, backAspect: book.back?.aspect };
+  const places = bookPlaces(shapes, box, spread);
+  const { w, h, x, y, board, pageW } = places.fit;
   // the Cover: as tall as the Board's outline, the whole image across from the spine (#198), never short of the Board (#295)
-  const coverW = coverWidth(h, board, book.cover.w / book.cover.h, pageW);
+  const coverW = places.front.small.w;
+  // a closed Book is large in the still image, and as large as an open one on the cube (#426)
+  const standing = ({ small, large }: ClosedPlace) => {
+    const { x: left, y: top, w: width, h: height } = still ? large : small;
+    return { position: 'absolute', left, top, width, height } as const;
+  };
   if (back && book.back) {
     // closed on its Back cover: the back Board, left of the spine as the Cover is right of it (#425)
-    const { copies, blur, aspect, spineWidth } = book.back;
-    const height = h + 2 * board;
-    const width = coverWidth(h, board, aspect, pageW);
-    const left = spineAt(fit, box, spread, true) - width;
+    const { copies, blur, spineWidth } = book.back;
+    const { large } = places.back;
+    const at = standing(places.back);
     return (
-      <span className="face-cover" data-back style={{ position: 'absolute', left, top: y - board, width, height }}>
+      <span className="face-cover" data-back style={at}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the copy the curl loads */}
-        <img src={pickForDevice(copies, fit.pageLong).url} alt="" style={{ backgroundImage: `url(${blur})` }} />
+        <img
+          src={pickForDevice(copies, Math.max(large.w, large.h)).url}
+          alt=""
+          style={{ backgroundImage: `url(${blur})` }}
+        />
         {spineWidth && <span className="linen" style={{ width: `${spineWidth * 100}%` }} />}
       </span>
     );
   }
+  if (still && right === 0)
+    return (
+      <span className="face-cover" style={standing(places.front)}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={copyUrl(book, 0, spread, box)} alt="" style={{ backgroundImage: `url(${book.blurs[0]})` }} />
+        <Linen spine={book.end.spine} />
+      </span>
+    );
   // a Page as the curl's texture draws it; the Cover keeps its CSS "cover"
   const fill = (i: number) => {
     const v = book.pages[i]![0]!;

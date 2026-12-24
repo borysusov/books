@@ -29,6 +29,7 @@ export const DEFAULTS = {
   flapSigma: 0.8,
   fov: 25,
   dprCap: 3,
+  jumpZoom: false, // a closed Book changes its size and place at once, not as its Board Turns (reduced motion, #426)
 };
 
 export type Params = typeof DEFAULTS;

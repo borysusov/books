@@ -71,11 +71,12 @@ export function loadInOrder(
  * little, so a copy is missed only when the Book's size sits at a copy's edge. Measure the Book screen if that matters.
  */
 export const guessBox = (): Box => {
+  const room = { x: 0, y: 0, w: innerWidth, h: innerHeight }; // for the closed Book, whose size alone counts here
   if (matchMedia('(width >= 34rem) and (max-height: 499.98px)').matches)
-    return { w: innerWidth - 96, h: innerHeight - 44 };
+    return { w: innerWidth - 96, h: innerHeight - 44, room };
   return matchMedia('(width < 40rem), (max-height: 499.98px)').matches
-    ? { w: innerWidth - 8, h: innerHeight - 88 }
-    : { w: innerWidth - 52, h: innerHeight - 171 };
+    ? { w: innerWidth - 8, h: innerHeight - 88, room }
+    : { w: innerWidth - 52, h: innerHeight - 171, room };
 };
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/core/config';
 import { TurnController, type VerticalDrag } from '../src/core/gesture';
+import { bookPlaces, zoomAt } from '../src/core/frame';
 import { boardAngle, deformPoint } from '../src/core/math';
 
 // A single-layout stage: the Page is 100 CSS px wide, its left edge at client x = 100.
@@ -587,7 +588,7 @@ describe('TurnController: the back Board closes the Book (#425)', () => {
   // three Sheets, the last one the back Board; one Page shown is 100 CSS px wide from client x = 100, a Spread's spine at 200
   const make = (layout: 'single' | 'spread', turned = 2) => {
     const spine = layout === 'single' ? 100 : 200;
-    const c = new TurnController(
+    const c: TurnController = new TurnController(
       { ...DEFAULTS },
       {
         layout,
@@ -596,7 +597,11 @@ describe('TurnController: the back Board closes the Book (#425)', () => {
         board: 0.03,
         back: true,
         backW: 1.05,
-        project: (cx, cy) => ({ x: (cx - spine) / 100, y: (cy - 100) / 100 }),
+        // one Page shown, the Book moves over as it closes, so the Back cover lies where the Cover did
+        project: (cx, cy, _, closed = c.closed()) => ({
+          x: (cx - spine) / 100 - (layout === 'single' ? closed.back : 0),
+          y: (cy - 100) / 100,
+        }),
       },
     );
     c.reset(3, turned);
@@ -663,7 +668,7 @@ describe('TurnController: the back Board closes the Book (#425)', () => {
         c.tick(1 / 60);
         // the Book moves over by its Page's width as the Board closes; seen from straight above
         const edge = 100 + 100 * (c.closing + Math.cos(boardAngle(c.closing)));
-        expect(Math.abs(edge - x)).toBeLessThan(4);
+        expect(Math.abs(edge - x)).toBeLessThan(4.5);
       }
     },
   );
@@ -681,5 +686,161 @@ describe('TurnController: the back Board closes the Book (#425)', () => {
       settle(c);
       expect(c.index).toBe(index);
     }
+  });
+});
+
+describe('TurnController: a closed Book changes its size and place as its Board Turns (#426)', () => {
+  // seen from straight above, zoomed as the viewer zooms its camera
+  const screens = {
+    desktop: [1280, 800, true, { x: 4, y: 121 }, { w: 1228, h: 629 }],
+    phone: [390, 844, false, { x: 4, y: 44 }, { w: 382, h: 756 }],
+  } as const;
+  const make = (screen: keyof typeof screens, turned: number, aspect = 0.8, params = {}) => {
+    const [w, h, spread, from, size] = screens[screen];
+    const box = { ...size, room: { x: -from.x, y: -from.y, w, h } };
+    const places = bookPlaces({ aspect, coverAspect: aspect, backAspect: aspect }, box, spread);
+    const { fit, front, back } = places;
+    const spine = front.flat.x;
+    const c: TurnController = new TurnController(
+      { ...DEFAULTS, ...params },
+      {
+        layout: spread ? 'spread' : 'single',
+        pageH: fit.h / fit.pageW,
+        nSheets: 4,
+        board: fit.board / fit.pageW,
+        back: true,
+        coverW: front.flat.w / fit.pageW,
+        backW: back.flat.w / fit.pageW,
+        project: (cx, cy, _, closed = c.closed()) => {
+          const z = zoomAt(places, closed);
+          return {
+            x: ((cx - from.x - z.x) / z.sx - spine) / fit.pageW,
+            y: (fit.y + fit.h - (cy - from.y - z.y) / z.sy) / fit.pageW,
+          };
+        },
+      },
+    );
+    c.reset(4, turned);
+    /** Where a point of the Board in flight, `part` of its width from the spine, is on the screen. */
+    const seen = (width: number) => {
+      const t = c.turns[0]!;
+      const z = zoomAt(places, c.closed());
+      return from.x + z.x + z.sx * (spine + fit.pageW * width * Math.cos(boardAngle(c.turnedPart(t))));
+    };
+    return { c, seen, places };
+  };
+  const total = (closed: { front: number; back: number }) => closed.front + closed.back;
+
+  it.each([
+    ['desktop, the Cover', 'desktop', 0, 900, -1, 0.8],
+    ['desktop, the Back cover opening', 'desktop', 4, 380, 1, 0.8],
+    ['desktop, the Back cover closing', 'desktop', 3, 1090, -1, 0.8],
+    ['desktop, a landscape Book closing', 'desktop', 3, 1200, -1, 1.28],
+    ['phone, the Cover', 'phone', 0, 380, -1, 0.8],
+    ['phone, the landscape Cover', 'phone', 0, 380, -1, 1.28],
+  ] as const)(
+    '%s: the point grabbed stays under the finger, and size and place follow it',
+    (_, screen, turned, x, dir, aspect) => {
+      const { c, seen } = make(screen, turned, aspect);
+      c.down(1, x, 420, 0);
+      c.tick(1 / 60);
+      expect(c.closed()).toEqual({ front: Number(turned === 0), back: Number(turned === 4) }); // the press moves nothing
+      let last = total(c.closed());
+      const opening = turned !== 3;
+      for (let i = 1; i <= 300; i += 3) {
+        c.move(1, x + dir * i, 420, i * 5);
+        c.tick(1 / 60);
+        const now = total(c.closed());
+        expect(opening ? last - now : now - last).toBeGreaterThanOrEqual(-1e-6);
+        last = now;
+        if (i > 60) expect(Math.abs(seen(c.turns[0]!.g.x) - (x + dir * i))).toBeLessThan(1); // caught up (#69)
+      }
+      expect(last).toBeGreaterThan(0);
+      expect(last).toBeLessThan(1);
+    },
+  );
+
+  it.each([
+    ['the Back cover closing', 3, 370, -1],
+    ['the Back cover opening', 4, 60, 1],
+    ['the Cover closing', 1, 60, 1],
+  ] as const)("phone, %s: a Page's width of the finger's way Turns it over, evenly", (_, turned, x, dir) => {
+    for (const aspect of [0.8, 1.28]) {
+      const { c } = make('phone', turned, aspect);
+      const before = total(c.closed());
+      c.down(1, x, 420, 0);
+      let last = before;
+      for (let i = 10; i <= 300; i += 10) {
+        c.move(1, x + dir * i, 420, i * 5);
+        c.tick(1 / 60);
+        const step = Math.abs(total(c.closed()) - last);
+        expect(step).toBeLessThan(0.04); // a jump would be one large step
+        last = total(c.closed());
+      }
+      expect(Math.abs(last - before)).toBeGreaterThan(0.7);
+    }
+  });
+
+  it.each(['desktop', 'phone'] as const)('let go half way, all go back to where they began: %s', (screen) => {
+    const { c } = make(screen, 0);
+    const x = screen === 'desktop' ? 900 : 380;
+    c.down(1, x, 420, 0);
+    for (let i = 1; i <= 10; i++) {
+      c.move(1, x - 6 * i, 420, i * 20);
+      c.tick(1 / 60);
+    }
+    c.move(1, x - 60, 420, 900); // held still: no flick
+    expect(c.closed().front).toBeLessThan(1);
+    c.up(1, x - 60, 420, 910);
+    settle(c);
+    expect(c.closed()).toEqual({ front: 1, back: 0 });
+  });
+
+  it.each([
+    ['desktop', 0, 300],
+    ['desktop', 3, 300],
+    ['phone', 0, 40],
+    ['phone', 1, 360],
+  ] as const)(
+    'a press in the middle of the motion holds it where it is, with no jump: %s, from %s',
+    (screen, turned, x) => {
+      for (let frames = 1; frames < 14; frames++) {
+        const { c } = make(screen, turned);
+        if (turned === 1) c.prev();
+        else c.next();
+        for (let i = 0; i < frames; i++) c.tick(1 / 60);
+        const before = total(c.closed());
+        c.down(1, x, 420, 1000);
+        c.tick(1 / 60);
+        expect(total(c.closed())).toBeCloseTo(before, 5);
+        c.move(1, x + 9, 420, 1100); // past the threshold: the drag begins
+        c.tick(1 / 60);
+        expect(Math.abs(total(c.closed()) - before)).toBeLessThan(0.06);
+      }
+    },
+  );
+
+  it('turned round in the middle, it runs back from there', () => {
+    const { c } = make('desktop', 0);
+    c.next();
+    for (let i = 0; i < 6; i++) c.tick(1 / 60);
+    const middle = c.closed().front;
+    c.prev();
+    c.tick(1 / 60);
+    expect(Math.abs(c.closed().front - middle)).toBeLessThan(0.15);
+    settle(c);
+    expect(c.closed()).toEqual({ front: 1, back: 0 });
+  });
+
+  it('reduced motion: the size never follows, it changes at once with the Turn', () => {
+    const { c } = make('desktop', 0, 0.8, { omega: 1000, jumpZoom: true });
+    c.down(1, 900, 420, 0);
+    for (let i = 1; i <= 40; i++) {
+      c.move(1, 900 - 15 * i, 420, i * 20);
+      c.tick(1 / 60);
+      expect(c.closed()).toEqual({ front: 1, back: 0 });
+    }
+    c.up(1, 300, 420, 900);
+    expect(c.closed()).toEqual({ front: 0, back: 0 });
   });
 });

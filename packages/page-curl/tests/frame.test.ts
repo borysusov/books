@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { coverWidth, fillsPage, fitPage, openAt, pagesShown, spineAt } from '../src/core/frame';
+import {
+  bookPlaces,
+  coverWidth,
+  fillsPage,
+  fitPage,
+  openAt,
+  pagesShown,
+  spineAt,
+  zoomAt,
+  type Rect,
+} from '../src/core/frame';
 
 // [Pages shown, Sheets turned, left Page, right Page, see-through, End card]; null: an empty left half
 type Row = [number, number, number | null, number, boolean, boolean];
@@ -148,4 +158,81 @@ it('a Cover narrower than the Board reaches its edge, so no Board shows past it 
   const { h, board, pageW } = fitPage(1.284, { w: 1228, h: 650 }, true);
   expect(Math.round((h + 2 * board) * 1.222)).toBeLessThan(pageW + board);
   expect(coverWidth(h, board, 1.222, pageW)).toBe(pageW + board);
+});
+
+describe('bookPlaces: a closed Book fills the height of the screen (#426)', () => {
+  // the ticket's setups, each with the Book's box in it as the site lays it out
+  const setups: [string, number, number][] = [
+    ['small phone', 320, 568],
+    ['phone', 390, 844],
+    ['large phone', 430, 932],
+    ['phone on its side', 844, 390],
+    ['tablet', 768, 1024],
+    ['tablet on its side', 1024, 768],
+    ['laptop', 1280, 800],
+    ['laptop', 1440, 900],
+    ['laptop', 1512, 860],
+    ['large', 1920, 1080],
+    ['very wide', 2560, 1080],
+  ];
+  const books = [
+    ['portrait', { aspect: 0.7917, coverAspect: 0.797, backAspect: 0.81 }],
+    ['landscape', { aspect: 1.284, coverAspect: 1.222, backAspect: 1.3 }], // its Cover is widened to the Board's edge
+  ] as const;
+  const at = (w: number, h: number) => {
+    const [left, top, right, bottom] = h < 500 ? [48, 0, 48, 44] : w < 640 ? [4, 44, 4, 44] : [4, 121.6, 48, 48];
+    const box = { w: w - left - right, h: h - top - bottom, room: { x: -left, y: -top, w, h } };
+    return { box, spread: w > h && h >= 500, left, top };
+  };
+  const table = setups.flatMap(([name, w, h]) => books.map(([shape, book]) => [name, w, h, shape, book] as const));
+
+  it.each(table)('%s %s×%s, a %s Book, at the Cover and at the Back cover', (_, w, h, __, book) => {
+    const { box, spread, left, top } = at(w, h);
+    const places = bookPlaces(book, box, spread);
+    const margin = Math.max(16, 0.04 * h);
+    for (const { small, large } of [places.front, places.back]) {
+      for (const v of [...Object.values(small), ...Object.values(large)]) expect(Number.isInteger(v)).toBe(true);
+      expect(large.h).toBe(Math.floor(h - 2 * margin));
+      expect(Math.abs(large.y + top - margin)).toBeLessThanOrEqual(1);
+      // in the middle: what the screen cuts, it cuts alike on both sides
+      expect(Math.abs(2 * (large.x + left) + large.w - w)).toBeLessThanOrEqual(1);
+      // never stretched: within a px of the small one's shape
+      expect(Math.abs(large.w - (small.w * large.h) / small.h)).toBeLessThanOrEqual(large.h / small.h + 0.5);
+    }
+  });
+
+  it.each(table)(
+    '%s %s×%s, a %s Book: the zoom lands each Board on its place, and open on none',
+    (_, w, h, __, book) => {
+      const { box, spread } = at(w, h);
+      const places = bookPlaces(book, box, spread);
+      const seen = (r: Rect, z: ReturnType<typeof zoomAt>) => [
+        z.sx * r.x + z.x,
+        z.sy * r.y + z.y,
+        z.sx * r.w,
+        z.sy * r.h,
+      ];
+      const same = (a: number[], r: Rect) => [r.x, r.y, r.w, r.h].forEach((v, i) => expect(a[i]).toBeCloseTo(v, 9));
+      expect(zoomAt(places, { front: 0, back: 0 })).toEqual({ sx: 1, sy: 1, x: 0, y: 0 });
+      for (const [closed, { flat, small, large }] of [
+        [{ front: 1, back: 0 }, places.front],
+        [{ front: 0, back: 1 }, places.back],
+      ] as const) {
+        same(seen(flat, zoomAt(places, closed)), large);
+        same(seen(flat, zoomAt(places, closed, 0)), small); // as the Switch's cube leaves it
+      }
+    },
+  );
+
+  it("with no room, as in Edit mode, a closed Book keeps the open one's size", () => {
+    const { front, back } = bookPlaces(books[0][1], { w: 1228, h: 629 }, true);
+    expect(front.large).toEqual(front.small);
+    expect(back.large).toEqual(back.small);
+  });
+
+  it('a safe area moves it: the margin is measured inside', () => {
+    const { front } = bookPlaces(books[0][1], { w: 382, h: 700, room: { x: -4, y: -44, w: 390, h: 760 } }, false);
+    expect(Math.abs(front.large.y - (-44 + 30.4))).toBeLessThanOrEqual(1);
+    expect(front.large.h).toBe(Math.floor(760 - 0.08 * 760));
+  });
 });
