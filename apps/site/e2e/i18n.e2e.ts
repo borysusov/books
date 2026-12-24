@@ -92,7 +92,7 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
       expect(instagram.height).toBeGreaterThanOrEqual(44);
       expect(instagram.y).toBeGreaterThanOrEqual(podcasts.y + podcasts.height);
       expect(instagram.y + instagram.height).toBeLessThanOrEqual(viewport.height);
-      const copyright = (await page.locator('.home > footer span').boundingBox())!;
+      const copyright = (await page.locator('.home > footer > span').boundingBox())!;
       const line = (await page.locator('.home > footer').boundingBox())!;
       expect(copyright.height).toBeLessThan(20);
       expect(instagram.x).toBeGreaterThan(copyright.x + copyright.width);
