@@ -38,6 +38,9 @@ import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
 export type EndPose = { transform: string; hidden: boolean };
 
+/** The band printed on the Back cover: its width, a share of the Back cover's, and its side; `right` is the spine's. */
+export type BackBand = { width: number; side: 'left' | 'right' };
+
 export type ViewerOptions = {
   /** The viewer fills this element; its size is the host's job. */
   container: HTMLElement;
@@ -75,6 +78,7 @@ const uniforms = () => ({
   uStiff: { value: -1 },
   uShadow: { value: 0 },
   uShadowSigma: { value: 0 },
+  uBoardShadow: { value: 0 },
   uFlapShadow: { value: 0 },
   uFlapSigma: { value: 0 },
   uFront: { value: null as Texture | null },
@@ -98,6 +102,7 @@ const uniforms = () => ({
   uCoverW: { value: 1 },
   uInsideW: { value: 1 },
   uBackSpineW: { value: 0 },
+  uBackLeft: { value: 0 },
   uBackBoard: { value: 0 },
   uPx: { value: 1 },
   uEdge: { value: null as Texture | null },
@@ -350,6 +355,8 @@ function takeRenderer(dprCap: number): WebGLRenderer {
 /** A closed Cover is drawn from at most so many texture px per CSS px: its copy has no more (`pickVariant`), and a phone's memory is small. */
 const COVER_DPR = 2;
 const GROWN = { x: 1, y: 0 };
+/** The back Board waits this long for its pictures (`boardReady`), ms: one that never comes in must not lock the Book. */
+const BOARD_CAP = 3000;
 
 /** Params that change the layout or the textures, not just the shading. */
 const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'mesh', 'fov', 'dprCap'];
@@ -406,6 +413,10 @@ export class Viewer {
   private loading = false;
   /** The latest setPages call's number: only that call opens the Book, so an earlier one finishing changes nothing (#354). */
   private loadId = 0;
+  /** The end card is drawn as it will stay (`setEndReady`). */
+  private endReady = true;
+  /** A Turn of the back Board asked for before its pictures were in: made once they are. */
+  private waiting: { dir: 1 | -1; timer: ReturnType<typeof setTimeout> } | undefined;
   private readonly opts: ViewerOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: Stage;
@@ -419,7 +430,7 @@ export class Viewer {
   private backGeo = { inside: new PlaneGeometry(1, 1), back: new PlaneGeometry(1, 1) };
   /** The Board's colour (`setBoard`). */
   private readonly boardColour = new Color('#6b645d');
-  private backSpineWidth = 0;
+  private backBand: BackBand | undefined;
   private spineBand: { colour: Color; width: number } | undefined;
   private readonly sheetPool: Mesh<PlaneGeometry, ShaderMaterial>[] = [];
   private readonly ro: ResizeObserver;
@@ -487,6 +498,13 @@ export class Viewer {
       },
     };
     this.ctrl = new TurnController(this.params, this.stage, opts.onVerticalDrag && ((d) => opts.onVerticalDrag?.(d)));
+
+    this.ctrl.mayTurn = (sheet, dir) => {
+      this.stopWaiting(); // a newer wish
+      if (!this.ctrl.isBack(sheet) || this.boardReady) return true;
+      this.waiting = { dir, timer: setTimeout(() => this.turnWaiting(), BOARD_CAP) };
+      return false;
+    };
 
     this.underRight = underMesh();
     this.underLeft = underMesh();
@@ -582,6 +600,46 @@ export class Viewer {
     return this.grow.x.x;
   }
 
+  /**
+   * Whether the end card is drawn as it will stay, its pictures sharp. Until it is, and the Back cover's texture made, the
+   * back Board does not Turn: a Turn asked for waits, so no picture changes in the middle of it (#425).
+   */
+  setEndReady(ready: boolean): void {
+    if (!ready) {
+      this.endReady = false;
+      return;
+    }
+    // two frames on, the browser has drawn it
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        this.endReady = true;
+        this.turnWaiting(true);
+      }),
+    );
+  }
+
+  private get boardReady(): boolean {
+    // zoomed in, textures are made only as they show (`nearby`)
+    return this.endReady && (this.detail > 1 || this.textures.has(this.pageCount));
+  }
+
+  private stopWaiting(): void {
+    clearTimeout(this.waiting?.timer);
+    this.waiting = undefined;
+  }
+
+  /** Makes the back Board's Turn that was asked for; `ifReady`: only when its pictures are in. */
+  private turnWaiting(ifReady = false): void {
+    const wish = this.waiting;
+    if (!wish || this.disposed || (ifReady && !this.boardReady)) return;
+    const may = this.ctrl.mayTurn;
+    this.stopWaiting();
+    this.ctrl.mayTurn = undefined;
+    if (wish.dir > 0) this.next();
+    else this.prev();
+    this.ctrl.mayTurn = may;
+  }
+
   /** Where a vertical drag goes; without one, vertical drags do nothing. */
   setVerticalDrag(handler: ((drag: VerticalDrag) => void) | undefined): void {
     this.ctrl.onVertical = handler;
@@ -614,6 +672,7 @@ export class Viewer {
 
   /** Jump to a position without animation; while the Pages load, where they open. */
   goTo(index: number): void {
+    this.stopWaiting();
     if (this.loading) {
       this.openIndex = index;
       return;
@@ -643,10 +702,10 @@ export class Viewer {
   /**
    * The Board's colour, a CSS colour, and the band along the Cover's spine, which the Board takes at the spine as a
    * printed hardcover's spine cloth: its colour and its width as a share of the Cover's (#208).
-   * `backSpineWidth`: the band's on the Back cover, a share of that one's width; 0 without one (#425).
+   * `backBand`: the Back cover's; without one it has no cloth, no Joint and no spine shade (#425).
    */
-  setBoard(colour: string, spine?: { colour: string; width: number }, backSpineWidth = 0): void {
-    this.backSpineWidth = backSpineWidth;
+  setBoard(colour: string, spine?: { colour: string; width: number }, backBand?: BackBand): void {
+    this.backBand = backBand;
     this.boardColour.set(colour);
     this.spineBand = spine ? { colour: new Color(spine.colour), width: spine.width } : undefined;
     this.draw();
@@ -677,6 +736,7 @@ export class Viewer {
       if (t) this.renderer.initTexture(t);
       await new Promise(requestAnimationFrame);
     }
+    this.turnWaiting(true);
     return !this.disposed;
   }
 
@@ -771,6 +831,7 @@ export class Viewer {
 
   dispose(): void {
     this.disposed = true;
+    this.stopWaiting();
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.ro.disconnect();
@@ -1013,9 +1074,11 @@ export class Viewer {
     u.uBoard.value.copy(this.boardColour);
     u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);
     u.uSpineW.value = (this.spineBand?.width ?? 0) * C; // page widths from the spine
-    u.uBackSpineW.value = this.backSpineWidth * backW;
+    u.uBackSpineW.value = (this.backBand?.width ?? 0) * backW;
+    u.uBackLeft.value = this.backBand?.side === 'left' ? 1 : 0;
     u.uShadow.value = p.shadow;
     u.uShadowSigma.value = p.shadowSigma;
+    u.uBoardShadow.value = p.boardShadow;
     u.uFlapShadow.value = p.flapShadow;
     u.uFlapSigma.value = p.flapSigma;
     // the Cover and the back Board Turn as stiff boards, and cast a board's shadow (#161, #425); the back one lies turned

@@ -21,7 +21,7 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
       copies: viewerCopies(b.backCover),
       blur: b.backCover.blurDataURL,
       aspect: b.backCover.w / b.backCover.h,
-      spineWidth: b.backSpineWidth,
+      band: b.backSpineWidth ? { width: b.backSpineWidth, side: b.backSpineSide ?? 'right' } : undefined,
     },
     aspect: pageAspect(b),
     end: {

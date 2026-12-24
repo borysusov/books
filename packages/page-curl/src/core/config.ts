@@ -25,6 +25,7 @@ export const DEFAULTS = {
   selfShadow: 0.2,
   shadow: 0.5,
   shadowSigma: 1,
+  boardShadow: 0.25, // the Cover's and the back Board's: a whole Board's shadow at a Page's strength was far too dark
   flapShadow: 0.35,
   flapSigma: 0.8,
   fov: 25,

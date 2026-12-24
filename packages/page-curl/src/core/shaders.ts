@@ -32,7 +32,8 @@ const boardColour = /* glsl */ `
   uniform vec3 uRect;    // the Board's outline: its outer edge's distance from the spine, its bottom and top
   uniform float uCoverW; // the Cover's front Board: its own shape, a little wider than the Board's outline (#198); the Back cover's, on the back Board
   uniform float uInsideW; // the Cover's, whatever is drawn: the Joint's measure on the Board round the Pages
-  uniform float uBackSpineW; // the band along the Back cover's spine, its own width; 0 without one
+  uniform float uBackSpineW; // the band on the Back cover, its own width; 0 without one
+  uniform float uBackLeft; // that band lies along the outer edge, the left one, not the spine
   uniform float uBackBoard; // the stiff Sheet is the back Board (#425): the End card in its frame on the front, the Back cover on the back
   uniform float uPx;     // one CSS px, in page widths
   uniform sampler2D uEdge; // the raised edge (look.ts edgeImage): black and white opacities
@@ -113,6 +114,7 @@ const boardColour = /* glsl */ `
 const shadows = /* glsl */ `
   uniform float uShadow;       // strength of the shadow cast by the curl on the page below
   uniform float uShadowSigma;  // softness, × R
+  uniform float uBoardShadow;  // strength of the shadow cast by a Board, the Cover's or the back one's
   uniform float uFlapShadow;   // strength of the shadow cast by the turned-over flap
   uniform float uFlapSigma;    // softness, × R
 
@@ -163,7 +165,7 @@ const shadows = /* glsl */ `
     float edge = cos(uStiff) * (cover ? uCoverW : uRect.x);
     float dist = max(max(min(0.0, edge) - x, x - max(0.0, edge)), 0.0);
     float sigma = 0.15 * uShadowSigma * sin(uStiff) + 0.004;
-    return uShadow * uLift * exp(-dist / sigma);
+    return uBoardShadow * uLift * exp(-dist / sigma);
   }
 `;
 
@@ -222,9 +224,20 @@ export const sheetFragment = /* glsl */ `
     return u < 1.0 ? over(c, vec3(g.x / g.y), g.y) : c;
   }
 
+  // x from the spine on the screen, on a picture w wide, from the side its band is on: the cloth, the Joint and the
+  // spine's shade go with the printed band, which a Back cover may have on its left (#425)
+  float fromBand(float x, float w) {
+    return uBackBoard * uBackLeft > 0.5 ? x + w : x;
+  }
+
   // the Cover's or the Back cover's picture c as an object, at p from the spine on the screen, w wide (#422, #423)
   vec3 coverLook(vec3 c, vec2 p, float w, float edge, float linen) {
-    return withTone(withTone(spineEdge(withLinen(c, p.x, p.x < 0.0 ? uBackSpineW : uSpineW, linen), abs(p.x)), joint(p.x, w)), edge);
+    bool back = uBackBoard > 0.5;
+    float x = fromBand(p.x, w);
+    // a Back cover printed with no band stays plain
+    if (!back || uBackSpineW > 0.0)
+      c = withTone(spineEdge(withLinen(c, x, back ? uBackSpineW : uSpineW, linen), abs(x)), joint(x, w));
+    return withTone(c, edge);
   }
 
   void main() {
@@ -240,7 +253,7 @@ export const sheetFragment = /* glsl */ `
     float onCard = backBoard && gl_FrontFacing ? clamp(0.5 + in3 / max(fwidth(in3), 1e-6), 0.0, 1.0) : 0.0;
     vec2 seen = vec2(gl_FrontFacing ? vXY.x : -vXY.x, vXY.y); // turned, it lies left of the spine
     float edge = raisedEdge(seen, w);
-    float linen = weave(seen);
+    float linen = weave(vec2(cover ? fromBand(seen.x, w) : seen.x, seen.y));
     float d = dot(vXY - uP0, uN);
     float r = uR;
     float t = uStiff >= 0.0 ? uStiff : d <= 0.0 ? 0.0 : (r <= 0.0 ? PI : min(d / r, PI));

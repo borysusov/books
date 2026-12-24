@@ -71,8 +71,10 @@ const bookFields = z.strictObject({
   tone: colour.optional(),
   /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
   spine: z.object({ colour, width: z.number().gt(0).max(0.5) }).optional(),
-  /** The band along the Back cover's spine, its right edge: its width as a share of the Back cover's, which need not be the Cover's (#425). */
+  /** The band on the Back cover: its width as a share of the Back cover's, which need not be the Cover's (#425). */
   backSpineWidth: z.number().gt(0).max(0.5).optional(),
+  /** The side that band is on where it is not the spine's, the right. */
+  backSpineSide: z.literal('left').optional(),
   buyUrl: z.url().optional(),
 });
 
@@ -103,6 +105,7 @@ export const bookJsonSchema = bookFields
     tone: true,
     spine: true,
     backSpineWidth: true,
+    backSpineSide: true,
   })
   .extend({
     /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
