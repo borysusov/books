@@ -399,5 +399,6 @@ for (const from of ['no-preference', 'reduce'] as const)
     await page.waitForTimeout(500);
     await landed(page);
     const inFlight = await page.evaluate(() => (window as unknown as { inFlight: number }).inFlight);
-    expect(inFlight, 'frames with a Sheet in flight').toBeGreaterThan(8);
+    // an instant Turn has 2; an animated one 7 to 10 with four browsers drawing in software, as on CI
+    expect(inFlight, 'frames with a Sheet in flight').toBeGreaterThan(4);
   });
