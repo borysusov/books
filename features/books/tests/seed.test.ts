@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { spineBand } from '../src/images.ts';
+import { backSpineWidth, spineBand } from '../src/images.ts';
 import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson } from '../src/index.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readPublished, seed, unreferencedPublicFiles } from '../src/node.ts';
 
@@ -171,11 +171,23 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     const book = (await readPublished(folderStorage(join(store, 'content')))).books[0]!;
     expect(book.backCover!.hash).toBe(hash(await png(50)));
     expect(book.backCover!.thumbs).toBeUndefined();
+    expect(book.backSpineWidth).toBeUndefined(); // one colour: no band
     const files = await folderStorage(join(store, 'public')).list();
     const own = [book.cover, ...book.pages, book.pastedown!, book.backCover!].map((p) => p.hash);
     expect(own).toHaveLength(4);
     for (const h of own) expect(files.some((f) => f.includes(h))).toBe(true);
     expect(files.filter((f) => !own.some((h) => f.includes(h)))).toEqual([]);
+  });
+
+  it("measures the band on the Back cover's right edge, whatever the Cover's width; one on its left is no spine (#425)", async () => {
+    const size = { height: 200, channels: 3 } as const;
+    const back = (left: number) =>
+      sharp({ create: { ...size, width: 1000, background: '#c8e8d8' } })
+        .composite([{ input: { create: { ...size, width: 120, background: '#1b1f5e' } }, left, top: 0 }])
+        .png()
+        .toBuffer();
+    expect(await backSpineWidth(await back(880), '#c8e8d8')).toBeCloseTo(0.12, 3);
+    expect(await backSpineWidth(await back(0), '#c8e8d8')).toBeUndefined();
   });
 
   it('a Book folder imported before the Pastedown and the Back cover is published without them, with warnings (#424, #425)', async () => {
