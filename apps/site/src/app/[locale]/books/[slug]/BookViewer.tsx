@@ -239,6 +239,11 @@ type Props = {
   switching?: boolean;
   /**
    * While the cube stands in: the Pages shown and the page count of the Book the screen is on, as the Titles and dots
+  /**
+   * The controls that stay faded under a closed Book while the cube stands in: a viewer that comes up meanwhile has them so
+   * from its first drawing, or they would show and fade away again.
+   */
+  covered?: string;
    * show it, for the counter: the viewer changes Book only once the cube settles (#220).
    */
   counterBook?: { shown: number; pages: number; hasBack: boolean };
@@ -464,6 +469,7 @@ export function BookViewer({
   counterBook,
   onReady,
   onVerticalDrag,
+  covered: coveredFrom,
   wish,
   onTurn,
   face,
@@ -482,6 +488,7 @@ export function BookViewer({
   const stillHidden = hidden || turning;
   const afterTransition = useAfterTransition();
   const started = useNextFrame();
+  const [marked] = useState(coveredFrom); // the first drawing's only: the mark is written on the element from then on
   const curlLoaded = useCurlLoaded();
   // on a page load the still image is painted sharp before the curl's set-up, a long task the picture would wait for
   const [painted, setPainted] = useState(() => switching || shelfSeen());
@@ -640,7 +647,7 @@ export function BookViewer({
   }, []);
 
   return (
-    <div ref={stage} className="book-stage">
+    <div ref={stage} className="book-stage" data-large={marked}>
       {/* On the Cover after the Shelf, the Shelf's own Cover copy: the Opening waits for no download. Anywhere else
           (a direct visit loads no Cover copy but the curl's) the still image of the open Page. */}
       {shelfSeen() && pagesShown === 0 ? (

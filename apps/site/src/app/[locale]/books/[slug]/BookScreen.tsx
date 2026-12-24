@@ -213,15 +213,17 @@ export function BookScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the sides are the Switch's own, from where each Book was left
   }, [ctl, switching]);
 
-  // the controls a large closed Book covers stay faded while the cube turns to another closed one; the viewer, which
-  // marks them (`data-large`), takes its mark away for a Switch
-  const covered = useRef<string | undefined>(undefined);
+  /**
+   * The controls the large closed Book covered as the Switch began (`data-large`): they stay faded while the cube turns to
+   * another closed one. The viewer marks them, and takes its mark away for a Switch.
+   */
+  const [covered, setCovered] = useState<string>();
+  const stillCovered =
+    switching && [switching.from, switching.to].every((i) => closed(shows(i), i)) ? covered : undefined;
   useLayoutEffect(() => {
-    if (!switching || covered.current === undefined) return;
-    if (![switching.from, switching.to].every((i) => closed(shows(i), i))) return;
-    main.current?.querySelector<HTMLElement>('.book-stage')?.setAttribute('data-large', covered.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
-  }, [switching, shown]);
+    if (stillCovered === undefined) return;
+    main.current?.querySelector<HTMLElement>('.book-stage')?.setAttribute('data-large', stillCovered);
+  }, [switching, stillCovered]);
 
   /** Show what the controller says: the URL and title, the Books, the cube; Next.js keeps its router in step. */
   const sync = () => {
@@ -237,7 +239,7 @@ export function BookScreen({
       history.replaceState(null, '', `/${locale}${edit ? '/edit' : ''}/books/${books[ctl.index]!.slug}`);
       document.title = books[ctl.index]!.title;
     }
-    if (sw && !switching) covered.current = main.current?.querySelector<HTMLElement>('.book-stage')?.dataset.large;
+    if (sw && !switching) setCovered(main.current?.querySelector<HTMLElement>('.book-stage')?.dataset.large);
     setIndex(ctl.index);
     setSwitching(sw);
     if (sw) setLanding(null);
@@ -571,6 +573,7 @@ export function BookScreen({
             }
             onReady={onReady}
             onVerticalDrag={onVerticalDrag}
+            covered={stillCovered}
             wish={wish}
             onTurn={onTurn}
             face={(box) => face(shown, box)}
