@@ -178,7 +178,7 @@ async function motions(browser, paths) {
 const cubeRests = () => {
   if (document.querySelector('.cube[data-rest]')) return true;
   const to = document.querySelector('.cube [data-face=to]');
-  return to?.style.opacity === '1' && to.style.transform === 'none';
+  return to?.style.opacity === '1' && to.style.transform === 'none' && !to.getAnimations().length;
 };
 
 /** The settled cube face against the curl that takes over from it: the px the Book's box moved. */

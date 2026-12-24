@@ -1013,7 +1013,7 @@
 
   /*
    * The Switch: a cube turning about a horizontal axis. Each face is one layer, painted while the Book lies still and kept;
-   * a Switch only writes its `transform` and `opacity` (`cubeFaces` in switch.ts), on the face itself: a variable set on
+   * a Switch only animates its `transform` and `opacity` (`cubePath` in switch.ts), on the face itself: a variable set on
    * the cube is inherited by all that is in it, and Safari paints that again on every frame.
    */
   .cube-stage {

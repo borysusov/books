@@ -8,19 +8,31 @@ declare global {
 }
 
 /**
- * Gives the page `cubeTurn`, read from what is on the faces themselves: each has its own `rotateX`, and one turned away
- * has opacity 0 and keeps the last turn it showed. Call it before the page loads.
+ * Gives the page `cubeTurn`, read from what is on the faces themselves: their animation (`cubePath`) while they turn by
+ * themselves, their style while a finger holds them. One turned away has opacity 0. Call it before the page loads.
  */
 export const readCube = (page: Page) =>
   page.addInitScript(() => {
+    const pose = (el: HTMLElement) => {
+      const quarters = (t: unknown) => Number(/rotateX\((-?[\d.e-]+)deg\)/.exec(String(t))?.[1] ?? 0) / 90;
+      const effect = el.getAnimations()[0]?.effect as KeyframeEffect | undefined;
+      const part = effect?.getComputedTiming().progress;
+      if (!effect || typeof part !== 'number')
+        return { turn: quarters(el.style.transform), shown: el.style.opacity === '1' };
+      const keys = effect.getKeyframes();
+      const at = part * (keys.length - 1);
+      const [a, b] = [keys[Math.floor(at)]!, keys[Math.ceil(at)]!];
+      const [x, y] = [quarters(a.transform), quarters(b.transform)];
+      return { turn: x + (y - x) * (at % 1), shown: (at % 1 < 0.5 ? a : b).opacity === '1' };
+    };
+    let way = 1;
     window.cubeTurn = () => {
       const face = (name: string) => document.querySelector<HTMLElement>(`.cube [data-face=${name}]`);
       const [from, to] = [face('from'), face('to')];
       if (!from || !to) return null;
-      const quarters = (el: HTMLElement) =>
-        Number(/rotateX\((-?[\d.e-]+)deg\)/.exec(el.style.transform)?.[1] ?? 0) / 90;
-      if (from.style.opacity === '1') return quarters(from);
-      return quarters(to) + (Math.sign(quarters(from)) || 1);
+      const [a, b] = [pose(from), pose(to)];
+      if (a.turn) way = Math.sign(a.turn); // at rest the faces don't tell which way they came
+      return a.shown ? a.turn : b.turn + way;
     };
   });
 

@@ -32,7 +32,7 @@ import { keepPictures, loadPicture, Picture } from '../../../../opening/Picture'
 import { Linen, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
 import { pageOf, registerScreen, shelfSeen } from '../../../../opening/position-memory';
 import { endCardColours } from './tone';
-import { cubeFaces, wheelSwitch, type Side } from './switch';
+import { cubeFaces, cubePath, wheelSwitch, type Side } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
 import { wishedTurn } from './wish';
 import { frameLoop } from './frame-loop';
@@ -153,10 +153,50 @@ export function BookScreen({
 
   /** The Switch on the cube's faces, as React last committed it, with its two sides. */
   const drawn = useRef<{ sw: Switching; from: Side; to: Side } | null>(null);
+  /** The browser's own run of the drawn faces' turn (`cubePath`), and how far of it `ctl` has been told, ms. */
+  const course = useRef<{ sw: Switching; runs: Animation[]; told: number; since: number } | null>(null);
+  const stopRuns = () => {
+    course.current?.runs.forEach((a) => a.cancel());
+    course.current = null;
+  };
+  /** Hands the rest of the running turn to the browser, from where `ctl` has it now. */
+  const runTurn = () => {
+    const [d, now] = [drawn.current, ctl.course];
+    if (!d || !now || d.sw !== ctl.switching) return;
+    const path = cubePath(now.spring, now.target, now.quick, d.sw.dir, d.from, d.to);
+    const before = course.current?.runs ?? [];
+    const runs = (
+      [
+        ['from', d.sw.from],
+        ['to', d.sw.to],
+      ] as const
+    ).flatMap(([side, i]) => {
+      const el = faces.current.get(i);
+      return el ? [el.animate(path[side], { duration: path.duration, fill: 'forwards' })] : [];
+    });
+    before.forEach((a) => a.cancel());
+    for (const [i, el] of faces.current) if (i !== d.sw.from && i !== d.sw.to) el.style.opacity = '0';
+    course.current = { sw: d.sw, runs, told: 0, since: performance.now() };
+  };
+  /** Seconds the browser has run the turn since last asked: none until React has drawn the faces and it has begun. */
+  const ran = () => {
+    const c = course.current;
+    if (!c || c.sw !== ctl.switching) return 0;
+    const start = c.runs[0]?.startTime;
+    // not begun after so long (a face not laid out): by the clock, or the cube would never land
+    if (typeof start !== 'number' && performance.now() - c.since < 300) return 0;
+    const at = typeof start === 'number' ? Number(document.timeline.currentTime) - start : performance.now() - c.since;
+    const dt = Math.max(0, at - c.told);
+    c.told += dt;
+    return dt / 1000;
+  };
+  useEffect(() => stopRuns, []);
+
   /** Turns the drawn faces to `turn`; at rest one lies flat, as a 3D layer facing front is still resampled (#187). */
   const pose = (turn: number) => {
     if (!drawn.current) return;
     const { sw, from, to } = drawn.current;
+    stopRuns();
     const at = cubeFaces(turn, sw.dir, from, to);
     for (const [i, el] of faces.current) {
       const transform = i === sw.from ? at.from : i === sw.to ? at.to : null;
@@ -168,7 +208,8 @@ export function BookScreen({
   useLayoutEffect(() => {
     if (!switching) return;
     drawn.current = { sw: switching, from: sideOf(switching.from, switching), to: sideOf(switching.to, switching) };
-    pose(switching.settled ? switching.dir : ctl.turn);
+    if (ctl.moving && ctl.switching === switching) runTurn();
+    else pose(switching.settled ? switching.dir : ctl.turn);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the sides are the Switch's own, from where each Book was left
   }, [ctl, switching]);
 
@@ -214,13 +255,13 @@ export function BookScreen({
   /** The cube's frames, while its spring runs or a queued Switch waits. */
   const run = () => {
     if (!ctl.moving) return;
-    frames.start((dt) => {
-      ctl.tick(dt);
+    frames.start(() => {
+      ctl.tick(ran());
       const was = drawn.current?.sw;
       const sw = ctl.switching;
-      // the faces React shows, still the same: their turn now, flat in the very frame the spring lands (#187)
-      if (was && (!sw || (sw.from === was.from && sw.to === was.to && sw.dir === was.dir))) {
-        pose(sw ? (sw.settled ? sw.dir : ctl.turn) : 0);
+      // the faces React shows, still the same: flat in the very frame the spring lands (#187)
+      if (was && !ctl.moving && (!sw || (sw.from === was.from && sw.to === was.to && sw.dir === was.dir))) {
+        pose(sw ? sw.dir : 0);
       }
       sync();
       return ctl.moving;
@@ -236,6 +277,7 @@ export function BookScreen({
     wish.drop(); // it was for the Book the screen now leaves
     if (typeof to === 'number') ctl.request(to, viewBox());
     else ctl.step(to.step, viewBox());
+    runTurn(); // turned round, or hurried: the same faces
     sync();
     run();
   };
@@ -246,7 +288,7 @@ export function BookScreen({
     ctl.drag(d, viewBox());
     sync();
     // following the finger: the cube React shows takes the turn now
-    if (d.phase === 'move' && ctl.switching === drawn.current?.sw) pose(ctl.turn);
+    if (d.phase === 'move' && ctl.switching === drawn.current?.sw && !ctl.moving) pose(ctl.turn);
     run();
   };
 
@@ -344,10 +386,16 @@ export function BookScreen({
   const prepare = useEffectEvent(async (current: () => boolean) => {
     const box = await loadPictures();
     if (!box) return;
-    for (let faces = 1; faces <= books.length; faces++) {
+    for (let n = 1; n <= books.length; n++) {
       if (!current() || ctl.switching) return;
-      setWaiting((w) => ({ box, faces: Math.max(faces, w?.faces ?? 0) }));
+      setWaiting((w) => ({ box, faces: Math.max(n, w?.faces ?? 0) }));
+      // the browser draws nothing at opacity 0, and would in the middle of the turn: 1/255 for a moment, unseen, and it
+      // keeps what it drew. Each in its turn, so a new drawing never holds up the page
+      await new Promise((done) => requestAnimationFrame(done));
+      const el = ctl.switching ? undefined : faces.current.get(n - 1);
+      if (el) el.style.opacity = '0.004';
       await new Promise((done) => setTimeout(done, 100));
+      if (el && !ctl.switching) el.style.opacity = '0';
     }
   });
   /** Loads the pictures at once, the first time: on a page load no Opening runs that it could slow (#425). */
@@ -378,7 +426,10 @@ export function BookScreen({
   }, []);
 
   // a Turn right after a landing: the cube's face would show through it
-  const onTurn = useCallback(() => setLanding(null), []);
+  const onTurn = useCallback(() => {
+    setLanding(null);
+    prepareSoon.current(); // the Book's face shows another Page now: drawn once it lies still, not as the cube turns
+  }, []);
   useEffect(() => {
     if (!landing) return;
     const timer = setTimeout(() => setLanding(null), LANDING_MS);
