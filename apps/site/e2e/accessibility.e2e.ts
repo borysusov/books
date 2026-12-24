@@ -31,7 +31,7 @@ const openEndCard = async (page: Page) => {
     await expect(page.locator('.book-view .end-card')).toHaveAttribute('aria-hidden', 'false', { timeout: 500 });
   }).toPass();
 };
-const language = (page: Page) => page.getByRole('button', { name: /: (English|Polski)$/ });
+const language = (page: Page) => page.getByRole('button', { name: /: (English, EN|Polski, PL)$/ });
 
 for (const [screen, open] of [
   ['the home screen', openHome],

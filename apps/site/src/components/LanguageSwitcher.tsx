@@ -36,7 +36,7 @@ export function LanguageSwitcher() {
       <DropdownMenuTrigger
         ref={trigger}
         render={<Button variant="ghost" />}
-        aria-label={`${t('label')}: ${endonyms[locale]} (${code})`} // both texts it may show (#454)
+        aria-label={`${t('label')}: ${endonyms[locale]}, ${code}`} // both texts it may show (#454)
       >
         {/* the edit strip on a phone shows the short code instead (globals.css), so it stays one row */}
         <span className="language-name">{endonyms[locale]}</span>
