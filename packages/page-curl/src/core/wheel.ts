@@ -66,3 +66,53 @@ export function wheelStep(w: WheelGesture, d: number, time: number, threshold: n
   w.low = Infinity;
   return w.acc > 0 ? 1 : -1;
 }
+
+const AXIS_PX = 20; // a swipe's direction is known once it has gone this far: its first events may lean the wrong way
+const SWIPE_PX = 60; // past the 40 px that Turn or Switch
+
+/** What a wheel event adds to its swipe, along the swipe's axis (CSS px); no axis while it has hardly moved. */
+export type Swiped = { axis: 'x' | 'y' | null; d: number };
+
+/**
+ * The axis of the swipe a wheel event belongs to, decided once, near its start, and kept to the end of its momentum: a
+ * vertical swipe drifts sideways, and judged event by event that drift Turned a Page (#426). A new swipe, after an idle
+ * gap or on a clear rise of the speed (`wheelStep`), decides anew. The event that decides brings the way gone before it.
+ */
+export function swipeAxes(): (e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'timeStamp'>) => Swiped {
+  let axis: 'x' | 'y' | null = null;
+  let [t, low, last, x, y, gone] = [-Infinity, Infinity, 0, 0, 0, 0];
+  let recent: [t: number, dx: number, dy: number][] = [];
+  // the Book and the screen round it both ask about one event
+  const asked = new WeakMap<object, Swiped>();
+  return (e) => {
+    const known = asked.get(e);
+    if (known) return known;
+    const k = e.deltaMode === 1 ? 16 : 1; // lines → px
+    const [dx, dy, now] = [e.deltaX * k, e.deltaY * k, e.timeStamp];
+    const idle = now - t > WHEEL_IDLE_MS;
+    recent = idle ? [] : recent.filter(([at]) => at > now - WINDOW_MS);
+    recent.push([now, Math.abs(dx), Math.abs(dy)]);
+    const way = (i: 1 | 2) => recent.reduce((sum, r) => sum + r[i], 0);
+    const speed = (Math.max(way(1), way(2)) * FRAME_MS) / WINDOW_MS;
+    // events come unevenly: a dip before the swipe has gone its way is no end of it
+    if (idle || (gone >= SWIPE_PX && speed > 2 * low + WHEEL_RISE_PX)) {
+      axis = null;
+      [low, last, x, y, gone] = [Infinity, 0, 0, 0, 0];
+    }
+    gone += Math.max(Math.abs(dx), Math.abs(dy));
+    if (gone >= SWIPE_PX && speed < last) low = Math.min(low, speed);
+    [last, t] = [speed, now];
+    let d = axis === 'x' ? dx : dy;
+    if (!axis) {
+      [x, y] = [x + dx, y + dy];
+      if (Math.max(Math.abs(x), Math.abs(y)) >= AXIS_PX) axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y';
+      d = axis === 'x' ? x : axis === 'y' ? y : 0;
+    }
+    const swiped = { axis, d };
+    asked.set(e, swiped);
+    return swiped;
+  };
+}
+
+/** The page's one swipe, for the Turns and the Switches together. */
+export const swipeAxis = swipeAxes();
