@@ -331,14 +331,36 @@
         ],
         "blurDataURL": "data:image/webp;base64,UklGRr4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCsAAAABR0AmDNG/q8/NakREaOyAgrZtJO8//rSPQET/M0Ee2AeuQB2YBr1gA4RvAFZQOCBsAAAA0AEAnQEqDQAQAAFAJiWgAnQBDszCVuAA/vx/UeSw3q3y54IN6PzW0VzgrdM9Hp3JJubzahhHHa6a6MMenHSzzuB8anYJ/xClmdKZlsh/D4H86YB2HlR1hXj5r79sJPedxZE15RFP89U6AAAA"
       },
+      "backCover": {
+        "id": "back-cover",
+        "hash": "63de785a173dcffc",
+        "w": 1621,
+        "h": 2048,
+        "variants": [
+          {
+            "w": 811,
+            "h": 1024,
+            "avif": "/books/placeholder-one/63de785a173dcffc-1024.avif",
+            "webp": "/books/placeholder-one/63de785a173dcffc-1024.webp"
+          },
+          {
+            "w": 1621,
+            "h": 2048,
+            "avif": "/books/placeholder-one/63de785a173dcffc-2048.avif",
+            "webp": "/books/placeholder-one/63de785a173dcffc-2048.webp"
+          }
+        ],
+        "blurDataURL": "data:image/webp;base64,UklGRrQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBoAAAAUAIAnQEqDQAQAAFAJiWwAnRHAAHgybzkN4qAAP70LdP+JF5m9WD61lNHKp+lTG9AdhdesicWj1ElsKF4SdXc8cc0cqswmnxppSfvM//EOeP/4Nuf0N0//B3R3/+K+f+N5/yl3/bTAAA="
+      },
       "previewCount": 5,
       "shelfOrder": 0,
-      "updatedAt": "2026-12-24T00:22:21.443Z",
+      "updatedAt": "2026-12-24T12:50:42.015Z",
       "tone": "#185888",
       "spine": {
         "colour": "#d9a441",
         "width": 0.14
-      }
+      },
+      "backSpineWidth": 0.14003701418877237
     },
     {
       "id": "b3",
@@ -631,9 +653,30 @@
         ],
         "blurDataURL": "data:image/webp;base64,UklGRsIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwowiCQpTvN/JpCAJCQgIfqjIKL/WYA3gTuALwNvAScA2+8AVlA4IGgAAADQAgCdASoQAAwAAUAmJagCdGuAFWoFvGXcvASiKr4AAP75eSqhujLQ3HRvlSJMcUx6lCoCFJ6AVFQtiRxyAnY9BucMhkrhr+QsEs8l1Xfpphu1cML1f1T/mHwkFuwiSWJRkPNXwAAAAA=="
       },
+      "backCover": {
+        "id": "back-cover",
+        "hash": "1ea71ed72b83a122",
+        "w": 2228,
+        "h": 1821,
+        "variants": [
+          {
+            "w": 1024,
+            "h": 837,
+            "avif": "/books/placeholder-three/1ea71ed72b83a122-1024.avif",
+            "webp": "/books/placeholder-three/1ea71ed72b83a122-1024.webp"
+          },
+          {
+            "w": 2048,
+            "h": 1674,
+            "avif": "/books/placeholder-three/1ea71ed72b83a122-2048.avif",
+            "webp": "/books/placeholder-three/1ea71ed72b83a122-2048.webp"
+          }
+        ],
+        "blurDataURL": "data:image/webp;base64,UklGRooAAABXRUJQVlA4WAoAAAAQAAAADwAADAAAQUxQSBkAAAABF3D7/4iIwiDbSL0je7Tjf4KI/ke4sr8wAFZQOCBKAAAAEAIAnQEqEAANAAFAJiWgAnS6AAMJDAW3AAD++qV/gSD9VV49oBZHWEzqoL/H9FfOMTGcXmRDbLuzC5Gk/+LQ60OtDbt8WGhNuAA="
+      },
       "previewCount": 5,
       "shelfOrder": 2,
-      "updatedAt": "2026-12-24T00:22:21.443Z",
+      "updatedAt": "2026-12-24T12:50:42.015Z",
       "tone": "#deca87"
     },
     {
@@ -926,14 +969,36 @@
         ],
         "blurDataURL": "data:image/webp;base64,UklGRsQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCsAAAABR0AmDNG/q8/NakREaOyAgrZtJO8//rSPQET/M0Ee2AeuQB2YBr1gA4RvAFZQOCByAAAAUAIAnQEqDQAQAAFAJiWYAnQIABLuL+3ucXgAAP78Go/QyDkDkv4EArJBVChHanf0IVSKAIi5TB+l1V6PT2hrVd9mGOm4lci4BVhRcCzO8wjOAeyFlY/6cy8ODnaz50e4m18s8zrL42kvmupvr1paJcAA"
       },
+      "backCover": {
+        "id": "back-cover",
+        "hash": "4e23531ba939ddce",
+        "w": 1621,
+        "h": 2048,
+        "variants": [
+          {
+            "w": 811,
+            "h": 1024,
+            "avif": "/books/placeholder-two/4e23531ba939ddce-1024.avif",
+            "webp": "/books/placeholder-two/4e23531ba939ddce-1024.webp"
+          },
+          {
+            "w": 1621,
+            "h": 2048,
+            "avif": "/books/placeholder-two/4e23531ba939ddce-2048.avif",
+            "webp": "/books/placeholder-two/4e23531ba939ddce-2048.webp"
+          }
+        ],
+        "blurDataURL": "data:image/webp;base64,UklGRpIAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBGAAAAsAEAnQEqDQAQAAFAJiWoAnQA2/imaAD51+bYUQT+83mUrX/uJ7XYbXLF8KNbsWv3Df4t/r1X2j0vHln8I+WXa6rw+ml8AA=="
+      },
       "previewCount": 5,
       "shelfOrder": 1,
-      "updatedAt": "2026-12-24T00:22:21.443Z",
+      "updatedAt": "2026-12-24T12:50:42.015Z",
       "tone": "#688848",
       "spine": {
         "colour": "#c4572a",
-        "width": 0.14
-      }
+        "width": 0.14003701418877237
+      },
+      "backSpineWidth": 0.14003701418877237
     }
   ]
 }
