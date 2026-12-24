@@ -389,16 +389,19 @@ export function BookScreen({
     await Promise.all([...urls].map((url) => loadPicture(url)));
     return box;
   });
+  /** A face stands in for the viewer, as React last drew it: on a slow device well after `ctl` is done with the Switch. */
+  const standing = useRef(false);
   const prepare = useEffectEvent(async (current: () => boolean) => {
     const box = await loadPictures();
     if (!box) return;
     for (let n = 1; n <= books.length; n++) {
+      while (standing.current && current() && !ctl.switching) await new Promise((done) => requestAnimationFrame(done));
       if (!current() || ctl.switching) return;
       setWaiting((w) => ({ box, faces: Math.max(n, w?.faces ?? 0) }));
       // the browser draws nothing at opacity 0, and would in the middle of the turn: 1/255 for a moment, unseen, and it
       // keeps what it drew. Each in its turn, so a new drawing never holds up the page
       await new Promise((done) => requestAnimationFrame(done));
-      const el = ctl.switching ? undefined : faces.current.get(n - 1);
+      const el = ctl.switching || standing.current ? undefined : faces.current.get(n - 1);
       if (el) el.style.opacity = '0.004';
       await new Promise((done) => setTimeout(done, 100));
       if (el && !ctl.switching) el.style.opacity = '0';
@@ -442,7 +445,8 @@ export function BookScreen({
     return () => clearTimeout(timer);
   }, [landing]);
   useLayoutEffect(() => {
-    if (switching || landing) return;
+    standing.current = !!(switching || landing);
+    if (standing.current) return;
     for (const el of faces.current.values()) el.style.opacity = '0';
   }, [switching, landing]);
 
