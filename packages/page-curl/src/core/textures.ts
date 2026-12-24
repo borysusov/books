@@ -100,6 +100,11 @@ export function raster(url: string, w: number, h: number, r: Rect): Promise<Imag
   });
 }
 
+/** In `chosen`, a Page whose picture failed to load: smaller than any copy, so `upgrade` asks for the picture again. */
+const FAILED: ImageVariant = { w: -1, h: -1, url: '' };
+/** The long side of a blur's texture, px: it has no more to show, and it is made on the main thread. */
+const BLUR_PX = 256;
+
 const drop = (tex: Texture) => {
   tex.dispose();
   if (typeof ImageBitmap !== 'undefined' && tex.image instanceof ImageBitmap) tex.image.close();
@@ -114,6 +119,9 @@ const drop = (tex: Texture) => {
 export class PageTextures {
   private imgs: (HTMLImageElement | null)[] = [];
   private cache = new Map<number, { key: string; tex: Texture }>();
+  /** Each Page's blur, and its texture: it stands in while the Page's picture is not in (#450). */
+  private blurs: (HTMLImageElement | null)[] = [];
+  private blurred = new Map<number, { key: string; tex: Texture }>();
   private renderer: WebGLRenderer;
   private sources: ImageVariant[][] = [];
   /** The copy each Page shows, or is loading. */
@@ -133,7 +141,8 @@ export class PageTextures {
    * Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss(i)` CSS px. Resolves once
    * the Pages `first` picks are in (those the viewer opens at and its next Turn shows, #241); the others load
    * behind them, at low priority, and `onLate` runs as each one comes in. `count` covers them all from then on:
-   * a Page not in yet has no texture, and the viewer draws it blank until it is. `last`: only once all others are in.
+   * a Page not in yet shows its blur (`blurs`, one a Page), and without one the viewer draws it blank. So does one whose
+   * picture failed, until an `upgrade` gets it (`missing`). `last`: only once all others are in.
    */
   async load(
     pages: PageSource[],
@@ -141,6 +150,7 @@ export class PageTextures {
     first: (i: number) => boolean = () => true,
     onLate?: (i: number) => void,
     last: (i: number) => boolean = () => false,
+    blurs: string[] = [],
   ): Promise<void> {
     this.dispose();
     this.loading = true;
@@ -148,13 +158,21 @@ export class PageTextures {
     // after `sources`: the Page shape comes from them until the images are in
     this.chosen = this.sources.map((v, i) => this.pick(v, longCss(i)));
     this.imgs = this.chosen.map(() => null);
+    this.blurs = this.chosen.map(() => null);
     let late = false;
+    const blur = async (i: number) => {
+      if (this.blurs[i] || !blurs[i]) return;
+      const img = await loadImage(blurs[i]).catch(() => null);
+      if (this.sources === sources) this.blurs[i] = img;
+    };
     const load = async (i: number) => {
       const v = this.chosen[i]!;
       const img = await loadImage(v.url, first(i) ? 'high' : 'low').catch(() => null);
+      if (!img) await blur(i);
       // a later load, or an upgrade to a larger copy, took over
       if (this.sources !== sources || this.chosen[i] !== v) return;
       this.imgs[i] = img;
+      if (!img) this.chosen[i] = FAILED;
       if (late) onLate?.(i);
     };
     const all = [...sources.keys()];
@@ -168,11 +186,12 @@ export class PageTextures {
     late = true;
     this.loading = false;
     this.urls = this.chosen.map((v) => v.url); // only now: `count` is the number of Pages
+    for (const i of all) if (!this.imgs[i]) void blur(i); // a Turn may show it before its picture is in
   }
 
   /**
    * Swap in a larger copy where the Page grew past the one shown, keeping the shown one until it is in;
-   * never a smaller one; only the Pages `which` picks. A texture the Page already has is made anew in the Worker, of the size `size(i)`, and takes its
+   * never a smaller one; also the picture of a Page that failed to load; only the Pages `which` picks. A texture the Page already has is made anew in the Worker, of the size `size(i)`, and takes its
    * place once `still` resolves: drawn on the main thread, or in the middle of a Turn, it would cost frames (#426).
    * `still` resolves false when the viewer closed. Resolves true when a Page changed.
    */
@@ -194,11 +213,11 @@ export class PageTextures {
         const img = await loadImage(c.url).catch(() => null);
         if (this.chosen[i] !== c) return false; // a later load or upgrade took over
         if (!img) {
-          this.chosen[i] = was; // the next layout tries again
+          this.chosen[i] = was; // the next call tries again
           return false;
         }
         let drawn: { key: string; bm: ImageBitmap } | undefined;
-        if (this.cache.has(i)) {
+        if (this.cache.has(i) || this.blurred.has(i)) {
           const [w, h, fill, dpr] = size(i);
           const at = place(img.naturalWidth || w, img.naturalHeight || h, w, h, fill, dpr);
           const bm = await raster(img.src, w, h, at);
@@ -210,7 +229,7 @@ export class PageTextures {
         }
         this.imgs[i] = img;
         const hit = this.cache.get(i);
-        if (hit && drawn?.key === hit.key) this.put(i, drawn.key, drawn.bm);
+        if (drawn && (!hit || drawn.key === hit.key)) this.put(i, drawn.key, drawn.bm);
         else {
           // no Worker, or the Page changed its size meanwhile: `get` draws it
           drawn?.bm.close();
@@ -259,15 +278,21 @@ export class PageTextures {
     this.put(i, key, bm);
   }
 
-  /** Page i's texture is made. */
+  /** A Page's picture failed to load: an `upgrade` asks for it again. */
+  get missing(): boolean {
+    return this.chosen.includes(FAILED);
+  }
+
+  /** Page i's texture is made, or its picture failed: nothing to wait for. */
   has(i: number): boolean {
-    return this.cache.has(i);
+    return this.cache.has(i) || this.chosen[i] === FAILED;
   }
 
   /** Page i's texture is `bm` from now on, drawn in the Worker. */
   private put(i: number, key: string, bm: ImageBitmap): void {
     const hit = this.cache.get(i);
     if (hit) drop(hit.tex);
+    this.unblur(i);
     const tex = this.texture(new Texture(bm));
     tex.flipY = false; // drawn upside down already
     tex.needsUpdate = true;
@@ -276,11 +301,13 @@ export class PageTextures {
 
   get(i: number, w: number, h: number, fill = false, dpr = 1): Texture | null {
     const img = this.imgs[i];
-    if (!img || w < 1 || h < 1) return null;
+    if (w < 1 || h < 1) return null;
+    if (!img) return this.blur(i, w, h, fill);
     const key = `${w}x${h}`;
     const hit = this.cache.get(i);
     if (hit?.key === key) return hit.tex;
     if (hit) drop(hit.tex);
+    this.unblur(i);
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -293,6 +320,41 @@ export class PageTextures {
     const tex = this.texture(new CanvasTexture(canvas));
     this.cache.set(i, { key, tex });
     return tex;
+  }
+
+  /** Page i's blur as the Page's picture would lie on a `w`×`h` px Page, on a small texture. */
+  private blur(i: number, w: number, h: number, fill: boolean): Texture | null {
+    const img = this.blurs[i];
+    if (!img) return null;
+    const key = `${w}x${h}`;
+    const hit = this.blurred.get(i);
+    if (hit?.key === key) return hit.tex;
+    this.unblur(i);
+    const canvas = document.createElement('canvas');
+    const k = Math.min(1, BLUR_PX / Math.max(w, h));
+    canvas.width = Math.ceil(w * k);
+    canvas.height = Math.ceil(h * k);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(canvas.width / w, canvas.height / h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // the picture's own shape: a blur's few px round it
+    const v = this.sources[i]![0]!;
+    ctx.drawImage(img, ...place(v.w || img.naturalWidth || w, v.h || img.naturalHeight || h, w, h, fill, 1));
+    const tex = new CanvasTexture(canvas);
+    tex.colorSpace = SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = LinearFilter;
+    this.blurred.set(i, { key, tex });
+    return tex;
+  }
+
+  private unblur(i: number): void {
+    const hit = this.blurred.get(i);
+    if (hit) drop(hit.tex);
+    this.blurred.delete(i);
   }
 
   private texture(tex: Texture): Texture {
@@ -314,7 +376,8 @@ export class PageTextures {
   }
 
   dispose(): void {
-    for (const { tex } of this.cache.values()) drop(tex);
+    for (const { tex } of [...this.cache.values(), ...this.blurred.values()]) drop(tex);
     this.cache.clear();
+    this.blurred.clear();
   }
 }

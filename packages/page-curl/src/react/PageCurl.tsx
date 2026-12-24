@@ -35,6 +35,8 @@ export type PageCurlProps = {
    * it the back shows the last Page through the paper.
    */
   lastBack?: number;
+  /** A tiny copy of each Page, then of the Back cover: it stands in while the picture loads, or if it fails (#450). */
+  blurs?: string[];
   layout?: Params['layout'];
   /**
    * The Pages shown to open at: 0 = the Cover, the page count = the End card, one more = the Back cover. When it changes to a position other than
@@ -87,6 +89,7 @@ export function PageCurl({
   pages,
   back,
   lastBack,
+  blurs,
   layout = 'single',
   openAt = 0,
   params,
@@ -113,6 +116,7 @@ export function PageCurl({
   const onVertical = useRef(onVerticalDrag);
   const onTurn = useRef(onTurning);
   const start = useRef(openAt);
+  const blurry = useRef(blurs);
   const roomOf = useRef(room);
   const standIn = useRef(still);
   // what the Sheets ↔ Pages conversion needs: the page count, whether a Sheet shows two Pages, and a back Board
@@ -142,8 +146,9 @@ export function PageCurl({
     onVertical.current = onVerticalDrag;
     onTurn.current = onTurning;
     start.current = openAt;
+    blurry.current = blurs;
     book.current = { count: pages.length, spread: layout === 'spread', back: !!back };
-  }, [onPageChange, onVerticalDrag, onTurning, openAt, pages.length, back, layout]);
+  }, [onPageChange, onVerticalDrag, onTurning, openAt, blurs, pages.length, back, layout]);
 
   /** The Sheets turned at a number of Pages shown. */
   const sheets = (shown: number) => openFrame(shown, book.current.count, book.current.spread, book.current.back).turned;
@@ -199,7 +204,7 @@ export function PageCurl({
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
-    void v.setPages(pages, sheets(start.current), back, lastBack);
+    void v.setPages(pages, sheets(start.current), back, lastBack, blurry.current);
   }, [pages, back, lastBack, aspect, coverAspect, backAspect]);
 
   // before paint: the host's picture goes in this very commit

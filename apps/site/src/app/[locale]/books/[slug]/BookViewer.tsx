@@ -232,8 +232,10 @@ type Props = {
   aspect: number;
   /** Page images, Cover first, each as its web copies. */
   pages: PageSource[];
-  /** The Back cover, its web copies and shape: the Book closes on it after the End card (#425). */
-  back?: { copies: ImageVariant[]; aspect: number; band?: BackBand };
+  /** The blur placeholder of each Page: it stands in for a picture that is not in (#450). */
+  blurs: string[];
+  /** The Back cover, its web copies, blur placeholder and shape: the Book closes on it after the End card (#425). */
+  back?: { copies: ImageVariant[]; blur: string; aspect: number; band?: BackBand };
   /** The Page on the last Sheet's back, in a Spread: the endpaper's left half (#459). */
   lastBack?: number;
   end: End;
@@ -465,6 +467,7 @@ export function BookViewer({
   cover,
   aspect,
   pages,
+  blurs,
   back,
   lastBack,
   end,
@@ -665,6 +668,7 @@ export function BookViewer({
           className="book-view"
           pages={pages}
           back={back?.copies}
+          blurs={back ? [...blurs, back.blur] : blurs}
           lastBack={lastBack}
           backAspect={backAspect}
           backBand={back?.band}
