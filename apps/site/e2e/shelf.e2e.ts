@@ -667,3 +667,24 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
       await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1'); // its fade-in is over
       await page.screenshot({ path: `screenshots/shelf-info-${locale}-${size}.png` });
     });
+
+// #439: 1280×800 zoomed to 400% (320×200), and other windows with no room for a Cover: none had any height
+for (const [width, height] of [
+  [320, 200],
+  [320, 256],
+  [1024, 320],
+] as const)
+  test(`${width}×${height}: every Cover is at least 120 px tall, and the page scrolls to its last link`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/en');
+    await hydrated(page);
+    for (const cover of await page.locator('.shelf picture').all())
+      expect((await cover.boundingBox())!.height).toBeGreaterThanOrEqual(119.5);
+    const last = page.locator('.home a[href]').last();
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.wheel(0, 2000);
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    expect(await page.locator('.home').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });

@@ -347,7 +347,7 @@ export function EndCard({
       <div className="end-page" style={pastedown && { backgroundImage: `url(${pastedown.blur})` }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- its web copies are made by the seed */}
         {image && <img className="end-pastedown" {...image} alt="" draggable={false} />}
-        <div className="end-cover">
+        <div className="end-cover" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>
           {edit && !still ? (

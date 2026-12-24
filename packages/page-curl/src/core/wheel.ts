@@ -1,3 +1,12 @@
+/**
+ * True on text that scrolls by itself (a `[data-scrolls]` box with more in it than shows, such as a small End card's):
+ * a vertical gesture there is the text's, and neither Turns nor Switches (#439).
+ */
+export function scrollsText(target: EventTarget | null): boolean {
+  const box = (target as Element | null)?.closest?.('[data-scrolls]');
+  return !!box && box.scrollHeight > box.clientHeight && getComputedStyle(box).overflowY === 'auto';
+}
+
 const WHEEL_IDLE_MS = 150; // a wheel gap this long, before a step, ends a gesture
 // during momentum a speed over twice the lowest since it began to fall plus this many px a frame is a new swipe (tail jitter is ~1 px)
 const WHEEL_RISE_PX = 4;
