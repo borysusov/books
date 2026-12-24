@@ -573,6 +573,7 @@ export function BookScreen({
             cover={viewing.cover}
             aspect={viewing.aspect}
             pages={viewing.pages}
+            blurs={viewing.blurs}
             back={viewing.back}
             lastBack={viewing.lastBack}
             end={viewing.end}

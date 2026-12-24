@@ -357,6 +357,8 @@ const COVER_DPR = 2;
 const GROWN = { x: 1, y: 0 };
 /** The back Board waits this long for its pictures (`boardReady`), ms: one that never comes in must not lock the Book. */
 const BOARD_CAP = 3000;
+/** A Page's picture that failed to load is asked for again after so many seconds, one after another (#450). */
+const AGAIN = [1, 2, 4, 8, 15, 30, 60];
 
 /** Params that change the layout or the textures, not just the shading. */
 const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'mesh', 'fov', 'dprCap'];
@@ -451,6 +453,9 @@ export class Viewer {
   /** How many times finer than at normal size the Book is drawn: more once a pinch zoom comes to rest (#440). */
   private detail = 1;
   private zoomTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The wait before a failed picture is asked for again, and how many there were. */
+  private againTimer: ReturnType<typeof setTimeout> | undefined;
+  private agains = 0;
 
   constructor(opts: ViewerOptions) {
     this.opts = opts;
@@ -522,6 +527,16 @@ export class Viewer {
     const relayout = () => this.layout();
     window.addEventListener('resize', relayout);
     this.off.push(() => window.removeEventListener('resize', relayout));
+    const online = () => {
+      this.agains = 0;
+      this.stopAgain();
+      this.again(0);
+    };
+    window.addEventListener('online', online);
+    this.off.push(() => {
+      window.removeEventListener('online', online);
+      this.stopAgain();
+    });
     const zoom = () => {
       c.style.touchAction = touchAction();
       this.sharpen();
@@ -535,9 +550,16 @@ export class Viewer {
   /**
    * Load Page images in order (Cover first) and open at `index` Sheets turned. `back`: the Back cover, which the Book
    * closes on after the end card; it loads after the Pages. `lastBack`: the Page that the last Sheet of a Spread Book has
-   * on its back when the Pages leave that empty; without it the back shows the last Page through the paper.
+   * on its back when the Pages leave that empty; without it the back shows the last Page through the paper. `blurs`: a tiny
+   * copy of each Page, and of the Back cover after them, which stands in while its picture is not in, or failed (#450).
    */
-  async setPages(pages: PageSource[], index = 0, back?: PageSource, lastBack?: number): Promise<void> {
+  async setPages(
+    pages: PageSource[],
+    index = 0,
+    back?: PageSource,
+    lastBack?: number,
+    blurs?: string[],
+  ): Promise<void> {
     this.hasBack = this.stage.back = !!back;
     this.lastBack = lastBack;
     // the Pages shown at `index` and those a Turn either way shows: the Cover and first Spread on an Opening, so the
@@ -548,6 +570,8 @@ export class Viewer {
     this.opening = true;
     this.loading = true;
     this.openIndex = index;
+    this.agains = 0;
+    this.stopAgain();
     try {
       // a later Page drawn as it comes in, not while the first textures are made one a frame
       await this.textures.load(
@@ -557,10 +581,12 @@ export class Viewer {
         (i) => {
           if (this.opening) return;
           this.draw();
+          this.again();
           // the Back cover comes in last, perhaps after the Visitor got near the end: made ready for the next Turn now
           if (i === this.pageCount && this.imageAt(this.ctrl.index) >= i - 3) void this.ahead(i, i + 1);
         },
         (i) => i === pages.length,
+        blurs,
       );
       if (id !== this.loadId) return; // a later setPages started meanwhile: it opens the Book (#354)
       this.loading = false;
@@ -1052,11 +1078,28 @@ export class Viewer {
         which,
       )
       .then((changed) => {
+        this.again();
         if (!changed) return;
         if (this.disposed) return this.textures.dispose();
         this.draw();
         if (!this.opening) this.nearby(); // uploaded now, not in a Turn
       });
+  }
+
+  /** While a Page's picture is missing, asks for it again in a while, with nothing moving. */
+  private again(wait = AGAIN[this.agains]): void {
+    if (this.disposed || this.againTimer || wait === undefined || !this.textures.missing) return;
+    this.agains++;
+    this.againTimer = setTimeout(async () => {
+      if (!(await this.stillFrame())) return;
+      this.againTimer = undefined;
+      this.upgrade();
+    }, wait * 1000);
+  }
+
+  private stopAgain(): void {
+    clearTimeout(this.againTimer);
+    this.againTimer = undefined;
   }
 
   private rebuildGeometry(): void {

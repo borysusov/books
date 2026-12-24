@@ -183,3 +183,123 @@ describe('PageTextures.prepare (#254)', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('PageTextures: a picture that fails to load (#450)', () => {
+  const up = new Set<string>(); // the pictures that load; every other one fails
+  const asked: string[] = [];
+  const drawn: unknown[] = [];
+  const small: ImageVariant[] = [{ w: 300, h: 400, url: 'p1.webp' }];
+  const pages = [[{ w: 300, h: 400, url: 'p0.webp' }], small, [{ w: 300, h: 400, url: 'p2.webp' }]];
+  const blurs = ['data:b0', 'data:b1', 'data:b2'];
+  const still = () => Promise.resolve(true);
+
+  const make = () => {
+    up.clear();
+    asked.length = drawn.length = 0;
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+        naturalWidth = 300;
+        naturalHeight = 400;
+        decode() {
+          asked.push(this.src);
+          if (this.src.startsWith('data:')) this.naturalWidth = this.naturalHeight = 16;
+          return this.src.startsWith('data:') || up.has(this.src)
+            ? Promise.resolve()
+            : Promise.reject(new Error('404'));
+        }
+      },
+    );
+    vi.stubGlobal('Worker', undefined);
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const drawImage = (img: { src: string }, ...at: number[]) => drawn.push([img.src, ...at.map(Math.round)]);
+        const c = { width: 0, height: 0, getContext: () => ({ fillRect() {}, scale() {}, drawImage }) };
+        return c;
+      },
+    });
+    vi.stubGlobal('screen', { width: 1280, height: 800 });
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    return new PageTextures({ capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } } as never);
+  };
+  const again = (t: PageTextures) =>
+    t.upgrade(
+      () => 400,
+      () => [300, 400, false, 1],
+      still,
+    );
+
+  it('shows its blur, over the whole Page, and says one is missing', async () => {
+    const t = make();
+    up.add('p0.webp').add('p2.webp');
+    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    expect(t.count).toBe(3);
+    expect(t.missing).toBe(true);
+    expect(t.get(1, 300, 400)).not.toBeNull();
+    expect(drawn).toEqual([['data:b1', 0, 0, 300, 400]]); // as the Page lies, not as the square blur would
+    expect(t.has(1)).toBe(true); // nothing waits for it
+    expect(t.aspect).toBe(0.75);
+  });
+
+  it('is asked for again until it is in, and takes the blur’s place', async () => {
+    const t = make();
+    up.add('p0.webp').add('p2.webp');
+    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    const blur = t.get(1, 300, 400);
+    expect(await again(t)).toBe(false);
+    expect(t.missing).toBe(true);
+    expect(t.get(1, 300, 400)).toBe(blur);
+
+    up.add('p1.webp');
+    expect(await again(t)).toBe(true);
+    expect(t.missing).toBe(false);
+    expect(t.get(1, 300, 400)).not.toBe(blur);
+    expect(drawn.at(-1)).toEqual(['p1.webp', 0, 0, 300, 400]);
+    expect(asked.filter((u) => u === 'p1.webp')).toHaveLength(3);
+    await again(t); // nothing left to ask for
+    expect(asked.filter((u) => u === 'p1.webp')).toHaveLength(3);
+  });
+
+  it('a plain URL is asked for again too, and without a blur the Page stays blank until then', async () => {
+    const t = make();
+    up.add('a.svg');
+    await t.load(['a.svg', 'b.svg'], () => 400);
+    expect(t.missing).toBe(true);
+    expect(t.get(1, 300, 400)).toBeNull();
+    up.add('b.svg');
+    expect(await again(t)).toBe(true);
+    expect(t.get(1, 300, 400)).not.toBeNull();
+  });
+
+  it('a Page still on its way shows its blur too', async () => {
+    const t = make();
+    up.add('p0.webp').add('p1.webp').add('p2.webp');
+    const Img = Image;
+    let arrive!: () => void;
+    vi.stubGlobal(
+      'Image',
+      class extends (Img as unknown as new () => { src: string; decode(): Promise<void> }) {
+        override decode() {
+          return this.src === 'p2.webp' ? new Promise<void>((r) => (arrive = r)) : super.decode();
+        }
+      },
+    );
+    await t.load(
+      pages,
+      () => 400,
+      (i) => i < 2,
+      undefined,
+      undefined,
+      blurs,
+    );
+    await vi.waitFor(() => expect(t.get(2, 300, 400)).not.toBeNull());
+    expect(t.missing).toBe(false); // it has not failed
+    expect(drawn).toEqual([['data:b2', 0, 0, 300, 400]]);
+    arrive();
+    await vi.waitFor(() => {
+      t.get(2, 300, 400);
+      expect(drawn.at(-1)).toEqual(['p2.webp', 0, 0, 300, 400]);
+    });
+  });
+});
