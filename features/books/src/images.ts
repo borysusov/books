@@ -237,8 +237,17 @@ export async function spineBand(
   return { colour: hex(colour), width: Math.min(end / F, 0.5) };
 }
 
-/** The width of the band along the Back cover's spine, its right edge, as `spineBand` measures the Cover's (#425). */
-export const backSpineWidth = async (original: Buffer, main: string): Promise<number | undefined> => {
+/**
+ * The band on the Back cover, as `spineBand` measures the Cover's (#425): along its right edge, where the spine is, or
+ * else along its left, where a print file may have it.
+ */
+export async function backSpine(
+  original: Buffer,
+  main: string,
+): Promise<{ width: number; side: 'left' | 'right' } | undefined> {
   const mirrored = await sharp(original, { limitInputPixels: 50_000_000 }).autoOrient().flop().png().toBuffer();
-  return (await spineBand(mirrored, main))?.width;
-};
+  const right = await spineBand(mirrored, main);
+  if (right) return { width: right.width, side: 'right' };
+  const left = await spineBand(original, main);
+  return left && { width: left.width, side: 'left' };
+}

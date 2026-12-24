@@ -14,7 +14,7 @@ import { DEFAULTS, type Params } from '../core/config';
 import { openAt as openFrame, pagesShown, type Rect } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
 import type { PageSource } from '../core/textures';
-import { Viewer, type EndPose } from '../core/viewer';
+import { Viewer, type BackBand, type EndPose } from '../core/viewer';
 
 export type PageCurlHandle = {
   next(): void;
@@ -59,14 +59,19 @@ export type PageCurlProps = {
   board?: string;
   /** The band along the Cover's spine, which the Board takes at the spine (`Viewer.setBoard`). */
   spine?: { colour: string; width: number };
-  /** The width of the band along the Back cover's spine, a share of the Back cover's. */
-  backSpineWidth?: number;
+  /** The band printed on the Back cover (`Viewer.setBoard`); keep the same object between renders. */
+  backBand?: BackBand;
   /** Shown after the last Page (the End card), on the inside of the back Board where there is one; placed once the first Page is drawn. */
   end?: ReactNode;
+  /** `end` is drawn as it will stay: the back Board, which carries it, Turns only then (`Viewer.setEndReady`). */
+  endReady?: boolean;
   className?: string;
   style?: CSSProperties;
   ref?: Ref<PageCurlHandle>;
 };
+
+/** An opacity no eye sees, and yet drawn: Chrome skips a layer under half a step of 255. */
+const HIDDEN = '0.002';
 
 /**
  * The page-turn viewer as a client component. three.js lives only inside the effect, and cleanup
@@ -89,8 +94,9 @@ export function PageCurl({
   still = false,
   board,
   spine,
-  backSpineWidth,
+  backBand,
   end,
+  endReady = true,
   className,
   style,
   ref,
@@ -111,9 +117,11 @@ export function PageCurl({
   const moveEnd = () => {
     if (!endBox.current) return;
     const { transform, hidden } = endPose.current;
-    // a layer of its own while it moves: drawn once, not anew at every size
-    const willChange = transform && 'transform';
-    Object.assign(endBox.current.style, { transform, willChange, visibility: hidden ? 'hidden' : '' });
+    // a layer of its own while it moves: drawn once, not anew at every size. Hidden, it keeps that layer, see-through but
+    // drawn: Safari decodes the card's pictures only when it draws them, which was in the Turn that showed it (#425)
+    const willChange = transform || hidden ? 'transform' : '';
+    const opacity = hidden ? HIDDEN : '';
+    Object.assign(endBox.current.style, { transform, willChange, opacity, pointerEvents: hidden ? 'none' : '' });
   };
   // the Pages shown the viewer last reported; null before its first report
   const reported = useRef<number | null>(null);
@@ -206,8 +214,12 @@ export function PageCurl({
   }, [openAt]);
 
   useEffect(() => {
-    if (board) viewer.current?.setBoard(board, spine, backSpineWidth);
-  }, [board, spine, backSpineWidth]);
+    if (board) viewer.current?.setBoard(board, spine, backBand);
+  }, [board, spine, backBand]);
+
+  useEffect(() => {
+    viewer.current?.setEndReady(endReady);
+  }, [endReady]);
 
   useImperativeHandle(
     ref,

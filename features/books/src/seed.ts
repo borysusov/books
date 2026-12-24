@@ -13,7 +13,7 @@ import {
   type SiteJson,
 } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { backSpineWidth, mainColour, multiply, processImage, spineBand } from './images.ts';
+import { backSpine, mainColour, multiply, processImage, spineBand } from './images.ts';
 import { openStore } from './r2.ts';
 import type { Storage } from './storage.ts';
 
@@ -155,7 +155,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     const main = await mainColour(original);
     const band = await spineBand(original, main);
     const backFile = await fileBeside('back-cover');
-    const backBand = backFile && (await backSpineWidth(await readFile(join(dir, backFile)), main));
+    const backBand = backFile && (await backSpine(await readFile(join(dir, backFile)), main));
     const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
     const tone = tinted(main);
     const spine = band && { ...band, colour: tinted(band.colour) };
@@ -168,7 +168,8 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       updatedAt,
       tone,
       ...(spine && { spine }),
-      ...(backBand && { backSpineWidth: backBand }),
+      ...(backBand && { backSpineWidth: backBand.width }),
+      ...(backBand && backBand.side === 'left' && { backSpineSide: 'left' as const }),
     });
   }
 

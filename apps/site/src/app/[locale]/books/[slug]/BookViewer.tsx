@@ -4,7 +4,13 @@ import { EditableText, type SaveInput } from '@books/editor';
 import { localizeElement, type PageImage } from '@books/books';
 import { bookPlaces, openAt, type Box } from '@books/page-curl/frame';
 import type { ImageVariant } from '@books/page-curl/pick';
-import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
+import type {
+  BackBand,
+  PageCurl as PageCurlType,
+  PageCurlHandle,
+  PageSource,
+  VerticalDrag,
+} from '@books/page-curl/react';
 import {
   Button,
   ButtonGroup,
@@ -181,7 +187,7 @@ type Props = {
   /** Page images, Cover first, each as its web copies. */
   pages: PageSource[];
   /** The Back cover, its web copies and shape: the Book closes on it after the End card (#425). */
-  back?: { copies: ImageVariant[]; aspect: number; spineWidth?: number };
+  back?: { copies: ImageVariant[]; aspect: number; band?: BackBand };
   end: End;
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
@@ -374,7 +380,7 @@ export function EndCard({
     >
       <div className="end-page" style={pastedown && { backgroundImage: `url(${pastedown.blur})` }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- its web copies are made by the seed */}
-        {image && <img className="end-pastedown" {...image} alt="" draggable={false} />}
+        {image && <img className="end-pastedown" {...image} alt="" decoding="sync" draggable={false} />}
         <div className="end-cover" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>
@@ -505,11 +511,24 @@ export function BookViewer({
   // kind (rehearsal.ts), which the card's shadows are, and in the Opening that showed
   const [drawn, setDrawn] = useState(false);
   if (!drawn && (lying || atEnd)) setDrawn(true);
-  // its Pastedown: as late, but also under a reader who got to the End card first, over its blur (#424)
+  // its Pastedown (#424): shown only while nothing moves, or a card that turned blurred would be sharp in the middle of
+  // its Turn. The back Board, which carries the card, waits for it (`endReady`, #425)
   const { pastedown } = end;
+  const [settled, setSettled] = useState<Pastedown>();
   useEffect(() => {
-    if (lying && pastedown) void loadPastedown(pastedown);
+    if (!lying || !pastedown) return;
+    let still = true;
+    void loadPastedown(pastedown, () => still).then(() => still && setSettled(pastedown)); // also when it failed
+    return () => {
+      still = false;
+    };
   }, [lying, pastedown]);
+  // a reader who Turns on and on never lets the Book lie: loaded meanwhile, so that wait is short
+  const wellIn = ready && pagesShown > 2;
+  useEffect(() => {
+    if (wellIn && pastedown) void loadPastedown(pastedown, () => false);
+  }, [wellIn, pastedown]);
+  const endReady = drawn && settled === pastedown;
   // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too), and the
   // Book is large or not, with no zoom between, under a finger too (#426)
   const params = useMemo(() => (reduce ? { omega: 1000, jumpZoom: true } : undefined), [reduce]);
@@ -561,7 +580,7 @@ export function BookViewer({
           pages={pages}
           back={back?.copies}
           backAspect={backAspect}
-          backSpineWidth={back?.spineWidth}
+          backBand={back?.band}
           layout={spread ? 'spread' : 'single'}
           openAt={pagesShown}
           params={params}
@@ -575,6 +594,7 @@ export function BookViewer({
           board={endCardColours(end.tone)['--end-board']}
           spine={end.spine}
           style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
+          endReady={endReady}
           end={<EndCard hidden={!atEnd} drawn={drawn} {...end} />}
         />
       )}

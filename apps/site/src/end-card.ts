@@ -56,8 +56,11 @@ const sources = ({ copies }: Pastedown) => ({
   sizes: `${WIDE} 50vw, 100vw`,
 });
 
-/** Loads and decodes a Pastedown, then shows it on the Book's End cards; until then, or if it fails, they show its blur. */
-export async function loadPastedown(pastedown: Pastedown) {
+/**
+ * Loads and decodes a Pastedown, then shows it on the Book's End cards, unless `still` says a motion began meanwhile;
+ * until then, or if it fails, they show its blur.
+ */
+export async function loadPastedown(pastedown: Pastedown, still = () => true) {
   const { srcSet, sizes } = sources(pastedown);
   if (pastedownsIn.has(srcSet)) return;
   const img = new Image();
@@ -67,6 +70,7 @@ export async function loadPastedown(pastedown: Pastedown) {
   } catch {
     return;
   }
+  if (!still()) return;
   pastedownsIn.add(srcSet);
   updateCards();
 }
