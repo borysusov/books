@@ -33,6 +33,7 @@ import { TurnController, type Stage, type Turn, type VerticalDrag } from './gest
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, raster, type PageSource } from './textures';
 import { scrollsText } from './wheel';
+import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -401,13 +402,17 @@ export class Viewer {
   private opening = false;
   /** Its shader programs are ready (`prime`): until then it draws nothing (#384). */
   private primed = false;
+  /** How many times finer than at normal size the Book is drawn: more once a pinch zoom comes to rest (#440). */
+  private detail = 1;
+  private zoomTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(opts: ViewerOptions) {
     this.opts = opts;
     this.params = opts.params ?? { ...DEFAULTS };
     const c = opts.container;
     if (getComputedStyle(c).position === 'static') c.style.position = 'relative';
-    c.style.touchAction = 'none'; // horizontal drags Turn Pages, vertical drags go to the host
+    // horizontal drags Turn Pages, vertical drags go to the host; two fingers are the browser's, to zoom (#440)
+    c.style.touchAction = touchAction();
     c.style.userSelect = 'none';
     c.style.setProperty('-webkit-user-select', 'none');
     c.style.setProperty('-webkit-touch-callout', 'none');
@@ -457,6 +462,12 @@ export class Viewer {
     const relayout = () => this.layout();
     window.addEventListener('resize', relayout);
     this.off.push(() => window.removeEventListener('resize', relayout));
+    const zoom = () => {
+      c.style.touchAction = touchAction();
+      this.sharpen();
+    };
+    this.off.push(onZoom(zoom), () => clearTimeout(this.zoomTimer));
+    if (zoomed()) zoom();
   }
 
   // ---------- public API ----------
@@ -627,6 +638,43 @@ export class Viewer {
     return this.textures.get(page, ...this.textureSize(page));
   }
 
+  /**
+   * Draws the Book as fine as the zoom shows it, and as at first once back at normal size: not during the pinch or a
+   * Turn, as it makes a new drawing buffer and new textures (#440).
+   */
+  private sharpen(): void {
+    clearTimeout(this.zoomTimer);
+    this.zoomTimer = setTimeout(() => {
+      if (this.disposed) return;
+      if (this.opening || this.ctrl.animating) return this.sharpen();
+      const { w, h } = this.screen();
+      const dpr = Math.min(window.devicePixelRatio || 1, this.params.dprCap);
+      const scale = zoomed() ? window.visualViewport!.scale : 1;
+      const detail = detailAt(scale, w, h, dpr, this.renderer.capabilities.maxTextureSize);
+      // a little more or less zoom is not worth new textures
+      if (detail === this.detail || (detail > 1 && Math.abs(detail / this.detail - 1) < 0.1)) return;
+      this.detail = detail;
+      this.layout();
+      this.nearby();
+    }, 200);
+  }
+
+  /** The canvas in CSS px: the screen and a px over. Some browsers count a zoomed window's size smaller than it is. */
+  private screen(): { w: number; h: number } {
+    const page = zoomed() ? document.documentElement : undefined;
+    return {
+      w: Math.max(window.innerWidth, page?.clientWidth ?? 0) + 1,
+      h: Math.max(window.innerHeight, page?.clientHeight ?? 0) + 1,
+    };
+  }
+
+  /** The Pages the next Turn either way shows are made ahead; zoomed in, their textures are too large to keep several. */
+  private nearby(): void {
+    const at = this.imageAt(this.ctrl.index);
+    if (this.detail === 1) void this.ahead(at - 3, at + 3);
+    else this.textures.keep((i) => Math.abs(i - at) <= 1);
+  }
+
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
@@ -676,8 +724,7 @@ export class Viewer {
     const rect = this.opts.container.getBoundingClientRect();
     const left = Math.ceil(rect.left);
     const top = Math.ceil(rect.top);
-    const screenW = window.innerWidth + 1;
-    const screenH = window.innerHeight + 1;
+    const { w: screenW, h: screenH } = this.screen();
     Object.assign(this.canvas.style, {
       left: `${-left}px`,
       top: `${-top}px`,
@@ -689,7 +736,7 @@ export class Viewer {
     v.cssH = h;
     v.boxW = bw;
     v.boxH = bh;
-    v.dpr = Math.min(window.devicePixelRatio || 1, p.dprCap);
+    v.dpr = Math.min(window.devicePixelRatio || 1, p.dprCap) * this.detail;
     // only when they change: each call makes the canvas a new drawing buffer (~10 ms for a screen, #254)
     const size = this.renderer.getSize(new Vector2());
     if (this.renderer.getPixelRatio() !== v.dpr || size.x !== screenW || size.y !== screenH) {
@@ -736,7 +783,14 @@ export class Viewer {
     cam.setViewOffset(bw, bh, -left, -top, screenW, screenH); // sets the aspect and the projection
     this.opts.onLayout?.({ x: spread ? ox + pageCssW : ox, y: oy, w: pageCssW, h });
     this.draw();
-    void this.textures.upgrade(m.pageLong).then((changed) => changed && this.draw());
+    this.upgrade(m.pageLong);
+  }
+
+  /** Larger copies where the Book needs them; zoomed in, only of the Pages in sight. */
+  private upgrade(pageLong: number): void {
+    const at = this.imageAt(this.ctrl.index);
+    const which = this.detail === 1 ? undefined : (i: number) => Math.abs(i - at) <= 1;
+    void this.textures.upgrade(pageLong * this.detail, which).then((changed) => changed && this.draw());
   }
 
   private rebuildGeometry(): void {
@@ -963,8 +1017,8 @@ export class Viewer {
     this.lastIndex = i;
     this.opts.onPageChange?.(i);
     // the Pages the next Turn either way shows: a Turn that met them here would draw and upload them in its frames
-    const at = this.imageAt(i);
-    if (!this.opening) void this.ahead(at - 3, at + 3);
+    if (!this.opening) this.nearby();
+    if (this.detail > 1) this.upgrade(this.measure()?.pageLong ?? 0);
   }
 
   // ---------- input ----------
@@ -977,6 +1031,8 @@ export class Viewer {
     };
     on('pointerdown', (e) => {
       if (e.button !== 0) return;
+      // zoomed in, a finger moves the view; a second finger is a pinch (`second`)
+      if (e.pointerType === 'touch' && (zoomed() || !e.isPrimary)) return;
       // a press on a link, a button or editable text in the end slot is theirs: capturing it would retarget
       // the click to the container, and a tap would Turn back instead of placing the caret
       if ((e.target as Element).closest('a, button, [contenteditable]')) return;
@@ -989,6 +1045,15 @@ export class Viewer {
       this.ctrl.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.wake();
     });
+    // a second finger, wherever it lands, starts a pinch: the Page falls back, and the first finger's moves are no Turn
+    const second = (e: PointerEvent) => {
+      const held = this.ctrl.pointer;
+      if (!held || e.pointerType !== 'touch' || e.isPrimary || e.pointerId === held.id) return;
+      this.ctrl.cancel(held.id);
+      this.wake();
+    };
+    window.addEventListener('pointerdown', second);
+    this.off.push(() => window.removeEventListener('pointerdown', second));
     on('pointermove', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
       this.ctrl.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
@@ -1001,6 +1066,7 @@ export class Viewer {
       this.wake();
     });
     on('wheel', (e) => {
+      if (zoomed()) return; // it moves the view
       const k = e.deltaMode === 1 ? 16 : 1; // lines → px
       if (this.ctrl.wheel(e.deltaX * k, e.deltaY * k, e.timeStamp)) {
         e.preventDefault(); // no browser back/forward swipe

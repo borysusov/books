@@ -33,6 +33,7 @@ import { neighbour, wheelSwitch } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
 import { frameLoop } from './frame-loop';
 import { scrollsText, wheelGesture } from '@books/page-curl/wheel';
+import { onZoom, zoomed } from '@books/page-curl/zoom';
 
 /** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
 export type ScreenBook = {
@@ -188,10 +189,18 @@ export function BookScreen({
     run();
   };
 
+  // zoomed in, one finger or a wheel moves the view (globals.css `[data-zoomed]`, #440)
+  const screen = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const mark = () => void screen.current?.toggleAttribute('data-zoomed', zoomed());
+    mark();
+    return onZoom(mark);
+  }, []);
+
   // one wheel / trackpad gesture Switches one Book (docs/plan.md "Switch input")
   const wheel = useRef(wheelGesture());
   const onWheel = useEffectEvent((e: WheelEvent) => {
-    if (!forBook(e)) return;
+    if (!forBook(e) || zoomed()) return;
     if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && scrollsText(e.target)) return; // the End card's text scrolls (#439)
     // the browser must not pull the page (#391); a horizontal one off the Book stays its own (back and forward)
     if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
@@ -262,7 +271,7 @@ export function BookScreen({
   );
   return (
     <ScreenFade>
-      <main className="book-screen" data-edit={edit ? '' : undefined}>
+      <main ref={screen} className="book-screen" data-edit={edit ? '' : undefined}>
         {edit ? (
           <EditBar email={edit.email} signOut={edit.signOut} back={back}>
             {end}
