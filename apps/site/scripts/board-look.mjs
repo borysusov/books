@@ -81,10 +81,10 @@ export function png({ size, format, extra, rows }) {
 const percent = (share) => `${+(100 * share).toFixed(3)}%`;
 const ink = (tone) => `rgb(${tone > 0 ? '255 255 255' : '0 0 0'} / ${+Math.abs(tone).toFixed(3)})`;
 /** The Joint beside the spine: right of it, or left (`side` -1), where the light falls on its other wall. */
-const gradient = (side) =>
-  `linear-gradient(90deg, ${jointStops(side)
-    .map(([at, tone]) => `${ink(tone)} ${percent(at)}`)
-    .join(', ')})`;
+const gradient = (side) => {
+  const stops = jointStops(side).map(([at, tone]) => `${ink(tone)} ${percent(at)}`);
+  return `linear-gradient(\n    ${['90deg', ...stops].join(',\n    ')}\n  )`;
+};
 
 /** The stylesheet, with `image(i)` as the base64 of each of IMAGES' PNG. */
 export function css(image = (i) => png(IMAGES[i]).toString('base64')) {

@@ -6,8 +6,8 @@ import { WIDE } from '../opening/Opening';
 /** What the Shelf loads ahead of a Book: the Pages its Cover Turn shows (the Cover and first Page or Spread). */
 export type Preload = { aspect: number; pages: ImageVariant[][] };
 
-/** A tap never waits longer than this for its Opening to be ready, ms from the end of the rise. */
-export const HOLD = 1500;
+/** A tap never waits longer than this for its Opening to be ready, ms from the end of the rise: on a laptop that is ~1550. */
+export const HOLD = 1800;
 
 /** Resolves once the Shelf's rise is over: at once with none (reduced motion, or it ended before the Shelf hydrated). */
 export const riseOver = (ul: Element): Promise<unknown> =>
