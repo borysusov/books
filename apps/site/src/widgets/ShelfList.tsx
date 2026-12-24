@@ -4,8 +4,8 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, REDUCE } from '../opening/Opening';
 import { endRehearsal, popupOpen, popupsClosed, rehearse } from '../opening/rehearsal';
-import { playHeldTap } from './shelf-early';
-import { loadInOrder, openingPictures, riseOver, type Preload } from './shelf-order';
+import { holdEarlyTaps, playHeldTap } from './shelf-early';
+import { HOLD, loadInOrder, openingPictures, riseOver, type Preload } from './shelf-order';
 
 let risen = false; // the entrance runs once per page load
 
@@ -20,20 +20,28 @@ export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preloa
   const t = useTranslations('Home');
   const [rise, setRise] = useState(!risen);
   const ul = useRef<HTMLUListElement>(null);
-  const pictures = useEffectEvent(() => openingPictures(preload));
+  const books = useEffectEvent(() => preload);
   useEffect(() => {
     risen = true;
     const list = ul.current!;
     const up = riseOver(list);
     // dropped once the Covers are up, so a hidden-then-shown Shelf does not rise again
     void up.then(() => setRise(false));
-    // no early script (the Shelf came by a link, not a page load), or the Opening has been made ready before
-    const early = window.__shelf;
-    if (!early || early.live) {
-      void graphics().catch(() => {});
-      void pictures();
-      return;
-    }
+    // the Shelf came by a link, not a page load, or shows again: no rise and no rehearsal, but a tap waits all the same,
+    // for the next viewer's graphics and any picture not in yet (#425)
+    const again = !window.__shelf || !!window.__shelf.live;
+    holdEarlyTaps(list);
+    const early = window.__shelf!;
+    early.live = false;
+    // the Book under the pointer, touched or in focus loads next
+    let pointed: number | undefined;
+    const placeOf = (el: EventTarget | null) => {
+      const i = Array.from(list.children).findIndex((li) => li.contains(el as Node | null));
+      return i < 0 ? undefined : i;
+    };
+    const point = (e: Event) => (pointed = placeOf(e.target) ?? pointed);
+    const POINT = ['pointerover', 'pointerdown', 'focusin'] as const;
+    for (const type of POINT) list.addEventListener(type, point, { passive: true });
     // every Cover's picture is here: the closed Book needs no placeholder under it (globals.css)
     void Promise.all(Array.from(list.querySelectorAll('img'), (i) => i.decode())).then(
       () => (document.documentElement.dataset.covers = ''),
@@ -45,29 +53,42 @@ export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preloa
       endRehearsal(); // a tap let go at `HOLD` may come in the middle of it
       playHeldTap(list);
     };
-    const stop = loadInOrder(early, {
-      risen: up,
-      // one after the other: side by side, making the WebGL context stops the page until the rehearsal's programs are done
-      graphics: async () => {
-        if (matchMedia(REDUCE).matches) return graphics(); // nothing grows
-        void loadCurl().catch(() => {}); // its code meanwhile
-        // under a Book info or a menu, opened as the Covers rose, the rehearsal would show over it (#413): it waits, and
-        // the curl does not, so a Book opened right after it closes has that ready
-        const made = popupOpen() ? graphics() : undefined;
-        await made?.catch(() => {});
-        await popupsClosed();
-        if (!over) await rehearse(Array.from(list.querySelectorAll('picture')).slice(0, 3)).catch(() => {});
-        return made ?? graphics();
+    const stop = loadInOrder(
+      early,
+      {
+        risen: up,
+        // one after the other: side by side, making the WebGL context stops the page until the rehearsal's programs are done
+        graphics: async () => {
+          if (again || matchMedia(REDUCE).matches) return graphics(); // drawn before, or nothing grows
+          void loadCurl().catch(() => {}); // its code meanwhile
+          // under a Book info or a menu, opened as the Covers rose, the rehearsal would show over it (#413): it waits, and
+          // the curl does not, so a Book opened right after it closes has that ready
+          const made = popupOpen() ? graphics() : undefined;
+          await made?.catch(() => {});
+          await popupsClosed();
+          if (!over) await rehearse(Array.from(list.querySelectorAll('picture')).slice(0, 3)).catch(() => {});
+          return made ?? graphics();
+        },
+        books: books().length,
+        pictures: (i) => openingPictures(books()[i]!),
+        pointed: () => pointed,
+        held: () => Array.from(list.children).findIndex((li) => li.hasAttribute('data-held')),
+        play,
       },
-      pictures: () => pictures(),
-      held: () => Array.from(list.children).findIndex((li) => li.hasAttribute('data-held')),
-      play,
-    });
+      again ? 0 : HOLD,
+    );
     // reduced motion: no Opening to keep smooth, so a tap waits for hydration only
-    if (matchMedia(REDUCE).matches) play();
+    if (matchMedia(REDUCE).matches) {
+      play();
+      if (again) {
+        void graphics().catch(() => {});
+        for (const b of books()) void openingPictures(b);
+      }
+    }
     return () => {
       over = true;
       stop();
+      for (const type of POINT) list.removeEventListener(type, point);
       endRehearsal();
     };
   }, []);

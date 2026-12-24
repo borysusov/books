@@ -757,6 +757,14 @@ export class Viewer {
     return !this.disposed;
   }
 
+  /**
+   * The first textures are still being made (`setPages`): a frame drawn now would make them itself, on the main thread,
+   * ~100 ms in the middle of the Opening's zoom when the Pages are in at once (#425). Not in a Turn already asked for.
+   */
+  private get waitsForFirst(): boolean {
+    return this.opening && !this.moving;
+  }
+
   /** A Turn, or a closed Book growing. */
   private get moving(): boolean {
     return this.ctrl.animating || this.growing;
@@ -1117,7 +1125,7 @@ export class Viewer {
   }
 
   draw(): void {
-    if (!this.view.cssW || !this.primed) return;
+    if (!this.view.cssW || !this.primed || this.waitsForFirst) return;
     this.aim();
     const p = this.params;
     const turns = [...this.ctrl.turns].sort((a, b) => b.sheet - a.sheet);
@@ -1268,7 +1276,7 @@ export class Viewer {
 
   private emitPage(): void {
     const i = this.ctrl.index;
-    if (i === this.lastIndex || !this.textures.count) return; // the first report comes once the pages are in
+    if (i === this.lastIndex || !this.textures.count || this.waitsForFirst) return; // the first report comes once the pages are in
     this.lastIndex = i;
     this.opts.onPageChange?.(i);
     // the Pages the next Turn either way shows: a Turn that met them here would draw and upload them in its frames

@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./react": "./src/react/index.ts",
     "./pick": "./src/core/pick.ts",
+    "./pictures": "./src/core/pictures.ts",
     "./frame": "./src/core/frame.ts",
     "./look": "./src/core/look.ts",
     "./config": "./src/core/config.ts",

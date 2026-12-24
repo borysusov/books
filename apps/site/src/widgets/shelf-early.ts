@@ -4,6 +4,10 @@ export type ShelfEarly = {
   tap?: string;
   /** Called on each such tap, once the Shelf has hydrated (`loadInOrder`). */
   onTap?: () => void;
+  /** The timer that follows a held tap as a plain link, should the site's code never come. */
+  late?: ReturnType<typeof setTimeout>;
+  /** The Shelf's list whose taps are held. */
+  list?: Element;
   /** The Opening can play: the Shelf's links open Books themselves. */
   live?: boolean;
   /** The last press on ⓘ or the language menu before React had its button, played once it has (`useEarlyPress`, #431). */
@@ -71,11 +75,15 @@ export function holdRise(ul: Element | null): void {
  * Opening. The hydrated Shelf plays it once it can (`loadInOrder`, `playHeldTap`), or after 10 s without the site's
  * code, follows. A modified click (a new tab or window) stays the browser's. A press on ⓘ or the language menu, which
  * did nothing before React had the button, is kept too (#431), until the Visitor does anything else: only the last
- * press on the page counts. Self-contained, as it is sent as its own source: it reads nothing from its module.
+ * press on the page counts. The Shelf runs it again for a list the HTML did not have (it came by a link): the listeners
+ * are there once. Self-contained, as it is sent as its own source: it reads nothing from its module.
  */
 export function holdEarlyTaps(ul: Element | null): void {
   if (!ul) return;
   const state: ShelfEarly = (window.__shelf ??= {});
+  const here = !!state.list;
+  state.list = ul;
+  if (here) return;
   const ready = (state.ready ??= new WeakSet());
   const drop = () => (state.press = undefined);
   document.addEventListener('keydown', drop, true); // Enter's own click comes after it
@@ -85,6 +93,7 @@ export function holdEarlyTaps(ul: Element | null): void {
   document.addEventListener(
     'click',
     (e) => {
+      const ul = state.list!;
       drop();
       const button = e.target instanceof Element && e.target.closest('button[aria-haspopup]');
       if (button) {
@@ -110,7 +119,8 @@ export function holdEarlyTaps(ul: Element | null): void {
       for (const li of Array.from(ul.children)) li.toggleAttribute('data-held', li.contains(a));
       state.onTap?.();
       // the site's code never came (blocked, failed): the plain link after all, as before
-      setTimeout(() => !state.live && state.tap === href && href && location.assign(href), 10_000);
+      clearTimeout(state.late);
+      state.late = setTimeout(() => !state.live && state.tap === href && href && location.assign(href), 10_000);
     },
     true,
   );
@@ -120,6 +130,7 @@ export function holdEarlyTaps(ul: Element | null): void {
 export function playHeldTap(ul: HTMLElement): void {
   const state: ShelfEarly = (window.__shelf ??= {});
   state.live = true;
+  clearTimeout(state.late);
   const href = state.tap;
   state.tap = undefined;
   for (const li of Array.from(ul.children)) li.removeAttribute('data-held');
