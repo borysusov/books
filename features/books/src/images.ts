@@ -201,20 +201,38 @@ export async function spineBand(
   original: Buffer,
   main: string,
 ): Promise<{ colour: string; width: number } | undefined> {
-  const W = 200; // columns looked at: the width to 0.5%
-  const { data, info } = await sharp(original, { limitInputPixels: 50_000_000 })
-    .autoOrient()
-    .toColourspace('srgb')
-    .removeAlpha()
-    .resize({ width: W, height: 100, fit: 'fill' })
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const at = (x: number, y: number) => [0, 1, 2].map((c) => data[(y * info.width + x) * 3 + c]!);
-  const edge = Array.from({ length: info.height }, (_, y) => at(1, y)); // column 0 may be a resampled edge
+  const image = sharp(original, { limitInputPixels: 50_000_000 });
+  const { autoOrient } = await image.metadata();
+  /** The Cover as `w` columns of 100 rows: one column, and whether most of one is `near` a colour. */
+  const columns = async (w: number) => {
+    const H = 100;
+    const data = await image
+      .clone()
+      .autoOrient()
+      .toColourspace('srgb')
+      .removeAlpha()
+      .resize({ width: w, height: H, fit: 'fill' })
+      .raw()
+      .toBuffer();
+    const column = (x: number) => Array.from({ length: H }, (_, y) => [0, 1, 2].map((c) => data[(y * w + x) * 3 + c]!));
+    return { column, mostly: (x: number, near: (p: number[]) => boolean) => column(x).filter(near).length >= 0.6 * H };
+  };
+
+  // Wide columns find the band and its colour, past specks and the cloth's own grain.
+  const W = 200;
+  const wide = await columns(W);
+  const edge = wide.column(1); // column 0 may be a resampled edge
   const colour = [0, 1, 2].map((c) => edge.map((p) => p[c]!).sort((a, b) => a - b)[edge.length >> 1]!); // per channel median
   const near = (p: number[]) => Math.hypot(...p.map((v, c) => v - colour[c]!)) < 40;
   let x = 1;
-  while (x < W && edge.filter((_, y) => near(at(x, y))).length >= 0.6 * info.height) x++;
+  while (x < W && wide.mostly(x, near)) x++;
   if (x < 0.02 * W || x > 0.5 * W || near(rgb(main))) return undefined;
-  return { colour: hex(colour), width: x / W };
+
+  // Fine ones find where it ends, within a wide column of there: rounded to 0.5% of the Cover, the cloth drawn over it
+  // stopped up to 2.5 px short on a 500 px Cover (#423). Never more columns than the Cover has pixels: enlarging blurs the end.
+  const F = Math.min(2000, autoOrient.width);
+  const fine = await columns(F);
+  let end = Math.floor(((x - 1) / W) * F);
+  while (end < Math.min((x + 1) / W, 0.5) * F && fine.mostly(end, near)) end++;
+  return { colour: hex(colour), width: Math.min(end / F, 0.5) };
 }
