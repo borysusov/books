@@ -6,6 +6,10 @@ export type ShelfEarly = {
   onTap?: () => void;
   /** The Opening can play: the Shelf's links open Books themselves. */
   live?: boolean;
+  /** The last press on ⓘ or the language menu before React had its button, played once it has (`useEarlyPress`, #431). */
+  press?: { button: Element; at: number };
+  /** The buttons React has: they answer a press themselves. */
+  ready?: WeakSet<Element>;
 };
 
 declare global {
@@ -65,17 +69,30 @@ export function holdRise(ul: Element | null): void {
  * right after it (#384). A tap on a Book before its Opening can play smoothly is held, its Cover lifted (globals.css
  * `[data-held]`), not followed: before the Shelf has hydrated it is a plain link, which reloaded the page with no
  * Opening. The hydrated Shelf plays it once it can (`loadInOrder`, `playHeldTap`), or after 10 s without the site's
- * code, follows. A modified click (a new tab or window) stays the browser's. Self-contained, as it is sent as its own
- * source: it reads nothing from its module.
+ * code, follows. A modified click (a new tab or window) stays the browser's. A press on ⓘ or the language menu, which
+ * did nothing before React had the button, is kept too (#431), until the Visitor does anything else: only the last
+ * press on the page counts. Self-contained, as it is sent as its own source: it reads nothing from its module.
  */
 export function holdEarlyTaps(ul: Element | null): void {
   if (!ul) return;
   const state: ShelfEarly = (window.__shelf ??= {});
+  const ready = (state.ready ??= new WeakSet());
+  const drop = () => (state.press = undefined);
+  document.addEventListener('keydown', drop, true); // Enter's own click comes after it
+  document.addEventListener('scroll', drop, true);
   // a document listener for the page's life, not an effect's: it has to be in before React is, and once the Opening
   // can play (`live`) it does nothing
   document.addEventListener(
     'click',
     (e) => {
+      drop();
+      const button = e.target instanceof Element && e.target.closest('button[aria-haspopup]');
+      if (button) {
+        if (!ready.has(button)) state.press = { button, at: e.timeStamp };
+        state.tap = undefined;
+        for (const li of Array.from(ul.children)) li.removeAttribute('data-held');
+        return;
+      }
       if (state.live || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       // under a View Transition (`rehearse`) the page itself takes the click: the link is found by its place
       const under = (l: Element) => {
@@ -107,4 +124,21 @@ export function playHeldTap(ul: HTMLElement): void {
   state.tap = undefined;
   for (const li of Array.from(ul.children)) li.removeAttribute('data-held');
   if (href) ul.querySelector<HTMLAnchorElement>(`a[href="${CSS.escape(href)}"]`)?.click();
+}
+
+/** An early press on a button is played at most this long after it, ms: later, what it opens would surprise. */
+export const PRESS_KEPT = 5000;
+
+/** React has `button` now: a press on it from here on is its own, not kept (`holdEarlyTaps`). */
+export function buttonReady(button: HTMLElement): void {
+  window.__shelf?.ready?.add(button);
+}
+
+/** Plays the press on `button` kept by `holdEarlyTaps`, if there is one and it is not too old. */
+export function playEarlyPress(button: HTMLElement): void {
+  const early = window.__shelf;
+  const press = early?.press;
+  if (press?.button !== button) return;
+  early!.press = undefined;
+  if (performance.now() - press.at <= PRESS_KEPT) button.click();
 }
