@@ -2,8 +2,8 @@
 // published Books in BOOKS_STORE, and deploys it as an assets-only Cloudflare Worker with `cf deploy` (#381), which
 // reads cloudflare.config.ts. `--build-only` stops after the build (e2e serves it with
 // scripts/static-serve.mjs). Never run on CI: the real Books stay here.
-import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 import { booksStore } from './books-store.mjs';
 
@@ -26,6 +26,10 @@ export const HEADERS = ['/_next/static/*', '/books/*']
   .map((path) => `${path}\n  Cache-Control: public, max-age=31536000, immutable\n`)
   .join('');
 
+/** The list of a Release's own code files, which the next Release reads from the live site (`carry`, #453). */
+const FILES = 'release.json';
+const CODE = '_next/static';
+
 /** Exports the site from `store` into `out` with Next's release build, adds `/`, `_headers` and the public Web copies. */
 export function build(store, run, { env = process.env, out = OUT } = {}) {
   if (store === 'r2' || !existsSync(join(store, 'public/books')))
@@ -40,6 +44,35 @@ export function build(store, run, { env = process.env, out = OUT } = {}) {
   writeFileSync(join(out, '_headers'), HEADERS);
   // the paths the manifest names, `/books/<slug>/<hash>-<w>.<ext>`; the seed keeps only what the published Books use
   cpSync(join(store, 'public/books'), join(out, 'books'), { recursive: true });
+  const code = existsSync(join(out, CODE))
+    ? readdirSync(join(out, CODE), { recursive: true, withFileTypes: true })
+    : [];
+  const files = code.filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(out.length + 1));
+  writeFileSync(join(out, FILES), JSON.stringify(files.sort()));
+}
+
+/**
+ * Adds the live Release's own code files to `out`: a page opened before this Release still finds its code (#453). Only
+ * that one's, which its FILES lists, so older ones are dropped. A path outside CODE is never written. Returns how many.
+ */
+export async function carry({ out = OUT, from = SITE_URL, get = fetch } = {}) {
+  const list = await get(`${from}/${FILES}`);
+  if (list.status === 404) return 0; // a Release from before FILES
+  if (!list.ok) throw new Error(`${from}/${FILES} answered ${list.status}`);
+  const files = (await list.json()).filter((f) => f.startsWith(`${CODE}/`) && !f.split('/').includes('..'));
+  let carried = 0;
+  const left = files.filter((f) => !existsSync(join(out, f)));
+  const next = async () => {
+    for (let f = left.pop(); f; f = left.pop()) {
+      const file = await get(`${from}/${f}`);
+      if (!file.ok) throw new Error(`${from}/${f} answered ${file.status}`);
+      mkdirSync(dirname(join(out, f)), { recursive: true });
+      writeFileSync(join(out, f), Buffer.from(await file.arrayBuffer()));
+      carried++;
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, next));
+  return carried;
 }
 
 /** `cf auth whoami --json`'s answer: signed in only if it says so in JSON. */
@@ -77,5 +110,8 @@ if (import.meta.main) {
   // a Release never ships the pseudo-language, even if .env.local turns it on; e2e (`--build-only`) passes it on
   const env = buildOnly ? process.env : { ...process.env, NEXT_PUBLIC_PSEUDO_LOCALE: '' };
   build(resolve(SITE, booksStore()), execFileSync, { env });
-  if (!buildOnly && !upload(execFileSync)) process.exitCode = 1;
+  if (!buildOnly) {
+    console.log(`Code files kept from the live Release: ${await carry()}`);
+    if (!upload(execFileSync)) process.exitCode = 1;
+  }
 }
