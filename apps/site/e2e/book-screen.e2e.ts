@@ -7,11 +7,11 @@ import { E2E_CONTACT, E2E_GPU } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { contrast, hex } from '@books/books';
 import { DEFAULTS } from '@books/page-curl';
-import { BOARD } from '@books/page-curl/frame';
+import { BOARD, coverWidth } from '@books/page-curl/frame';
 import { crc32, deflateSync } from 'node:zlib';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { hydrated } from './hydrated';
-import { stepAt, steps, stored } from './stored';
+import { endStep, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in the real Books' shapes (`features/books/shapes.json`, #272):
 // each a Cover and its Preview, all Spreads; `steps` counts a Book's steps from its Preview length.
@@ -126,29 +126,37 @@ test('one Page on phones, a Spread on wide screens', async ({ page }) => {
   await expect(counter(page)).toHaveText(`${stepAt(1, two)}Spread 1 of ${steps(two)}`);
 });
 
-test('the Turn buttons count Pages and the End card, announce them and stop at the End card', async ({ page }) => {
+test('the Turn buttons count Pages, the End card and the Back cover, announce them and stop at the Back cover', async ({
+  page,
+}) => {
   await open(page, one);
   await expect(prev(page)).toBeDisabled();
   await expect(counter(page)).toHaveAttribute('aria-live', 'polite');
   await next(page).click();
-  const last = steps(one);
+  const [end, last] = [endStep(one), steps(one)];
   await expect(counter(page)).toHaveText(`${stepAt(2, one)}Spread 2 of ${last}`);
   // every Preview Spread, then the End card
-  for (let n = 3; n < last; n++) {
+  for (let n = 3; n < end; n++) {
     await next(page).click();
     await expect(counter(page)).toHaveText(`${stepAt(n, one)}Spread ${n} of ${last}`);
   }
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true');
   await next(page).click();
-  // the End card is the last step; screen readers hear its title instead of its number
-  await expect(counter(page)).toHaveText(`${stepAt(last, one)}${en.Book.endTitle}`);
+  // screen readers hear the End card's title instead of its number
+  await expect(counter(page)).toHaveText(`${stepAt(end, one)}${en.Book.endTitle}`);
+  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
+  await expect(page.locator('.end-card')).toContainText(en.Book.endBody);
+  // the Back cover is the last step (#425)
+  await next(page).click();
+  await expect(counter(page)).toHaveText(`${stepAt(last, one)}${en.Book.backCover}`);
   await expect(prev(page)).toBeEnabled();
   await expect(next(page)).toBeDisabled();
   await expect(next(page)).toBeFocused(); // still focusable, so keyboard users are not dropped out of the controls
-  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
-  await expect(page.locator('.end-card')).toContainText(en.Book.endBody);
+  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true');
   await prev(page).click();
-  await expect(counter(page)).toContainText(stepAt(last - 1, one));
+  await expect(counter(page)).toHaveText(`${stepAt(end, one)}${en.Book.endTitle}`);
+  await prev(page).click();
+  await expect(counter(page)).toContainText(stepAt(end - 1, one));
 });
 
 // #424: the End card's one button has two parts: writing an e-mail, and copying the address, as a `mailto:` link does
@@ -165,7 +173,7 @@ const contactOf = (page: Page) => {
 };
 const toEndCard = async (page: Page, path: string, viewport = sizes.desktop, view?: 'page') => {
   await open(page, path, viewport);
-  const turns = steps(path, view) - 1;
+  const turns = endStep(path, view) - 1;
   for (let i = 1; i <= turns; i++) await turn(page, i, turns);
 };
 const selected = (page: Page) => page.evaluate(() => getSelection()!.toString());
@@ -176,7 +184,7 @@ test('the End card offers an e-mail naming the Book, and both parts of its butto
   await open(page, one);
   const { mail, copy } = contactOf(page);
   await expect(mail).toHaveCount(0); // hidden under the Pages until the end
-  for (let n = 2; n <= steps(one); n++) await next(page).click();
+  for (let n = 2; n <= endStep(one); n++) await next(page).click();
   const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', 'Книга-заглушка'));
   await expect(mail).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
   await page.keyboard.press('Shift+Tab'); // from › to ‹
@@ -256,7 +264,7 @@ for (const [name, viewport, view] of [
     page,
   }) => {
     await toEndCard(page, two, viewport, view);
-    const last = steps(two, view);
+    const last = endStep(two, view);
     const title = await page.getByRole('heading', { level: 1 }).textContent();
     const { mail, copy } = contactOf(page);
     await mail.evaluate((a) => a.addEventListener('click', (e) => e.preventDefault())); // mailto: would leave the browser
@@ -319,7 +327,7 @@ for (const [name, path, viewport, view] of [
     page,
   }) => {
     await open(page, path, viewport);
-    const turns = steps(path, view) - 1;
+    const turns = endStep(path, view) - 1;
     await turn(page, 1, turns);
     await expect(page.locator('.end-card')).toHaveCSS('font-family', /PT Sans/); // in before the End card shows
     for (let i = 2; i <= turns; i++) await turn(page, i, turns);
@@ -435,7 +443,7 @@ test('an End card reached before its font keeps the site’s own; the font comes
     await route.continue();
   });
   await open(page, one);
-  const turns = steps(one) - 1;
+  const turns = endStep(one) - 1;
   for (let i = 1; i <= turns; i++) await turn(page, i, turns);
   release();
   const loaded = () => page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').length);
@@ -454,7 +462,7 @@ for (const [name, path, slug, viewport, size] of [
   test(`the Board shows round every Page and the End card, none at the spine, ${name}`, async ({ page }) => {
     await open(page, path, viewport);
     const board = endCardColours(toneOf(slug))['--end-board'];
-    const turns = steps(slug, size) - 1; // to the End card
+    const turns = endStep(slug, size) - 1; // to the End card
     for (let i = 0; i < turns; i++) {
       await turn(page, i + 1, turns);
       const p = await pageBox(page);
@@ -599,7 +607,7 @@ for (const dpr of [1, 1.25, 2]) {
       expect(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
       expect(e.seam, `${at}: ${JSON.stringify(e)}`).toBeLessThan(0.01);
     };
-    const turns = steps(two) - 1;
+    const turns = endStep(two) - 1;
     for (let i = 1; i <= turns; i++) {
       await turn(page, i, turns); // the Spreads, then the End card
       if (i === 1) {
@@ -668,7 +676,7 @@ for (const dpr of [1, 2]) {
       expect.soft(Math.abs(e.left - e.right), `${at}: ${JSON.stringify(e)}`).toBeLessThanOrEqual(1);
     };
     await boardRightOfCover('on a direct visit');
-    await turn(page, 1, steps(three) - 1);
+    await turn(page, 1, endStep(three) - 1);
     await spread('the first Spread');
     await prev(page).click();
     await expect(counter(page)).toContainText('1 /');
@@ -798,17 +806,19 @@ for (const [kind, title, viewport] of [
   });
 }
 
-test('turning onto the last Sheet disables › and shows the End card before it lands; turning back re-enables ›', async ({
+test('turning onto the End card shows it before the Sheet lands; closing the Book disables ›, turning back re-enables it', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
-  const last = steps(one) - 1; // the last Spread
+  const last = endStep(one) - 1; // the last Spread
   for (let n = 2; n <= last; n++) await next(page).click();
   await expect(counter(page)).toContainText(stepAt(last, one));
   await next(page).click();
-  await expect(next(page)).toBeDisabled(beforeLanding);
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', beforeLanding);
+  await next(page).click();
+  await expect(next(page)).toBeDisabled(beforeLanding);
+  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true', beforeLanding);
   await prev(page).click();
   await expect(next(page)).toBeEnabled(beforeLanding);
 });
@@ -901,11 +911,11 @@ test('the language switcher changes only the text: the Book, its canvas and its 
   await expect(counter(page)).toContainText(stepAt(2, one));
   expect(await kept()).toEqual([true, true]);
   const nextPl = page.getByRole('button', { name: pl.Book.next });
-  for (let n = 3; n <= steps(one); n++) await nextPl.click();
+  for (let n = 3; n <= endStep(one); n++) await nextPl.click();
   await expect(page.locator('.end-card:visible h2')).toHaveText(pl.Book.endTitle);
   await switchTo('en');
   await expect(page.locator('.end-card:visible h2')).toHaveText(en.Book.endTitle);
-  await expect(counter(page)).toHaveText(`${stepAt(steps(one), one)}${en.Book.endTitle}`);
+  await expect(counter(page)).toHaveText(`${stepAt(endStep(one), one)}${en.Book.endTitle}`);
   expect(await kept()).toEqual([true, true]);
 });
 
@@ -1050,7 +1060,7 @@ for (const size of ['phone', 'desktop'] as const) {
     const context = await browser.newContext({ viewport: sizes[size], deviceScaleFactor: 2, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await open(page, three, sizes[size]);
-    await turn(page, 1, steps(three, size === 'phone' ? 'page' : 'spread') - 1);
+    await turn(page, 1, endStep(three, size === 'phone' ? 'page' : 'spread') - 1);
     const p = await pageBox(page);
     const left = size === 'phone' ? p.x : p.x - p.width;
     const edge = (x: number) => ({ x: x - 16, y: p.y + p.height / 2 - 24, width: 32, height: 48 });
@@ -1083,7 +1093,7 @@ for (const size of ['phone', 'desktop'] as const) {
     await page.screenshot({ path: `screenshots/frame-shelf-${size}.png` });
     const book = size === 'phone' ? one : two;
     await open(page, book, sizes[size]);
-    const turns = steps(book, size === 'phone' ? 'page' : 'spread') - 1; // to the End card
+    const turns = endStep(book, size === 'phone' ? 'page' : 'spread') - 1; // to the End card
     let done = 0;
     for (const [at, n] of Object.entries({ cover: 0, page: 1, 'page-2': 2, end: turns })) {
       while (done < n) await turn(page, ++done, turns);
@@ -1129,7 +1139,7 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   page,
 }) => {
   await open(page, two); // the Cover and an even number of Pages: the last Sheet has a front only
-  const lastSpread = steps(two) - 1;
+  const lastSpread = endStep(two) - 1;
   for (let n = 2; n <= lastSpread; n++) await next(page).click();
   await expect(counter(page)).toContainText(stepAt(lastSpread, two));
   const right = await pageBox(page);
@@ -1241,3 +1251,155 @@ test('a drag on the back of the Cover closes the Book: nothing on the left', asy
   expect(meanDiff(await grid(page, left), closed)).toBeLessThan(0.005); // and stays so once the Sheet lands
   await page.screenshot({ path: 'screenshots/cover-closed-by-drag-desktop.png' });
 });
+
+// #425: after the End card the Book closes on its real Back cover, printed on the back of the board the End card is on
+/** Where the closed Back cover lies, from the open Book's right Page: left of the spine, or on a phone where the closed Cover did. */
+const backBox = async (page: Page, path: string, view: 'spread' | 'page') => {
+  const p = await pageBox(page);
+  const board = Math.floor(BOARD * p.width);
+  const { w, h } = stored(path).backCover!;
+  const width = coverWidth(p.height, board, w / h, p.width);
+  const spine = view === 'spread' ? p.x : page.viewportSize()!.width - p.x;
+  return { x: spine - width, y: p.y - board, width, height: p.height + 2 * board };
+};
+/** The Back cover's stored picture on `grid`'s n×n grid, filling a box of `box`'s shape. */
+const storedBack = (page: Page, path: string, box: { width: number; height: number }, n = 24) =>
+  page.evaluate(
+    async ([url, aspect, n]) => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const [w, h] = [
+        Math.min(img.naturalWidth, img.naturalHeight * aspect),
+        Math.min(img.naturalHeight, img.naturalWidth / aspect),
+      ];
+      const [x, y] = [(img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2];
+      const c = new OffscreenCanvas(n, n).getContext('2d')!;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(img, x + w * 0.05, y + h * 0.05, w * 0.9, h * 0.9, 0, 0, n, n);
+      const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return Array.from(c.getImageData(0, 0, n, n).data, lin).filter((_, i) => i % 4 !== 3);
+    },
+    [stored(path).backCover!.variants.toSorted((a, b) => b.w - a.w)[0]!.webp, box.width / box.height, n] as const,
+  );
+
+for (const [name, path, viewport, view] of [
+  ['a portrait Book on a desktop', two, sizes.desktop, 'spread'],
+  ['a landscape Book on a desktop', three, sizes.desktop, 'spread'],
+  ['a portrait Book on a phone', one, sizes.phone, 'page'],
+  ['a landscape Book on a phone', three, sizes.phone, 'page'],
+] as const) {
+  test(`the closed Book shows its Back cover whole and unmirrored, and nothing beside it, as its still image does: ${name} (#425)`, async ({
+    page,
+  }) => {
+    await open(page, path, viewport);
+    const box = await backBox(page, path, view);
+    const right = await pageBox(page);
+    const beside = { ...right, x: right.x - right.width };
+    const empty = view === 'spread' ? await grid(page, beside) : []; // left of the closed Cover
+    const turns = endStep(path, view) - 1;
+    for (let i = 1; i <= turns; i++) await turn(page, i, turns);
+    await next(page).dispatchEvent('click');
+    await expect(counter(page)).toContainText(stepAt(turns + 2, path, view));
+    const picture = await storedBack(page, path, box);
+    await expect.poll(async () => meanDiff(await grid(page, box), picture)).toBeLessThan(0.03);
+    // the spine is on the right: the picture mirrored is another one
+    expect(meanDiff(await grid(page, box), mirror(picture))).toBeGreaterThan(0.03);
+    if (view === 'spread') expect(meanDiff(await grid(page, right), empty)).toBeLessThan(0.005);
+    if (!process.env.CI)
+      await page.screenshot({
+        path: `screenshots/back-cover-${path.split('/').at(-1)}-${view === 'spread' ? 'desktop' : 'phone'}.png`,
+      });
+    // the cube's face and the still image under the curl are one drawing
+    const live = await grid(page, box);
+    await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
+    await frames(page);
+    expect(meanDiff(await grid(page, box), live)).toBeLessThan(0.02);
+  });
+
+  test(`buttons, keys, a tap, a drag and a swipe close the Book and open it again: ${name} (#425)`, async ({
+    page,
+  }) => {
+    await open(page, path, viewport);
+    const box = await backBox(page, path, view);
+    const p = await pageBox(page);
+    const end = endStep(path, view);
+    for (let i = 1; i < end; i++) await turn(page, i, end - 1);
+    const at = (n: number) => expect(counter(page)).toContainText(stepAt(n, path, view));
+    const y = p.y + p.height * 0.06; // on the End card's art, clear of its button
+    /** A press at `from` to `to`; `held`: let go at rest, a drag, not a flick. */
+    const pull = async (from: number, to: number, held: boolean) => {
+      await page.mouse.move(from, y);
+      await page.mouse.down();
+      await page.mouse.move(to, y, { steps: 3 });
+      if (held) {
+        await page.waitForTimeout(300);
+        await page.mouse.move(to, y);
+      }
+      await page.mouse.up();
+    };
+    const [outer, spine] = [p.x + p.width * 0.95, p.x];
+    const [backOuter, backSpine] = [box.x + box.width * 0.05, box.x + box.width];
+    const ways: Record<string, [close: () => Promise<unknown>, open: () => Promise<unknown>]> = {
+      buttons: [() => next(page).dispatchEvent('click'), () => prev(page).dispatchEvent('click')],
+      keys: [() => page.keyboard.press('ArrowRight'), () => page.keyboard.press('ArrowLeft')],
+      tap: [() => page.mouse.click(outer, y), () => page.mouse.click(backOuter, y)],
+      drag: [
+        () => pull(outer, view === 'spread' ? spine - p.width * 0.6 : p.x + p.width * 0.05, true),
+        () => pull(backOuter, view === 'spread' ? backSpine + p.width * 0.6 : backSpine - box.width * 0.05, true),
+      ],
+      swipe: [
+        () => pull(outer, outer - p.width * 0.35, false),
+        () => pull(backOuter, backOuter + p.width * 0.35, false),
+      ],
+    };
+    for (const [way, [close, reopen]] of Object.entries(ways))
+      await test.step(way, async () => {
+        await at(end);
+        await close();
+        await at(end + 1);
+        await frames(page);
+        await reopen();
+        await at(end);
+        await frames(page);
+      });
+  });
+}
+
+test("the End card's button works on the open Book, and no key or press reaches it once the Book is closed (#425)", async ({
+  page,
+}) => {
+  await toEndCard(page, two);
+  const { mail, copy } = contactOf(page);
+  const button = (await copy.boundingBox())!;
+  await copy.click({ trial: true });
+  await next(page).click();
+  await expect(counter(page)).toContainText(stepAt(endStep(two) + 1, two));
+  await expect(mail).toHaveCount(0);
+  await expect(copy).toHaveCount(0);
+  await prev(page).focus();
+  await page.keyboard.press('Shift+Tab'); // from ‹, which comes right after the End card's button
+  expect(await page.evaluate(() => !!document.activeElement!.closest('.end-card'))).toBe(false);
+  const under = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.end-card'), [
+    button.x + button.width / 2,
+    button.y + button.height / 2,
+  ] as const);
+  expect(under).toBe(false);
+  await prev(page).click();
+  await copy.click({ trial: true }); // open again, it works again
+  await expect(mail).toBeVisible();
+});
+
+for (const [locale, { Book: texts }] of Object.entries({ ru, be, pl, en }))
+  test(`${locale}: the counter counts the Back cover, and screen readers hear its name (#425)`, async ({ page }) => {
+    await open(page, two.replace('/en/', `/${locale}/`));
+    for (let n = 2; n <= steps(two); n++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(counter(page)).toContainText(stepAt(n, two));
+    }
+    await expect(counter(page)).toHaveText(`${stepAt(steps(two), two)}${texts.backCover}`);
+    await expect(page.getByRole('button', { name: texts.next })).toBeDisabled();
+    await page.keyboard.press('ArrowRight'); // nothing comes after it
+    await frames(page);
+    await expect(counter(page)).toContainText(stepAt(steps(two), two));
+  });

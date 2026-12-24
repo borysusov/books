@@ -79,7 +79,15 @@ const bledSpread: PdfPage = {
   ],
 };
 const single = (w: number, rgb: RGB): PdfPage => ({ w, h: TH, rects: [{ x: 0, y: 0, w, h: TH, rgb }] });
-const back = single(TW, GREY);
+// The Back cover, a little larger than the trim as the Cover is: grey, its spine band on the right.
+const back: PdfPage = {
+  w: CW,
+  h: CH,
+  rects: [
+    { x: 0, y: 0, w: CW, h: CH, rgb: GREY },
+    { x: CW - EDGE, y: 0, w: EDGE, h: CH, rgb: BAND },
+  ],
+};
 const PREVIEW = 5; // the default Preview: the Cover and the first 5 Spreads, 11 Pages
 
 async function pixel(file: string, x: number, y: number): Promise<number[]> {
@@ -119,7 +127,7 @@ describe('import: Print PDF → Book folder → store', () => {
     await mkdir(join(bookDir, 'pages'), { recursive: true });
     await writeFile(join(bookDir, 'pages', '999.png'), 'stale');
 
-    // 7 Spreads: the 6th, the 7th's left half and the Back cover are past the Preview and never rendered.
+    // 7 Spreads: the 6th and the 7th's left half are past the Preview and never rendered.
     const spreads = [
       stripedSpread(YELLOW, GREEN),
       bledSpread,
@@ -158,6 +166,21 @@ describe('import: Print PDF → Book folder → store', () => {
     near(await pixel(file, PX.w - 61, PX.h / 2), YELLOW);
     near(await pixel(file, PX.w - 1, PX.h - 1), CYAN);
     expect((await readdir(bookDir)).filter((f) => f.startsWith('pastedown'))).toEqual(['pastedown.png']);
+  });
+
+  it('renders the last PDF page as the Back cover, whole, its spine on the right (#425)', async () => {
+    const file = join(bookDir, 'back-cover.png');
+    const m = await sharp(file).metadata();
+    expect([m.format, m.width, m.height]).toEqual(['png', CPX.w, CPX.h]);
+    near(await pixel(file, 0, 0), GREY);
+    near(await pixel(file, CPX.w - 1, CPX.h - 1), BAND);
+    expect((await readdir(bookDir)).sort()).toEqual([
+      'back-cover.png',
+      'book.json',
+      'pages',
+      'pastedown.png',
+      'print.pdf',
+    ]);
   });
 
   it('keeps the whole Cover page, its edge marks included', async () => {

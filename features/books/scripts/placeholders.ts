@@ -1,7 +1,7 @@
 // Usage: node scripts/placeholders.ts <originals-dir>
-// Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/` + `pastedown.svg`), and `site.json`, in
-// the shapes of the real Books from `shapes.json` (scripts/shapes.ts, #272): Preview length, Page and Cover size, empty
-// text fields, Paper tint. Each Page (placeholder-00 is the Cover) and the Pastedown is an SVG drawn in its Book's own
+// Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/` + `pastedown.svg` + `back-cover.svg`), and `site.json`, in
+// the shapes of the real Books from `shapes.json` (scripts/shapes.ts, #272): Preview length, Page, Cover and Back cover size, empty
+// text fields, Paper tint. Each Page (placeholder-00 is the Cover), the Pastedown and the Back cover is an SVG drawn in its Book's own
 // shape, so nothing is stretched (#331). Placeholders only: real Books never go in this repo.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ type Shape = {
   pages: number;
   cover: [number, number];
   page: [number, number];
+  backCover: [number, number];
   /** The Site languages that have the text. */
   titleTranslation: Locale[];
   description: Locale[];
@@ -48,7 +49,7 @@ const shapes: Shape[] = JSON.parse(await readFile(new URL('../shapes.json', impo
 // One placeholder per shape, in Shelf order: the real Books are final (#272).
 // `cover`: the Cover's colours, so each Book gets its own tone (#73): a dark, a mid and a light one, each with ink, grid
 // and ring that read on it (#331); `spine`: a band along the Cover's spine, 14% of its width, which the Board takes at
-// the spine (#208); the light one has none.
+// the spine (#208), and along the Back cover's, on its right; the light one has none.
 const BOOKS: { slug: string; language: string; title: string; cover: PlaceholderCover; spine?: string }[] = [
   {
     slug: 'placeholder-one',
@@ -129,6 +130,13 @@ for (const [i, book] of BOOKS.entries()) {
   }
   const [width, height] = shape.page.map((v) => Math.round(fit * v)) as [number, number];
   await writeFile(join(dir, 'pastedown.svg'), pastedown(width, height, cover));
+  // the Back cover, in the Cover's colours, its spine on the right (#425)
+  const [backW, backH] = shape.backCover.map((v) => Math.round(fit * v)) as [number, number];
+  const back = placeholderPage(0, { width: backW, height: backH, cover, label: 'BACK' });
+  await writeFile(
+    join(dir, 'back-cover.svg'),
+    spine ? back.replace('</svg>', `<rect x="86%" width="14%" height="100%" fill="${spine}"/>\n</svg>`) : back,
+  );
 }
 // a placeholder logo, ~3.6 times as wide as tall like the real one: shapes, no letters, as the site title is its text alternative
 const LOGO =

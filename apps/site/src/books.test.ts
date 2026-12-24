@@ -28,13 +28,14 @@ const book: Book = {
   cover: image('c0'),
   pages: [image('a1'), image('a2')],
   pastedown: image('d1'),
+  backCover: image('e1'),
   previewCount: 2,
   shelfOrder: 0,
   updatedAt: '2026-12-01T00:00:00.000Z',
 };
 const manifest: Manifest = { version: 1, siteTitle: { en: 'Placeholder site' }, books: [book] };
 const urls = (b: Book) =>
-  [b.cover, ...b.pages, b.pastedown!]
+  [b.cover, ...b.pages, b.pastedown!, b.backCover!]
     .flatMap((p) => [...p.variants, ...(p.thumbs ?? [])])
     .flatMap((v) => [v.avif, v.webp]);
 
@@ -59,7 +60,7 @@ describe('the Draft in Edit mode', () => {
     return (await import('./books')).getDraft();
   };
 
-  it('prefixes every Cover, Page and Pastedown variant URL on its Shelf with PUBLIC_FILES_URL, as on the public Shelf', async () => {
+  it('prefixes every Cover, Page, Pastedown and Back cover variant URL on its Shelf with PUBLIC_FILES_URL, as on the public Shelf', async () => {
     const { shelf, differs } = await getDraft('https://files.example.com');
     expect(differs).toBe(true);
     expect(shelf.flatMap(urls)).toEqual(urls(book).map((u) => `https://files.example.com${u}`));

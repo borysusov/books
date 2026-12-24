@@ -5,28 +5,30 @@ import { DEFAULTS, type Params } from '../core/config';
 import { openAt as openFrame, pagesShown } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
 import type { PageSource } from '../core/textures';
-import { Viewer, type Rect } from '../core/viewer';
+import { Viewer, type EndPose, type Rect } from '../core/viewer';
 
 export type PageCurlHandle = {
   next(): void;
   prev(): void;
-  /** Jump without animation to a number of Pages shown: 0 = the Cover, the page count = the End card. */
+  /** Jump without animation to a number of Pages shown: 0 = the Cover, the page count = the End card, one more = the Back cover. */
   goTo(shown: number): void;
 };
 
 export type PageCurlProps = {
   /** Page images in order, Cover first: a URL, or the web copies (smallest first) to pick from for the device. */
   pages: PageSource[];
+  /** The Back cover's image: with one, the Book closes on it after the End card (#425). */
+  back?: PageSource;
   layout?: Params['layout'];
   /**
-   * The Pages shown to open at: 0 = the Cover, the page count = the End card. When it changes to a position other than
+   * The Pages shown to open at: 0 = the Cover, the page count = the End card, one more = the Back cover. When it changes to a position other than
    * the one last reported, the curl jumps there in place, with no animation; the pages, the layout or the params
    * changing (they reset the viewer) open it here again.
    */
   openAt?: number;
   /** Overrides of the tuned defaults. Pass a stable object (memoise it) to avoid re-applying. */
   params?: Partial<Params>;
-  /** The Pages shown, counted when a Turn is committed (not when it lands): 0 = the Cover, the page count = the End card. */
+  /** The Pages shown, counted when a Turn is committed (not when it lands): 0 = the Cover, the page count = the End card, one more = the Back cover. */
   onPageChange?(shown: number): void;
   /** A Sheet is in flight, or all lie flat again (`ViewerOptions.onTurning`). */
   onTurning?(turning: boolean): void;
@@ -36,11 +38,13 @@ export type PageCurlProps = {
   aspect?: number;
   /** The Cover's width / height, the original image's: the Cover keeps its own shape (`coverWidth`), as the host's. */
   coverAspect?: number;
+  /** The Back cover's, by the same rule. */
+  backAspect?: number;
   /** The Board's colour (the hard cover round the Pages), a CSS colour. */
   board?: string;
   /** The band along the Cover's spine, which the Board takes at the spine (`Viewer.setBoard`). */
   spine?: { colour: string; width: number };
-  /** Shown under the last Sheet once everything is turned (the End card); placed once the first Page is drawn. */
+  /** Shown after the last Page (the End card), on the inside of the back Board where there is one; placed once the first Page is drawn. */
   end?: ReactNode;
   className?: string;
   style?: CSSProperties;
@@ -54,6 +58,7 @@ export type PageCurlProps = {
  */
 export function PageCurl({
   pages,
+  back,
   layout = 'single',
   openAt = 0,
   params,
@@ -62,6 +67,7 @@ export function PageCurl({
   onVerticalDrag,
   aspect,
   coverAspect,
+  backAspect,
   board,
   spine,
   end,
@@ -75,8 +81,16 @@ export function PageCurl({
   const onVertical = useRef(onVerticalDrag);
   const onTurn = useRef(onTurning);
   const start = useRef(openAt);
-  // what the Sheets ↔ Pages conversion needs: the page count, and whether a Sheet shows two Pages
-  const book = useRef({ count: pages.length, spread: layout === 'spread' });
+  // what the Sheets ↔ Pages conversion needs: the page count, whether a Sheet shows two Pages, and a back Board
+  const book = useRef({ count: pages.length, spread: layout === 'spread', back: !!back });
+  // how the end card lies, put on its element with no render: it changes on every frame of the back Board's Turn
+  const endBox = useRef<HTMLDivElement>(null);
+  const endPose = useRef<EndPose>({ transform: '', hidden: false });
+  const moveEnd = () => {
+    if (!endBox.current) return;
+    const { transform, hidden } = endPose.current;
+    Object.assign(endBox.current.style, { transform, visibility: hidden ? 'hidden' : '' });
+  };
   // the Pages shown the viewer last reported; null before its first report
   const reported = useRef<number | null>(null);
   const hasVertical = !!onVerticalDrag;
@@ -90,17 +104,21 @@ export function PageCurl({
     onVertical.current = onVerticalDrag;
     onTurn.current = onTurning;
     start.current = openAt;
-    book.current = { count: pages.length, spread: layout === 'spread' };
-  }, [onPageChange, onVerticalDrag, onTurning, openAt, pages.length, layout]);
+    book.current = { count: pages.length, spread: layout === 'spread', back: !!back };
+  }, [onPageChange, onVerticalDrag, onTurning, openAt, pages.length, back, layout]);
 
   /** The Sheets turned at a number of Pages shown. */
-  const sheets = (shown: number) => openFrame(shown, book.current.count, book.current.spread).turned;
+  const sheets = (shown: number) => openFrame(shown, book.current.count, book.current.spread, book.current.back).turned;
 
   useEffect(() => {
     const v = new Viewer({
       container: box.current!,
       params: { ...DEFAULTS },
       onLayout: setEndRect,
+      onEndMove: (pose) => {
+        endPose.current = pose;
+        moveEnd();
+      },
       onTurning: (on) => onTurn.current?.(on),
       onPageChange: (i) => {
         if (viewer.current !== v) return; // disposed while its pages loaded: a newer one reports
@@ -127,8 +145,8 @@ export function PageCurl({
 
   // before the first layout, which builds the Sheets' geometry to the Page's shape: not twice on a mount (#254)
   useEffect(() => {
-    viewer.current?.setAspect(aspect, coverAspect);
-  }, [aspect, coverAspect]);
+    viewer.current?.setAspect(aspect, coverAspect, backAspect);
+  }, [aspect, coverAspect, backAspect]);
 
   useEffect(() => {
     const v = viewer.current;
@@ -140,8 +158,8 @@ export function PageCurl({
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
-    void v.setPages(pages, sheets(start.current));
-  }, [pages, aspect, coverAspect]);
+    void v.setPages(pages, sheets(start.current), back);
+  }, [pages, back, aspect, coverAspect, backAspect]);
 
   // a new "open at": jump there in place, no remount and no animation, unless it is where the curl already stands
   // (the host passing back what it was told, perhaps mid-Turn); while the Pages load, they open there (#327)
@@ -171,9 +189,14 @@ export function PageCurl({
     <div ref={box} className={className} style={{ position: 'relative', width: '100%', height: '100%', ...style }}>
       {end && endRect && drawn && (
         <div
+          ref={(el) => {
+            endBox.current = el;
+            moveEnd(); // the Book may have opened closed on its Back cover
+          }}
           style={{
             position: 'absolute',
             zIndex: 0,
+            transformOrigin: '0 0',
             left: endRect.x,
             top: endRect.y,
             width: endRect.w,

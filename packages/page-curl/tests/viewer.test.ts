@@ -324,3 +324,61 @@ describe('Viewer.setPages: overlapping loads (#354)', () => {
     done();
   });
 });
+
+describe('Viewer: a Book with a Back cover (#425)', () => {
+  const open = async (index: number, opts: Partial<ConstructorParameters<typeof Viewer>[0]> = {}) => {
+    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => setTimeout(() => f(performance.now()), 0));
+    const v = new Viewer({ container: container(), ...opts });
+    v.setAspect(0.75, 0.75, 0.8);
+    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
+      v.textures.urls = pages.map(String);
+    });
+    const prepare = vi.spyOn(v.textures, 'prepare').mockResolvedValue();
+    const get = vi.spyOn(v.textures, 'get').mockReturnValue(null);
+    await v.setPages(['p0', 'p1', 'p2', 'p3'], index, 'back');
+    return { v, prepare, get };
+  };
+  const close = (v: InstanceType<typeof Viewer>) => {
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    v.dispose();
+  };
+
+  it('has one more step than its Pages, and closes on the Back cover, which fills its Board', async () => {
+    const onPageChange = vi.fn();
+    const { v, get } = await open(4, { onPageChange });
+    expect(v.sheetCount).toBe(5); // four Pages, one at a time, and the back Board
+    v.goTo(5);
+    expect(onPageChange).toHaveBeenLastCalledWith(5);
+    const [, w, h, fill] = get.mock.calls.findLast(([i]) => i === 4)!;
+    expect(fill).toBe(true);
+    expect(w / h).toBeCloseTo(0.8, 1);
+    close(v);
+  });
+
+  it('makes the Back cover ready before the Turn that shows it, not at the Cover', async () => {
+    const near = await open(4);
+    expect(near.prepare.mock.calls.map(([i]) => i)).toContain(4);
+    close(near.v);
+    const far = await open(0);
+    expect(far.prepare.mock.calls.map(([i]) => i)).not.toContain(4);
+    close(far.v);
+  });
+
+  it('tells the host how the End card lies: flat, turning with the Board, then hidden under it', async () => {
+    const onEndMove = vi.fn();
+    const { v } = await open(4, { onEndMove });
+    expect(onEndMove).not.toHaveBeenCalled(); // flat, as it began
+    v.next();
+    await vi.waitFor(() => expect(v['ctrl'].turns).toHaveLength(0), { timeout: 5000 });
+    const poses = onEndMove.mock.calls.map(([p]) => p as { transform: string; hidden: boolean });
+    const turned = poses
+      .filter((p) => p.transform)
+      .map((p) => Number(/rotateY\((-?[\d.e-]+)rad\)/.exec(p.transform)![1]));
+    expect(turned.length).toBeGreaterThan(3);
+    expect(turned).toEqual([...turned].sort((a, b) => b - a)); // 0 to -π, towards the reader
+    expect(poses.at(-1)).toEqual({ transform: '', hidden: true });
+    v.goTo(4);
+    expect(onEndMove).toHaveBeenLastCalledWith({ transform: '', hidden: false });
+    close(v);
+  });
+});

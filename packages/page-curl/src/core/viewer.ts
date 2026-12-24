@@ -1,27 +1,35 @@
 // The page-turn viewer: three.js renderer, meshes, layout, on-demand loop and pointer input.
 // Framework-free; the React wrapper is a thin host around it.
 import {
+  AddEquation,
   Color,
+  CustomBlending,
   DoubleSide,
   Mesh,
+  NormalBlending,
   NoToneMapping,
+  OneFactor,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
   ShaderMaterial,
+  SrcAlphaFactor,
   Vector2,
   Vector3,
   WebGLRenderer,
+  ZeroFactor,
   type Texture,
 } from 'three';
 import { DEFAULTS, type Params } from './config';
-import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage } from './frame';
+import { COVER_CORNERS, COVER_SPINE, coverWidth, fitPage, spineAt } from './frame';
 import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, raster, type PageSource } from './textures';
 
 export type Rect = { x: number; y: number; w: number; h: number };
+
+export type EndPose = { transform: string; hidden: boolean };
 
 export type ViewerOptions = {
   /** The viewer fills this element; its size is the host's job. */
@@ -30,6 +38,11 @@ export type ViewerOptions = {
   params?: Params;
   /** Rect of the (right-hand) Page inside the container, in CSS px, for an end card under it. */
   onLayout?(page: Rect): void;
+  /**
+   * How the end card lies: on the back Board, it Turns with it (#425). `transform`: the CSS transform, about its left top
+   * corner, that puts it where the canvas draws the Board's inside, '' lying flat; `hidden`: the Board shows its back.
+   */
+  onEndMove?(end: EndPose): void;
   /** Number of Sheets turned changed: a Turn counts once committed (click, key, or a release that completes it), not when it lands; 0 = Cover showing, count = end reached; first called once the pages load. */
   onPageChange?(index: number): void;
   /**
@@ -71,9 +84,11 @@ const uniforms = () => ({
   uCorner: { value: new Vector2() },
   uRect: { value: new Vector3() },
   uCoverW: { value: 1 },
+  uBackBoard: { value: 0 },
   uSpine: { value: 0 },
   uFrame: { value: 0 },
   uPageX: { value: 0 },
+  uFade: { value: 1 },
 });
 type U = ReturnType<typeof uniforms>;
 
@@ -99,6 +114,12 @@ const sheetMesh = (geo: PlaneGeometry) =>
       uniforms: uniforms(),
       side: DoubleSide,
       transparent: true,
+      // what `CustomBlending` does (`draw`): the Sheet in place of what is under it, not over it
+      blendEquation: AddEquation,
+      blendSrc: SrcAlphaFactor,
+      blendDst: ZeroFactor,
+      blendSrcAlpha: OneFactor,
+      blendDstAlpha: ZeroFactor,
     }),
   );
 
@@ -263,6 +284,10 @@ export class Viewer {
     corner: [0, 0] as [number, number],
     spine: 0,
     coverPx: [0, 0] as [number, number],
+    backW: 1,
+    backPx: [0, 0] as [number, number],
+    /** How far the Book moves over as it closes on its Back cover, px. */
+    over: 0,
   };
   /**
    * A Page's width / height as the host knows it (the original image's). Without it, the loaded copy's, which is
@@ -271,6 +296,11 @@ export class Viewer {
   private aspect: number | undefined;
   /** The Cover's width / height, the original image's: it keeps its own shape (`coverWidth`). Without it, the Board's outline. */
   private coverAspect: number | undefined;
+  /** The Back cover's, by the same rule. */
+  private backAspect: number | undefined;
+  /** The Book has a back Board, its last Sheet: the Back cover's image is the last of `textures` (#425). */
+  private hasBack = false;
+  private endPose: EndPose = { transform: '', hidden: false };
   /** Sheets turned to open at once the Pages are in: `setPages`'s, or a later `goTo` while they load. */
   private openIndex = 0;
   /** setPages is loading the Pages: a `goTo` meanwhile moves where it opens. */
@@ -286,6 +316,8 @@ export class Viewer {
   private sheetGeo = new PlaneGeometry(1, 1);
   /** The Cover's Sheet: the front Board, the Page and the Board's edge round it. */
   private coverGeo = new PlaneGeometry(1, 1);
+  /** The back Board's: its inside, the Board round the End card, and its back, the Back cover. */
+  private backGeo = { inside: new PlaneGeometry(1, 1), back: new PlaneGeometry(1, 1) };
   /** The Board's colour (`setBoard`). */
   private readonly boardColour = new Color('#6b645d');
   private spineBand: { colour: Color; width: number } | undefined;
@@ -361,11 +393,15 @@ export class Viewer {
 
   // ---------- public API ----------
 
-  /** Load Page images in order (Cover first) and open at `index` Sheets turned. */
-  async setPages(pages: PageSource[], index = 0): Promise<void> {
+  /**
+   * Load Page images in order (Cover first) and open at `index` Sheets turned. `back`: the Back cover, which the Book
+   * closes on after the end card; it loads after the Pages.
+   */
+  async setPages(pages: PageSource[], index = 0, back?: PageSource): Promise<void> {
+    this.hasBack = this.stage.back = !!back;
     // the Pages shown at `index` and those a Turn either way shows: the Cover and first Spread on an Opening, so the
     // Cover Turns without waiting for the rest (#241)
-    const at = this.frontPage(index);
+    const at = this.imageAt(index, pages.length);
     const near = (i: number) => Math.abs(i - at) <= 2;
     const id = ++this.loadId;
     this.opening = true;
@@ -373,10 +409,16 @@ export class Viewer {
     this.openIndex = index;
     // a later Page drawn as it comes in, not while the first textures are made one a frame
     await this.textures.load(
-      pages,
+      back ? [...pages, back] : pages,
       () => this.measure()?.pageLong ?? 0,
       near,
-      () => this.opening || this.draw(),
+      (i) => {
+        if (this.opening) return;
+        this.draw();
+        // the Back cover comes in last, perhaps after the Visitor got near the end: made ready for the next Turn now
+        if (i === this.pageCount && this.imageAt(this.ctrl.index) >= i - 3) void this.ahead(i, i + 1);
+      },
+      (i) => i === pages.length,
     );
     if (id !== this.loadId) return; // a later setPages started meanwhile: it opens the Book (#354)
     this.loading = false;
@@ -390,10 +432,11 @@ export class Viewer {
     this.emitPage();
   }
 
-  /** A Page's and the Cover's width / height, the original images': applied at the next layout. */
-  setAspect(aspect: number | undefined, coverAspect: number | undefined): void {
+  /** A Page's, the Cover's and the Back cover's width / height, the original images': applied at the next layout. */
+  setAspect(aspect: number | undefined, coverAspect: number | undefined, backAspect?: number): void {
     this.aspect = aspect;
     this.coverAspect = coverAspect;
+    this.backAspect = backAspect;
   }
 
   /** Overrides of the params, and the layout: re-lays the Book out and opens it at the Cover (`update('layout')`). */
@@ -445,7 +488,19 @@ export class Viewer {
   }
 
   get sheetCount(): number {
-    return this.params.layout === 'spread' ? Math.ceil(this.textures.count / 2) : this.textures.count;
+    const n = this.params.layout === 'spread' ? Math.ceil(this.pageCount / 2) : this.pageCount;
+    return n && this.hasBack ? n + 1 : n;
+  }
+
+  /** The Pages, Cover included; the Back cover is none. */
+  private get pageCount(): number {
+    return Math.max(0, this.textures.count - Number(this.hasBack));
+  }
+
+  /** The image at the front of Sheet `index`: the Back cover's from the end card on, where there is one. */
+  private imageAt(index: number, count = this.pageCount): number {
+    const i = this.params.layout === 'spread' ? 2 * index : index;
+    return this.hasBack ? Math.min(i, count) : i;
   }
 
   /**
@@ -488,15 +543,20 @@ export class Viewer {
 
   /** Makes `tex(page)` off the main thread. */
   private prepare(page: number): Promise<void> {
-    const [w, h] = page === 0 ? this.view.coverPx : this.view.pagePx;
-    return this.textures.prepare(page, w, h, page === 0, this.view.dpr);
+    return this.textures.prepare(page, ...this.textureSize(page));
   }
 
-  /** Texture of Page i at the current device-pixel size; the Cover (0) fills its Board. */
+  /** The size a Page's texture has, and whether its image fills it: the Cover (0) and the Back cover fill their Boards. */
+  private textureSize(page: number): [w: number, h: number, fill: boolean, dpr: number] {
+    const { coverPx, backPx, pagePx, dpr } = this.view;
+    const back = this.hasBack && page === this.pageCount;
+    return [...(page === 0 ? coverPx : back ? backPx : pagePx), page === 0 || back, dpr];
+  }
+
+  /** Texture of Page i at the current device-pixel size. */
   tex(page: number): Texture | null {
     if (page < 0 || page >= this.textures.count) return null;
-    const [w, h] = page === 0 ? this.view.coverPx : this.view.pagePx;
-    return this.textures.get(page, w, h, page === 0, this.view.dpr);
+    return this.textures.get(page, ...this.textureSize(page));
   }
 
   dispose(): void {
@@ -509,6 +569,8 @@ export class Viewer {
     this.view.cssW = 0; // draw() is a no-op from now on, for an image upgrade that lands late
     this.sheetGeo.dispose();
     this.coverGeo.dispose();
+    this.backGeo.inside.dispose();
+    this.backGeo.back.dispose();
     for (const m of [...this.sheetPool, this.underLeft, this.underRight]) {
       m.geometry.dispose();
       m.material.dispose();
@@ -526,7 +588,9 @@ export class Viewer {
     const { width, height } = this.opts.container.getBoundingClientRect();
     if (width < 1 || height < 1) return null;
     const spread = this.params.layout === 'spread';
-    return { spread, ...fitPage(this.aspect ?? this.textures.aspect, { w: width, h: height }, spread) };
+    const box = { w: width, h: height };
+    const fit = fitPage(this.aspect ?? this.textures.aspect, box, spread);
+    return { spread, ...fit, over: spineAt(fit, box, spread, true) - spineAt(fit, box, spread, false) };
   }
 
   layout(): void {
@@ -566,23 +630,32 @@ export class Viewer {
     }
     const H = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
-    const coverCssW = this.coverAspect ? coverWidth(h, board, this.coverAspect, pageCssW) : pageCssW + board;
-    v.coverPx = [Math.round(coverCssW * v.dpr), Math.round((h + 2 * board) * v.dpr)];
+    const ownWidth = (own?: number) => (own ? coverWidth(h, board, own, pageCssW) : pageCssW + board);
+    const coverCssW = ownWidth(this.coverAspect);
+    const backCssW = ownWidth(this.backAspect);
+    const boardPxH = Math.round((h + 2 * board) * v.dpr);
+    v.coverPx = [Math.round(coverCssW * v.dpr), boardPxH];
+    v.backPx = [Math.round(backCssW * v.dpr), boardPxH];
+    v.over = m.over;
     const B = board / pageCssW;
     const C = coverCssW / pageCssW;
+    const K = backCssW / pageCssW;
     const changed =
       Math.abs(H - v.pageH) > 1e-9 ||
       Math.abs(B - v.board) > 1e-9 ||
       Math.abs(C - v.coverW) > 1e-9 ||
+      Math.abs(K - v.backW) > 1e-9 ||
       this.sheetGeo.parameters.widthSegments !== Math.round(p.mesh);
     v.pageH = H;
     v.board = B;
     v.coverW = C;
+    v.backW = K;
     v.corner = [COVER_CORNERS[0] / pageCssW, COVER_CORNERS[1] / pageCssW];
     v.spine = COVER_SPINE / pageCssW;
     this.stage.pageH = H;
     this.stage.board = B;
     this.stage.coverW = C;
+    this.stage.backW = K;
     this.stage.layout = p.layout;
     if (changed) this.rebuildGeometry();
     const cam = this.camera;
@@ -598,14 +671,18 @@ export class Viewer {
   }
 
   private rebuildGeometry(): void {
-    const { pageH: H, board: B, coverW: C } = this.view;
+    const { pageH: H, board: B, coverW: C, backW: K } = this.view;
     const sx = Math.max(1, Math.round(this.params.mesh));
     const sy = Math.max(1, Math.round(this.params.mesh * H));
     this.sheetGeo.dispose();
     this.coverGeo.dispose();
+    this.backGeo.inside.dispose();
+    this.backGeo.back.dispose();
     this.sheetGeo = new PlaneGeometry(1, H, sx, sy).translate(0.5, H / 2, 0);
     // the front Board: as tall as the Board's outline, its own shape across, from the spine (x = 0)
     this.coverGeo = new PlaneGeometry(C, H + 2 * B, sx, sy).translate(C / 2, H / 2, 0);
+    const board = (w: number) => new PlaneGeometry(w, H + 2 * B).translate(w / 2, H / 2, 0); // stiff: no mesh to bend
+    this.backGeo = { inside: board(1 + B), back: board(K) };
     for (const m of this.sheetPool) m.geometry = this.sheetGeo;
     // the Pages underneath lie in the Board, the left one mirrored: the Cover's back is as wide as the right Board (#207)
     for (const [m, dir] of [
@@ -619,12 +696,15 @@ export class Viewer {
 
   // ---------- render ----------
 
+  /** The Page on the front of Sheet j; none (-1) on the back Board, where the end card lies. */
   private frontPage(j: number): number {
+    if (this.ctrl.isBack(j)) return -1;
     return this.params.layout === 'spread' ? 2 * j : j;
   }
 
   private backPage(j: number): number {
-    return this.params.layout === 'spread' && 2 * j + 1 < this.textures.count ? 2 * j + 1 : -1;
+    if (this.ctrl.isBack(j)) return this.pageCount;
+    return this.params.layout === 'spread' && 2 * j + 1 < this.pageCount ? 2 * j + 1 : -1;
   }
 
   private sheetMesh(i: number) {
@@ -637,12 +717,15 @@ export class Viewer {
   /** `sheet`: the Sheet drawn, or -1 for the Pages underneath. */
   private applyShared(u: U, t: Turn | null, sheet = -1): void {
     const p = this.params;
-    const { pageH: H, board: B, coverW: C, corner } = this.view;
+    const { pageH: H, board: B, coverW: C, backW, corner } = this.view;
     u.uSize.value.set(1, H);
     // the Board's outline with its rounded corners; the Cover's front its own, as on the Shelf (#198)
-    const cover = sheet === 0;
+    const back = sheet >= 0 && this.ctrl.isBack(sheet);
+    const cover = sheet === 0 || back;
+    const turningBack = !!t && this.ctrl.isBack(t.sheet); // for its shadow
     u.uRect.value.set(1 + B, -B, H + B);
-    u.uCoverW.value = C;
+    u.uCoverW.value = back || turningBack ? backW : C;
+    u.uBackBoard.value = back || turningBack ? 1 : 0;
     u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
     u.uSpine.value = cover ? this.view.spine : 0;
     u.uBoard.value.copy(this.boardColour);
@@ -652,8 +735,10 @@ export class Viewer {
     u.uShadowSigma.value = p.shadowSigma;
     u.uFlapShadow.value = p.flapShadow;
     u.uFlapSigma.value = p.flapSigma;
-    // the Cover Turns as a stiff board, and casts a board's shadow (#161)
-    u.uStiff.value = t?.sheet === 0 && t.axis ? boardAngle(this.ctrl.turnedPart(t)) : -1;
+    // the Cover and the back Board Turn as stiff boards, and cast a board's shadow (#161, #425); the back one lies turned
+    // over once closed
+    const stiff = t ? (t.sheet === 0 || turningBack) && t.axis : back;
+    u.uStiff.value = stiff ? boardAngle(t ? this.ctrl.turnedPart(t) : 1) : -1;
     if (t?.axis) {
       u.uP0.value.set(t.axis.p0.x, t.axis.p0.y);
       u.uN.value.set(t.axis.n.x, t.axis.n.y);
@@ -673,6 +758,11 @@ export class Viewer {
     const turns = [...this.ctrl.turns].sort((a, b) => b.sheet - a.sheet);
     const { left, right } = this.ctrl.underSheets();
     const n = this.sheetCount;
+    const spread = p.layout === 'spread';
+    // the Book closed on its Back cover, or on the way there: where one Page is shown, it moves over
+    const closing = this.ctrl.closing;
+    const over = (closing * this.view.over) / (this.view.cssW / (spread ? 2 : 1)); // page widths
+    this.underScene.position.x = over;
     const topTurn = turns[0] ?? null; // highest Sheet: directly above the right-hand stack
     const bottomTurn = turns[turns.length - 1] ?? null;
 
@@ -685,21 +775,27 @@ export class Viewer {
     const rt = below < n ? this.tex(this.frontPage(below)) : null;
     ur.uTex.value = rt;
     ur.uHasTex.value = rt ? 1 : 0;
-    ur.uFrame.value = n > 0 ? 1 : 0; // not before the Pages are in: the closed Book's Cover shows under the canvas
+    // not before the Pages are in: the closed Book's Cover shows under the canvas; nor once the back Board has left it
+    ur.uFrame.value = n > 0 && (!this.hasBack || right < n) ? 1 : 0;
     ur.uPageX.value = 0;
 
     const ul = this.underLeft.material.uniforms as unknown as U;
     this.applyShared(ul, bottomTurn);
     ul.uActive.value = bottomTurn?.axis ? 1 : 0;
+    // the closed Back cover is a Sheet at rest too, over the Page under it
+    const closedBack = n > 0 && left === n - 1 && this.ctrl.isBack(left);
+    const under = closedBack ? left - 1 : left;
     // a left Sheet with no back Page (the last of an odd count) shows its front see-through, as in flight
-    const seeThrough = left >= 0 && this.backPage(left) < 0;
+    const seeThrough = under >= 0 && this.backPage(under) < 0;
+    // where one Page is shown, the turned ones come into view only as the Book moves over: no pop beside it
+    this.underLeft.visible = spread || closing > 0;
+    ul.uFade.value = spread ? 1 : Math.min(1, 4 * closing);
     const lt =
-      p.layout === 'spread' && left >= 0 ? this.tex(seeThrough ? this.frontPage(left) : this.backPage(left)) : null;
-    this.underLeft.visible = p.layout === 'spread';
+      this.underLeft.visible && under >= 0 ? this.tex(seeThrough ? this.frontPage(under) : this.backPage(under)) : null;
     ul.uTex.value = lt;
     ul.uHasTex.value = lt ? 1 : 0;
     ul.uSeeThrough.value = seeThrough ? 1 : 0;
-    ul.uFrame.value = left >= 0 ? 1 : 0; // the Cover's back, once it is turned
+    ul.uFrame.value = under >= 0 ? 1 : 0; // the Cover's back, once it is turned
     ul.uPageX.value = -1;
     ul.uBackWhite.value = p.backWhite;
     ul.uBackShade.value = p.backShade;
@@ -709,13 +805,23 @@ export class Viewer {
     r.render(this.underScene, this.camera);
     const sheets = [
       ...(closed ? [{ sheet: 0, t: null }] : []),
+      ...(closedBack ? [{ sheet: left, t: null }] : []),
       ...this.ctrl.drawOrder().map((t) => ({ sheet: t.sheet, t })),
     ];
     sheets.forEach(({ sheet, t }, i) => {
       const m = this.sheetMesh(i);
-      m.geometry = sheet === 0 ? this.coverGeo : this.sheetGeo;
       const u = m.material.uniforms as unknown as U;
       this.applyShared(u, t, sheet);
+      // the back Board's inside has a hole for the end card, drawn under the canvas: nothing below may show in it
+      const inside = this.ctrl.isBack(sheet) && u.uStiff.value < Math.PI / 2;
+      m.material.blending = inside ? CustomBlending : NormalBlending;
+      m.geometry =
+        sheet === 0
+          ? this.coverGeo
+          : this.ctrl.isBack(sheet)
+            ? this.backGeo[inside ? 'inside' : 'back']
+            : this.sheetGeo;
+      m.position.x = over;
       u.uFront.value = this.tex(this.frontPage(sheet));
       const bp = this.backPage(sheet);
       u.uBack.value = bp >= 0 ? this.tex(bp) : null;
@@ -729,7 +835,26 @@ export class Viewer {
       r.clearDepth();
       r.render(m, this.camera);
     });
+    this.moveEnd(closing);
     this.reportTurning();
+  }
+
+  /** The end card lies on the back Board's inside: the host turns its element with it, seen by the canvas's camera. */
+  private moveEnd(closing: number): void {
+    const { cssW, cssH, boxH, over } = this.view;
+    const angle = boardAngle(closing);
+    let transform = '';
+    if (closing > 0 && closing < 1) {
+      // the camera looks at the box's middle: the spine of a Spread, the middle of one Page
+      const x = this.params.layout === 'spread' ? 0 : cssW / 2;
+      const y = cssH / 2;
+      const far = boxH / 2 / Math.tan((this.params.fov * Math.PI) / 360);
+      transform = `translate(${x}px, ${y}px) perspective(${far}px) translate(${closing * over - x}px, ${-y}px) rotateY(${-angle}rad)`;
+    }
+    const hidden = angle >= Math.PI / 2;
+    if (transform === this.endPose.transform && hidden === this.endPose.hidden) return;
+    this.endPose = { transform, hidden };
+    this.opts.onEndMove?.(this.endPose);
   }
 
   private reportTurning(now = this.ctrl.turns.length > 0): void {
@@ -766,7 +891,7 @@ export class Viewer {
     this.lastIndex = i;
     this.opts.onPageChange?.(i);
     // the Pages the next Turn either way shows: a Turn that met them here would draw and upload them in its frames
-    const at = this.frontPage(i);
+    const at = this.imageAt(i);
     if (!this.opening) void this.ahead(at - 3, at + 3);
   }
 

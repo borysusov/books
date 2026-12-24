@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { coverWidth, fillsPage, fitPage, openAt, pagesShown } from '../src/core/frame';
+import { coverWidth, fillsPage, fitPage, openAt, pagesShown, spineAt } from '../src/core/frame';
 
 // [Pages shown, Sheets turned, left Page, right Page, see-through, End card]; null: an empty left half
 type Row = [number, number, number | null, number, boolean, boolean];
 const check = (count: number, spread: boolean, rows: Row[]) => {
   for (const [shown, turned, left, right, seeThrough, end] of rows)
-    expect(openAt(shown, count, spread), `${shown} of ${count}`).toEqual({ turned, left, right, seeThrough, end });
+    expect(openAt(shown, count, spread), `${shown} of ${count}`).toEqual({
+      turned,
+      left,
+      right,
+      seeThrough,
+      end,
+      back: false,
+    });
 };
 
 describe('openAt: what a Book shows at Pages shown n', () => {
@@ -47,6 +54,37 @@ describe('openAt: what a Book shows at Pages shown n', () => {
       for (const count of [1, 2, 5, 6])
         for (let i = 0; i <= (spread ? Math.ceil(count / 2) : count); i++)
           expect(openAt(pagesShown(i, count, spread), count, spread).turned).toBe(i);
+  });
+});
+
+describe('openAt: a Book with a Back cover closes one step after its End card (#425)', () => {
+  it.each([
+    [5, true, 4],
+    [4, true, 3],
+    [4, false, 5],
+  ])('%s Pages, Spread %s: closed at %s Sheets turned, with no Page on either side', (count, spread, turned) => {
+    expect(openAt(count, count, spread, true)).toEqual(openAt(count, count, spread)); // the End card as before
+    const closed = openAt(count + 1, count, spread, true);
+    expect(closed).toMatchObject({ turned, left: null, end: false, back: true });
+    expect(closed.right).toBeGreaterThan(count);
+    expect(pagesShown(turned, count, spread)).toBe(count + 1); // and the viewer reports it so
+    expect(pagesShown(turned - 1, count, spread)).toBe(count);
+  });
+});
+
+describe('spineAt: where the spine lies', () => {
+  const box = { w: 390.6, h: 700.4 };
+  it('one Page: on its left; closed on the Back cover, the Book lies where the Cover did, mirrored (#425)', () => {
+    const fit = fitPage(0.7, { w: 390.6, h: 500 }, false);
+    const front = spineAt(fit, box, false, false);
+    expect(front).toBe(fit.x);
+    expect(fit.x).toBeGreaterThan(0);
+    expect(spineAt(fit, box, false, true)).toBe(390 - front); // as far from the right as the Cover's from the left
+  });
+
+  it('a Spread keeps it in the middle', () => {
+    const fit = fitPage(0.75, { w: 1280, h: 700.5 }, true);
+    for (const back of [false, true]) expect(spineAt(fit, { w: 1280, h: 700.5 }, true, back)).toBe(fit.x + fit.pageW);
   });
 });
 

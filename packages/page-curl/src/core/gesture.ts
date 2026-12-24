@@ -65,6 +65,10 @@ export type Stage = {
   board?: number;
   /** the Cover's width from the spine (page widths, `coverWidth`); 1 + board without it */
   coverW?: number;
+  /** The last Sheet is the back Board: stiff as the Cover, the End card on its front and the Back cover on its back (#425). */
+  back?: boolean;
+  /** the Back cover's width from the spine (page widths, `coverWidth`); 1 + board without it */
+  backW?: number;
   /** client px → point on the plane z = h (sheet coordinates) */
   project(cx: number, cy: number, h: number): Vec2;
 };
@@ -111,6 +115,27 @@ export class TurnController {
 
   get animating(): boolean {
     return this.pointer !== null || this.turns.some((t) => t.target !== null);
+  }
+
+  /** Sheet j is the back Board. */
+  isBack(j: number): boolean {
+    return !!this.stage.back && j === this.stage.nSheets - 1;
+  }
+
+  /** How far the back Board is over: 0 with the Book open, 1 with it closed on its Back cover. */
+  get closing(): number {
+    const j = this.stage.nSheets - 1;
+    if (!this.isBack(j)) return 0;
+    const t = this.turns.find((x) => x.sheet === j);
+    return t ? this.turnedPart(t) : Number(!!this.turned[j]);
+  }
+
+  /**
+   * How far a held Turn's image moves for the finger's way. One Page shown, a Page coming back is off the screen, so the
+   * finger leads its fold, half way between; and the Book moves over as its back Board closes, half the Board's way.
+   */
+  private scaleFor(sheet: number, dir: 1 | -1): number {
+    return this.stage.layout === 'spread' || (dir === 1 && !this.isBack(sheet)) ? 1 : 2;
   }
 
   private side(j: number): 'L' | 'R' {
@@ -186,9 +211,14 @@ export class TurnController {
     t.anchorP = { ...t.s.x };
     t.anchorF = f;
     t.scale = scale;
-    t.anchorC = scale === 2 ? this.edgeCorrection(t, t.s.x) : { x: 0, y: 0 };
+    t.anchorC = this.rolls(t) ? this.edgeCorrection(t, t.s.x) : { x: 0, y: 0 };
     t.s.v = { x: 0, y: 0 };
     return was;
+  }
+
+  /** Held by its roll's edge: a paper Page coming back where one Page is shown. A board has no roll. */
+  private rolls(t: Turn): boolean {
+    return t.scale === 2 && !this.isBack(t.sheet);
   }
 
   down(id: number, cx: number, cy: number, time: number): void {
@@ -212,7 +242,7 @@ export class TurnController {
       // leave the left screen edge to the system back swipe
     } else if (frozen) {
       turn = frozen;
-      was = this.grab(turn, f, spread || turn.dir === 1 ? 1 : 2);
+      was = this.grab(turn, f, this.scaleFor(turn.sheet, turn.dir));
     } else if (forward) {
       // a drag can start anywhere: right half (right page) turns forward, left half back
       const j = this.firstRight();
@@ -220,11 +250,13 @@ export class TurnController {
         const existing = this.turns.find((t) => t.sheet === j);
         if (existing) {
           turn = existing;
-          was = this.grab(turn, f, existing.dir === 1 || spread ? 1 : 2);
+          was = this.grab(turn, f, this.scaleFor(j, existing.dir));
         } else {
           const g = catchUp ? { x: 1, y: f.y } : f;
           turn = this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g);
-          turn.corrected = true;
+          // the back Board where one Page is shown: its outer edge stays under the finger as the Book moves over
+          if (this.scaleFor(j, 1) === 2) this.grab(turn, g, 2);
+          else turn.corrected = true;
         }
       }
     } else {
@@ -233,7 +265,7 @@ export class TurnController {
         const existing = this.turns.find((t) => t.sheet === j);
         if (existing) {
           turn = existing;
-          was = this.grab(turn, f, spread || existing.dir === 1 ? 1 : 2);
+          was = this.grab(turn, f, this.scaleFor(j, existing.dir));
         } else if (spread) {
           // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine.
           const g = catchUp ? { x: 1, y: f.y } : { x: -f.x, y: f.y };
@@ -349,7 +381,7 @@ export class TurnController {
     if (vf.x > p.flickVelocity) return 'flat';
     const P = t.s.x;
     if (t.dir === 1) {
-      const stageLeft = this.stage.layout === 'spread' ? -1 : 0;
+      const stageLeft = this.scaleFor(t.sheet, 1) === 2 || this.stage.layout === 'spread' ? -1 : 0;
       const span = t.g.x - Math.max(t.gEnd.x, stageLeft);
       return span > 0 && (t.g.x - P.x) / span > p.completeAt ? 'turned' : 'flat';
     }
@@ -401,10 +433,11 @@ export class TurnController {
     this.settleTo(t, t.dir === 1 ? 'flat' : 'turned');
   }
 
-  /** Sheet j's width from the spine and how far it reaches past the Page above and below: the Cover is the front Board. */
+  /** Sheet j's width from the spine and how far it reaches past the Page above and below: the Cover is the front Board, the last Sheet may be the back one. */
   private extent(j: number): { w: number; board: number } {
     const board = this.stage.board ?? 0;
-    return j === 0 ? { w: this.stage.coverW ?? 1 + board, board } : { w: 1, board: 0 };
+    const own = j === 0 ? this.stage.coverW : this.stage.backW;
+    return j === 0 || this.isBack(j) ? { w: own ?? 1 + board, board } : { w: 1, board: 0 };
   }
 
   next(y = 0.5): void {
@@ -541,7 +574,7 @@ export class TurnController {
         y: t.anchorP.y - t.anchorC.y + t.scale * (f.y - t.anchorF.y),
       };
       t.s.x = this.steady(t, base);
-      if (t.scale === 2) {
+      if (this.rolls(t)) {
         for (let i = 0; i < 5; i++) {
           const c = this.edgeCorrection(t, t.s.x);
           t.s.x = this.steady(t, { x: base.x + c.x, y: base.y + c.y });

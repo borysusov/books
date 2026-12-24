@@ -146,12 +146,29 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     expect(await unreferencedPublicFiles(content, publicStore)).toEqual(['books/book-one/0123456789abcdef-1024.webp']);
   });
 
-  it('a Book folder imported before the Pastedown is published without one, with a warning (#424)', async () => {
+  it('publishes the Cover, the Preview Pages, the Pastedown and the Back cover, and no other file (#425)', async () => {
+    await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
+    await writeFile(join(originals, 'book-one', 'pastedown.png'), await png(40));
+    await writeFile(join(originals, 'book-one', 'back-cover.png'), await png(50));
+    await seed(originals, store);
+    const book = (await readPublished(folderStorage(join(store, 'content')))).books[0]!;
+    expect(book.backCover!.hash).toBe(hash(await png(50)));
+    expect(book.backCover!.thumbs).toBeUndefined();
+    const files = await folderStorage(join(store, 'public')).list();
+    const own = [book.cover, ...book.pages, book.pastedown!, book.backCover!].map((p) => p.hash);
+    expect(own).toHaveLength(4);
+    for (const h of own) expect(files.some((f) => f.includes(h))).toBe(true);
+    expect(files.filter((f) => !own.some((h) => f.includes(h)))).toEqual([]);
+  });
+
+  it('a Book folder imported before the Pastedown and the Back cover is published without them, with warnings (#424, #425)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await bookFolder('book-one', details(), { '001.png': await png(10) });
     await seed(originals, store);
-    expect((await readPublished(folderStorage(join(store, 'content')))).books[0]!.pastedown).toBeUndefined();
+    const book = (await readPublished(folderStorage(join(store, 'content')))).books[0]!;
+    expect([book.pastedown, book.backCover]).toEqual([undefined, undefined]);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/book-one has no Pastedown/));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/book-one has no Back cover/));
     warn.mockRestore();
   });
 
@@ -191,10 +208,11 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     const publicFile = async (path: string) => (await folderStorage(join(store, 'public')).get(path.slice(1)))!;
     const published = async () => (await readPublished(folderStorage(join(store, 'content')))).books[0]!;
 
-    it('tints the Cover, Page and Pastedown copies at every size and format, the Shelf thumbnails and the blur, and the tone and spine band; the Originals stay as they are', async () => {
+    it('tints the Cover, Page, Pastedown and Back cover copies at every size and format, the Shelf thumbnails and the blur, and the tone and spine band; the Originals stay as they are', async () => {
       const [c, p] = [await cover(), await page()];
       await bookFolder('book-one', details({ paperTint: TINT }), { '001.png': c, '002.png': p });
       await writeFile(join(originals, 'book-one', 'pastedown.png'), p);
+      await writeFile(join(originals, 'book-one', 'back-cover.png'), p);
       await seed(originals, store);
       const book = await published();
 
@@ -204,7 +222,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
           near(await pixel(await publicFile(path), 0.9, 0.9), [0, 0, 0]);
         }
       }
-      for (const v of [...book.pages[0]!.variants, ...book.pastedown!.variants]) {
+      for (const v of [book.pages[0]!, book.pastedown!, book.backCover!].flatMap((i) => i.variants)) {
         for (const path of [v.webp, v.avif]) {
           near(await pixel(await publicFile(path), 0.25, 0.5), rgb(TINT));
           near(await pixel(await publicFile(path), 0.75, 0.5), [0, 0, 0]);
