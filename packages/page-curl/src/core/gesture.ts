@@ -113,8 +113,8 @@ export class TurnController {
 
   reset(nSheets: number, keepIndex = 0): void {
     this.stage.nSheets = nSheets;
+    if (this.pointer) this.cancel(this.pointer.id); // the host hears the end of a vertical drag
     this.turns = [];
-    this.pointer = null;
     this.turned = Array.from({ length: nSheets }, (_, j) => j < Math.min(keepIndex, nSheets));
   }
 
@@ -514,6 +514,12 @@ export class TurnController {
       t.s.v = this.isBoard(t.sheet) ? this.boardVelocity(ptr, t) : { x: vf.x * t.scale, y: vf.y * t.scale };
       this.settleTo(t, this.decide(t, vf));
     }
+  }
+
+  /** The end of a press whose release never came: as if let go where the pointer last was. */
+  letGo(): void {
+    const ptr = this.pointer;
+    if (ptr) this.up(ptr.id, ptr.x, ptr.y, Infinity);
   }
 
   cancel(id: number): void {
