@@ -1,6 +1,7 @@
 'use client';
 
-// Restyled ("Design"): items at least 44 px tall, rem text, wide enough for labels of any length, no dark variant.
+// Restyled ("Design"): items at least 44 px tall, rem text, wide enough for labels of any length, no dark variant,
+// the focus ring inside the item, as the menu cuts what is outside it.
 
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { cn } from 'cn';
@@ -79,7 +80,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex cursor-default items-center min-h-11 gap-2 rounded-lg px-3 py-2 text-base outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-9 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-destructive data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/dropdown-menu-item relative flex cursor-default items-center min-h-11 gap-2 rounded-lg px-3 py-2 text-base focus-visible:-outline-offset-2 select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-9 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-destructive data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}
@@ -94,7 +95,7 @@ function DropdownMenuLinkItem({ className, ...props }: MenuPrimitive.LinkItem.Pr
     <MenuPrimitive.LinkItem
       data-slot="dropdown-menu-link-item"
       className={cn(
-        "relative flex cursor-default items-center justify-start min-h-11 gap-2 rounded-lg px-3 py-2 text-base text-inherit no-underline outline-hidden select-none focus:bg-accent focus:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex cursor-default items-center justify-start min-h-11 gap-2 rounded-lg px-3 py-2 text-base text-inherit no-underline focus-visible:-outline-offset-2 select-none focus:bg-accent focus:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

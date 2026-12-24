@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { getBook, getShelf, getSiteText } from '../../../../books';
 import { alternates, type Locale } from '../../../../i18n/routing';
+import { notFoundMetadata } from '../../not-found-metadata';
 import { BookScreen } from './BookScreen';
 import { screenBooks } from './screen-books';
 import type { BookParams, ScreenProps } from '../../../screen-props';
@@ -19,7 +20,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: ScreenProps<BookParams>): Promise<Metadata> {
   const { locale, slug } = await params;
   const book = await getBook(slug);
-  return book ? { title: book.title, alternates: alternates(locale, `/books/${slug}`) } : {};
+  return book ? { title: book.title, alternates: alternates(locale, `/books/${slug}`) } : notFoundMetadata(locale);
 }
 
 /** The Book screen: a fixed layout, the same for every Book, that never scrolls (docs/plan.md "Design"). */

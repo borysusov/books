@@ -83,6 +83,11 @@
     text-decoration: underline; /* Tailwind's preflight would remove it */
   }
 
+  /* the ring's corners; only then, as a rounded link takes no tap at its very corners (#436) */
+  a:focus-visible {
+    border-radius: 0.25rem;
+  }
+
   button {
     border: 0;
     background: none;
@@ -170,8 +175,9 @@
    */
   .home > footer a {
     display: inline-block;
-    padding-block: 0.875rem 1rem;
-    margin-bottom: -1rem;
+    padding: 0.875rem 3px 1rem;
+    margin: 0 -3px -1rem;
+    outline-offset: -2px; /* its box ends at the window's edge, which would cut the focus ring (#436) */
     font-size: inherit;
     color: inherit;
     text-decoration: none;
@@ -797,6 +803,19 @@
     scale: 1.25;
   }
 
+  /* Windows' high contrast paints every background one colour: there a ring is a Book, the full dot the current one (#436) */
+  @media (forced-colors: active) {
+    .book-dots .dot {
+      border: 1px solid ButtonText;
+      background: Canvas;
+    }
+
+    .book-dots [aria-current='true'] .dot {
+      border-color: Highlight;
+      background: Highlight;
+    }
+  }
+
   .book-view,
   .cube,
   .book-closed,
@@ -1292,6 +1311,10 @@
         z-index: 3; /* over the viewer's canvas and the Turn row */
         top: env(safe-area-inset-top);
         left: max(0.25rem, env(safe-area-inset-left));
+      }
+
+      .book-bar > a {
+        outline-offset: -2px; /* the back arrow is at the window's top edge, which would cut its focus ring (#436) */
       }
 
       .book-titles {

@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { NewTabLabel } from '../components/NewTabLabel';
 import { OwnerText } from '../components/OwnerText';
 
 /**
@@ -15,7 +16,7 @@ export function CopyrightLine({
       <OwnerText as="span" texts={texts} />
       {Object.values(texts).some(Boolean) && ' · '}
       <a href={instagramUrl} target="_blank" rel="noopener">
-        Instagram ↗
+        <NewTabLabel text="Instagram ↗" />
       </a>
     </footer>
   );

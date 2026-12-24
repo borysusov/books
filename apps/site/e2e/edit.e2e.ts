@@ -437,7 +437,7 @@ test(
     for (const [locale, text] of Object.entries(seeded)) await setText(locale, text);
     await publishAll();
     await page.goto('/en');
-    await expect(page.getByRole('link', { name: seeded.en })).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('link', { name: `Podcasts (${en.Link.newTab})` })).toHaveAttribute('target', '_blank');
   },
 );
 

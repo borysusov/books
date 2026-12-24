@@ -43,9 +43,13 @@ export function BookInfo({
       <DialogTrigger
         // a head start: before the click, on a touch too
         onPointerEnter={() => loadLiterata(text)}
-        render={<Button variant="ghost" size="icon" aria-label={t('info')} className={className} />}
+        render={<Button variant="ghost" size="icon" className={`relative ${className ?? ''}`} />}
       >
         <InfoIcon aria-hidden className="size-6" />
+        {/* the name, with the Title so that no two on the Shelf are the same; text, as an `aria-label` has one language */}
+        <span className="sr-only">
+          {t('info')}, <span lang={language}>{title}</span>
+        </span>
       </DialogTrigger>
       <DialogContent closeLabel={t('close')}>
         <div className={`book-info ${fontIn ? literata.className : ''}`}>

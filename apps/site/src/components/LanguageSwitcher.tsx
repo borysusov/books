@@ -18,10 +18,10 @@ import { endonyms, switcherLocales } from '../i18n/routing';
 export function LanguageSwitcher() {
   const locale = useLocale();
   const pathname = usePathname();
-  const { setLocale } = useLocaleSwitch();
+  const { routeLocale, setLocale } = useLocaleSwitch();
   const t = useTranslations('LanguageSwitcher');
   const menu = useRef<NonNullable<ComponentProps<typeof DropdownMenu>['actionsRef']>['current']>(null);
-  const locales = switcherLocales(locale);
+  const locales = switcherLocales(locale, undefined, routeLocale);
   if (locales.length < 2) return null;
   return (
     <DropdownMenu
