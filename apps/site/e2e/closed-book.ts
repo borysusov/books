@@ -39,7 +39,7 @@ export const openBackCover = (page: Page) => press(page, 0.25);
 
 /**
  * Where a Book of the stored shape lies closed, on its Cover or its Back cover, worked out from the ticket's rules (#426)
- * and the open Page: `small`, at the open Book's size (the Switch's cube), left of the spine for the Back cover, or on a
+ * and the open Page: `small`, at the open Book's size, left of the spine for the Back cover, or on a
  * phone where the Cover lies, mirrored (#425); `large`, as it stands: the screen's height less 4% (16 px at least) above
  * and below, in the middle.
  */

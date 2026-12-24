@@ -3,6 +3,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { closedBook, closedPlaces } from './closed-book';
+import { afterPause, landed, liesStill, pressAt, readCube, wheelSwipe } from './cube';
 import { endStep, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes
@@ -14,14 +15,12 @@ const two = '/en/books/placeholder-two';
 const three = '/en/books/placeholder-three';
 // Switches and Turns are instant (reduced motion) unless a test is about the animation: CI renders WebGL in software.
 test.use({ reducedMotion: 'reduce' });
+test.beforeEach(({ page }) => readCube(page));
 
 // `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
 const counter = (page: Page) => page.locator('.book-counter:visible');
 const dots = (page: Page) => page.getByRole('navigation', { name: en.Book.books }).getByRole('button');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 }).locator('visible=true');
-
-/** The viewer has the Book a Switch went to: the cube is gone. The counter shows the new Book before that (#220). */
-const landed = (page: Page) => expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
 
 const open = async (page: Page, path: string) => {
   await page.goto(path);
@@ -40,10 +39,10 @@ const sampleTurn = (page: Page, ms: number) =>
         const turns: (number | null)[] = [];
         const t0 = performance.now();
         const frame = () => {
-          const cube = document.querySelector<HTMLElement>('.cube');
-          turns.push(cube ? Number(cube.style.getPropertyValue('--turn')) : null);
+          const turn = window.cubeTurn();
+          turns.push(turn);
           const seen = turns.some((t) => t !== null);
-          if (seen ? !cube : performance.now() - t0 > ms) done(turns);
+          if (seen ? turn === null : performance.now() - t0 > ms) done(turns);
           else requestAnimationFrame(frame);
         };
         frame();
@@ -150,10 +149,12 @@ test('each Book reopens on its Page for this tab; a fresh visit starts at the Co
   await page.keyboard.press('ArrowRight');
   await expect(counter(page)).toContainText(stepAt(2, one));
   await page.keyboard.press('ArrowDown');
-  await expect(counter(page)).toContainText(stepAt(2, two)); // left open, so the closed Book arrives open (#390)
+  await expect(counter(page)).toContainText(stepAt(1, two)); // never opened: on its Cover, though the first one is open (#426)
   await landed(page);
-  await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText(stepAt(3, two));
+  for (const n of [2, 3]) {
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toContainText(stepAt(n, two));
+  }
   await page.keyboard.press('ArrowUp');
   await expect(heading(page)).toHaveText(titles[0]!);
   await expect(counter(page)).toContainText(stepAt(2, one));
@@ -183,26 +184,38 @@ test('End card → Switch → Switch back shows the End card', async ({ page }) 
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
 });
 
-test('the Cover and first Spread of the neighbouring Books prefetch; the rest of a Book loads after the Switch', async ({
+/**
+ * What a Book loads ahead of a Switch to it, by the names of its stored images: every picture its face can show from
+ * where it was left, so its Cover, first Spread and Back cover, and its End card's Pastedown (#425, #426).
+ */
+const ahead = (book: string) => {
+  const { cover, pages, backCover, pastedown } = stored(book);
+  return [cover, ...pages.slice(0, 2), backCover, pastedown].flatMap((image) => (image ? [image.hash] : [])).sort();
+};
+/** Each image the page has asked for, once per copy, by the Book's slug: the image's stored name. */
+const imagesOf = (urls: Iterable<string>, book: string) =>
+  [...urls]
+    .flatMap((url) => new URL(url).pathname.match(/^\/books\/([^/]+)\/(\w+)-\d+\.\w+$/)?.slice(1, 3) ?? [])
+    .flatMap((v, i, all) => (i % 2 === 0 && v === book.split('/').at(-1) ? [all[i + 1]!] : []))
+    .sort();
+
+test('the Cover, first Spread, Back cover and Pastedown of the neighbouring Books prefetch, in one copy each; the rest of a Book loads after the Switch', async ({
   page,
 }) => {
-  const requested = new Map<string, Set<string>>();
-  page.on('request', (r) => {
-    const slug = new URL(r.url()).pathname.match(/^\/books\/([^/]+)\//)?.[1];
-    if (slug) requested.set(slug, (requested.get(slug) ?? new Set()).add(r.url()));
-  });
-  const count = (slug: string) => requested.get(slug)?.size ?? 0;
+  const urls = new Set<string>();
+  page.on('request', (r) => urls.add(r.url()));
   await open(page, one);
-  await expect.poll(() => count('placeholder-two')).toBe(3);
-  await expect.poll(() => count('placeholder-three')).toBe(3); // the last Book is before the first (#406)
+  await expect.poll(() => imagesOf(urls, two)).toEqual(ahead(two));
+  await expect.poll(() => imagesOf(urls, three)).toEqual(ahead(three)); // the last Book is before the first (#406)
   await page.waitForTimeout(500);
-  expect(count('placeholder-two')).toBe(3);
-  expect(count('placeholder-three')).toBe(3);
+  expect(imagesOf(urls, two)).toEqual(ahead(two));
+  expect(imagesOf(urls, three)).toEqual(ahead(three));
   await page.keyboard.press('ArrowDown');
   await expect(counter(page)).toContainText(stepAt(1, two));
-  // the Cover and its Preview: the counter shows the Book before the viewer has asked for them all
-  await expect.poll(() => count('placeholder-two')).toBe(1 + stored(two).pages.length);
-  expect(count('placeholder-three')).toBe(3); // still a neighbour
+  // the whole Book: the counter shows it before the viewer has asked for them all
+  const whole = [...new Set([...ahead(two), ...stored(two).pages.map((p) => p.hash)])].sort();
+  await expect.poll(() => imagesOf(urls, two)).toEqual(whole);
+  expect(imagesOf(urls, three)).toEqual(ahead(three)); // still a neighbour
 });
 
 test('the Switch is a cube of static faces: the canvas hides, the faces show blur placeholders, the incoming face is the remembered Page', async ({
@@ -225,9 +238,10 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   // the cube turned through the in-between angles and came to rest a quarter turn on
   const seen = (await turns).filter((t) => t !== null);
   expect(seen.some((t) => t > 0.05 && t < 0.95)).toBe(true);
+  expect(seen.at(-1)).toBe(1);
   await expect(cube).toBeHidden({ timeout: 20_000 });
   await expect(canvas).toBeVisible();
-  await expect(counter(page)).toContainText(stepAt(2, two)); // arrived open (#390)
+  await expect(counter(page)).toContainText(stepAt(1, two)); // never opened: on its Cover (#426)
 
   await page.keyboard.press('ArrowUp');
   await expect(cube.locator('[data-face=to] img').last()).toHaveAttribute('src', outgoing!);
@@ -260,8 +274,8 @@ test('during a Switch the counter shows the new Book from the key press on, and 
   );
   await page.keyboard.press('ArrowDown');
   const texts = await seen;
-  // the first frame may be before the key lands; left open, so the closed Book arrives open (#390)
-  expect([...new Set(texts.slice(1))]).toEqual([stepAt(2, two)]);
+  // the first frame may be before the key lands; the next Book, never opened, is on its Cover (#426)
+  expect([...new Set(texts.slice(1))]).toEqual([stepAt(1, two)]);
 });
 
 /**
@@ -278,7 +292,7 @@ const sampleFace = (page: Page) =>
           if (cube) {
             const pictures = [...cube.querySelectorAll<HTMLImageElement>('[data-face=to] img')];
             seen.push({
-              turn: Number(cube.style.getPropertyValue('--turn')),
+              turn: window.cubeTurn()!,
               face: pictures.length > 0 && pictures.every((i) => i.complete && i.naturalWidth > 0),
             });
           }
@@ -299,10 +313,10 @@ for (const [how, from, to, key, dir] of [
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const loaded = new Set<string>();
     page.on('requestfinished', (r) => {
-      if (r.url().includes(`/${to.split('/').at(-1)}/`)) loaded.add(r.url());
+      loaded.add(r.url());
     });
     await open(page, from);
-    await expect.poll(() => loaded.size).toBe(3); // the Cover and the first Spread
+    await expect.poll(() => imagesOf(loaded, to)).toEqual(ahead(to));
     const sampled = sampleFace(page);
     await page.keyboard.press(key);
     const seen = await sampled;
@@ -336,7 +350,7 @@ test('reduced motion: a Switch is an instant change', async ({ page }) => {
   await open(page, one);
   const turns = sampleTurn(page, 1000);
   await page.keyboard.press('ArrowDown');
-  expect((await turns).filter((t) => t !== null && t !== 0 && t !== 1)).toEqual([]);
+  expect((await turns).filter((t) => t !== null && t !== 0 && Math.abs(t) !== 1)).toEqual([]);
   await expect(page).toHaveURL('/en/books/placeholder-two');
 });
 
@@ -410,16 +424,11 @@ test('no End card control shows while the cube turns, either way (#226); on the 
 });
 
 const cube = (page: Page) => page.locator('.cube');
-/** The cube's turn now (quarter turns), or null while there is no cube. */
-const turnNow = (page: Page) =>
-  page.evaluate(() => {
-    const c = document.querySelector<HTMLElement>('.cube');
-    return c ? Number(c.style.getPropertyValue('--turn')) : null;
-  });
+const turnNow = (page: Page) => page.evaluate(() => window.cubeTurn());
 
 /**
- * Where the cube's faces are on screen (CSS px, as the browser lays them out with their 3D transforms): what a
- * visitor sees, not the `--turn` the code sets.
+ * Where the pictures on the cube's two faces are on screen (CSS px, as the browser lays them out with their 3D
+ * transforms): what a visitor sees, not the angle the code sets.
  */
 const faces = (page: Page) =>
   page.evaluate(() => {
@@ -427,17 +436,22 @@ const faces = (page: Page) =>
       const r = document.querySelector(sel)!.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, height: r.height };
     };
-    return { cube: rect('.cube'), from: rect('.cube [data-face=from] img'), to: rect('.cube [data-face=to] img') };
+    return { from: rect('.cube [data-face=from] img'), to: rect('.cube [data-face=to] img') };
   });
 
-/** Press the mouse on the Book at (x, y), fractions of its box; returns a mover to other points of that box. */
-const pressAt = async (page: Page, x: number, y: number) => {
-  const b = (await page.locator('.book-view:visible').boundingBox())!;
-  const at = (x: number, y: number) => [b.x + b.width * x, b.y + b.height * y] as const;
-  await page.mouse.move(...at(x, y));
-  await page.mouse.down();
-  // few steps: each waits for a frame, ~1 s in CI's software WebGL (#276)
-  return (x: number, y: number, steps = 3) => page.mouse.move(...at(x, y), { steps });
+/**
+ * The gap on screen between two closed Books on the cube at `turn`, CSS px: the cube is as high as the screen, each Book
+ * `margin` short of its edges (#426), seen from 2.26 heights away, as the curl's camera.
+ */
+const edgeGap = (turn: number, margin: number, height: number) => {
+  const half = height / 2;
+  /** Where the point `y` below a face's middle shows, with the face `quarters` on. */
+  const seen = (y: number, quarters: number) => {
+    const [sin, cos] = [Math.sin((quarters * Math.PI) / 2), Math.cos((quarters * Math.PI) / 2)];
+    const depth = y * sin + half * cos - half;
+    return ((y * cos - half * sin) * 2.26 * height) / (2.26 * height - depth);
+  };
+  return seen(margin - half, turn - 1) - seen(half - margin, turn);
 };
 
 /** A vertical drag on the Book from height `from` to `to` (fractions of its box), held still before release: no flick. */
@@ -455,16 +469,19 @@ test('a vertical drag Switches: the cube follows the finger, a short drag spring
   test.slow(); // animated Switches in CI's software WebGL
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
+  const lying = await closedBook(page);
   const move = await pressAt(page, 0.5, 0.8);
   await move(0.5, 0.65); // up by 0.15 of the box: the next Book starts to come up from below
   await expect.poll(() => turnNow(page)).toBeGreaterThan(0.1);
   expect(await turnNow(page)).toBeLessThan(0.2);
   await expect(cube(page).locator('[data-face=to] img')).toBeVisible();
-  // on screen, not just in --turn: the Book tilts towards the viewer, the next one shows as a strip right below it
+  // on screen, not just in the angle: the Book tilts towards the viewer, the next one shows as a strip right below it
   const f = await faces(page);
-  expect(f.from.top).toBeLessThan(f.cube.top);
+  expect(f.from.top).toBeLessThan(lying.y);
   expect(f.to.height).toBeGreaterThan(10);
-  expect(Math.abs(f.to.top - f.from.bottom)).toBeLessThan(2);
+  expect(
+    Math.abs(f.to.top - f.from.bottom - edgeGap((await turnNow(page))!, lying.y, page.viewportSize()!.height)),
+  ).toBeLessThan(2);
   await page.waitForTimeout(300); // holding still: not a flick
   await move(0.5, 0.65, 1);
   await page.mouse.up();
@@ -499,31 +516,16 @@ test('a diagonal drag keeps the axis it started with until release', async ({ pa
   await expect(counter(page)).toContainText(stepAt(1, one)); // the first Book did not Turn
 });
 
-/**
- * One trackpad gesture with its momentum tail over the Book: `n` wheel events 16 ms apart, as a trackpad stamps them.
- * Through CDP with explicit timestamps: `page.mouse.wheel` stamps each event when it is sent, and under load (the next
- * Book loading) its gaps grow past the idle time and the tail would look like new gestures. Over `.book-main`: the viewer
- * hides during a Switch, and waiting for it would hold a gesture until the cube is gone. Stamped from `t0` (s); Chrome
- * holds an event stamped in the future until then.
- */
-const trackpad = async (page: Page, dy: number, n = 12, t0 = Date.now() / 1000) => {
-  const b = (await page.locator('.book-main:visible').boundingBox())!;
-  const cdp = await page.context().newCDPSession(page);
-  for (let i = 0; i < n; i++) {
-    await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseWheel',
-      x: b.x + b.width / 2,
-      y: b.y + b.height / 2,
-      deltaX: 0,
-      deltaY: dy,
-      timestamp: t0 + i * 0.016,
-    });
-  }
-  await cdp.detach();
-};
+/** One vertical trackpad gesture with its momentum tail: `n` wheel events of `dy` px. */
+const trackpad = (page: Page, dy: number, n = 12, t0?: number) =>
+  wheelSwipe(
+    page,
+    Array.from({ length: n }, () => [0, dy] as const),
+    t0,
+  );
 
-/** A trackpad gesture stamped well after any before it: sooner, the same way, it would count as the last one's momentum. */
-const newSwipe = (page: Page, dy: number) => trackpad(page, dy, 12, Date.now() / 1000 + 0.3);
+/** A trackpad gesture that is a new one. */
+const newSwipe = (page: Page, dy: number) => trackpad(page, dy, 12, afterPause());
 
 test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns', async ({
   page,
@@ -536,23 +538,24 @@ test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; 
   await trackpad(page, -30); // a new gesture, up
   await expect(page).toHaveURL(one);
   await expect(counter(page)).toContainText(stepAt(1, one));
-  const b = (await page.locator('.book-view:visible').boundingBox())!;
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.wheel(60, 0);
+  await landed(page);
+  await wheelSwipe(page, [[60, 0]], afterPause()); // a new one: the last one's momentum is still vertical (#426)
   await expect(counter(page)).toContainText(stepAt(2, one));
   await expect(page).toHaveURL(one);
 });
 
 /**
- * Every frame of a Switch, until the curl shows the new Book's first Spread with every Sheet flat: whether the cube's
- * incoming face is a closed Book, and whether a Sheet is in flight (the still image hides) once the cube has gone.
+ * Every frame of a Switch, and 30 more once its cube has gone: whether the cube's incoming face was ever a closed Book or
+ * an open one, the counter's texts, and whether a Sheet was in flight (the still image hides) once the cube had gone.
  */
 const sampleArrival = (page: Page) =>
   page.evaluate(
     () =>
-      new Promise<{ closed: boolean; turning: boolean }>((done) => {
-        const seen = { closed: false, turning: false };
+      new Promise<{ closed: boolean; open: boolean; turning: boolean; counters: string[] }>((done) => {
+        const seen = { closed: false, open: false, turning: false };
+        const counters = new Set<string>();
         let had = false;
+        let after = 0;
         const frame = () => {
           const shows = (e: Element) => e.checkVisibility();
           const cube = document.querySelector('.cube');
@@ -560,12 +563,18 @@ const sampleArrival = (page: Page) =>
           if (face) {
             had = true;
             seen.closed ||= !!face.querySelector('.face-cover');
+            seen.open ||= !!face.querySelector('.face-board');
           }
-          const still = [...document.querySelectorAll<HTMLElement>('.book-still')].find(shows);
-          const turning = !cube && still?.style.visibility === 'hidden';
-          if (had) seen.turning ||= turning;
-          const n = [...document.querySelectorAll('.book-counter')].find(shows)?.textContent;
-          if (had && !cube && !turning && n?.startsWith('2 /')) done(seen);
+          if (had) {
+            const n = [...document.querySelectorAll('.book-counter')].find(shows);
+            counters.add(n?.querySelector('[aria-hidden]')?.textContent ?? '');
+          }
+          if (had && !cube) {
+            const still = [...document.querySelectorAll<HTMLElement>('.book-still, .book-closed')].find(shows);
+            seen.turning ||= still?.style.visibility === 'hidden';
+            after++;
+          }
+          if (after > 30) done({ ...seen, counters: [...counters] });
           else requestAnimationFrame(frame);
         };
         frame();
@@ -573,29 +582,43 @@ const sampleArrival = (page: Page) =>
   );
 
 for (const [how, acts] of [
-  ['↓ and wheel', [(page: Page) => page.keyboard.press('ArrowDown'), (page: Page) => trackpad(page, 30)]],
+  ['↓ and wheel', [(page: Page) => page.keyboard.press('ArrowDown'), (page: Page) => newSwipe(page, 30)]],
   ['swipe and Book dot', [(page: Page) => swipe(page, 0.8, 0.3), (page: Page) => dots(page).nth(2).click()]],
 ] as const) {
-  test(`from an open Book the next one arrives open, by ${how}: its first Spread is on the cube, no Sheet Turns after it (#390)`, async ({
+  test(`a Switch never opens or closes a Book, by ${how}: from an open Book one never opened arrives on its Cover, one left open arrives open, and no Sheet Turns after it (#426)`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, one);
-    await page.keyboard.press('ArrowRight');
-    await expect(counter(page)).toContainText(stepAt(2, one));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     for (const [i, act] of acts.entries()) {
+      await page.keyboard.press('ArrowRight');
+      const leaves = stepAt(2, [one, two][i]!);
+      await expect(counter(page)).toContainText(leaves);
+      await liesStill(page);
       const seen = sampleArrival(page);
       await act(page);
-      expect(await seen).toEqual({ closed: false, turning: false });
+      expect(await seen).toEqual({
+        closed: true,
+        open: false,
+        turning: false,
+        // a swipe holds the cube first, still on the Book it leaves until its release
+        counters: [...(how.startsWith('swipe') && i === 0 ? [leaves] : []), stepAt(1, [two, three][i]!)],
+      });
       await expect(heading(page)).toHaveText(titles[i + 1]!);
-      await expect(counter(page)).toContainText(stepAt(2, [two, three][i]!));
     }
+    // back from the closed one to the one left open
+    const seen = sampleArrival(page);
+    await page.keyboard.press('ArrowUp');
+    expect(await seen).toEqual({ closed: false, open: true, turning: false, counters: [stepAt(2, two)] });
+    await expect(heading(page)).toHaveText(titles[1]!);
   });
 }
 
-test('a drag from an open Book that springs back leaves the other Book on its Cover (#390)', async ({ page }) => {
+test('a drag from an open Book shows the other Book on its Cover, springs back, and leaves both as they were (#426)', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, one);
   await page.keyboard.press('ArrowRight');
@@ -603,16 +626,15 @@ test('a drag from an open Book that springs back leaves the other Book on its Co
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const move = await pressAt(page, 0.5, 0.8);
   await move(0.5, 0.65);
-  // the other Book is open on the cube
-  await expect(cube(page).locator('[data-face=to] .face-board')).toHaveAttribute('data-spread', 'true');
+  await expect(cube(page).locator('[data-face=to] .face-cover')).toBeVisible();
+  await expect(cube(page).locator('[data-face=to] .face-board')).toHaveCount(0);
   await page.waitForTimeout(300); // holding still: not a flick
   await move(0.5, 0.65, 1);
   await page.mouse.up();
   await landed(page);
   await expect(page).toHaveURL(one);
+  await expect(counter(page)).toContainText(stepAt(2, one));
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.keyboard.press('ArrowLeft'); // closed: from a closed Book the next one arrives as it was left
-  await expect(counter(page)).toContainText(stepAt(1, one));
   await page.keyboard.press('ArrowDown');
   await landed(page);
   await expect(counter(page)).toContainText(stepAt(1, two));
@@ -714,7 +736,7 @@ for (const [how, twice] of [
   [
     'wheel',
     async (page: Page) => {
-      await trackpad(page, -30, 3, Date.now() / 1000 - 0.2);
+      await trackpad(page, -30, 3, Date.now() / 1000 - 0.5); // the second one comes after a pause
       await expect(cube(page)).toBeVisible();
       await trackpad(page, -30, 3);
     },
@@ -732,7 +754,7 @@ for (const [how, twice] of [
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, '/en/books/placeholder-three');
-    // every frame until the cube has come and gone twice: the narrowest cube face, or the visible canvas's width
+    // every frame until the cube has come and gone twice: the narrowest Book on a face that shows, or the visible canvas's width
     const widths = page.evaluate(
       () =>
         new Promise<number[]>((done) => {
@@ -744,11 +766,13 @@ for (const [how, twice] of [
             if (cube && !had) cubes++;
             had = !!cube;
             const faces = cube
-              ? [...cube.querySelectorAll('.face-board')]
+              ? [...cube.querySelectorAll<HTMLElement>('.cube-face')]
+                  .filter((f) => f.style.opacity === '1')
+                  .map((f) => f.querySelector('.face-board, .face-cover')!)
               : [...document.querySelectorAll('.book-view')].filter((v) =>
                   v.checkVisibility({ visibilityProperty: true }),
                 );
-            widths.push(Math.min(...faces.map((f) => f.getBoundingClientRect().width)));
+            widths.push(faces.length ? Math.min(...faces.map((f) => f.getBoundingClientRect().width)) : 0);
             if (
               cubes > 0 &&
               !cube &&
@@ -785,7 +809,7 @@ test('reduced motion: a swipe is an instant change, the cube never follows the f
   await open(page, one);
   const turns = sampleTurn(page, 1500);
   await swipe(page, 0.8, 0.3);
-  expect((await turns).filter((t) => t !== null && t !== 0 && t !== 1)).toEqual([]);
+  expect((await turns).filter((t) => t !== null && t !== 0 && Math.abs(t) !== 1)).toEqual([]);
   await expect(page).toHaveURL('/en/books/placeholder-two');
 });
 
@@ -822,7 +846,10 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
           const frame = () => {
             const face = document.querySelector('.cube [data-face=to] .cube-page');
             if (face) {
-              cube = [...face.children].map((c) => box(c.getBoundingClientRect()));
+              // a picture's own box: `Picture` wraps it in a span with none (#425)
+              cube = [...face.children].map((c) =>
+                box((c.matches('.contents') ? c.querySelector('img')! : c).getBoundingClientRect()),
+              );
               const small = face.querySelector('.end-cover');
               end = !!small;
               if (small) {
@@ -901,11 +928,13 @@ for (const [width, height] of [
     await expect(page.locator('.book-view .end-pastedown')).toHaveCount(1); // in once the Book lies still (#424)
     await page.keyboard.press('ArrowDown');
     await landed(page);
-    // left at the End card, so the closed Book arrives open (#390)
+    await expect(counter(page)).toHaveText(/^1 \//); // never opened: on its Cover (#426)
+    await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText(at(2), { timeout: 20_000 });
+    await liesStill(page);
 
     // onto the End card, by wheel
-    const s = await expectSeamlessSwap(page, () => trackpad(page, -30), true);
+    const s = await expectSeamlessSwap(page, () => newSwipe(page, -30), true);
     expect(s.seeThrough).toBe(wide); // in a Spread the last Sheet has no back Page
     await atEnd();
     // onto a Page, by swipe
@@ -920,7 +949,7 @@ for (const [width, height] of [
     await page.keyboard.press('ArrowDown');
     await landed(page);
     await expect(counter(page)).toHaveText(at(2));
-    await expectSeamlessSwap(page, () => trackpad(page, -30), false);
+    await expectSeamlessSwap(page, () => newSwipe(page, -30), false);
   });
 }
 
@@ -928,7 +957,7 @@ for (const [width, height] of [
   [390, 844],
   [1280, 800],
 ] as const)
-  test(`at ${width}×${height} a Book closed on its Back cover is on the cube at the open Book's size, then large as before, comes back closed, and brings the next Book on its Cover (#425, #426)`, async ({
+  test(`at ${width}×${height} a closed Book is as large on the cube as it lies, on its Cover and on its Back cover, and comes back as it was left (#425, #426)`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL
@@ -941,33 +970,36 @@ for (const [width, height] of [
       await expect(counter(page)).toContainText(`${n} / ${last}`);
     }
     const still = await closedBook(page);
-    const { small, large } = await closedPlaces(page, one, 'backCover', view);
-    expect(still).toEqual(large);
+    expect(still).toEqual((await closedPlaces(page, one, 'backCover', view)).large);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.keyboard.press('ArrowDown');
-    await landed(page);
+    /** Switches by `key`: the closed Book's box on the last frame of the cube that brings it is where it then lies. */
+    const arrives = async (key: string, cover: string) => {
+      const face = page.evaluate(
+        (cover) =>
+          new Promise<{ x: number; y: number; width: number; height: number }>((done) => {
+            let last: DOMRect | undefined;
+            const frame = () => {
+              const closed = document.querySelector(`.cube [data-face=to] ${cover}`);
+              if (closed) last = closed.getBoundingClientRect();
+              else if (last) return done({ x: last.x, y: last.y, width: last.width, height: last.height });
+              requestAnimationFrame(frame);
+            };
+            frame();
+          }),
+        cover,
+      );
+      await page.keyboard.press(key);
+      const box = await face;
+      await landed(page);
+      await liesStill(page);
+      const lies = await closedBook(page);
+      for (const k of ['x', 'y', 'width', 'height'] as const)
+        expect(Math.abs(box[k] - lies[k]), `${cover} ${k}`).toBeLessThanOrEqual(1);
+      return lies;
+    };
+    const next = await arrives('ArrowDown', '.face-cover:not([data-back])');
+    expect(next).toEqual((await closedPlaces(page, two, 'cover', view)).large);
     await expect(counter(page)).toHaveText(/^1 \//);
-    /** The closed Back cover's box on the last frame of the cube that brings it. */
-    const face = page.evaluate(
-      () =>
-        new Promise<{ x: number; y: number; width: number; height: number }>((done) => {
-          let last: DOMRect | undefined;
-          const frame = () => {
-            const back = document.querySelector('.cube [data-face=to] .face-cover[data-back]');
-            if (back) last = back.getBoundingClientRect();
-            else if (last) return done({ x: last.x, y: last.y, width: last.width, height: last.height });
-            requestAnimationFrame(frame);
-          };
-          frame();
-        }),
-    );
-    await page.keyboard.press('ArrowUp');
-    const box = await face;
-    for (const k of ['x', 'y', 'width', 'height'] as const)
-      expect(Math.abs(box[k] - small[k]), k).toBeLessThanOrEqual(1);
-    await landed(page);
-    // it grows once the cube has settled; the still image, which shows once it stands, is where it was
-    await expect(page.locator('.book-still')).toBeVisible({ timeout: 20_000 });
-    expect(await closedBook(page)).toEqual(still);
+    expect(await arrives('ArrowUp', '.face-cover[data-back]')).toEqual(still);
     await expect(counter(page)).toHaveText(`${last} / ${last}${en.Book.backCover}`);
   });

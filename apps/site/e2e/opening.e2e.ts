@@ -147,12 +147,10 @@ test('going back shrinks the closed Book into its thumbnail, the current one aft
   await hydrated(page);
   await open(page, one.title);
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
-  await page.keyboard.press('ArrowLeft'); // closed again: a Switch from an open Book would open the next one (#238)
-  await expect(counter(page)).toContainText(stepAt(1, one.slug), { timeout: 20_000 });
   await page.keyboard.press('ArrowDown'); // Switch to the next Book
   await expect(page.getByRole('heading', { level: 1, name: two.title }).locator('visible=true')).toBeVisible();
   await landed(page); // settled, and the viewer has the new Book's pages in
-  await expect(counter(page)).toHaveText(/^1 \//); // a Switch from a closed Book lands on the closed Cover (#161, #238)
+  await expect(counter(page)).toHaveText(/^1 \//); // never opened: on its Cover, also from an open Book (#426)
   const run = await back(page);
   await expect(page).toHaveURL('/en');
   const morph = run.groups.find((g) => g.name === `cover-${two.slug}`);
