@@ -334,6 +334,7 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
       v.textures.urls = pages.map(String);
     });
+    vi.spyOn(v.textures, 'has').mockReturnValue(true);
     const prepare = vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     const get = vi.spyOn(v.textures, 'get').mockReturnValue(null);
     await v.setPages(['p0', 'p1', 'p2', 'p3'], index, 'back');
@@ -363,6 +364,36 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
     const far = await open(0);
     expect(far.prepare.mock.calls.map(([i]) => i)).not.toContain(4);
     close(far.v);
+  });
+
+  it.each([
+    ['closes', 4, 'next', 5],
+    ['opens from the back', 5, 'prev', 4],
+  ] as const)('%s only once the End card is ready, and then by itself (#425)', async (_, index, step, to) => {
+    const { v } = await open(index);
+    v.setEndReady(false);
+    v[step]();
+    expect(v['ctrl'].turns).toHaveLength(0);
+    expect(v['ctrl'].index).toBe(index);
+    v.setEndReady(true);
+    await vi.waitFor(() => expect(v['ctrl'].index).toBe(to));
+    close(v);
+  });
+
+  it('a Turn that waits is dropped for a newer one, and made anyway after 3 s', async () => {
+    const { v } = await open(4);
+    v.setEndReady(false);
+    v.next();
+    v.prev();
+    expect(v['ctrl'].index).toBe(3); // an own Page: nothing to wait for
+    expect(v['waiting']).toBeUndefined();
+    v.goTo(4);
+    vi.useFakeTimers();
+    v.next();
+    vi.advanceTimersByTime(3000);
+    vi.useRealTimers();
+    expect(v['ctrl'].index).toBe(5);
+    close(v);
   });
 
   it('tells the host how the End card lies: flat, turning with the Board, then hidden under it', async () => {
@@ -452,6 +483,7 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
       v.textures.urls = pages.map(String);
     });
+    vi.spyOn(v.textures, 'has').mockReturnValue(true);
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockReturnValue(null);
     await v.setPages(['p0', 'p1', 'p2', 'p3'], index, 'back');

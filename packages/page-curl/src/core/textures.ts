@@ -256,6 +256,11 @@ export class PageTextures {
     this.put(i, key, bm);
   }
 
+  /** Page i's texture is made. */
+  has(i: number): boolean {
+    return this.cache.has(i);
+  }
+
   /** Page i's texture is `bm` from now on, drawn in the Worker. */
   private put(i: number, key: string, bm: ImageBitmap): void {
     const hit = this.cache.get(i);

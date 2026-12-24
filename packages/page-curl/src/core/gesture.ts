@@ -67,6 +67,8 @@ type Pointer = {
   catchUp: boolean;
   /** what is left of the catch-up: an offset from the held pose, decaying on a spring, and its time left */
   lag: { s: Spring; left: number } | null;
+  /** pressed on a Sheet that may not Turn yet (`mayTurn`): a click asks for it again */
+  waits: boolean;
 };
 
 export type Stage = {
@@ -99,6 +101,8 @@ export class TurnController {
   stage: Stage;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
+  /** Asked before a new Turn of Sheet `sheet`; false: not now, and the one who said so makes it later. */
+  mayTurn: ((sheet: number, dir: 1 | -1) => boolean) | undefined;
   private wheelGesture = wheelGesture();
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
@@ -317,6 +321,7 @@ export class TurnController {
     let catchUp = !edge && !outside && p.catchUp > 0;
     let turn: Turn | null = null;
     let was: Pointer['was'] = null;
+    let waits = false;
     const frozen = this.turns.find((t) => t.target === null);
     const j = forward ? this.firstRight() : this.lastLeft();
     const dir = forward ? 1 : -1;
@@ -328,6 +333,8 @@ export class TurnController {
       was = this.grab(turn, f, this.scaleFor(turn.dir), cx, cy);
     } else if (j < 0 || j >= this.stage.nSheets) {
       // nothing to Turn that way
+    } else if (this.mayTurn && !this.mayTurn(j, dir)) {
+      waits = true;
     } else if (this.isBoard(j)) {
       const g = { x: edge && !outside ? Math.max(Math.abs(f.x), 0.5) : 1, y: f.y };
       const gEnd = { x: -g.x, y: g.y };
@@ -380,6 +387,7 @@ export class TurnController {
       was,
       catchUp: catchUp && fresh,
       lag: null,
+      waits,
       samples: [{ t: time, cx, cy }],
     };
   }
@@ -482,8 +490,12 @@ export class TurnController {
     this.pointer = null;
     if (ptr.state === 'vertical') return this.reportVertical(ptr, 'release');
     const t = ptr.turn;
-    if (!t) return;
     const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
+    if (!t && tap && ptr.waits && !ptr.outside) {
+      if (ptr.forward) this.next();
+      else this.prev();
+    }
+    if (!t) return;
     // the pose follows the pointer only once a frame; on slow frames that pose is behind the release point
     if (ptr.state === 'dragging') this.hold(ptr, t, cx, cy);
     const vf = this.velocity(ptr);
@@ -530,7 +542,7 @@ export class TurnController {
     if (j >= this.stage.nSheets) return;
     const t = this.turns.find((x) => x.sheet === j);
     if (t) t.target = 'turned';
-    else {
+    else if (!this.mayTurn || this.mayTurn(j, 1)) {
       // by the Sheet's outer edge: anything beyond the grab point would stay folded until the last frame (#186)
       const g = { x: this.extent(j).w, y: y * this.stage.pageH };
       this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g).target = 'turned';
@@ -542,7 +554,7 @@ export class TurnController {
     if (j < 0) return;
     const t = this.turns.find((x) => x.sheet === j);
     if (t) this.settleTo(t, 'flat');
-    else {
+    else if (!this.mayTurn || this.mayTurn(j, -1)) {
       const g = { x: this.extent(j).w, y: y * this.stage.pageH };
       const gEnd = { x: -g.x, y: g.y };
       this.newTurn(j, -1, g, gEnd, gEnd).target = 'flat';

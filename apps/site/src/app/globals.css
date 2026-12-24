@@ -962,23 +962,32 @@
 
   /*
    * The Back cover (#425): the same Board turned over, its spine on the right. What lies at the spine changes sides; the
-   * light does not, so the edge and the Joint are the ones a Board left of the spine has, not mirrored.
+   * light does not, so the edge and the Joint are the ones a Board left of the spine has, not mirrored. The linen, the
+   * Joint and the spine's shading go with the printed band: one on the left has them as the Cover does, and a Back cover
+   * with no band has none.
    */
   .face-cover[data-back] {
     border-radius: 0.375rem 0.125rem 0.125rem 0.375rem;
   }
 
   .face-cover[data-back]::after {
+    border-right-width: 0;
+    border-left-width: var(--board-edge-width);
+  }
+
+  .face-cover[data-back='plain']::after {
+    background: none;
+  }
+
+  .face-cover[data-back='right']::after {
     background:
       var(--joint-left) right calc(100% * var(--joint-from) / (1 - var(--joint-width))) top 0 /
         calc(100% * var(--joint-width)) 100% no-repeat border-box,
       linear-gradient(270deg, rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18) 55%, rgb(0 0 0 / 0.08)) right 0 top 0 /
         0.375rem 100% no-repeat border-box;
-    border-right-width: 0;
-    border-left-width: var(--board-edge-width);
   }
 
-  .face-cover[data-back] .linen {
+  .face-cover[data-back='right'] .linen {
     inset: 0 0 0 auto;
     background-position: right top; /* the tile starts at the spine, as the curl's */
   }
