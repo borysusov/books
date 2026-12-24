@@ -1,8 +1,8 @@
 // Usage: node scripts/placeholders.ts <originals-dir>
-// Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/`), and `site.json`, in the shapes of
-// the real Books from `shapes.json` (scripts/shapes.ts, #272): Preview length, Page and Cover size, empty text fields,
-// Paper tint. Each Page is an SVG (placeholder-00 is the Cover) drawn in its Book's own shape, so nothing is stretched
-// (#331). Placeholders only: real Books never go in this repo.
+// Writes the placeholder Book folders (`<originals-dir>/<slug>/book.json` + `pages/` + `pastedown.svg`), and `site.json`, in
+// the shapes of the real Books from `shapes.json` (scripts/shapes.ts, #272): Preview length, Page and Cover size, empty
+// text fields, Paper tint. Each Page (placeholder-00 is the Cover) and the Pastedown is an SVG drawn in its Book's own
+// shape, so nothing is stretched (#331). Placeholders only: real Books never go in this repo.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { placeholderPage, type PlaceholderCover } from '@books/page-curl/placeholders';
@@ -72,6 +72,25 @@ const BOOKS: { slug: string; language: string; title: string; cover: Placeholder
   },
 ];
 
+/** A placeholder Pastedown (#424): a sky, a hill and flowers all over, as busy as the real art, in its Book's own shape. */
+function pastedown(width: number, height: number, { background, ring }: PlaceholderCover) {
+  const petals = [0, 72, 144, 216, 288]
+    .map((a) => `<ellipse cy="-26" rx="13" ry="24" transform="rotate(${a})"/>`)
+    .join('');
+  const step = 170;
+  const flowers = Array.from({ length: Math.ceil(width / step) * Math.ceil(height / step) }, (_, i) => {
+    const row = Math.floor(i / Math.ceil(width / step));
+    const x = (i % Math.ceil(width / step)) * step + (row % 2 ? 130 : 45);
+    return `<g transform="translate(${x} ${row * step + 80})" fill="${['#ffffff', ring, '#e4572e'][(i + row) % 3]}">${petals}<circle r="11" fill="#1a1a1a"/></g>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+<rect width="${width}" height="${height}" fill="#bfe3f2"/>
+<ellipse cx="${width / 2}" cy="${height}" rx="${width}" ry="${height * 0.62}" fill="${background}"/>
+${flowers.join('\n')}
+</svg>
+`;
+}
+
 for (const [i, book] of BOOKS.entries()) {
   const { cover, spine, ...b } = book;
   const shape = shapes[i]!;
@@ -108,6 +127,8 @@ for (const [i, book] of BOOKS.entries()) {
       n === 0 && spine ? drawn.replace('</svg>', `<rect width="14%" height="100%" fill="${spine}"/>\n</svg>`) : drawn;
     await writeFile(join(dir, 'pages', `placeholder-${String(n).padStart(2, '0')}.svg`), svg);
   }
+  const [width, height] = shape.page.map((v) => Math.round(fit * v)) as [number, number];
+  await writeFile(join(dir, 'pastedown.svg'), pastedown(width, height, cover));
 }
 // a placeholder logo, ~3.6 times as wide as tall like the real one: shapes, no letters, as the site title is its text alternative
 const LOGO =

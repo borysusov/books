@@ -14,7 +14,12 @@ const atFiles = (img: PageImage): PageImage => {
   const at = (v: PageImage['variants'][number]) => ({ ...v, avif: filesUrl + v.avif, webp: filesUrl + v.webp });
   return { ...img, variants: img.variants.map(at), ...(img.thumbs && { thumbs: img.thumbs.map(at) }) };
 };
-const withFilesUrl = (b: Book): Book => ({ ...b, cover: atFiles(b.cover), pages: b.pages.map(atFiles) });
+const withFilesUrl = (b: Book): Book => ({
+  ...b,
+  cover: atFiles(b.cover),
+  pages: b.pages.map(atFiles),
+  ...(b.pastedown && { pastedown: atFiles(b.pastedown) }),
+});
 
 /** The Books on the Shelf; Publish refreshes them with `updateTag('published')`. */
 export async function getShelf() {

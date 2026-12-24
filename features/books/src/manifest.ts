@@ -58,6 +58,8 @@ const bookFields = z.strictObject({
   cover: pageImageSchema,
   /** Preview Pages only, in order; the Cover is not one of them. */
   pages: z.array(pageImageSchema),
+  /** The Pastedown, the printed Book's last inside page: the End card's background (#424); absent in a store seeded before it. */
+  pastedown: pageImageSchema.optional(),
   /** Preview length, in Spreads. */
   previewCount: z.int().nonnegative(),
   /** Position on the Shelf, ascending. */
@@ -67,21 +69,28 @@ const bookFields = z.strictObject({
   tone: colour.optional(),
   /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
   spine: z.object({ colour, width: z.number().gt(0).max(0.5) }).optional(),
-  /** The End card's endpaper, set by the seed from the Cover: its leaves and dots (#392); one the Cover has no colour for is absent. */
-  endpaper: z.strictObject({ leaf: colour.optional(), dot: colour.optional() }).optional(),
   buyUrl: z.url().optional(),
 });
 
-export const bookSchema = bookFields
+/** A Book as stored without `endpaper`, the drawn pattern's colours a store seeded before #424 still has. */
+const withoutEndpaper = (book: unknown) => {
+  if (typeof book !== 'object' || !book || !('endpaper' in book)) return book;
+  const rest: Record<string, unknown> = { ...book };
+  delete rest.endpaper;
+  return rest;
+};
+
+const publicBook = bookFields
   // Privacy invariant (ADR-0004): nothing past the Preview is ever public.
   .refine((b) => b.pages.length <= previewPageLimit(b), {
     message: 'pages go beyond the Preview',
     path: ['pages'],
   });
+export const bookSchema = z.preprocess(withoutEndpaper, publicBook);
 
 /** A Book folder's `book.json`: the Book's details without its images and colours, which seed fills in. */
 export const bookJsonSchema = bookFields
-  .omit({ cover: true, pages: true, updatedAt: true, tone: true, spine: true, endpaper: true })
+  .omit({ cover: true, pages: true, pastedown: true, updatedAt: true, tone: true, spine: true })
   .extend({
     /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
     paperTint: colour.optional(),
@@ -152,7 +161,7 @@ export function previewPageLimit(b: { previewCount: number }): number {
 export function referencedKeys(m: Manifest): Set<string> {
   const keys = new Set<string>();
   for (const b of m.books)
-    for (const img of [b.cover, ...b.pages])
+    for (const img of [b.cover, ...b.pages, ...(b.pastedown ? [b.pastedown] : [])])
       for (const v of [...img.variants, ...(img.thumbs ?? [])]) for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
   return keys;
 }

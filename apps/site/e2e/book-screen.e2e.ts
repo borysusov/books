@@ -1,9 +1,11 @@
 import { expect, test, type Page } from './test';
+import be from '../messages/be.json' with { type: 'json' };
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
+import { contrast, hex } from '@books/books';
 import { DEFAULTS } from '@books/page-curl';
 import { BOARD } from '@books/page-curl/frame';
 import { crc32, deflateSync } from 'node:zlib';
@@ -149,35 +151,13 @@ test('the Turn buttons count Pages and the End card, announce them and stop at t
   await expect(counter(page)).toContainText(stepAt(last - 1, one));
 });
 
-test('the End card offers an e-mail naming the Book, ≥ 44×44 and reachable by keyboard', async ({ page }) => {
-  await open(page, one);
-  const mail = page.getByRole('link', { name: en.Book.contact });
-  await expect(mail).toHaveCount(0); // hidden under the Pages until the end
-  for (let n = 2; n <= steps(one); n++) await next(page).click();
-  const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', 'Книга-заглушка'));
-  await expect(mail).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
-  const box = (await mail.boundingBox())!;
-  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-  await page.keyboard.press('Shift+Tab'); // from › to ‹
-  await page.keyboard.press('Shift+Tab'); // to "Copy"
-  await page.keyboard.press('Shift+Tab');
-  await expect(mail).toBeFocused();
-  // a click reaches the link through the viewer's drag handling (mailto: itself would leave the browser)
-  await mail.evaluate((a) =>
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      a.dataset.clicked = '';
-    }),
-  );
-  await mail.click();
-  await expect(mail).toHaveAttribute('data-clicked');
-});
-
-// #407: a `mailto:` link does nothing in a browser with no mail app, so the address is there to copy
-/** The live End card's address, "Copy" and what a screen reader hears of it. */
+// #424: the End card's one button has two parts: writing an e-mail, and copying the address, as a `mailto:` link does
+// nothing in a browser with no mail app (#407)
+/** The live End card's button: its two parts, the address in it and what a screen reader hears of a copy. */
 const contactOf = (page: Page) => {
   const card = page.locator('.book-view .end-card');
   return {
+    mail: card.getByRole('link', { name: `${en.Book.contact} ${E2E_CONTACT}`, exact: true }),
     address: card.getByText(E2E_CONTACT, { exact: true }),
     copy: card.getByRole('button', { name: en.Book.copy, exact: true }),
     status: card.getByRole('status'),
@@ -190,22 +170,54 @@ const toEndCard = async (page: Page, path: string, viewport = sizes.desktop, vie
 };
 const selected = (page: Page) => page.evaluate(() => getSelection()!.toString());
 
-test('"Copy" on the End card copies the address and says so, by keyboard too (#407)', async ({ page, context }) => {
+test('the End card offers an e-mail naming the Book, and both parts of its button are ≥ 44×44, reachable by keyboard with a focus ring of their own', async ({
+  page,
+}) => {
+  await open(page, one);
+  const { mail, copy } = contactOf(page);
+  await expect(mail).toHaveCount(0); // hidden under the Pages until the end
+  for (let n = 2; n <= steps(one); n++) await next(page).click();
+  const subject = encodeURIComponent(en.Book.contactSubject.replace('{title}', 'Книга-заглушка'));
+  await expect(mail).toHaveAttribute('href', `mailto:${E2E_CONTACT}?subject=${subject}`);
+  await page.keyboard.press('Shift+Tab'); // from › to ‹
+  for (const part of [copy, mail]) {
+    const box = (await part.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await expect(part).toHaveCSS('outline-style', 'none');
+    await page.keyboard.press('Shift+Tab');
+    await expect(part).toBeFocused();
+    await expect(part).toHaveCSS('outline-style', 'solid');
+  }
+  // a click reaches the link through the viewer's drag handling (mailto: itself would leave the browser)
+  await mail.evaluate((a) =>
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      a.dataset.clicked = '';
+    }),
+  );
+  await mail.click();
+  await expect(mail).toHaveAttribute('data-clicked');
+});
+
+test('the copying part of the button copies the address and says so, by keyboard too (#407)', async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await toEndCard(page, one);
   const { address, copy, status } = contactOf(page);
   await expect(address).toBeVisible();
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   await expect(status).toBeEmpty();
-  // both are watched from before the press: "Copied" shows for 2 s
+  // both are watched from before the press: "Address copied" shows for 2 s
   const says = Promise.all([
     expect(status).toHaveText(en.Book.copied),
-    expect(page.locator('.book-view .end-card').getByRole('button', { name: en.Book.copied })).toBeVisible(),
+    expect(page.locator('.book-view .end-line').getByText(en.Book.copied)).toBeVisible(),
   ]);
   await copy.click();
   await says;
   expect(await clipboard()).toBe(E2E_CONTACT);
-  await expect(copy).toBeVisible(); // "Copied" goes by itself
+  await expect(address).toBeVisible(); // "Address copied" goes by itself
   await expect(status).toBeEmpty();
 
   await page.evaluate(() => navigator.clipboard.writeText('-'));
@@ -218,7 +230,7 @@ test('"Copy" on the End card copies the address and says so, by keyboard too (#4
   expect(await clipboard()).toBe(E2E_CONTACT);
 });
 
-test('a refused clipboard: nothing says "Copied", and the address is selected and can be by hand (#407)', async ({
+test('a refused clipboard: nothing says "Address copied", and the address is selected, to be copied by hand (#407)', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -233,33 +245,30 @@ test('a refused clipboard: nothing says "Copied", and the address is selected an
   await expect(page.locator('html')).toHaveAttribute('data-refused');
   await expect.poll(() => selected(page)).toBe(E2E_CONTACT);
   await expect(status).toBeEmpty();
-  await expect(copy).toBeVisible();
-  await page.evaluate(() => getSelection()!.removeAllRanges());
-  await address.click();
-  expect(await selected(page)).toBe(E2E_CONTACT);
+  await expect(address).toBeVisible();
 });
 
 for (const [name, viewport, view] of [
   ['a desktop', sizes.desktop, undefined],
   ['a phone', sizes.phone, 'page'],
 ] as const)
-  test(`selecting the address or pressing "Copy" neither Turns nor Switches: ${name} (#407)`, async ({ page }) => {
+  test(`a press on either part of the End card's button, or a drag from it, neither Turns nor Switches: ${name} (#407, #424)`, async ({
+    page,
+  }) => {
     await toEndCard(page, two, viewport, view);
     const last = steps(two, view);
     const title = await page.getByRole('heading', { level: 1 }).textContent();
-    const { address, copy } = contactOf(page);
-    const box = (await address.boundingBox())!;
+    const { mail, copy } = contactOf(page);
+    await mail.evaluate((a) => a.addEventListener('click', (e) => e.preventDefault())); // mailto: would leave the browser
     const p = await pageBox(page);
-    const y = box.y + box.height / 2;
-    // from its first letter, from just beside it and from the label's edge: across the card, which would Turn back, and
-    // up it, which would Switch
-    const label = (await page.locator('.book-view .end-label').boundingBox())!;
-    for (const x of [box.x + 2, box.x - 4, label.x + 2])
+    for (const part of [mail, copy]) {
+      const box = (await part.boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      // across the card, which would Turn back, and up it, which would Switch
       for (const to of [
         { x: p.x + p.width - 4, y },
         { x, y: p.y + 4 },
       ]) {
-        await page.evaluate(() => getSelection()!.removeAllRanges()); // a drag from selected text would move the text
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(to.x, to.y, { steps: 3 });
@@ -267,12 +276,10 @@ for (const [name, viewport, view] of [
         await frames(page);
         await expect(counter(page)).toContainText(stepAt(last, two, view));
       }
-    await address.click();
-    expect(await selected(page)).toBe(E2E_CONTACT);
-    for (const key of ['ArrowLeft', 'ArrowDown']) await page.keyboard.press(`Shift+${key}`); // changes a selection
-    await copy.click();
-    await frames(page);
-    await expect(counter(page)).toContainText(stepAt(last, two, view));
+      await part.click();
+      await frames(page);
+      await expect(counter(page)).toContainText(stepAt(last, two, view));
+    }
     // the next Turn back is one step from the End card, on the same Book: none of the above was still on its way
     await copy.blur();
     await page.keyboard.press('ArrowLeft');
@@ -281,7 +288,7 @@ for (const [name, viewport, view] of [
     await expect(page.locator('.cube')).toBeHidden();
   });
 
-test('without a contact address the End card has no e-mail button, address or "Copy" (#407)', async ({ page }) => {
+test('without a contact address the End card has no button (#407)', async ({ page }) => {
   // the address is baked into the static build, so the page is served as a build without one makes it
   let taken = 0;
   await page.route(`**${one}`, async (route) => {
@@ -296,7 +303,7 @@ test('without a contact address the End card has no e-mail button, address or "C
   expect(taken).toBeGreaterThan(0);
   const card = page.locator('.book-view .end-card');
   await expect(card).toContainText(en.Book.endBody);
-  await expect(card.locator('a, button, .end-address, [role=status]')).toHaveCount(0);
+  await expect(card.locator('a, button, .end-contact, [role=status]')).toHaveCount(0);
   await expect(page.getByText(E2E_CONTACT)).toHaveCount(0);
 });
 
@@ -308,81 +315,113 @@ for (const [name, path, viewport, view] of [
   ['a portrait Book on a desktop', one, sizes.desktop, 'spread'],
   ['a landscape Book on a desktop', three, sizes.desktop, 'spread'],
 ] as const)
-  test(`the End card's label fits its endpaper, and the still image under it is the same picture: ${name} (#392)`, async ({
+  test(`the End card's small cover fits its Pastedown in every Site language, its text and button stand off what is behind them, and the still image under it is the same picture: ${name} (#392, #424)`, async ({
     page,
   }) => {
     await open(page, path, viewport);
     const turns = steps(path, view) - 1;
     await turn(page, 1, turns);
-    await expect(page.locator('.end-card')).toHaveCSS('font-family', /Literata/); // in before the End card shows
+    await expect(page.locator('.end-card')).toHaveCSS('font-family', /PT Sans/); // in before the End card shows
     for (let i = 2; i <= turns; i++) await turn(page, i, turns);
+    for (const drawing of ['.end-card', '.end-still'])
+      await expect(page.locator(`${drawing} .end-pastedown`)).toHaveCount(1);
     const p = await pageBox(page);
-    const label = (await page.locator('.end-card .end-label').boundingBox())!;
-    expect(label.width).toBeLessThanOrEqual(0.8 * p.width);
-    // the Russian heading has the longest word: it stays inside the label's padding
-    const over = await page.locator('.end-card h2').evaluate((h2, title) => {
-      const was = h2.textContent;
-      h2.textContent = title;
-      const { paddingInline, width } = getComputedStyle(h2.parentElement!);
-      const over = h2.getBoundingClientRect().width - (parseFloat(width) - 2 * parseFloat(paddingInline));
-      h2.textContent = was;
-      return over;
-    }, ru.Book.endTitle);
-    expect(over).toBeLessThan(0.5); // a heading on several lines fills the column, give or take rounding
-    // its paper goes 7px past its box
-    expect(label.y - 7).toBeGreaterThanOrEqual(p.y);
-    expect(label.y + label.height + 7).toBeLessThanOrEqual(p.y + p.height);
     const live = await pixels(page, p);
-    await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
+    const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
     const still = (await pixels(page, p)).flat();
-    const width = live[0]!.length;
-    const differ = live.flat().flatMap((c, i) => {
-      const by = Math.max(...c.map((v, ch) => Math.abs(v - still[i]![ch]!)));
-      return by > 0.02 ? [`${i % width},${Math.floor(i / width)} by ${by.toFixed(3)}`] : [];
-    });
-    const copy = (await page.locator('.end-card button').boundingBox())!;
-    expect(differ, `"Copy" at ${copy.x - p.x},${copy.y - p.y}, ${copy.width}×${copy.height}`).toEqual([]);
-    // it also fits with the Russian texts, the longest, and an Owner note as long as the real ones (#407); measured after
-    // the pictures, as changing the live card's texts redraws it
-    const fit = await page.locator('.end-card').evaluate((card, book) => {
-      const q = (s: string) => card.querySelector<HTMLElement>(s)!;
-      const texts = [
-        [q('h2'), book.endTitle],
-        [q('h2 + p'), book.endBody],
-        [
-          q('h2 + p + p'),
-          'Это примечание-заглушка: оно не короче самого длинного примечания, написанного для сайта сейчас.',
-        ],
-        [q('a'), book.contact],
-        [q('.end-copy > :first-child'), book.copy],
-        [q('.end-copy > :last-child'), book.copied],
-      ] as const;
-      const was = texts.map(([e]) => e.textContent);
-      texts.forEach(([e, text]) => (e.textContent = text));
-      const label = q('.end-label').getBoundingClientRect();
-      const page = card.getBoundingClientRect();
-      const inside = [...card.querySelectorAll('.end-label :is(h2, p, a, button, .end-email)')].every((e) => {
-        const r = e.getBoundingClientRect();
-        return (
-          r.left >= label.left - 0.5 &&
-          r.right <= label.right + 0.5 &&
-          r.top >= label.top - 0.5 &&
-          r.bottom <= label.bottom + 0.5
-        );
-      });
-      const copy = q('button').getBoundingClientRect();
-      texts.forEach(([e], i) => (e.textContent = was[i]!));
+    const most = live.flat().reduce((m, c, i) => Math.max(m, ...c.map((v, ch) => Math.abs(v - still[i]![ch]!))), 0);
+    expect(most).toBeLessThanOrEqual(0.18);
+    await hide.evaluate((style) => (style as Element).remove());
+
+    // what is really behind the text, and behind the button, as drawn, with both gone
+    const colours = await page.locator('.end-card').evaluate((card) => {
+      const colour = (s: string, of: 'color' | 'backgroundColor') => getComputedStyle(card.querySelector(s)!)[of];
       return {
-        above: label.top - 7 - page.top,
-        below: page.bottom - 7 - label.bottom,
-        inside,
-        copy: Math.min(copy.width, copy.height),
+        ink: colour('h2', 'color'),
+        button: colour('.end-contact', 'backgroundColor'),
+        invite: colour('.end-invite', 'color'),
+        address: colour('.end-email', 'color'),
       };
-    }, ru.Book);
-    expect(fit.above).toBeGreaterThanOrEqual(0);
-    expect(fit.below).toBeGreaterThanOrEqual(0);
-    expect(fit.inside).toBe(true);
-    expect(fit.copy).toBeGreaterThanOrEqual(44);
+    });
+    const css = (rgb: string) =>
+      hex(
+        rgb
+          .match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map(Number),
+      );
+    const drawn = (linear: number[]) =>
+      hex(linear.map((v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
+    for (const label of [colours.invite, colours.address])
+      expect(contrast(css(label), css(colours.button))).toBeGreaterThanOrEqual(4.5);
+    const bare = await page.addStyleTag({
+      content: '.end-card .end-cover > * { opacity: 0 !important; transition: none !important }',
+    });
+    for (const [selector, colour, least] of [
+      ['h2', colours.ink, 4.5],
+      ['h2 + p', colours.ink, 4.5],
+      ['h2 + p + p', colours.ink, 4.5],
+      ['.end-contact', colours.button, 3],
+    ] as const) {
+      const box = (await page.locator(`.end-card ${selector}`).boundingBox())!;
+      const behind = new Set((await pixels(page, box)).flat().map(drawn));
+      expect(Math.min(...[...behind].map((c) => contrast(c, css(colour)))), selector).toBeGreaterThanOrEqual(least);
+    }
+    await bare.evaluate((style) => (style as Element).remove());
+
+    // it fits in every Site language, with an Owner note as long as the real ones (#407), and on a phone also with the
+    // browser's text at 200%; measured after the pictures, as changing the live card's texts redraws it
+    for (const text of view === 'page' ? ['100%', '200%'] : ['100%'])
+      for (const [language, { Book: book }] of Object.entries({ ru, be, pl, en })) {
+        const fit = await page.locator('.end-card').evaluate(
+          (card, { book, text }) => {
+            document.documentElement.style.fontSize = text;
+            const q = (s: string) => card.querySelector<HTMLElement>(s)!;
+            const texts = [
+              [q('h2'), book.endTitle],
+              [q('h2 + p'), book.endBody],
+              [
+                q('h2 + p + p'),
+                'Это примечание-заглушка: оно не короче самого длинного примечания, написанного для сайта сейчас.',
+              ],
+              [q('.end-invite'), book.contact],
+              [q('.end-line > :last-child'), book.copied],
+            ] as const;
+            const was = texts.map(([e]) => e.textContent);
+            texts.forEach(([e, text]) => (e.textContent = text));
+            const box = (e: Element) => e.getBoundingClientRect();
+            /** How far `e`'s own text and box go past `of`'s, in px. */
+            const past = (e: Element, of: Element) => {
+              const range = document.createRange();
+              range.selectNodeContents(e);
+              const o = box(of);
+              return Math.max(
+                ...[box(e), ...range.getClientRects()].map((r) =>
+                  Math.max(o.left - r.left, r.right - o.right, o.top - r.top, r.bottom - o.bottom),
+                ),
+              );
+            };
+            const cover = q('.end-cover');
+            const over = Math.max(
+              past(cover, card),
+              ...[...cover.children].map((e) => (e.getAttribute('role') === 'status' ? 0 : past(e, cover))),
+              ...[...card.querySelectorAll('.end-invite, .end-line, .end-line > *')].map((e) =>
+                past(e, q('.end-write')),
+              ),
+            );
+            // the button's two lines stay one label, however large the text
+            const apart = box(q('.end-line')).top - box(q('.end-invite')).bottom;
+            const targets = [...card.querySelectorAll('a, button')].map((e) => Math.min(box(e).width, box(e).height));
+            texts.forEach(([e], i) => (e.textContent = was[i]!));
+            document.documentElement.style.fontSize = '';
+            return { over, apart, target: Math.min(...targets) };
+          },
+          { book, text },
+        );
+        expect(fit.over, `${language}, text ${text}`).toBeLessThanOrEqual(0.5);
+        expect(fit.apart, `${language}, text ${text}`).toBeLessThanOrEqual(12);
+        expect(fit.target, `${language}, text ${text}`).toBeGreaterThanOrEqual(44);
+      }
   });
 
 test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392)', async ({
@@ -399,10 +438,10 @@ test('an End card reached before its font keeps the site’s own; the font comes
   for (let i = 1; i <= turns; i++) await turn(page, i, turns);
   release();
   const loaded = () => page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').length);
-  await expect.poll(loaded).toBe(3); // Latin, Polish and Cyrillic letters
-  await expect(page.locator('.end-card')).not.toHaveCSS('font-family', /Literata/);
+  await expect.poll(loaded).toBe(6); // Latin, Polish and Cyrillic letters, regular and bold
+  await expect(page.locator('.end-card')).not.toHaveCSS('font-family', /PT Sans/);
   await prev(page).click();
-  await expect(page.locator('.end-card')).toHaveCSS('font-family', /Literata/);
+  await expect(page.locator('.end-card')).toHaveCSS('font-family', /PT Sans/);
 });
 
 const toneOf = (slug: string) => stored(slug).tone;
@@ -570,7 +609,7 @@ for (const dpr of [1, 1.25, 2]) {
           clip: { x: p.x - 24, y: p.y - 24, width: 48, height: 72 },
         });
       }
-      // the endpaper has the Board's own colour (#392): no edge to measure between them
+      // the End card is no Page of the still image: its own test compares it with its picture there (#424)
       if (i < turns) await check(`Turn ${i}`);
     }
     // an animated Turn back, once it has landed: the still image is shown again under the canvas

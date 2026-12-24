@@ -1,42 +1,41 @@
-// The End card's colours (#73, #392, docs/plan.md "End card look"), from what the seed takes from the Book's Cover.
-import { contrast, hex, luminance, rgb, type Book } from '@books/books';
+// The End card's colours (#73, #424, docs/plan.md "End card look"), from what the seed takes from the Book's Cover.
+import { contrast, hex, rgb } from '@books/books';
 
 /** A Book stored before the seed took a tone gets a neutral warm grey. */
 export const FALLBACK_TONE = '#8a8178';
-/** The label, warm paper for every Book. */
-export const PAPER = '#f7f1e3';
-const DARK = '#1b1b1b';
+const WHITE = '#ffffff';
+const BLACK = '#000000';
 
 const mix = (a: string, b: string, t: number) => hex(rgb(a).map((v, i) => v + (rgb(b)[i]! - v) * t));
 
-/** `from` darkened by `start`, and further in 5% steps until it stands `ratio` off the label. */
-function darkened(from: string, start: number, ratio: number) {
-  for (let t = start; t < 1; t += 0.05) if (contrast(PAPER, mix(from, DARK, t)) >= ratio) return mix(from, DARK, t);
-  return DARK;
+/** `from` mixed towards `to` in 1% steps until it stands `ratio` off `ground`; `to` itself when nothing before it does. */
+function until(from: string, to: string, ratio: number, ground: string) {
+  for (let t = 0; t < 1; t += 0.01) if (contrast(ground, mix(from, to, t)) >= ratio) return mix(from, to, t);
+  return to;
 }
 
-/** The endpaper's 64px tile, leaves and dots by turns, over the Board's colour. */
-const tile = (ground: string, leaf: string, dot: string) =>
-  `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><path fill='${leaf}' d='M16 4c9 7 9 17 0 24c-9-7-9-17 0-24M48 36c9 7 9 17 0 24c-9-7-9-17 0-24'/><g fill='${dot}'><circle cx='48' cy='16' r='7'/><circle cx='16' cy='48' r='7'/></g><path stroke='${ground}' stroke-width='1.5' d='M16 8v18M48 40v18'/></svg>`,
-  )}")`;
-
 /**
- * The End card's custom properties for a Book's `tone` (the Board is the Cover's exact colour, as round every Page,
- * #208) and `endpaper` colours; one the Cover has not is made from the tone. `--primary` colours the e-mail button.
+ * The End card's custom properties for a Book's `tone` and its Cover's spine `band`. The text lies on a small copy of the
+ * Cover: the tone with the band along its spine; the Board is the tone too, the Cover's exact colour (#208). The button
+ * takes the band's colour, moved only as far as it needs to stand 3:1 off the cover it lies on, with a little to spare
+ * (3.3) for its shades under a pointer and pressed. A Cover with no band gives both from its tone.
  */
-export function endCardColours(tone = FALLBACK_TONE, endpaper: Book['endpaper'] = {}) {
-  const light = luminance(tone) > 0.3;
-  const other = light ? DARK : PAPER;
-  const leaf = endpaper.leaf ?? mix(tone, other, 0.35);
-  // all the text, and the button under its white label: a light tone darkened this far is a mere grey, the leaf's is not
-  const ink = darkened(light ? leaf : tone, 0.4, 7);
+export function endCardColours(tone = FALLBACK_TONE, band?: string) {
+  const dark = contrast(WHITE, tone) >= 4.5;
+  const away = dark ? WHITE : BLACK;
+  const button = until(band ?? tone, away, 3.3, tone);
+  const label = contrast(WHITE, button) >= 4.5 ? WHITE : until(tone, BLACK, 5, button);
+  /** The first of the button's shades by `steps` that keeps its label at 4.5:1 and itself at 3:1; else its own colour. */
+  const state = (...steps: [string, number][]) =>
+    steps.map(([to, t]) => mix(button, to, t)).find((c) => contrast(c, label) >= 4.5 && contrast(c, tone) >= 3) ??
+    button;
   return {
     '--end-board': tone,
-    '--end-pattern': tile(tone, leaf, endpaper.dot ?? mix(tone, other, 0.6)),
-    '--end-paper': PAPER,
-    '--end-line': darkened(tone, 0, 1.5), // the Board's colour; a light Board's darkened until the line shows
-    '--end-ink': ink,
-    '--primary': ink,
+    '--end-ink': dark ? WHITE : until(band ?? tone, BLACK, 11, tone),
+    '--end-spine': band ?? button,
+    '--end-button': button,
+    '--end-button-label': label,
+    '--end-button-hover': state([WHITE, 0.16], [BLACK, 0.18]),
+    '--end-button-press': state([BLACK, 0.07], [BLACK, 0.04], [WHITE, 0.07]),
   };
 }

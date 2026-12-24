@@ -13,7 +13,7 @@ import {
   type SiteJson,
 } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { endpaperColours, mainColour, multiply, processImage, spineBand } from './images.ts';
+import { mainColour, multiply, processImage, spineBand } from './images.ts';
 import { openStore } from './r2.ts';
 import type { Storage } from './storage.ts';
 
@@ -85,12 +85,13 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
 }
 
 /**
- * Fill a store (`openStore`: a folder or `r2`) from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first Page file being
- * the Cover) and the optional `<originals>/site.json` (`siteJsonSchema`): web copies of the Cover and the Preview Pages into `<store>/public`, and the Draft and the
- * published manifest into `<store>/content`, each merged with the text already there (`withStoreText`).
+ * Fill a store (`openStore`: a folder or `r2`) from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first
+ * Page file being the Cover, + `pastedown.*`) and the optional `<originals>/site.json` (`siteJsonSchema`): web copies of
+ * the Cover, the Preview Pages and the Pastedown into `<store>/public`, and the Draft and the published manifest into
+ * `<store>/content`, each merged with the text already there (`withStoreText`).
  * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
  * with no folder stops the seed before anything is written. A thin line of another colour along an edge of a Page, the
- * Cover included, is a warning (#410), or filled when it is a hair of paper (`EdgeLine`). Files past the Preview are never opened (ADR-0004).
+ * Cover included, is a warning (#410), or filled when it is a hair of paper (`EdgeLine`). Page files past the Preview are never opened (ADR-0004).
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
@@ -123,15 +124,15 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
     const read = (file: string) => readFile(join(dir, 'pages', file));
-    const image = async (file: string, id: string, thumbs = false) =>
-      processImage(await read(file), {
+    const image = async (original: Buffer, id: string, name: string, thumbs = false) =>
+      processImage(original, {
         id,
         slug: details.slug,
         store: publicStore,
         thumbs,
         tint: paperTint,
         onEdgeLine: ({ side, width, colour, paper }) => {
-          const line = `${details.slug}, ${thumbs ? 'Cover' : `Page ${id.slice(1)}`}: a line of ${width} px in ${colour} along the ${side} edge`;
+          const line = `${details.slug}, ${name}: a line of ${width} px in ${colour} along the ${side} edge`;
           if (paper) console.log(`${line}: paper past the art, filled with the art beside it`);
           else console.warn(`warning: ${line}. Look at it on the site before a Release: is it the art's own?`);
         },
@@ -139,23 +140,27 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
 
     const pages = [];
     for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries())
-      pages.push(await image(f, `p${n + 1}`));
+      pages.push(await image(await read(f), `p${n + 1}`, `Page ${n + 1}`));
+    const pastedownFile = (await visible(dir, false)).find((f) => f.startsWith('pastedown.'));
+    if (!pastedownFile)
+      console.warn(`warning: ${details.slug} has no Pastedown, so its End card is plain: import its Print PDF again`);
+    const pastedown =
+      pastedownFile && (await image(await readFile(join(dir, pastedownFile)), 'pastedown', 'Pastedown'));
     const original = await read(coverFile);
-    // Tone, spine band and endpaper colours as the tinted Cover shows them: found on the Original, then multiplied by the tint.
+    // Tone and spine band as the tinted Cover shows them: found on the Original, then multiplied by the tint.
     const main = await mainColour(original);
     const band = await spineBand(original, main);
     const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
     const tone = tinted(main);
     const spine = band && { ...band, colour: tinted(band.colour) };
-    const { leaf, dot } = await endpaperColours(original, main, band?.width);
     books.push({
       ...details,
-      cover: await image(coverFile, 'cover', true),
+      cover: await image(original, 'cover', 'Cover', true),
       pages,
+      ...(pastedown && { pastedown }),
       updatedAt,
       tone,
       ...(spine && { spine }),
-      endpaper: { ...(leaf && { leaf: tinted(leaf) }), ...(dot && { dot: tinted(dot) }) },
     });
   }
 

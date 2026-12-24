@@ -117,6 +117,7 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
   let dir: string;
   let shapes: Shape[];
   const files = new Map<string, { name: string; svg: string }[]>();
+  const pastedowns = new Map<string, string>();
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'placeholders-'));
@@ -124,6 +125,7 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
     await run(process.execPath, [placeholdersScript, originals], { cwd: booksDir });
     shapes = JSON.parse(await readFile(join(booksDir, 'shapes.json'), 'utf8'));
     for (const slug of SLUGS) {
+      pastedowns.set(slug, await readFile(join(originals, slug, 'pastedown.svg'), 'utf8'));
       const pages = join(originals, slug, 'pages');
       const names = (await readdir(pages)).filter((f) => f.endsWith('.svg')).sort();
       files.set(
@@ -160,6 +162,18 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
         // …and so has the drawing inside it, so nothing is stretched or letterboxed
         expect(r.vbW / r.vbH, `${slug}/${name}: drawing`).toBeCloseTo(w / h, 2);
       }
+    }
+  });
+
+  it("draws each Pastedown in its Book's Page shape, and the store has it (#424)", async () => {
+    const store = JSON.parse(await readFile(join(booksDir, 'placeholder-store/content/published.json'), 'utf8'));
+    for (const [i, slug] of SLUGS.entries()) {
+      const [w, h] = shapes[i]!.page;
+      const r = root(pastedowns.get(slug)!);
+      expect(r.width / r.height, `${slug}: size`).toBeCloseTo(w / h, 2);
+      expect(r.vbW / r.vbH, `${slug}: drawing`).toBeCloseTo(w / h, 2);
+      const book = store.books.find((b: { slug: string }) => b.slug === slug);
+      expect(book.pastedown?.variants.length, `${slug} in the store`).toBeGreaterThan(0);
     }
   });
 

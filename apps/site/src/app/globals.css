@@ -2,7 +2,7 @@
 @import '@books/ui/globals.css';
 
 /*
- * Site-wide basics (design session): system fonts (Literata in the Book info and on the End card, literata.ts), light only, safe areas, text in rem.
+ * Site-wide basics (design session): system fonts (Literata in the Book info, literata.ts; PT Sans on the End card, end-card.ts), light only, safe areas, text in rem.
  * In the base layer, so Tailwind utilities (and the `@books/ui` components) override them.
  */
 @layer base {
@@ -536,7 +536,7 @@
   }
 
   :root {
-    /* the Board's and the endpaper's faint grain; the curl draws its own (shaders.ts) */
+    /* the Board's faint grain; the curl draws its own (shaders.ts) */
     --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   }
 
@@ -585,7 +585,7 @@
   }
 
   /*
-   * Two specks of an endpaper, too faint to see, for the rehearsal (rehearsal.ts, #384): they build the GPU programs of
+   * Two specks, too faint to see, for the rehearsal (rehearsal.ts, #384): they build the GPU programs of
    * the grain, of the Cover's spine, of a View Transition's pictures on whole pixels, faded and not, and of two shadows: one
    * apart from its box, and one between a Cover's still and lifted ones (its blur no whole px, which is drawn another way).
    */
@@ -967,99 +967,156 @@
   }
 
   /*
-   * The End card (#73): the inside of the printed Book's back cover, an endpaper with leaves and dots in the Cover's
-   * colours, faintly grained and shaded along the spine, and the text on a paper label glued on it (#392). The Board
-   * round it is the curl's, as round every Page (#154). Its colours come from `endCardColours` (tone.ts); its sizes
-   * follow the card's shorter side.
+   * The End card (#73): the inside of the printed Book's back cover, its own Pastedown shaded along the spine, and the
+   * text on a small copy of the Book's Cover lying on it, cloth band and all (#424). The Board round it is the curl's, as
+   * round every Page (#154). Its colours come from `endCardColours` (tone.ts). Its sizes follow the card's shorter side
+   * and never go under a readable one; a Visitor's larger text grows them as far as the card has room.
    */
   .end-card,
   .end-still {
     height: 100%;
   }
 
-  .end-paper {
+  .end-page {
     container-type: size;
+    position: relative;
     height: 100%;
     overflow: hidden;
     display: grid;
     place-items: center;
-    background: var(--grain), var(--end-pattern), var(--end-board);
-    box-shadow: inset 6px 0 10px -6px rgb(0 0 0 / 0.35);
+    background: var(--end-board) center / cover;
   }
 
-  .end-label {
+  .end-page .end-pastedown {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover; /* its own proportions, never stretched */
+  }
+
+  /* the fold's shade, over the Pastedown */
+  .end-page::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to right, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.1) 1.2%, transparent 4%);
+  }
+
+  .end-cover {
+    --band: 6.5cqmin;
+    position: relative;
     box-sizing: border-box;
     display: grid;
-    justify-items: center;
-    gap: 2.6cqmin;
-    width: calc(min(80cqw, 96cqh) - 14px);
-    padding: 6cqmin 5cqmin;
-    text-align: center;
+    justify-items: start;
+    gap: 2.4cqmin;
+    width: 80cqw;
+    padding: 7.5cqmin 6cqmin 7cqmin calc(2 * var(--band));
     color: var(--end-ink);
-    background: var(--end-paper);
-    /* the line, the paper past it, the shadow */
+    -webkit-font-smoothing: antialiased; /* light on dark, a Mac draws the letters heavier than the printed Covers' */
+    background:
+      linear-gradient(
+        to right,
+        var(--end-spine) var(--band),
+        rgb(0 0 0 / 0.22) var(--band),
+        transparent calc(var(--band) + 1.9cqmin)
+      ),
+      var(--end-board);
+    border-radius: 3px 7px 7px 3px;
     box-shadow:
-      0 0 0 1px var(--end-line),
-      0 0 0 7px var(--end-paper),
-      0 4px 16px 6px rgb(0 0 0 / 0.22);
+      0 1px 2px rgb(0 0 0 / 0.35),
+      0 12px 28px rgb(0 0 0 / 0.36);
   }
 
-  .end-label h2 {
+  .end-cover h2 {
     margin: 0;
-    font-size: max(1.0625rem, 6.4cqmin); /* the longest word, in the Russian heading, fits the label */
-    font-weight: 600;
-    line-height: 1.12;
+    font-size: clamp(5.4cqmin, max(1.3125rem, 6.9cqmin), 7.6cqmin);
+    font-weight: 400;
+    line-height: 1.08;
     text-wrap: balance;
   }
 
-  .end-label p {
-    max-width: 31ch;
-    font-size: max(0.8125rem, 3.7cqmin);
+  .end-cover p {
+    font-size: clamp(3.5cqmin, 0.90625rem, 4.4cqmin);
+    line-height: 1.36;
     text-wrap: balance;
   }
 
-  /* a card short on height, on a phone: the label takes its whole 80% and its lines sit closer, to hold them all */
-  @container (height < 24rem) {
-    .end-label {
-      gap: 1.2cqmin;
-      width: calc(80cqw - 14px);
-      padding-block: 2cqmin;
+  /* the one button, in two parts: it lifts and sinks as one */
+  .end-contact {
+    margin-top: 2cqmin;
+    color: var(--end-button-label);
+    background: var(--end-button);
+    box-shadow:
+      0 3px 0 color-mix(in srgb, var(--end-button), black 38%),
+      0 9px 18px rgb(0 0 0 / 0.3);
+    transition:
+      translate 0.12s,
+      background-color 0.12s,
+      box-shadow 0.12s;
+  }
+
+  @media (hover: hover) {
+    .end-contact:hover {
+      translate: 0 -2px;
+      background: var(--end-button-hover);
+      box-shadow:
+        0 5px 0 color-mix(in srgb, var(--end-button), black 38%),
+        0 14px 24px rgb(0 0 0 / 0.36);
     }
   }
 
-  /* the contact address and its "Copy" (#407), side by side where they fit */
-  .end-address {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem 0.75rem;
-    /* across the label, its padding too, so a press just beside the address is not a Turn */
-    justify-self: stretch;
-    margin-inline: -5cqmin;
-    padding-inline: 5cqmin;
-    font-size: max(0.8125rem, 3.7cqmin);
-    /* the viewer turns selection off for the Book: a drag may start beside the address */
-    -webkit-user-select: text;
-    user-select: text;
+  .end-contact:has(:active) {
+    translate: 0 3px;
+    background: var(--end-button-press);
+    box-shadow: none;
+  }
+
+  .end-write {
+    --write-size: clamp(4.3cqmin, 1.125rem, 5.4cqmin);
+  }
+
+  .end-invite {
+    font-weight: 700;
+  }
+
+  .end-line {
+    display: grid;
+    font-size: max(0.72em, min(0.84375rem, 4cqmin));
+  }
+
+  .end-line > * {
+    grid-area: 1 / 1;
   }
 
   .end-email {
-    min-width: 0;
     overflow-wrap: anywhere;
-    /* a press selects the whole address */
+    /* selected whole when the clipboard refuses it (#407) */
     -webkit-user-select: all;
     user-select: all;
-    -webkit-touch-callout: default;
-    cursor: text;
   }
 
   .end-copy {
-    display: grid;
+    width: clamp(11cqmin, 3.25rem, 18cqmin);
   }
 
-  .end-copy > * {
-    grid-area: 1 / 1;
+  /* a card short on height (a landscape Book on a phone, a phone on its side): a wider cover, its lines closer */
+  @container (height < 24rem) {
+    .end-cover {
+      width: 90cqw;
+      gap: 1.8cqmin;
+      padding: 5cqmin 5cqmin 5.5cqmin 12cqmin;
+    }
+
+    .end-cover p {
+      font-size: clamp(3.5cqmin, 0.875rem, 5.2cqmin);
+      line-height: 1.3;
+    }
+
+    .end-write {
+      --write-size: clamp(4.3cqmin, 1.125rem, 6.3cqmin);
+    }
   }
 
   @media (max-height: 499.98px) {

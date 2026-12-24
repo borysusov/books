@@ -91,6 +91,11 @@ describe('manifest schema', () => {
     expect(manifestSchema.safeParse(manifest(book({ tone: 'blue' }))).success).toBe(false);
   });
 
+  it('reads a store seeded with the old endpaper colours, without them (#424)', () => {
+    const old = { ...book(), endpaper: { leaf: '#5286a8' } } as Book;
+    expect(manifestSchema.parse(manifest(old))).toEqual(manifest(book()));
+  });
+
   it('rejects an unknown Book language and an empty Title', () => {
     expect(manifestSchema.safeParse(manifest(book({ language: 'pl' as 'ru' }))).success).toBe(false);
     expect(manifestSchema.safeParse(manifest(book({ title: '' }))).success).toBe(false);

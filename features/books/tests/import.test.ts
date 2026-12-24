@@ -119,7 +119,7 @@ describe('import: Print PDF → Book folder → store', () => {
     await mkdir(join(bookDir, 'pages'), { recursive: true });
     await writeFile(join(bookDir, 'pages', '999.png'), 'stale');
 
-    // 6 Spreads: the 6th and the Back cover are past the Preview and never rendered.
+    // 7 Spreads: the 6th, the 7th's left half and the Back cover are past the Preview and never rendered.
     const spreads = [
       stripedSpread(YELLOW, GREEN),
       bledSpread,
@@ -127,6 +127,7 @@ describe('import: Print PDF → Book folder → store', () => {
       spread(PURPLE, ORANGE),
       spread(CYAN, GREY),
       spread(RED, RED),
+      { ...bledSpread, rects: bledSpread.rects.map((r) => (r.rgb === ORANGE ? { ...r, rgb: YELLOW } : r)) }, // the last one: its right half is the Pastedown
     ];
     await importPrintPdf(await pdf('print.pdf', [cover, ...spreads, back]), bookDir);
   }, 60_000);
@@ -145,6 +146,18 @@ describe('import: Print PDF → Book folder → store', () => {
     near(await pixel(page(9), PX.w - 1, PX.h - 1), ORANGE);
     near(await pixel(page(10), 0, 0), CYAN);
     near(await pixel(page(11), PX.w - 1, PX.h - 1), GREY);
+  });
+
+  it("renders the last Spread's right half as the Pastedown, cropped as a Page is and in a Page's proportions (#424)", async () => {
+    const file = join(bookDir, 'pastedown.png');
+    const m = await sharp(file).metadata();
+    expect([m.format, m.width, m.height]).toEqual(['png', PX.w, PX.h]);
+    // no bleed on any side, and the outer stripe whole
+    near(await pixel(file, 0, 0), YELLOW);
+    near(await pixel(file, 0, PX.h - 1), YELLOW);
+    near(await pixel(file, PX.w - 61, PX.h / 2), YELLOW);
+    near(await pixel(file, PX.w - 1, PX.h - 1), CYAN);
+    expect((await readdir(bookDir)).filter((f) => f.startsWith('pastedown'))).toEqual(['pastedown.png']);
   });
 
   it('keeps the whole Cover page, its edge marks included', async () => {

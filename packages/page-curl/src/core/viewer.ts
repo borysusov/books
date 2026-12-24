@@ -780,9 +780,9 @@ export class Viewer {
     };
     on('pointerdown', (e) => {
       if (e.button !== 0) return;
-      // a press on a link, button, editable or selectable text in the end slot is theirs: capturing it would retarget
+      // a press on a link, a button or editable text in the end slot is theirs: capturing it would retarget
       // the click to the container, and a tap would Turn back instead of placing the caret
-      if ((e.target as Element).closest('a, button, [contenteditable], [data-selectable]')) return;
+      if ((e.target as Element).closest('a, button, [contenteditable]')) return;
       try {
         c.setPointerCapture(e.pointerId);
       } catch {

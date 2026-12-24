@@ -1,10 +1,10 @@
 'use client';
 
 import { EditableText, type SaveInput } from '@books/editor';
-import { localizeElement, type Book, type PageImage } from '@books/books';
+import { localizeElement, type PageImage } from '@books/books';
 import { coverWidth, fitPage, openAt, type Box } from '@books/page-curl/frame';
 import type { PageCurl as PageCurlType, PageCurlHandle, PageSource, VerticalDrag } from '@books/page-curl/react';
-import { Button, buttonVariants } from '@books/ui';
+import { Button, ButtonGroup, ButtonGroupSeparator, ButtonLink, CheckIcon, CopyIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   createElement,
@@ -30,7 +30,14 @@ import {
   shelfSeen,
   takeOpening,
 } from '../../../../opening/position-memory';
-import { loadLiterata, setEndCardsInLiterata, useEndCardFont } from '../../../../literata';
+import {
+  loadEndCardFont,
+  loadPastedown,
+  showEndCardFont,
+  useEndCardFont,
+  usePastedown,
+  type Pastedown,
+} from '../../../../end-card';
 import { endCardColours } from './tone';
 
 /**
@@ -202,7 +209,7 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
   !e.altKey &&
   !e.ctrlKey &&
   !e.metaKey &&
-  !(e instanceof KeyboardEvent && e.shiftKey) && // Shift with an arrow extends a text selection (the End card's address)
+  !(e instanceof KeyboardEvent && e.shiftKey) && // Shift with an arrow extends a text selection (the End card's text)
   !(e.target as Element).closest?.('[popover], input, textarea, [contenteditable]') &&
   // an open sheet or menu owns the keys, also before focus has moved into it
   !document.querySelector('[role=dialog], [role=menu]');
@@ -211,29 +218,30 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
 export type End = {
   /** The Book's tone (the Cover's main colour); without one, a neutral warm grey. */
   tone: string | undefined;
-  /** The band along the Cover's spine: its colour and its width as a share of the Cover's; the Board takes it at the spine (#208). */
+  /** The band along the Cover's spine: its colour and its width as a share of the Cover's; the Board takes it at the spine (#208), and so does the End card's small cover. */
   spine?: { colour: string; width: number };
-  /** The endpaper's leaves and dots, in the Cover's colours (#392). */
-  endpaper?: Book['endpaper'];
+  /** The printed Book's last inside page, the card's background (#424). */
+  pastedown?: Pastedown;
   /** The Owners' End card note in every Site language: the card shows the Site language's (or its fallback). */
   notes: Partial<Record<SaveInput['locale'], string>>;
-  /** The contact address and the printed Title for the e-mail's subject; without one the End card has no e-mail button, address or "Copy". */
+  /** The contact address and the printed Title for the e-mail's subject; without one the End card has no button. */
   contact: { email: string; title: string } | undefined;
   /** On the edit Book screen: the note is edited in place, in the Site language. */
   edit?: boolean;
 };
 
-/** How long "Copy" reads "Copied", in ms. */
+/** How long the button says the address is copied, in ms. */
 const COPIED_MS = 2000;
 
 /**
- * The contact address as text, with "Copy": a `mailto:` link does nothing where the browser has no mail app to hand it
- * to, and the page cannot tell (#407). A refused clipboard selects the address instead, ready to be copied by hand.
+ * The End card's one button, in two parts (#424): writing an e-mail, with the address in sight, and copying the address,
+ * as a `mailto:` link does nothing where the browser has no mail app to hand it to, and the page cannot tell (#407).
+ * A refused clipboard selects the address instead, ready to be copied by hand.
  */
-function ContactAddress({ email }: { email: string }) {
+function Contact({ email, title }: { email: string; title: string }) {
   const t = useTranslations('Book');
   const address = useRef<HTMLSpanElement>(null);
-  // presses that copied, 0 once "Copied" has gone: a second press starts its time again
+  // presses that copied, 0 once "Address copied" has gone: a second press starts its time again
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
@@ -250,58 +258,82 @@ function ContactAddress({ email }: { email: string }) {
     }
   };
   return (
-    // data-selectable: a press on the row, beside the address too, is the browser's, not a Turn (the curl's viewer)
-    <div className="end-address" data-selectable>
-      <span ref={address} className="end-email">
-        {email}
-      </span>
-      <Button
-        variant="outline"
-        className="border-current bg-transparent px-3 text-sm text-inherit"
-        onClick={() => void copy()}
-      >
-        {/* both words keep their place, so the button keeps its width */}
-        <span className="end-copy">
-          <span className={copied ? 'invisible' : undefined}>{t('copy')}</span>
-          <span className={copied ? undefined : 'invisible'}>{t('copied')}</span>
-        </span>
-      </Button>
+    <>
+      {/* its parts' least height is in px: in rem, larger text would stretch the button apart on a small card */}
+      <ButtonGroup className="end-contact">
+        <ButtonLink
+          draggable={false} // a drag on it is no link to drop somewhere
+          href={`mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title }))}`}
+          variant="plain"
+          className="end-write grid min-h-[44px] min-w-0 shrink content-center justify-items-start gap-[0.28em] pt-[0.6em] pr-[0.9em] pb-[0.65em] pl-[1.45em] text-start text-(length:--write-size) leading-none font-normal"
+        >
+          <span className="end-invite">{t('contact')}</span>{' '}
+          {/* both lines keep their place, so the button keeps its size */}
+          <span className="end-line">
+            <span ref={address} className={`end-email ${copied ? 'invisible' : ''}`}>
+              {email}
+            </span>
+            <span aria-hidden className={copied ? undefined : 'invisible'}>
+              {t('copied')}
+            </span>
+          </span>
+        </ButtonLink>
+        <ButtonGroupSeparator className="my-2.5 opacity-30" />
+        <Button
+          variant="plain"
+          className="end-copy min-h-[44px] p-0"
+          aria-label={t('copy')}
+          onClick={() => void copy()}
+        >
+          {copied ? (
+            <CheckIcon aria-hidden className="size-[clamp(4.5cqmin,1.25rem,7cqmin)]" />
+          ) : (
+            <CopyIcon aria-hidden className="size-[clamp(4.5cqmin,1.25rem,7cqmin)]" />
+          )}
+        </Button>
+      </ButtonGroup>
       <span role="status" className="sr-only">
         {copied > 0 && t('copied')}
       </span>
-    </div>
+    </>
   );
 }
 
 /**
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages. It is the inside of the
- * printed Book's back cover: an endpaper patterned in the Cover's colours with the text on a paper label (#392), in the
- * Board the curl draws round every Page (#73, #154).
+ * printed Book's back cover: the Print PDF's own Pastedown, with the text on a small copy of the Book's Cover (#424), in
+ * the Board the curl draws round every Page (#73, #154).
+ * `drawn`: false while the Book opens, over it.
  * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
  */
 export function EndCard({
   hidden,
+  drawn = true,
   still,
   tone,
-  endpaper,
+  spine,
+  pastedown,
   notes,
   contact,
   edit,
-}: End & { hidden?: boolean; still?: boolean }) {
+}: End & { hidden?: boolean; drawn?: boolean; still?: boolean }) {
   const t = useTranslations('Book');
   const content = ownerLocale(useLocale());
   const note = localizeElement(notes, content);
   const font = useEndCardFont();
+  const image = usePastedown(pastedown);
   return (
     // inert: out of the Tab order while it is under the Pages
     <div
       className={`${still ? 'end-still' : 'end-card'} ${font}`}
-      style={endCardColours(tone, endpaper) as CSSProperties}
+      style={{ ...endCardColours(tone, spine?.colour), visibility: drawn ? undefined : 'hidden' } as CSSProperties}
       aria-hidden={hidden}
       inert={hidden}
     >
-      <div className="end-paper">
-        <div className="end-label">
+      <div className="end-page" style={pastedown && { backgroundImage: `url(${pastedown.blur})` }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- its web copies are made by the seed */}
+        {image && <img className="end-pastedown" {...image} alt="" draggable={false} />}
+        <div className="end-cover">
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>
           {edit && !still ? (
@@ -309,17 +341,7 @@ export function EndCard({
           ) : (
             note && <p lang={note.lang}>{note.text}</p>
           )}
-          {contact && (
-            <>
-              <a
-                href={`mailto:${contact.email}?subject=${encodeURIComponent(t('contactSubject', { title: contact.title }))}`}
-                className={buttonVariants({ className: 'mt-1 font-semibold! no-underline' })}
-              >
-                {t('contact')}
-              </a>
-              <ContactAddress email={contact.email} />
-            </>
-          )}
+          {contact && <Contact {...contact} />}
         </div>
       </div>
     </div>
@@ -402,16 +424,25 @@ export function BookViewer({
   }, [afterTransition]);
   // the End card's font: loaded while an open Book lies still, so after the Opening and its Cover Turn, and put on the
   // End card only while none shows; one the reader is on, or turning to, keeps the font it has (#392)
-  const reading = ready && afterTransition && !hidden && !turning && pagesShown > 0 && !atEnd;
+  const lying = ready && afterTransition && !hidden && !turning && pagesShown > 0;
+  const reading = lying && !atEnd;
   useEffect(() => {
     if (!reading) return;
     let still = true;
-    // a letter of each file the Site languages need: Latin, Polish, Cyrillic
-    void loadLiterata('ałя', ['normal']).then((loaded) => loaded && still && setEndCardsInLiterata());
+    void loadEndCardFont().then((loaded) => loaded && still && showEndCardFont());
     return () => {
       still = false;
     };
   }, [reading]);
+  // drawn, unseen under the Pages, once the Book first lies still: a new browser stops for the first drawing of each new
+  // kind (rehearsal.ts), which the card's shadows are, and in the Opening that showed
+  const [drawn, setDrawn] = useState(false);
+  if (!drawn && (lying || atEnd)) setDrawn(true);
+  // its Pastedown: as late, but also under a reader who got to the End card first, over its blur (#424)
+  const { pastedown } = end;
+  useEffect(() => {
+    if (lying && pastedown) void loadPastedown(pastedown);
+  }, [lying, pastedown]);
   // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too)
   const params = useMemo(() => (reduce ? { omega: 1000 } : undefined), [reduce]);
 
@@ -471,7 +502,7 @@ export function BookViewer({
           board={endCardColours(end.tone)['--end-board']}
           spine={end.spine}
           style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
-          end={<EndCard hidden={!atEnd} {...end} />}
+          end={<EndCard hidden={!atEnd} drawn={drawn} {...end} />}
         />
       )}
       {children}

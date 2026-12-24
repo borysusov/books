@@ -792,43 +792,62 @@ type Box = { x: number; y: number; w: number; h: number };
 /**
  * Runs `act` (a Switch) and returns what the swap looks like: each Page box (or blank half, or End card) on the
  * incoming cube face in its last frame, and the same boxes in the viewer's first frame after it (the Page box the
- * viewer places its End card on, and the left half beside it in a Spread). `end`: the face showed the End card;
+ * viewer places its End card on, and the left half beside it in a Spread). `end`: the face showed the End card, and
+ * `looks` is how that card and the viewer's are drawn;
  * `seeThrough`: its left half was the last Page seen through its Sheet.
  */
 const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
   const sampled = page.evaluate(
     () =>
-      new Promise<{ cube: Box[]; end: boolean; seeThrough: boolean; viewer: Box[] }>((done, fail) => {
-        const box = (r: DOMRect) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
-        let cube: Box[] = [];
-        let end = false;
-        let seeThrough = false;
-        const t0 = performance.now();
-        const frame = () => {
-          const face = document.querySelector('.cube [data-face=to] .cube-page');
-          if (face) {
-            cube = [...face.children].map((c) => box(c.getBoundingClientRect()));
-            const label = face.querySelector('.end-label');
-            end = !!label;
-            if (label) cube.push(box(label.getBoundingClientRect())); // the End card's label (#392)
-            seeThrough = !!face.querySelector('.see-through img');
-          }
-          const view = [...document.querySelectorAll('.book-view')].find((v) =>
-            v.checkVisibility({ visibilityProperty: true }),
-          );
-          if (cube.length && !face && view) {
-            const p = box(view.querySelector('.end-card')!.parentElement!.getBoundingClientRect());
-            const c = view.getBoundingClientRect();
-            const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;
-            const viewer = spread ? [{ ...p, x: p.x - p.w }, p] : [p];
-            if (end) viewer.push(box(view.querySelector('.end-label')!.getBoundingClientRect()));
-            return done({ cube, end, seeThrough, viewer });
-          }
-          if (performance.now() - t0 > 20_000) return fail(new Error('no swap'));
-          requestAnimationFrame(frame);
-        };
-        frame();
-      }),
+      new Promise<{ cube: Box[]; end: boolean; seeThrough: boolean; viewer: Box[]; looks: string[][] }>(
+        (done, fail) => {
+          /** An End card's art, font and colours (#424). */
+          const look = (card: Element) => {
+            const art = card.querySelector<HTMLImageElement>('.end-pastedown');
+            return [
+              art ? `${art.srcset} ${getComputedStyle(art).objectFit}` : 'no art',
+              ...['h2', '.end-cover', '.end-contact'].map((s) => {
+                const { fontFamily, fontSize, color, backgroundColor } = getComputedStyle(card.querySelector(s)!);
+                return [s, fontFamily, fontSize, color, backgroundColor].join(' ');
+              }),
+            ];
+          };
+          let onCube: string[] = [];
+          const box = (r: DOMRect) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
+          let cube: Box[] = [];
+          let end = false;
+          let seeThrough = false;
+          const t0 = performance.now();
+          const frame = () => {
+            const face = document.querySelector('.cube [data-face=to] .cube-page');
+            if (face) {
+              cube = [...face.children].map((c) => box(c.getBoundingClientRect()));
+              const small = face.querySelector('.end-cover');
+              end = !!small;
+              if (small) {
+                cube.push(box(small.getBoundingClientRect())); // the End card's small cover (#424)
+                onCube = look(face);
+              }
+              seeThrough = !!face.querySelector('.see-through img');
+            }
+            const view = [...document.querySelectorAll('.book-view')].find((v) =>
+              v.checkVisibility({ visibilityProperty: true }),
+            );
+            if (cube.length && !face && view) {
+              const p = box(view.querySelector('.end-card')!.parentElement!.getBoundingClientRect());
+              const c = view.getBoundingClientRect();
+              const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;
+              const viewer = spread ? [{ ...p, x: p.x - p.w }, p] : [p];
+              if (end) viewer.push(box(view.querySelector('.end-cover')!.getBoundingClientRect()));
+              const looks = end ? [onCube, look(view.querySelector('.end-card')!)] : [];
+              return done({ cube, end, seeThrough, viewer, looks });
+            }
+            if (performance.now() - t0 > 20_000) return fail(new Error('no swap'));
+            requestAnimationFrame(frame);
+          };
+          frame();
+        },
+      ),
   );
   await act();
   return sampled;
@@ -838,6 +857,7 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
 const expectSeamlessSwap = async (page: Page, act: () => Promise<unknown>, end: boolean) => {
   const s = await sampleSwap(page, act);
   expect(s.end).toBe(end);
+  if (end) expect(s.looks[0]).toEqual(s.looks[1]);
   const [a, b] = [s.cube, s.viewer];
   expect(a.length).toBe(b.length);
   a.forEach((r, i) => {
@@ -876,6 +896,7 @@ for (const [width, height] of [
         timeout: 20_000,
       });
     await atEnd();
+    await expect(page.locator('.book-view .end-pastedown')).toHaveCount(1); // in once the Book lies still (#424)
     await page.keyboard.press('ArrowDown');
     await landed(page);
     // left at the End card, so the closed Book arrives open (#390)
