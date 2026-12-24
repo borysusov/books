@@ -30,7 +30,8 @@ it.each([
     '(width < 40rem), (max-height: 499.98px)': innerWidth < 640 || innerHeight < 500,
   };
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: queries[q] }));
-  expect(guessBox()).toEqual(box);
+  // a closed Book has the whole screen (#426)
+  expect(guessBox()).toEqual({ ...box, room: { x: 0, y: 0, w: innerWidth, h: innerHeight } });
 });
 
 /** The loading order with every step in the test's hands. */
