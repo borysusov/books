@@ -103,6 +103,8 @@ export function BookScreen({
   const at = useRef({ index: start, shown: start });
   /** The viewer has its Book's Pages in: a Switch back to that Book has nothing to wait for. */
   const viewerReady = useRef(false);
+  /** Prepares once the Book has lain still from now on. */
+  const prepareSoon = useRef(() => {});
   const [wish] = useState(wishedTurn);
   // back on the Book of its URL whenever the Shelf shows (showShelf); in render, as a hidden Screen has no effects
   const [reset] = useState(() => () => {
@@ -335,8 +337,6 @@ export function BookScreen({
       await new Promise((done) => setTimeout(done, 100));
     }
   });
-  /** Prepares once the Book has lain still from now on. */
-  const prepareSoon = useRef(() => {});
   /** Loads the pictures at once, the first time: on a page load no Opening runs that it could slow (#425). */
   const loadNow = useRef(() => {});
   useEffect(() => {
