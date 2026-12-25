@@ -128,7 +128,7 @@ const touched = (scale = 1) => {
     [win!, box!].forEach((h) => h[type]?.forEach((fn) => fn(finger(e))));
   return { el, send };
 };
-// or the tests after it run zoomed in, and on a slow machine a viewer is made sharper in the middle of one
+// `touched` puts its own window in place: without this the tests after it run zoomed in, and on a slow machine a viewer is made sharper in the middle of one
 const plain = window;
 afterEach(() => void vi.stubGlobal('window', plain));
 

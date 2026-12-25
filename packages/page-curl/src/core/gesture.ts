@@ -61,7 +61,7 @@ type Pointer = {
   outside: boolean;
   /** pressed where a click Turns forward (the right Page, or the right half of a single Page) */
   forward: boolean;
-  /** a Sheet in flight caught by the press: its target and velocity before, restored if the press is a click */
+  /** a Sheet in flight caught by the press: its target and velocity before, restored if the press is a click or a vertical drag */
   was: { target: Target | null; v: Vec2 } | null;
   /** the Page's outer edge was grabbed and eases to the finger once the drag starts (#69) */
   catchUp: boolean;
@@ -465,7 +465,8 @@ export class TurnController {
         } else if (!this.onVertical)
           return this.cancel(id); // vertical and nobody wants it
         else {
-          if (ptr.turn) this.settleBack(ptr.turn);
+          // a Switch: a Sheet caught in flight lands where it was going, one only pressed falls back (#474)
+          if (ptr.turn && !this.goOn(ptr.turn, ptr.was)) this.settleBack(ptr.turn);
           ptr.turn = null;
           ptr.state = 'vertical';
         }
@@ -558,10 +559,7 @@ export class TurnController {
     if (tap) {
       // A click on the Page Turns like ‹ ›: forward on the right, back on the left; beside the Page it does nothing.
       // A Sheet in flight caught by the press goes on as before, so quick clicks chain instead of stopping it.
-      if (ptr.was) {
-        t.target = ptr.was.target;
-        t.s.v = ptr.was.v;
-      } else if (ptr.outside) this.settleBack(t);
+      if (!this.goOn(t, ptr.was) && ptr.outside) this.settleBack(t);
       if (!ptr.outside) this.ask(ptr);
     } else {
       t.s.v = this.isBoard(t.sheet) ? this.boardVelocity(ptr, t) : { x: vf.x * t.scale, y: vf.y * t.scale };
@@ -588,6 +586,14 @@ export class TurnController {
     this.pointer = null;
     if (ptr.state === 'vertical') this.reportVertical(ptr, 'cancel');
     if (ptr.turn) this.settleBack(ptr.turn);
+  }
+
+  /** A Turn caught in flight goes on as it was; false when the press caught none. */
+  private goOn(t: Turn, was: Pointer['was']): boolean {
+    if (!was) return false;
+    t.target = was.target;
+    t.s.v = was.v;
+    return true;
   }
 
   /** Back to where the Turn started. */
