@@ -31,6 +31,20 @@
       "outputs": ["test-results/**", "playwright-report/**", "screenshots/**"],
       "passThroughEnv": ["CI", "E2E_PORT", "PLAYWRIGHT_BROWSERS_PATH"]
     },
+    "e2e:release": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!src/app/icon.svg",
+        "!src/app/favicon.ico",
+        "!src/app/apple-icon.png"
+      ],
+      "outputs": ["test-results/**", "playwright-report/**", "screenshots/**"],
+      "passThroughEnv": ["CI", "E2E_PORT", "PLAYWRIGHT_BROWSERS_PATH"]
+    },
     "dev": { "cache": false, "persistent": true }
   }
 }

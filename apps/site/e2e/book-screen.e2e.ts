@@ -977,6 +977,7 @@ for (const dpr of [1, 1.25, 2]) {
   test(`a Spread's Board is as wide on the left as on the right, and nothing marks the spine, at rest and after a Turn, DPR ${dpr} (#207)`, async ({
     browser,
   }) => {
+    test.slow(); // up to 28 s of the default 30 s on CI (#380)
     const context = await browser.newContext({
       viewport: sizes.desktop,
       deviceScaleFactor: dpr,
@@ -1030,6 +1031,7 @@ for (const dpr of [1, 2]) {
   test(`the landscape Book shows no Board past the closed Cover, and its Spread's Board is as wide left as right, DPR ${dpr} (#295)`, async ({
     browser,
   }) => {
+    test.slow(); // up to 25 s of the default 30 s on CI (#380)
     const context = await browser.newContext({
       viewport: sizes.desktop,
       deviceScaleFactor: dpr,
