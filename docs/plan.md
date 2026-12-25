@@ -385,6 +385,12 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 
 - After launch. Google sign-in for Owners on the Allow-list, per "Sign-in" under Decisions and ADR-0007 (done, #24). Edit mode per "Edit mode" under Decisions: site title and intro move into the content documents; the seed keeps store text and writes the draft too; draft-backed edit Screens; `EditableText` in place with missing markers; autosave with conditional writes; Publish and Discard; the edit bar with sign-out; error codes mapped to messages. No grid, no uploads, no settings.
 
+**Before Edit mode goes live (2026-12-25).** The live site has no Edit mode (ADR-0010), so these three tickets are closed until it comes. Each holds its full steps and acceptance criteria: reopen it then, in this order.
+
+1. **#449, the Owners' texts are never overwritten.** `copy-store` refuses a target that already holds a `draft.json` or `published.json`; the seed reads both again just before it writes, merges the text (ADR-0008) and writes with `putIfMatch`; Publish and Discard write conditionally too. It comes before any Owner edits a store that is also seeded or copied to.
+2. **#27, Google sign-in set up.** The Owner's own steps: the Google Cloud project and consent screen, a development and a production OAuth client, and the server's secrets.
+3. **#171, the development-only `?edit=1` goes**, once Google sign-in works.
+
 ### 5. Switch, Opening and polish (provisional)
 
 - The Switch between Books, the Opening from the Shelf, the Apple-guideline checklist; all per "Design" under Decisions.
