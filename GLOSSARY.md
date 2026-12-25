@@ -38,6 +38,10 @@ _Avoid_: double page, two-page view
 The width and height of a Book's Pages as printed; Books differ in it, and the site draws each Book in its own.
 _Avoid_: format, aspect, trim
 
+**Crop**:
+The part of a Page that a phone held upright shows, chosen once for each Page so that all its words are inside; a wide Page may have two, shown one after the other.
+_Avoid_: frame (the Board), zoom, slice
+
 **Back cover**:
 The back of a Book, printed on its last Page. It is not part of the Preview, but it is public: a Visitor who Turns past the End card sees the Book closed on it.
 _Avoid_: rear cover, back page
@@ -97,7 +101,7 @@ The row of Book thumbnails on the home screen, used to jump to a Book.
 _Avoid_: carousel, gallery, book list
 
 **Opening**:
-The animation that grows a Cover from the Shelf into the closed Book on its Book screen.
+The animation that grows a Cover from the Shelf into the closed Book on its Book screen. On a phone the Cover grows straight into the first Page, over the whole screen.
 _Avoid_: intro, zoom
 
 **Switch**:
