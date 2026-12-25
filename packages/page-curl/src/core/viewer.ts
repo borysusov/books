@@ -44,7 +44,7 @@ import { isSettled, stepSpring, type Spring } from './spring';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, raster, type PageSource, type TextureSize } from './textures';
-import { scrollsText, swipeAxis } from './wheel';
+import { scrollsText, swipeAxis, turnSwipe } from './wheel';
 import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
 export type EndPose = { transform: string; hidden: boolean };
@@ -545,6 +545,7 @@ export class Viewer {
     };
     this.ctrl = new TurnController(this.params, this.stage, opts.onVerticalDrag && ((d) => opts.onVerticalDrag?.(d)));
 
+    this.ctrl.swipe = turnSwipe;
     this.ctrl.mayTurn = (sheet, dir, press) => {
       this.stopWaiting(); // for a newer wish, and at a press: a Switch may come of it
       if (this.readyFor(sheet, dir)) return true;

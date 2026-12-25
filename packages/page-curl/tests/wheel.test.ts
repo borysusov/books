@@ -45,6 +45,49 @@ it('a new swipe decides anew: after a pause, or on a clear rise during the momen
   expect(axes([...down, ...across(13 * 16)]).at(-1)).toBe('x');
 });
 
+/** A flick on a trackpad at 60 Hz: the finger's own part, then momentum losing 7 % an event, `n` events of it. */
+const flick = (n: number) => [4, 18, 45, 80, 95, ...Array.from({ length: n }, (_, i) => 90 * 0.93 ** i)];
+/** A gentle swipe, 77 px of the finger's own. */
+const gentle = [1, 4, 9, 13, 14, 12, 9, 7, 5, 3];
+
+it.each([5, 15, 30, 45])(
+  'a sideways swipe %i events into the momentum of one up or down Turns once, and the other way round Switches once',
+  (n) => {
+    const [first, second] = [flick(n), [...gentle, 2, 1, 1]];
+    for (const [along, then] of [
+      ['y', 'x'],
+      ['x', 'y'],
+    ] as const) {
+      const axis = swipeAxes();
+      const gestures = { x: wheelGesture(), y: wheelGesture() };
+      const steps = { x: 0, y: 0 };
+      [...first.map((v) => [along, v] as const), ...second.map((v) => [then, v] as const)].forEach(([way, v], i) => {
+        const drift = v * 0.1;
+        const [deltaX, deltaY] = way === 'x' ? [v, drift] : [drift, v];
+        const s = axis({ timeStamp: i * 16, deltaX, deltaY, deltaMode: 0 });
+        if (s.axis) steps[s.axis] += wheelStep(gestures[s.axis], s.d, i * 16, 40);
+      });
+      expect(steps).toEqual({ x: 1, y: 1 });
+    }
+  },
+);
+
+it('a swipe down that drifts sideways at the end of its decay, where both deltas are small, stays down (#426)', () => {
+  const end = [
+    ...[3, 2, 3, 2, 2, 1, 2, 1, 1, 1, 1, 1].map((dx, i) => [dx, i % 3 ? 0 : 1] as const),
+    ...Array.from({ length: 30 }, (_, i) => [1, i % 2] as const),
+  ];
+  const events = [...flick(45).map((v) => [v * 0.3, v] as const), ...end];
+  expect(new Set(axes(events.map(([dx, dy], i) => [i * 16, dx, dy])).slice(3))).toEqual(new Set(['y']));
+  // and as a 120 Hz screen gets them
+  expect(new Set(axes(events.map(([dx, dy], i) => [i * 8, dx, dy])).slice(3))).toEqual(new Set(['y']));
+});
+
+it('one event leaning far sideways in a swipe down is no new swipe (#426)', () => {
+  const events = flick(20).map((v, i) => [i * 16, i === 8 ? v * 2.5 : 0, v] as [number, number, number]);
+  expect(new Set(axes(events).slice(3))).toEqual(new Set(['y']));
+});
+
 it('tells the Book and the screen round it the same about one event', () => {
   const axis = swipeAxes();
   const e = { timeStamp: 0, deltaX: 1, deltaY: 30, deltaMode: 0 };
