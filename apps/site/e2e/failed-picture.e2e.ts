@@ -50,7 +50,7 @@ for (const [name, viewport] of [
     await comesIn(page, blurred);
     // the blur was the same picture: its mean colour is the sharp one's
     const [soft, sharp] = [mean(blurred), mean(await drawn(page))];
-    for (const ch of [0, 1, 2]) expect(Math.abs(soft[ch]! - sharp[ch]!), `${soft} ~ ${sharp}`).toBeLessThan(0.1);
+    for (const ch of [0, 1, 2]) expect(Math.abs(soft[ch]! - sharp[ch]!), `${soft} ~ ${sharp}`).toBeLessThan(0.12); // twice 0.06, the most on CI and the Mac's GPU (ADR-0009)
   });
 }
 
@@ -68,7 +68,7 @@ test('on a phone, a Page whose picture fails never shows the End card in its pla
   // what the curl draws covers all that lies under it: hiding the End card changes nothing
   const blurred = await drawn(page);
   const hide = await page.addStyleTag({ content: '.end-card { visibility: hidden !important }' });
-  expect(differs(await drawn(page), blurred)).toBeLessThan(0.02);
+  expect(differs(await drawn(page), blurred)).toBeLessThan(0.01); // both measured 0: about one step of a light colour
   await hide.evaluate((style) => (style as Element).remove());
 
   comes();
@@ -91,5 +91,5 @@ test('a Back cover whose picture fails is its blur until it comes, and the Book 
   comes();
   await comesIn(page, blurred);
   const [soft, sharp] = [mean(blurred), mean(await drawn(page))];
-  for (const ch of [0, 1, 2]) expect(Math.abs(soft[ch]! - sharp[ch]!), `${soft} ~ ${sharp}`).toBeLessThan(0.1);
+  for (const ch of [0, 1, 2]) expect(Math.abs(soft[ch]! - sharp[ch]!), `${soft} ~ ${sharp}`).toBeLessThan(0.12); // twice 0.06, the most on CI and the Mac's GPU (ADR-0009)
 });
