@@ -53,7 +53,7 @@ const shapes: Shape[] = JSON.parse(await readFile(new URL('../shapes.json', impo
 // where they are its own (#468).
 const BOOKS: {
   slug: string;
-  language: string;
+  language: 'ru' | 'be';
   title: string;
   cover: PlaceholderCover;
   back?: PlaceholderCover;
@@ -105,6 +105,29 @@ const cropsFor = (pages: number, wide: boolean): BookJson['crops'] =>
     }),
   );
 
+/** The texts of a placeholder's Cover, Pages and Back cover for a screen reader (#438); the first Page has no printed words. */
+function pageTexts(language: 'ru' | 'be', title: string, pages: number): BookJson['texts'] {
+  const { page, back } = {
+    ru: { page: 'Текст-заглушка страницы', back: 'Текст-заглушка на обороте.' },
+    be: { page: 'Тэкст-заглушка старонкі', back: 'Тэкст-заглушка на адвароце.' },
+  }[language];
+  const alt = (n: number | string) => ({
+    ru: `Рисунок-заглушка ${n}: сетка и круг.`,
+    be: `Малюнак-заглушка ${n}: сетка і круг.`,
+    pl: `Ilustracja zastępcza ${n}: siatka i koło.`,
+    en: `Placeholder picture ${n}: a grid and a ring.`,
+  });
+  const inside = Array.from({ length: pages }, (_, i) => i + 1).map((n) => [
+    `p${n}`,
+    { alt: alt(n), ...(n > 1 && { words: `${page} ${n}.` }) },
+  ]);
+  return {
+    cover: { alt: alt(0), words: title },
+    ...Object.fromEntries(inside),
+    'back-cover': { alt: alt('BACK'), words: back },
+  };
+}
+
 /** A placeholder Pastedown (#424): a sky, a hill and flowers all over, as busy as the real art, in its Book's own shape. */
 function pastedown(width: number, height: number, { background, ring }: PlaceholderCover, mirrored = false) {
   const petals = [0, 72, 144, 216, 288]
@@ -141,6 +164,7 @@ for (const [i, book] of BOOKS.entries()) {
     ...(shape.paperTint && { paperTint: shape.paperTint }),
     crops: cropsFor(shape.pages, shape.page[0] > shape.page[1]),
     shelfOrder: i,
+    texts: pageTexts(b.language, b.title, 2 * shape.previewCount),
   });
   await writeFile(join(dir, 'book.json'), JSON.stringify(details, null, 2) + '\n');
   // the real sizes scaled so the Pages' long side is 2048 px, the largest Web copy most Pages get

@@ -5,9 +5,16 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backSpine, spineBand } from '../src/images.ts';
-import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson } from '../src/index.ts';
-import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readPublished, seed, unreferencedPublicFiles } from '../src/node.ts';
-import type { Manifest } from '../src/index.ts';
+import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson, type Manifest } from '../src/index.ts';
+import {
+  DRAFT_KEY,
+  PUBLISHED_KEY,
+  folderStorage,
+  readDraft,
+  readPublished,
+  seed,
+  unreferencedPublicFiles,
+} from '../src/node.ts';
 
 const details = (over: Partial<BookJson> = {}): BookJson => ({
   id: 'b1',
@@ -407,6 +414,45 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       await bookFolder('book-one', details({ paperTint: 'beige' as `#${string}` }), { '001.png': await png(10) });
       await expect(seed(originals, store)).rejects.toThrow(/book-one\/book\.json/);
     });
+  });
+
+  it('gives the Cover, each Preview Page and the Back cover its texts from book.json, and names the ones without a description (#438)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const alt = (n: string) => ({ ru: `Рисунок ${n}`, be: `Малюнак ${n}`, pl: `Ilustracja ${n}`, en: `Picture ${n}` });
+    const pages = { '001.png': await png(10), '002.png': await png(20), '003.png': await png(30) };
+    const texts = {
+      cover: { alt: alt('0'), words: 'Заглушка' },
+      p1: { alt: alt('1') },
+      p2: { alt: { ru: 'Рисунок 2' }, words: 'Первая строка\nВторая строка' },
+      p3: { alt: alt('3'), words: 'Past the Preview' },
+      'back-cover': { alt: alt('4'), words: 'Конец' },
+    };
+    await bookFolder('book-one', details({ texts }), pages);
+    await writeFile(join(originals, 'book-one', 'back-cover.png'), await png(40));
+    await seed(originals, store);
+    const content = folderStorage(join(store, 'content'));
+    const [one] = (await readPublished(content)).books;
+    expect(one!.cover).toMatchObject(texts.cover);
+    expect(one!.pages[0]).toMatchObject(texts.p1);
+    expect(one!.pages[0]!.words).toBeUndefined();
+    expect(one!.pages[1]).toMatchObject(texts.p2);
+    expect(one!.backCover).toMatchObject(texts['back-cover']);
+    // a text of a Page past the Preview is as private as its picture (ADR-0004)
+    expect(JSON.stringify(one)).not.toContain('Past the Preview');
+    // only Page 2 lacks some Site languages
+    const named = () => warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('screen reader'));
+    expect(named()).toEqual([expect.stringMatching(/book-one.*: Page 2$/)]);
+
+    // corrected in book.json, for a Book already in the store: both documents take it
+    warn.mockClear();
+    await bookFolder('book-one', details({ texts: { p1: { alt: alt('new') } } }), pages);
+    await seed(originals, store);
+    for (const doc of [await readPublished(content), await readDraft(content)]) {
+      expect(doc.books[0]!.pages[0]!.alt).toEqual(alt('new'));
+      expect(doc.books[0]!.cover.alt).toBeUndefined();
+    }
+    expect(named()).toEqual([expect.stringMatching(/book-one.*: Cover, Page 2, Back cover$/)]);
+    warn.mockRestore();
   });
 
   it('rejects an invalid book.json with a message naming the file', async () => {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import {
   bookJsonSchema,
+  LOCALES,
   manifestSchema,
   siteJsonSchema,
   storedManifestSchema,
@@ -11,6 +12,7 @@ import {
   type Book,
   type Crop,
   type Manifest,
+  type PageImage,
   type SiteJson,
 } from './manifest.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
@@ -55,7 +57,8 @@ const SITE_TEXT = {
 /**
  * `doc` with the imported Books, each keeping the Title, Translated titles and description `doc` already
  * has for its slug, and `doc`'s site text (`SITE_TEXT` for each piece it has none of): the store owns the
- * text, the seed owns the images and settings (ADR-0008), the site-wide ones from `site`.
+ * text, the seed owns the images with their texts for a screen reader (#438) and the settings (ADR-0008), the site-wide
+ * ones from `site`.
  */
 const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =>
   manifestSchema.parse({
@@ -107,7 +110,7 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
  * `<store>/content`, each merged with the text already there (`withStoreText`).
  * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
  * with no folder stops the seed before anything is written. A thin line of another colour along an edge of a Page, the
- * Cover included, is a warning (#410), or filled when it is a hair of paper (`EdgeLine`). Page files past the Preview are never opened (ADR-0004).
+ * Cover included, is a warning (#410), as is a picture without a description (#438), or filled when it is a hair of paper (`EdgeLine`). Page files past the Preview are never opened (ADR-0004).
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
@@ -135,7 +138,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
 
   for (const {
     dir,
-    details: { paperTint, crops = {}, sides = {}, ...details },
+    details: { paperTint, crops = {}, sides = {}, texts = {}, ...details },
   } of folders) {
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
@@ -145,8 +148,8 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       id: string,
       name: string,
       extra: { thumbs?: boolean; phone?: Pick<Crop, 'from' | 'to'>[] } = {},
-    ) =>
-      processImage(original, {
+    ) => ({
+      ...(await processImage(original, {
         id,
         slug: details.slug,
         store: publicStore,
@@ -157,7 +160,9 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
           if (paper) console.log(`${line}: paper past the art, filled with the art beside it`);
           else console.warn(`warning: ${line}. Look at it on the site before a Release: is it the art's own?`);
         },
-      });
+      })),
+      ...texts[id],
+    });
 
     const pages = [];
     for (const [i, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) {
@@ -194,9 +199,19 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     const tone = tinted(main);
     const backTone = back && tinted(await mainColour(back));
     const spine = band && { ...band, colour: tinted(band.colour) };
+    const cover = await image(original, 'cover', 'Cover', { thumbs: true });
+    const described = (p: PageImage) => LOCALES.every((l) => p.alt?.[l]);
+    const undescribed = [
+      ...[cover, ...pages].flatMap((p, n) => (described(p) ? [] : n ? `Page ${n}` : 'Cover')),
+      ...(backCover && !described(backCover) ? ['Back cover'] : []),
+    ];
+    if (undescribed.length)
+      console.warn(
+        `warning: ${details.slug}'s book.json has no description for a screen reader in every Site language: ${undescribed.join(', ')}`,
+      );
     books.push({
       ...details,
-      cover: await image(original, 'cover', 'Cover', { thumbs: true }),
+      cover,
       pages,
       ...(pastedown && { pastedown }),
       ...(backCover && { backCover }),
