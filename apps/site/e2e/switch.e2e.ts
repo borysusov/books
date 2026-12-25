@@ -467,7 +467,7 @@ const endControlsDuringSwitch = (page: Page) =>
       }),
   );
 
-test('no End card control shows while the cube turns, either way (#226); on the End card its button shows', async ({
+test('no End card control shows while the cube turns, either way (#226); on the End card its link and copy icon show', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -954,7 +954,7 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
             const art = card.querySelector<HTMLImageElement>('.end-pastedown');
             return [
               art ? `${art.srcset} ${getComputedStyle(art).objectFit}` : 'no art',
-              ...['h2', '.end-cover', '.end-contact'].map((s) => {
+              ...['h2', '.end-text', '.end-write'].map((s) => {
                 const { fontFamily, fontSize, color, backgroundColor } = getComputedStyle(card.querySelector(s)!);
                 return [s, fontFamily, fontSize, color, backgroundColor].join(' ');
               }),
@@ -973,10 +973,10 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
               cube = [...face.children].map((c) =>
                 box((c.matches('.contents') ? c.querySelector('img')! : c).getBoundingClientRect()),
               );
-              const small = face.querySelector('.end-cover');
-              end = !!small;
-              if (small) {
-                cube.push(box(small.getBoundingClientRect())); // the End card's small cover (#424)
+              const text = face.querySelector('.end-text');
+              end = !!text;
+              if (text) {
+                cube.push(box(text.getBoundingClientRect())); // the End card's white card (#458)
                 onCube = look(face);
               }
               seeThrough = !!face.querySelector('.see-through img');
@@ -989,7 +989,7 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
               const c = view.getBoundingClientRect();
               const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;
               const viewer = spread ? [{ ...p, x: p.x - p.w }, p] : [p];
-              if (end) viewer.push(box(view.querySelector('.end-cover')!.getBoundingClientRect()));
+              if (end) viewer.push(box(view.querySelector('.end-text')!.getBoundingClientRect()));
               const looks = end ? [onCube, look(view.querySelector('.end-card')!)] : [];
               return done({ cube, end, seeThrough, viewer, looks });
             }

@@ -11,16 +11,7 @@ import type {
   PageSource,
   VerticalDrag,
 } from '@books/page-curl/react';
-import {
-  Button,
-  ButtonGroup,
-  ButtonGroupSeparator,
-  ButtonLink,
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CopyIcon,
-} from '@books/ui';
+import { Button, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   createElement,
@@ -323,24 +314,24 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
 export type End = {
   /** The Book's tone (the Cover's main colour); without one, a neutral warm grey. */
   tone: string | undefined;
-  /** The band along the Cover's spine: its colour and its width as a share of the Cover's; the Board takes it at the spine (#208), and so does the End card's small cover. */
+  /** The band along the Cover's spine: its colour and its width as a share of the Cover's; the Board takes it at the spine (#208). */
   spine?: { colour: string; width: number };
   /** The printed Book's last inside page, the card's background (#424). */
   pastedown?: Pastedown;
   /** The Owners' End card note in every Site language: the card shows the Site language's (or its fallback). */
   notes: Partial<Record<SaveInput['locale'], string>>;
-  /** The contact address and the printed Title for the e-mail's subject; without one the End card has no button. */
+  /** The contact address and the printed Title for the e-mail's subject; without one the End card has no contact row. */
   contact: { email: string; title: string } | undefined;
   /** On the edit Book screen: the note is edited in place, in the Site language. */
   edit?: boolean;
 };
 
-/** How long the button says the address is copied, in ms. */
+/** How long the End card says the address is copied, in ms. */
 const COPIED_MS = 2000;
 
 /**
- * The End card's one button, in two parts (#424): writing an e-mail, with the address in sight, and copying the address,
- * as a `mailto:` link does nothing where the browser has no mail app to hand it to, and the page cannot tell (#407).
+ * The End card's contact row (#458): the address, a link that writes an e-mail, and an icon that copies it, as a
+ * `mailto:` link does nothing where the browser has no mail app to hand it to, and the page cannot tell (#407).
  * A refused clipboard selects the address instead, ready to be copied by hand.
  */
 function Contact({ email, title }: { email: string; title: string }) {
@@ -364,16 +355,13 @@ function Contact({ email, title }: { email: string; title: string }) {
   };
   return (
     <>
-      {/* its parts' least height is in px: in rem, larger text would stretch the button apart on a small card */}
-      <ButtonGroup className="end-contact">
-        <ButtonLink
+      <div className="end-contact">
+        <a
           draggable={false} // a drag on it is no link to drop somewhere
           href={`mailto:${email}?subject=${encodeURIComponent(t('contactSubject', { title }))}`}
-          variant="plain"
-          className="end-write grid min-h-[44px] min-w-0 shrink content-center justify-items-start gap-[0.28em] pt-[0.6em] pr-[0.9em] pb-[0.65em] pl-[1.45em] text-start text-(length:--write-size) leading-none font-normal"
+          className="end-write"
         >
-          <span className="end-invite">{t('contact')}</span>{' '}
-          {/* both lines keep their place, so the button keeps its size */}
+          <span className="end-invite">{t('contact')}</span> {/* both lines keep their place, so nothing moves */}
           <span className="end-line">
             <span ref={address} className={`end-email ${copied ? 'invisible' : ''}`}>
               {email}
@@ -382,21 +370,15 @@ function Contact({ email, title }: { email: string; title: string }) {
               {t('copied')}
             </span>
           </span>
-        </ButtonLink>
-        <ButtonGroupSeparator className="my-2.5 opacity-30" />
-        <Button
-          variant="plain"
-          className="end-copy min-h-[44px] p-0"
-          aria-label={t('copy')}
-          onClick={() => void copy()}
-        >
+        </a>
+        <Button variant="plain" className="end-copy min-h-0 p-0" aria-label={t('copy')} onClick={() => void copy()}>
           {copied ? (
-            <CheckIcon aria-hidden className="size-[clamp(4.5cqmin,1.25rem,7cqmin)]" />
+            <CheckIcon aria-hidden className="size-(--icon)" />
           ) : (
-            <CopyIcon aria-hidden className="size-[clamp(4.5cqmin,1.25rem,7cqmin)]" />
+            <CopyIcon aria-hidden className="size-(--icon)" />
           )}
         </Button>
-      </ButtonGroup>
+      </div>
       <span role="status" className="sr-only">
         {copied > 0 && t('copied')}
       </span>
@@ -406,7 +388,7 @@ function Contact({ email, title }: { email: string; title: string }) {
 
 /**
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages, or closed under the Back cover. It is the inside of the
- * printed Book's back cover: the Print PDF's own Pastedown, with the text on a small copy of the Book's Cover (#424), in
+ * printed Book's back cover: the Print PDF's own Pastedown, with the text on a plain white card (#458), in
  * the Board the curl draws round every Page (#73, #154).
  * `drawn`: false while the Book opens, over it.
  * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
@@ -416,7 +398,6 @@ export function EndCard({
   drawn = true,
   still,
   tone,
-  spine,
   pastedown,
   notes,
   contact,
@@ -431,13 +412,13 @@ export function EndCard({
     // inert: out of the Tab order while it is under the Pages, and once the Book closes on it
     <div
       className={`${still ? 'end-still' : 'end-card'} ${font}`}
-      style={{ ...endCardColours(tone, spine?.colour), visibility: drawn ? undefined : 'hidden' } as CSSProperties}
+      style={{ ...endCardColours(tone), visibility: drawn ? undefined : 'hidden' } as CSSProperties}
       aria-hidden={hidden}
       inert={hidden}
     >
       <div className="end-page" style={pastedown && { backgroundImage: `url(${pastedown.blur})` }}>
         {image && <Picture source={image} className="end-pastedown" />}
-        <div className="end-cover" data-scrolls>
+        <div className="end-text" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>
           {edit && !still ? (

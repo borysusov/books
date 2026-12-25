@@ -95,8 +95,9 @@ test('the back arrow’s focus ring is whole on a phone, upright and on its side
   }
 });
 
-// the ring is in the label's colour, which tone.test.ts checks on every Book's button
-test('each part of the End card’s button has one focus ring, at least 3:1 on the button', async ({ page }) => {
+test('the End card’s link and copy icon each have the one focus ring, whole and at least 3:1 on the white card', async ({
+  page,
+}) => {
   await openEndCard(page);
   for (const part of ['.end-write', '.end-copy']) {
     await page.keyboard.press('Shift'); // the keyboard in use, so a focus shows its ring
@@ -114,17 +115,24 @@ test('each part of the End card’s button has one focus ring, at least 3:1 on t
           );
           return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
         };
-        const { outlineStyle, outlineWidth, outlineColor, boxShadow } = getComputedStyle(el);
-        const button = getComputedStyle(el.closest('.end-contact')!).backgroundColor;
-        const [dark, light] = [outlineColor, button].map(luminance).sort((a, b) => a - b);
+        const { outlineStyle, outlineWidth, outlineOffset, outlineColor, boxShadow } = getComputedStyle(el);
+        const card = el.closest('.end-text')!;
+        const [dark, light] = [outlineColor, getComputedStyle(card).backgroundColor]
+          .map(luminance)
+          .sort((a, b) => a - b);
+        const [c, e] = [card, el].map((of) => of.getBoundingClientRect()) as [DOMRect, DOMRect];
+        const reach = [e.left - c.left, c.right - e.right, e.top - c.top, c.bottom - e.bottom];
         return {
-          line: `${outlineStyle} ${outlineWidth}`,
+          line: `${outlineStyle} ${outlineWidth} ${outlineColor}`,
+          whole: reach.every((side) => side >= parseFloat(outlineWidth) + parseFloat(outlineOffset)),
           contrast: (light! + 0.05) / (dark! + 0.05) >= 3,
           // Tailwind leaves see-through shadows of no size: a second ring would have a spread
           shadow: /[1-9]\d*px/.test(boxShadow),
         };
       });
-    await expect.poll(ring, part).toEqual({ line: 'solid 2px', contrast: true, shadow: false });
+    await expect
+      .poll(ring, part)
+      .toEqual({ line: 'solid 2px rgb(0, 113, 227)', whole: true, contrast: true, shadow: false });
   }
 });
 
