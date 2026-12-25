@@ -5,6 +5,7 @@
 // (#467). It prints numbers only, and Books by Shelf position: never a slug or a Title.
 // `--first-visits <n> [--size desktop|phone] [--tap 0.5|3]` (#421) measures only the Opening on a first visit, n runs per
 // build, the two builds taking turns run by run: enough to tell a rare freeze from chance.
+// `BASE_BOOKS_STORE`: the base's own store, for a base from before a new field in the store, which it refuses to read.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -14,7 +15,7 @@ import { bookMoved } from './book-moved.mjs';
 import { booksStore } from './books-store.mjs';
 import { framesBuild } from './frames-build.mjs';
 import { clearMetalCache } from './metal-cache.mjs';
-import { nameless, options, SIZES, TAPS, turns, withoutSlugs } from './frames-options.mjs';
+import { nameless, options, SIZES, SWITCH_SIZES, TAPS, turns, withoutSlugs } from './frames-options.mjs';
 import { COLD_NET, FRAMES, firstVisits, reloaded, report, RUNS } from './frames-report.mjs';
 import { STALL, summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
@@ -43,6 +44,9 @@ const env = {
   NEXT_TELEMETRY_DISABLED: '1',
 };
 
+/** The base's environment: this one's, with a store of its own where it needs one. */
+const baseEnv = { ...env, BOOKS_STORE: process.env.BASE_BOOKS_STORE || env.BOOKS_STORE };
+
 /** Whether a server answers on PORT. */
 const up = () =>
   fetch(`${URL}/en`).then(
@@ -51,7 +55,7 @@ const up = () =>
   );
 
 /** Builds `site`. What a failed build says is printed without the real Books' slugs, which its paths carry. */
-function build(site) {
+function build(site, env) {
   try {
     BUILD.make(site, execFileSync, { env, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 26 });
   } catch (e) {
@@ -63,7 +67,7 @@ function build(site) {
 }
 
 /** Serves the built site in `site` on PORT, runs `measure`, stops the server. */
-async function served(site, measure) {
+async function served(site, env, measure) {
   // another checkout's server there would answer for this build, and be measured as it
   if (await up()) throw new Error(`something already serves ${URL}: wait for it to end, or set FRAMES_PORT`);
   const server = spawn(...BUILD.serve(site, PORT), {
@@ -119,12 +123,17 @@ async function opening(page, path, size) {
   return { opening: await gaps(page, () => (size === 'phone' ? cover.tap() : cover.click())) };
 }
 
-/** A Page Turn on a directly visited Book: the first after the Cover's. */
+/**
+ * A Page Turn on a directly visited Book: the second, as the first is the Cover's, or on a phone's full screen (#471),
+ * which opens on Page 1, a Page's.
+ */
 async function turn(page, path) {
   await page.goto(`${URL}${path}`);
-  await page.locator('.book-counter:visible').filter({ hasText: '1 /' }).waitFor({ timeout: 10_000 });
+  const full = page.locator('.phone-turns p'); // for screen readers only: attached, never visible
+  const row = page.locator('.book-counter:visible').filter({ hasText: '1 /' });
+  await full.or(row).first().waitFor({ state: 'attached', timeout: 10_000 });
   await wait(2000); // hydrated and idle, its first Pages in, as a Visitor looks before the first Turn
-  const counter = page.locator('.book-counter:visible span[aria-hidden]');
+  const counter = (await full.count()) ? full : page.locator('.book-counter:visible span[aria-hidden]');
   // a Turn counts only once the counter moved, and the next one waits for it to settle: a key during a Turn's spring
   // can be dropped, and a run that measured a still Book would pass any change
   const press = async () => {
@@ -134,7 +143,7 @@ async function turn(page, path) {
     await wait(TURN_SETTLE);
     return r;
   };
-  await press(); // the Cover Turn
+  await press();
   return { turn: await press() };
 }
 
@@ -152,12 +161,12 @@ async function switches(page, paths) {
   return out;
 }
 
-/** The Switch cube's rAF gaps, RUNS per neighbouring pair and size, each run in a fresh context. */
+/** The Switch cube's rAF gaps, RUNS per neighbouring pair, each run in a fresh context; on a desktop, as a phone has no Switch (#471). */
 async function cubes(browser, paths) {
   const out = {}; // out[size][pair] = [{ longest, stalls }] per run
-  for (const [size, options] of Object.entries(SIZES))
+  for (const size of SWITCH_SIZES)
     for (let run = 0; run < RUNS; run++) {
-      const ctx = await browser.newContext(options);
+      const ctx = await browser.newContext(SIZES[size]);
       try {
         for (const [pair, r] of Object.entries(await switches(await ctx.newPage(), paths)))
           ((out[size] ??= {})[pair] ??= []).push(r);
@@ -309,7 +318,7 @@ async function cold(paths, { runs = RUNS, sizes = Object.keys(SIZES), taps = TAP
 
 /**
  * An init script: the rAF gaps from the Opening's View Transition on, a held tap's included, until `frames` frames
- * after it finishes (the Cover Turn), in `window.__opening`; and `rise`, the frames the first Cover's rise was drawn
+ * after it finishes (the Cover Turn, or a phone's Page 1 at rest), in `window.__opening`; and `rise`, the frames the first Cover's rise was drawn
  * in: one that jumps to its end, or never plays, has next to none.
  */
 function recordOpening(frames) {
@@ -376,8 +385,8 @@ async function measure() {
 }
 
 /** One first visit, and the second in its browser, to the built site in `site`: `cold`'s rows with one run each. */
-const oneVisit = (site, size, tap) =>
-  served(site, async () => {
+const oneVisit = ({ site, env }, size, tap) =>
+  served(site, env, async () => {
     const browser = await chromium.launch(); // closed before the visit: no other test browser may run then
     let paths;
     try {
@@ -390,7 +399,7 @@ const oneVisit = (site, size, tap) =>
     return cold(paths, { runs: 1, sizes: [size], taps: [tap] });
   });
 
-/** Many first visits, the builds in `sites` (`{ before, after }`) taking turns; each run is printed as it ends. */
+/** Many first visits, the builds in `sites` (`{ before, after }`, each its `site` and `env`) taking turns; each run is printed as it ends. */
 async function manyVisits(sites, { runs, sizes, taps }) {
   const out = { before: {}, after: {} };
   for (const size of sizes)
@@ -425,22 +434,22 @@ async function main() {
       cwd: tree,
       stdio: ['ignore', 'ignore', 'inherit'],
     });
-    build(baseSite);
+    build(baseSite, baseEnv);
     if (MANY) {
       console.log(`Building this checkout (${head})…`);
-      build(SITE);
+      build(SITE, env);
       const started = Date.now();
-      many = await manyVisits({ before: baseSite, after: SITE }, MANY);
+      many = await manyVisits({ before: { site: baseSite, env: baseEnv }, after: { site: SITE, env } }, MANY);
       console.log(`The visits took ${Math.round((Date.now() - started) / 60_000)} min, without the builds.`);
-    } else before = await served(baseSite, measure);
+    } else before = await served(baseSite, baseEnv, measure);
   } finally {
     sh('git', ['worktree', 'remove', '--force', tree], SITE);
     rmSync(tree, { recursive: true, force: true });
   }
   if (many) return firstVisits(many.before, many.after, { base, head, build: BUILD.name });
   console.log(`Building and measuring this checkout (${head})…`);
-  build(SITE);
-  return report(before, await served(SITE, measure), { base, head, build: BUILD.name });
+  build(SITE, env);
+  return report(before, await served(SITE, env, measure), { base, head, build: BUILD.name });
 }
 
 try {
