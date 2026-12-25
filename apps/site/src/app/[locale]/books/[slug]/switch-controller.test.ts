@@ -416,3 +416,15 @@ test('the speed a Switch takes over swings it little past its Book', () => {
   until(c, () => c.switching?.from === 1);
   expect(Math.max(...until(c, () => !!c.switching?.settled))).toBeLessThan(1.15);
 });
+
+test('a step made while the cube swings past its Book turns it on at once from there, not back to the Book first', () => {
+  const c = make(4);
+  c.step(1, BOX);
+  until(c, () => c.turn > 1.03);
+  const past = c.turn - 1;
+  c.step(1, BOX);
+  c.tick(1 / 60);
+  expect(c.switching).toMatchObject({ from: 1, to: 2, dir: 1 });
+  expect(c.turn).toBeGreaterThanOrEqual(past);
+  expect(c.turn).toBeLessThan(0.3);
+});

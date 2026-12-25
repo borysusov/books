@@ -173,7 +173,10 @@ export class SwitchController {
     const before = this.spring.x - this.target;
     const there = stepSwitch(this.spring, this.target, dt, !!next);
     const past = this.spring.x - this.target;
-    if (next && (there || before * past < 0)) {
+    // asked for in the overshoot, the way the cube goes: it turns on from there, not back to the face first
+    const heading = this.target || -this.switching.dir;
+    const on = !!next && past * heading > 0 && (next.dir ?? Math.sign(next.to - this.index)) === heading;
+    if (next && (there || on || before * past < 0)) {
       this.waiting = null;
       this.switching = null;
       this.go(next.to, next.dir, next.box, { x: past, v: this.spring.v });
