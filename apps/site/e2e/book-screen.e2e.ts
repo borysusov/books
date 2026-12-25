@@ -1535,6 +1535,11 @@ const mirror = (g: number[], n = 24) =>
     const [px, ch] = [Math.floor(i / 3), i % 3];
     return g[3 * (Math.floor(px / n) * n + (n - 1 - (px % n))) + ch]!;
   });
+/**
+ * The mean difference of two grids. Its limits below are ADR-0009's: twice the largest of the differences measured on CI's
+ * software WebGL and on the Mac's GPU, there on the real Books too, whose pictures differ more (#306); but 0.001 at least,
+ * an eighth of one step of a light colour.
+ */
 const meanDiff = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]!), 0) / a.length;
 
 test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({
@@ -1553,19 +1558,19 @@ test('the last Sheet of a Spread Book has no back Page: its left half shows the 
   const left = { ...right, x: right.x - right.width };
   // the Sheet's back in flight: the front mirrored, mixed with white, a little darker (DEFAULTS backWhite, backShade)
   const seeThrough = mirror(last).map((v) => (1 - DEFAULTS.backShade) * (v + (1 - v) * DEFAULTS.backWhite));
-  await expect.poll(async () => meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.02);
+  await expect.poll(async () => meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.0045);
   // a press on the left half hands the Sheet to the mesh (held, in flight), which draws its back the same way
   await page.mouse.move(left.x + left.width * 0.5, left.y + left.height * 0.5);
   await page.mouse.down();
   await frames(page); // the frame that draws the press
-  expect(meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.02);
+  expect(meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.0045);
   await page.mouse.up();
   // the Book's still image under the curl, what a language switch shows until the new curl draws, matches it: no blink
   // (#188; the old sRGB opacity stand-in was 0.0045 off on these light placeholder Pages, more on darker ones)
   const curl = await grid(page, left);
   await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
   await frames(page);
-  expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.002);
+  expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.001);
 });
 
 test('the endpaper lies across the last Spread as across the first: beside the End card its left half, at rest, in the still image and pressed (#459)', async ({
@@ -1584,18 +1589,18 @@ test('the endpaper lies across the last Spread as across the first: beside the E
     await expect(counter(page)).toContainText(stepAt(n, three));
   }
   await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
-  await expect.poll(async () => meanDiff(await grid(page, left), first)).toBeLessThan(0.005);
+  await expect.poll(async () => meanDiff(await grid(page, left), first)).toBeLessThan(0.001);
   // the Book's still image, one drawing with its side of the cube
   const hide = await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
   await frames(page);
-  expect(meanDiff(await grid(page, left), first)).toBeLessThan(0.01);
+  expect(meanDiff(await grid(page, left), first)).toBeLessThan(0.0014);
   await expect(page.locator('.book-still .see-through')).toHaveCount(0);
   await hide.evaluate((el) => (el as HTMLElement).remove());
   // held, the Sheet's back is drawn by the mesh
   await page.mouse.move(left.x + left.width * 0.5, left.y + left.height * 0.5);
   await page.mouse.down();
   await frames(page);
-  expect(meanDiff(await grid(page, left), first)).toBeLessThan(0.02);
+  expect(meanDiff(await grid(page, left), first)).toBeLessThan(0.001);
   await page.mouse.up();
 });
 
@@ -1727,9 +1732,9 @@ test('a drag on the back of the Cover closes the Book as a fresh visit shows it:
   expect(meanDiff(await grid(page, both), closed)).toBeGreaterThan(0.02);
   await drag(page, -0.5, 0.9);
   await expect(counter(page)).toContainText(stepAt(1, two), { timeout: 20_000 });
-  await expect.poll(async () => meanDiff(await grid(page, both), closed), { timeout: 15_000 }).toBeLessThan(0.005);
+  await expect.poll(async () => meanDiff(await grid(page, both), closed), { timeout: 15_000 }).toBeLessThan(0.0027);
   await page.waitForTimeout(1000);
-  expect(meanDiff(await grid(page, both), closed)).toBeLessThan(0.005); // and stays so once the Sheet lands
+  expect(meanDiff(await grid(page, both), closed)).toBeLessThan(0.0027); // and stays so once the Sheet lands
   await page.screenshot({ path: 'screenshots/cover-closed-by-drag-desktop.png' });
 });
 
@@ -1791,11 +1796,11 @@ for (const [name, path, viewport, view] of [
     await expect(counter(page)).toContainText(stepAt(turns + 2, path, view));
     expect(await closedBook(page)).toEqual(large);
     const picture = await storedBack(page, path, large, box);
-    await expect.poll(async () => meanDiff(await grid(page, box), picture)).toBeLessThan(0.02);
+    await expect.poll(async () => meanDiff(await grid(page, box), picture)).toBeLessThan(0.03);
     // the spine is on the right: the picture mirrored is another one
     const shown = await grid(page, box);
     expect(meanDiff(shown, mirror(picture))).toBeGreaterThan(1.5 * meanDiff(shown, picture));
-    for (const [i, side] of (await besides()).entries()) expect(meanDiff(side, empty[i]!)).toBeLessThan(0.005);
+    for (const [i, side] of (await besides()).entries()) expect(meanDiff(side, empty[i]!)).toBeLessThan(0.001);
     if (!process.env.CI)
       await page.screenshot({
         path: `screenshots/back-cover-${path.split('/').at(-1)}-${view === 'spread' ? 'desktop' : 'phone'}.png`,
@@ -1804,7 +1809,7 @@ for (const [name, path, viewport, view] of [
     const live = await grid(page, box);
     await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
     await frames(page);
-    expect(meanDiff(await grid(page, box), live)).toBeLessThan(0.02);
+    expect(meanDiff(await grid(page, box), live)).toBeLessThan(0.006);
   });
 
   test(`buttons, keys, a tap, a drag and a swipe close the Book and open it again: ${name} (#425)`, async ({

@@ -521,7 +521,7 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
           (s) => el.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect,
         ),
       );
-      expect(Math.abs((title!.left + icon!.right) / 2 - (cover!.left + cover!.right) / 2)).toBeLessThanOrEqual(1);
+      expect(Math.abs((title!.left + icon!.right) / 2 - (cover!.left + cover!.right) / 2)).toBeLessThanOrEqual(0.02); // twice 0.008 px, the most on CI and the Mac (ADR-0009)
     }
   });
 
