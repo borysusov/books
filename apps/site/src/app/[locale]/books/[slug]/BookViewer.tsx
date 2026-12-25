@@ -729,6 +729,7 @@ export function BookViewer({
       {!end.edit && (
         <PullHint
           lying={reading && !atBack}
+          turning={turning}
           here={afterTransition}
           switching={switching}
           reduce={reduce}
