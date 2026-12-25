@@ -671,6 +671,39 @@ test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; 
   await expect(page).toHaveURL(one);
 });
 
+for (const [when, tail] of [
+  ['while the cube turns', 2],
+  ['during the momentum of the swipe down', 20],
+] as const)
+  test(`after closing a Book and a wheel swipe down to a closed one, the first swipe left opens it, once, ${when}`, async ({
+    page,
+  }) => {
+    test.slow(); // animated Switches in CI's software WebGL
+    await visit(page, one);
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toContainText(stepAt(2, one));
+    await wheelSwipe(page, [[-60, 0]], afterPause()); // closed again
+    await expect(counter(page)).toContainText(stepAt(1, one));
+    await liesStill(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const momentum = (n: number, v: number) => Array.from({ length: n }, (_, i) => Math.round(v * 0.93 ** i));
+    await wheelSwipe(
+      page,
+      [
+        ...[4, 18, 45, 80, ...momentum(tail, 90)].map((dy) => [0, dy] as const),
+        // one swipe left, with 170 px of momentum, where 40 Turn a Page
+        ...[4, 12, 24, 26, 18, ...momentum(40, 14)].map((dx) => [dx, 0] as const),
+      ],
+      afterPause(),
+    );
+    await expect(page).toHaveURL(two);
+    await landed(page);
+    await expect(counter(page)).toContainText(stepAt(2, two));
+    await liesStill(page);
+    await expect(counter(page)).toContainText(stepAt(2, two)); // no second Page
+    await expect(page).toHaveURL(two);
+  });
+
 /**
  * Every frame of a Switch, and 30 more once its cube has gone: whether the cube's incoming face was ever a closed Book or
  * an open one, the counter's texts, and whether a Sheet was in flight (the still image hides) once the cube had gone.

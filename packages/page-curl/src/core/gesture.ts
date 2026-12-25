@@ -134,7 +134,8 @@ export class TurnController {
   onPull: (() => void) | undefined;
   /** Where the mouse is, held up: a corner there lifts once nothing else moves, also when the Book moved under it. */
   private hovered: { cx: number; cy: number } | null = null;
-  private wheelGesture = wheelGesture();
+  /** The sideways wheel swipe; the viewer gives the page's one (`turnSwipe`). */
+  swipe = wheelGesture();
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.params = params;
@@ -640,7 +641,7 @@ export class TurnController {
    */
   wheel(dx: number, dy: number, time: number): boolean {
     if (Math.abs(dx) <= Math.abs(dy)) return false;
-    const step = wheelStep(this.wheelGesture, dx, time, this.params.wheelThreshold);
+    const step = wheelStep(this.swipe, dx, time, this.params.wheelThreshold);
     if (step > 0) this.next();
     else if (step < 0) this.prev();
     return true;

@@ -352,7 +352,15 @@ function FullBookScreen({
   const onWheel = useEffectEvent((e: WheelEvent) => {
     const { axis, d } = swipeAxis(e); // of every event, or a swipe's start is missed
     if (!forBook(e) || zoomed()) return;
-    if (axis ? axis === 'x' : Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // off the Book the browser's: back and forward
+    if (axis ? axis === 'x' : Math.abs(e.deltaY) < Math.abs(e.deltaX)) {
+      // while the cube stands in for the viewer a swipe on the Book waits for it, as a click does; off the Book it is the
+      // browser's: back and forward
+      const on = e.target as Element;
+      if (!(ctl.switching ?? switching) || !main.current?.contains(on) || on.closest('.book-turns, .book-dots')) return;
+      e.preventDefault();
+      if (axis) wish.swipe(d, e.timeStamp);
+      return;
+    }
     if (scrollsText(e.target)) return; // the End card's text scrolls (#439)
     e.preventDefault(); // the browser must not pull the page (#391)
     if (!axis) return;

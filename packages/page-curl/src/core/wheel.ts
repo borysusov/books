@@ -70,6 +70,9 @@ export function wheelStep(w: WheelGesture, d: number, time: number, threshold: n
 
 const AXIS_PX = 20; // a swipe's direction is known once it has gone this far: its first events may lean the wrong way
 const SWIPE_PX = 60; // past the 40 px that Turn or Switch
+// this far clearly across a swipe within WINDOW_MS is a new one: no drift goes so far, and less would neither Turn nor Switch
+const ACROSS_PX = 40;
+const CLEARLY = 2; // times as far across as along: a crooked swipe's events lean up to 1.6 times (#426)
 
 /** What a wheel event adds to its swipe, along the swipe's axis (CSS px); no axis while it has hardly moved. */
 export type Swiped = { axis: 'x' | 'y' | null; d: number };
@@ -77,12 +80,16 @@ export type Swiped = { axis: 'x' | 'y' | null; d: number };
 /**
  * The axis of the swipe a wheel event belongs to, decided once, near its start, and kept to the end of its momentum: a
  * vertical swipe drifts sideways, and judged event by event that drift Turned a Page (#426). A new swipe, after an idle
- * gap or on a clear rise of the speed (`wheelStep`), decides anew. The event that decides brings the way gone before it.
+ * gap or on a clear rise of the speed (`wheelStep`), decides anew. So does one clearly across the momentum of the last,
+ * which may still be faster than it: a swipe that opens a Book right after a Switch. The event that decides brings the
+ * way gone before it.
  */
 export function swipeAxes(): (e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'timeStamp'>) => Swiped {
   let axis: 'x' | 'y' | null = null;
   let [t, low, last, x, y, gone] = [-Infinity, Infinity, 0, 0, 0, 0];
   let recent: [t: number, dx: number, dy: number][] = [];
+  /** The last events in a row clearly across the axis, all one way. */
+  let across: [t: number, d: number][] = [];
   // the Book and the screen round it both ask about one event
   const asked = new WeakMap<object, Swiped>();
   return (e) => {
@@ -104,6 +111,21 @@ export function swipeAxes(): (e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMo
     if (gone >= SWIPE_PX && speed < last) low = Math.min(low, speed);
     [last, t] = [speed, now];
     let d = axis === 'x' ? dx : dy;
+    const [along, over] = axis === 'x' ? [dx, dy] : [dy, dx];
+    if (!axis || Math.abs(over) <= CLEARLY * Math.abs(along)) across = [];
+    else {
+      across = across.filter(([at, was]) => at > now - WINDOW_MS && was * over > 0);
+      across.push([now, over]);
+      const way = across.reduce((sum, [, v]) => sum + v, 0);
+      if (across.length > 1 && Math.abs(way) >= ACROSS_PX) {
+        axis = axis === 'x' ? 'y' : 'x';
+        d = way;
+        // the last swipe's speed is not this one's
+        recent = recent.slice(-across.length);
+        [low, last, gone] = [Infinity, 0, Math.abs(way)];
+        across = [];
+      }
+    }
     if (!axis) {
       [x, y] = [x + dx, y + dy];
       if (Math.max(Math.abs(x), Math.abs(y)) >= AXIS_PX) axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y';
@@ -117,3 +139,9 @@ export function swipeAxes(): (e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMo
 
 /** The page's one swipe, for the Turns and the Switches together. */
 export const swipeAxis = swipeAxes();
+
+/**
+ * The page's one sideways swipe, for every viewer and for the screen while a cube stands in for one: a swipe the screen
+ * took must not Turn again with its momentum in the viewer that comes next.
+ */
+export const turnSwipe = wheelGesture();
