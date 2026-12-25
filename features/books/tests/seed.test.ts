@@ -179,6 +179,24 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     expect(files.filter((f) => !own.some((h) => f.includes(h)))).toEqual([]);
   });
 
+  it("stores the Back cover's main colour, not its band's; a Book without a Back cover has none (#468)", async () => {
+    const size = { height: 400, channels: 3 } as const;
+    const back = await sharp({ create: { ...size, width: 300, background: '#8a5fb0' } })
+      .composite([{ input: { create: { ...size, width: 45, background: '#1b1f5e' } }, left: 255, top: 0 }])
+      .png()
+      .toBuffer();
+    const pages = { '001.png': await png(10), '002.png': await png(20) };
+    await bookFolder('book-one', details(), pages);
+    await writeFile(join(originals, 'book-one', 'back-cover.png'), back);
+    await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), pages);
+    await seed(originals, store);
+    const [one, two] = (await readPublished(folderStorage(join(store, 'content')))).books;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(one!.backTone!.slice(i, i + 2), 16));
+    // the main colour is a bin's middle, up to 8 of 255 off (sharp's `dominant`)
+    expect([Math.abs(r! - 0x8a), Math.abs(g! - 0x5f), Math.abs(b! - 0xb0)].every((off) => off <= 8)).toBe(true);
+    expect(two!.backTone).toBeUndefined();
+  });
+
   it("measures the band on the Back cover, whatever the Cover's width, and finds its side (#425)", async () => {
     const size = { height: 200, channels: 3 } as const;
     const back = (left: number) =>
@@ -230,9 +248,9 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
         ])
         .png()
         .toBuffer();
-    const page = () =>
+    const page = (black = 150) =>
       sharp(solid(300, 400, [255, 255, 255]))
-        .composite([{ input: solid(150, 400, [0, 0, 0]), left: 150, top: 0 }])
+        .composite([{ input: solid(black, 400, [0, 0, 0]), left: 300 - black, top: 0 }])
         .png()
         .toBuffer();
     const publicFile = async (path: string) => (await folderStorage(join(store, 'public')).get(path.slice(1)))!;
@@ -242,7 +260,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       const [c, p] = [await cover(), await page()];
       await bookFolder('book-one', details({ paperTint: TINT }), { '001.png': c, '002.png': p });
       await writeFile(join(originals, 'book-one', 'pastedown.png'), p);
-      await writeFile(join(originals, 'book-one', 'back-cover.png'), p);
+      await writeFile(join(originals, 'book-one', 'back-cover.png'), await page(100)); // mostly white: its main colour
       await seed(originals, store);
       const book = await published();
 
@@ -263,6 +281,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       near(await pixel(blur, 0.9, 0.5), [0, 0, 0], 10);
 
       near(rgb(book.tone!), rgb(TINT), 10);
+      near(rgb(book.backTone!), rgb(TINT), 10);
       near(rgb(book.spine!.colour), times('#1b1f5e', TINT), 2);
       expect(book).not.toHaveProperty('paperTint');
       expect([

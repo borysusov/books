@@ -67,8 +67,10 @@ const bookFields = z.strictObject({
   /** Position on the Shelf, ascending. */
   shelfOrder: z.int().nonnegative(),
   updatedAt: z.iso.datetime(),
-  /** The Cover's main colour, `#rrggbb`, set by the seed (the Board and the End card); absent in a store seeded before it. */
+  /** The Cover's main colour, `#rrggbb`, set by the seed (the Board's left half, #468); absent in a store seeded before it. */
   tone: colour.optional(),
+  /** The Back cover's, the same way: the right half of an open Book's Board (#468); absent without a Back cover, or in a store seeded before it. */
+  backTone: colour.optional(),
   /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
   spine: z.object({ colour, width: z.number().gt(0).max(0.5) }).optional(),
   /** The band on the Back cover: its width as a share of the Back cover's, which need not be the Cover's (#425). */
@@ -103,6 +105,7 @@ export const bookJsonSchema = bookFields
     backCover: true,
     updatedAt: true,
     tone: true,
+    backTone: true,
     spine: true,
     backSpineWidth: true,
     backSpineSide: true,
