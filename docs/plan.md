@@ -320,6 +320,7 @@ As R → 0 this becomes a plain flat fold along the perpendicular bisector of G�
 | Highlight (Blinn-Phong)      | 0.1                                  | 0.05–0.15              |
 | Self-shadow near θ ≈ π/2     | 15%                                  | 10–20%                 |
 | Shadow on the page below     | `a·exp(−s/σ)`, σ ∝ R, a ∝ sin(lift)  | —                      |
+| Flap's shadow on its Page    | 0.2, `a·exp(−s/σ)`, 0 at the fold    | —                      |
 | DPR                          | `min(devicePixelRatio, 2)`           | —                      |
 | Camera FOV                   | 25°                                  | not in the notes       |
 
