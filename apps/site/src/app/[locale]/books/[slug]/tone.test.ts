@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
-import { endCardColours, FALLBACK_TONE } from './tone';
+import { boardColours, FALLBACK_TONE } from './tone';
 
-test('a Book gives its End card one colour, the Board’s: the Cover’s exact tone (#208, #458)', () => {
-  expect(endCardColours('#185888')).toEqual({ '--end-board': '#185888' });
+test('the Board has the Cover’s exact colour on the left and the Back cover’s on the right (#208, #468)', () => {
+  expect(boardColours({ tone: '#185888', backTone: '#783868' })).toEqual({ left: '#185888', right: '#783868' });
 });
 
-test('a Book without a tone gets the neutral warm grey', () => {
-  expect(endCardColours(undefined)).toEqual({ '--end-board': FALLBACK_TONE });
+test('without a Back cover’s colour the Board has one: the Cover’s, or the neutral warm grey', () => {
+  expect(boardColours({ tone: '#185888' })).toEqual({ left: '#185888', right: '#185888' });
+  expect(boardColours({})).toEqual({ left: FALLBACK_TONE, right: FALLBACK_TONE });
 });

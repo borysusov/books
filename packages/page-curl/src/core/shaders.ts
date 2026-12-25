@@ -18,7 +18,7 @@ const common = /* glsl */ `
 
 // fragment shaders only
 const boardColour = /* glsl */ `
-  uniform vec3 uBoard;       // the Board's colour: the hard cover round the Pages, the Cover's main colour
+  uniform vec3 uBoard;       // the Board's colour: the hard cover round the Pages, the Cover's main colour, or the Back cover's right of the spine (#468)
   uniform vec3 uSpineColour; // the band along the Cover's spine, which the Board takes up to uSpineW from it (#208)
   uniform float uSpineW;
 

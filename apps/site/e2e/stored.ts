@@ -5,6 +5,7 @@ type Image = Size & { hash: string };
 type StoredBook = {
   slug: string;
   tone: string;
+  backTone?: string;
   spine?: { colour: string; width: number };
   cover: Image;
   pages: Image[];

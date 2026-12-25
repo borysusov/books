@@ -434,8 +434,9 @@ export class Viewer {
   private coverGeo = new PlaneGeometry(1, 1);
   /** The back Board's: its inside, the Board round the End card, and its back, the Back cover. */
   private backGeo = { inside: new PlaneGeometry(1, 1), back: new PlaneGeometry(1, 1) };
-  /** The Board's colour (`setBoard`). */
+  /** The Board's colour, the Cover's, and its right half's, the Back cover's (`setBoard`). */
   private readonly boardColour = new Color('#6b645d');
+  private readonly rightColour = new Color('#6b645d');
   private backBand: BackBand | undefined;
   private spineBand: { colour: Color; width: number } | undefined;
   private readonly sheetPool: Mesh<PlaneGeometry, ShaderMaterial>[] = [];
@@ -762,13 +763,15 @@ export class Viewer {
   }
 
   /**
-   * The Board's colour, a CSS colour, and the band along the Cover's spine, which the Board takes at the spine as a
-   * printed hardcover's spine cloth: its colour and its width as a share of the Cover's (#208).
+   * The Board's colour, a CSS colour; `right`: its right half's, the Back cover's (#468). `spine`: the band along the
+   * Cover's spine, which the Board takes at the spine as a printed hardcover's spine cloth: its colour and its width as a
+   * share of the Cover's (#208).
    * `backBand`: the Back cover's; without one it has no cloth, no Joint and no spine shade (#425).
    */
-  setBoard(colour: string, spine?: { colour: string; width: number }, backBand?: BackBand): void {
+  setBoard(colour: string, right = colour, spine?: { colour: string; width: number }, backBand?: BackBand): void {
     this.backBand = backBand;
     this.boardColour.set(colour);
+    this.rightColour.set(right);
     this.spineBand = spine ? { colour: new Color(spine.colour), width: spine.width } : undefined;
     this.draw();
   }
@@ -1190,7 +1193,7 @@ export class Viewer {
     u.uPx.value = px;
     setLook(u, this.renderer);
     u.uSpine.value = cover ? COVER_SPINE * px : 0;
-    u.uBoard.value.copy(this.boardColour);
+    u.uBoard.value.copy(back ? this.rightColour : this.boardColour);
     u.uSpineColour.value.copy(this.spineBand?.colour ?? this.boardColour);
     u.uSpineW.value = (this.spineBand?.width ?? 0) * C; // page widths from the spine
     u.uBackSpineW.value = (this.backBand?.width ?? 0) * backW;
@@ -1231,6 +1234,7 @@ export class Viewer {
 
     const ur = this.underRight.material.uniforms as unknown as U;
     this.applyShared(ur, topTurn);
+    ur.uBoard.value.copy(this.rightColour);
     ur.uActive.value = topTurn?.axis ? 1 : 0;
     // the closed Cover is a Sheet at rest (drawn below, as it Turns), over the Page under it
     const closed = right === 0 && n > 0;

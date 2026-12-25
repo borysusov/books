@@ -48,7 +48,7 @@ import {
   usePastedown,
   type Pastedown,
 } from '../../../../end-card';
-import { endCardColours } from './tone';
+import { boardColours } from './tone';
 
 /**
  * True once the curl's code is in. Not `next/dynamic` or `lazy`: those suspend on their first render even when the
@@ -314,6 +314,8 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
 export type End = {
   /** The Book's tone (the Cover's main colour); without one, a neutral warm grey. */
   tone: string | undefined;
+  /** The Back cover's main colour, the Board's right of the spine (#468); without one it is the tone. */
+  backTone: string | undefined;
   /** The band along the Cover's spine: its colour and its width as a share of the Cover's; the Board takes it at the spine (#208). */
   spine?: { colour: string; width: number };
   /** The printed Book's last inside page, the card's background (#424). */
@@ -398,6 +400,7 @@ export function EndCard({
   drawn = true,
   still,
   tone,
+  backTone,
   pastedown,
   notes,
   contact,
@@ -412,7 +415,12 @@ export function EndCard({
     // inert: out of the Tab order while it is under the Pages, and once the Book closes on it
     <div
       className={`${still ? 'end-still' : 'end-card'} ${font}`}
-      style={{ ...endCardColours(tone), visibility: drawn ? undefined : 'hidden' } as CSSProperties}
+      style={
+        {
+          '--end-board': boardColours({ tone, backTone }).right,
+          visibility: drawn ? undefined : 'hidden',
+        } as CSSProperties
+      }
       aria-hidden={hidden}
       inert={hidden}
     >
@@ -499,6 +507,7 @@ export function BookViewer({
   const shut = !switching && (pagesShown === 0 || pagesShown > pages.length);
   const coverAspect = cover.w / cover.h;
   const backAspect = back?.aspect;
+  const board = boardColours(end);
   useLayoutEffect(() => {
     const el = stage.current;
     if (!shut || !el) return;
@@ -662,7 +671,8 @@ export function BookViewer({
           aspect={aspect}
           coverAspect={coverAspect}
           room={roomOf}
-          board={endCardColours(end.tone)['--end-board']}
+          board={board.left}
+          boardRight={board.right}
           spine={end.spine}
           paused={hidden || !afterTransition}
           style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
