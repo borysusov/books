@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { build, carry, firstVisitPage, HEADERS, OUT, SITE, upload } from './release.mjs';
+import { addMend, build, carry, firstVisitPage, HEADERS, OUT, SITE, upload } from './release.mjs';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 
 // `pnpm release` (#365): the build around Next's export, and the upload that waits for the owner's Cloudflare sign-in (#377)
@@ -26,6 +26,27 @@ describe('build', () => {
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toBe(firstVisitPage());
     expect(readFileSync(join(out, '_headers'), 'utf8')).toBe(HEADERS);
     expect(readFileSync(join(out, 'books/example/abc-1024.webp'), 'utf8')).toBe('webp');
+  });
+
+  it('puts the script that mends missing files (#453) before the styles and code of every page', () => {
+    const out = join(mkdtempSync(join(tmpdir(), 'release-out-')), 'out');
+    const page =
+      '<!DOCTYPE html><html><head><meta charSet="utf-8"/><link rel="stylesheet" href="/a.css"/></head></html>';
+    build(
+      storeOf(),
+      () => {
+        mkdirSync(join(out, 'en/books'), { recursive: true });
+        for (const f of ['en.html', '404.html', 'en/books/example.html']) writeFileSync(join(out, f), page);
+      },
+      { env: {}, out },
+    );
+    for (const f of ['en.html', '404.html', 'en/books/example.html']) {
+      const html = readFileSync(join(out, f), 'utf8');
+      const script = /<script>(.*?)<\/script>/s.exec(html);
+      expect(html.indexOf('/a.css')).toBeGreaterThan(script.index);
+      expect(() => new Function(script[1])).not.toThrow(); // sent as its source, its types taken off
+    }
+    expect(() => addMend('<html><head></head></html>')).toThrow(/charset/);
   });
 
   it('refuses a store that is not a local folder (R2 comes with Edit mode)', () => {

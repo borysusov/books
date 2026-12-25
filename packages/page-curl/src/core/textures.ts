@@ -10,9 +10,19 @@ import { fillsPage } from './frame';
 import { keptPicture } from './pictures';
 import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
-async function loadImage(url: string, priority: 'high' | 'low' | 'auto' = 'auto'): Promise<HTMLImageElement> {
+async function loadImage(
+  url: string,
+  priority: 'high' | 'low' | 'auto' = 'auto',
+  again = false,
+): Promise<HTMLImageElement> {
   const kept = await keptPicture(url);
   if (kept) return kept;
+  // a file missing as a Release goes out is "not found" in the HTTP cache for as long as the file would be kept (#453)
+  // read to its end, or it is not kept
+  if (again)
+    await fetch(url, { cache: 'reload' })
+      .then((r) => r.blob())
+      .catch(() => {});
   const img = new Image();
   img.decoding = 'async';
   img.fetchPriority = priority;
@@ -214,7 +224,7 @@ export class PageTextures {
     for (const { i, c } of ups) this.chosen[i] = c;
     const done = await Promise.all(
       ups.map(async ({ i, c, was }) => {
-        const img = await loadImage(c.url).catch(() => null);
+        const img = await loadImage(c.url, 'auto', retry).catch(() => null);
         if (this.chosen[i] !== c) return false; // a later load or upgrade took over
         if (!img) {
           // the next call tries again; with none shown (this one took over from its first copy), it has failed too
