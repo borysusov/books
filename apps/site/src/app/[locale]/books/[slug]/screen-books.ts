@@ -35,6 +35,7 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     aspect: pageAspect(b),
     end: {
       tone: b.tone,
+      backTone: b.backTone,
       spine: b.spine,
       pastedown: b.pastedown && { copies: viewerCopies(b.pastedown), blur: b.pastedown.blurDataURL },
       notes: endNote,

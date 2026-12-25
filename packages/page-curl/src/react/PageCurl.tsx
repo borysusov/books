@@ -64,8 +64,10 @@ export type PageCurlProps = {
   still?: boolean;
   /** The host moves something over the Book, or hides it for a motion (`Viewer.setPaused`). */
   paused?: boolean;
-  /** The Board's colour (the hard cover round the Pages), a CSS colour. */
+  /** The Board's colour (the hard cover round the Pages), a CSS colour: the Cover's. */
   board?: string;
+  /** Its colour right of the spine, the Back cover's; without one, `board`. */
+  boardRight?: string;
   /** The band along the Cover's spine, which the Board takes at the spine (`Viewer.setBoard`). */
   spine?: { colour: string; width: number };
   /** The band printed on the Back cover (`Viewer.setBoard`); keep the same object between renders. */
@@ -105,6 +107,7 @@ export function PageCurl({
   still = false,
   paused = false,
   board,
+  boardRight,
   spine,
   backBand,
   end,
@@ -233,8 +236,8 @@ export function PageCurl({
   }, [openAt]);
 
   useEffect(() => {
-    if (board) viewer.current?.setBoard(board, spine, backBand);
-  }, [board, spine, backBand]);
+    if (board) viewer.current?.setBoard(board, boardRight, spine, backBand);
+  }, [board, boardRight, spine, backBand]);
 
   useEffect(() => {
     viewer.current?.setEndReady(endReady);

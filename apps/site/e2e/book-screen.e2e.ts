@@ -9,7 +9,6 @@ import { contrast, hex } from '@books/books';
 import { DEFAULTS } from '@books/page-curl';
 import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
 import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
-import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
 import { counter, visit } from './book';
 import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } from './closed-book';
 import { landed, liesStill, pressAt } from './cube';
@@ -513,7 +512,20 @@ test('the last Spread has no shade along its spine, as no other has: the live En
   const face = page.locator('.cube [data-face=from] .end-page');
   await expect(face).toBeVisible();
   await frames(page);
-  expect(await shadeAtSpine(page, (await face.boundingBox())!), "the cube's face").toBeLessThanOrEqual(0.01);
+  const right = (await face.boundingBox())!;
+  expect(await shadeAtSpine(page, right), "the cube's face").toBeLessThanOrEqual(0.01);
+  // its Board has the live one's two colours (#468), read below the Pages, where the tilted face still lies level
+  const { tone, backTone = tone } = stored(two);
+  const board = (await page.locator('.cube [data-face=from] .face-board').boundingBox())!;
+  const below = right.y + right.height;
+  const y = (below + board.y + board.height) / 2 - 1;
+  for (const [at, colour] of [
+    [0.15, tone],
+    [0.65, backTone],
+  ] as const) {
+    const strip = { x: board.x + board.width * at, y, width: board.width * 0.2, height: 2 };
+    expect(near(await mean(page, strip), colour, 0.02), `the cube's Board at ${at}`).toBe(true);
+  }
   await page.mouse.up();
 });
 
@@ -583,15 +595,15 @@ test('an End card reached before its font keeps the site’s own; the font comes
   await expect(page.locator('.end-card')).toHaveCSS('font-family', /PT Sans/);
 });
 
-const toneOf = (slug: string) => stored(slug).tone;
-
 for (const [name, path, slug, viewport, size] of [
   ['in a Spread, as the right Page', two, 'placeholder-two', sizes.desktop, 'spread'],
   ['on a phone, as the one Page', one, 'placeholder-one', sizes.phone, 'page'],
 ] as const) {
-  test(`the Board shows round every Page and the End card, none at the spine, ${name}`, async ({ page }) => {
+  test(`the Board shows round every Page and the End card, left of the spine in the Cover's colour and right of it in the Back cover's (#468), none at the spine, ${name}`, async ({
+    page,
+  }) => {
     await open(page, path, viewport);
-    const board = endCardColours(toneOf(slug))['--end-board'];
+    const { tone, backTone = tone } = stored(slug);
     const turns = endStep(slug, size) - 1; // to the End card
     for (let i = 0; i < turns; i++) {
       await turn(page, i + 1, turns);
@@ -602,14 +614,17 @@ for (const [name, path, slug, viewport, size] of [
       const flat = 2;
       const out = b - EDGE.width - flat; // from the Pages
       const strips = [
-        { x: p.x + p.width + out, y: p.y + p.height * 0.25, width: flat, height: p.height * 0.5 }, // outer side
-        { x: p.x + p.width * 0.25, y: p.y - out - flat, width: p.width * 0.5, height: flat }, // top
-        { x: p.x + p.width * 0.25, y: p.y + p.height + out, width: p.width * 0.5, height: flat }, // bottom
+        { x: p.x + p.width + out, y: p.y + p.height * 0.25, width: flat, height: p.height * 0.5, board: backTone }, // outer side
+        { x: p.x + p.width * 0.25, y: p.y - out - flat, width: p.width * 0.5, height: flat, board: backTone }, // top
+        { x: p.x + p.width * 0.25, y: p.y + p.height + out, width: p.width * 0.5, height: flat, board: backTone }, // bottom
         ...(path === two
-          ? [{ x: left - out - flat, y: p.y + p.height * 0.25, width: flat, height: p.height * 0.5 }]
+          ? [
+              { x: left - out - flat, y: p.y + p.height * 0.25, width: flat, height: p.height * 0.5, board: tone },
+              { x: left + p.width * 0.25, y: p.y - out - flat, width: p.width * 0.5, height: flat, board: tone },
+            ]
           : []),
       ];
-      for (const strip of strips)
+      for (const { board, ...strip } of strips)
         expect(near(await mean(page, strip), board), `Turn ${i + 1}, ${JSON.stringify(strip)}`).toBe(true);
       // both Covers have a band along their spine, 14% of their width: the Board takes its colour by the spine, top and
       // bottom, either side of it in a Spread (#208); read past the Joint, where only the linen's threads are on it (#423)
@@ -634,7 +649,7 @@ for (const [name, path, slug, viewport, size] of [
               width: Math.min(b * 0.5, p.x - spine),
               height: p.height * 0.5,
             }),
-            board,
+            backTone,
           ),
         ).toBe(false);
     }

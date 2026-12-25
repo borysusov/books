@@ -47,7 +47,7 @@ The back of a Book, printed on its last Page. It is not part of the Preview, but
 _Avoid_: rear cover, back page
 
 **Board**:
-The hard cover of a Book as the site draws it: it shows as a thin edge around every Page and the End card; the Cover is its front, and the Back cover its back.
+The hard cover of a Book as the site draws it: it shows as a thin edge around every Page and the End card; the Cover is its front, and the Back cover its back. Left of the spine it has the Cover's colour, right of it the Back cover's.
 _Avoid_: frame, border
 
 **Spine band**:
