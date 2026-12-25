@@ -1,5 +1,6 @@
-// The command line of `pnpm frames:check [base] [--first-visits <n> [--size desktop|phone] [--tap 0.5|3]]` (#421):
-// without `--first-visits` it measures every motion, with it only the Opening on a first visit, n runs per build.
+// The command line of `pnpm frames:check [base] [--server] [--first-visits <n> [--size desktop|phone] [--tap 0.5|3]]`
+// (#421): without `--first-visits` it measures every motion, with it only the Opening on a first visit, n runs per build.
+// Both are measured on the release build, or with `--server` on the server build (#467).
 import { parseArgs } from 'node:util';
 
 export const SIZES = {
@@ -15,19 +16,28 @@ function pick(name, value, all) {
   return [value];
 }
 
-/** `{ base, firstVisits }` from the arguments; `firstVisits` is undefined for the usual check. Throws on a wrong one. */
+/**
+ * `{ base, firstVisits, server }` from the arguments; `firstVisits` is undefined for the usual check. Throws on a wrong
+ * one.
+ */
 export function options(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { 'first-visits': { type: 'string' }, size: { type: 'string' }, tap: { type: 'string' } },
+    options: {
+      'first-visits': { type: 'string' },
+      size: { type: 'string' },
+      tap: { type: 'string' },
+      server: { type: 'boolean', default: false },
+    },
   });
   if (positionals.length > 1) throw new Error(`one base to compare with, not ${positionals.join(' ')}`);
   const base = positionals[0] ?? 'origin/main';
+  const { server } = values;
   const count = values['first-visits'];
   if (count === undefined) {
     if (values.size ?? values.tap) throw new Error('--size and --tap go with --first-visits <n>');
-    return { base, firstVisits: undefined };
+    return { base, firstVisits: undefined, server };
   }
   if (!/^[1-9]\d*$/.test(count)) throw new Error(`--first-visits takes a number of runs, not ${count}`);
   const seconds = TAPS.map((ms) => String(ms / 1000));
@@ -38,6 +48,7 @@ export function options(argv) {
       sizes: pick('size', values.size, Object.keys(SIZES)),
       taps: pick('tap', values.tap, seconds).map((s) => Number(s) * 1000),
     },
+    server,
   };
 }
 

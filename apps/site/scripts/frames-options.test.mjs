@@ -3,19 +3,27 @@ import { nameless, options, turns } from './frames-options.mjs';
 
 describe('options', () => {
   it('measures every motion against origin/main, as before, without --first-visits (#421)', () => {
-    expect(options([])).toEqual({ base: 'origin/main', firstVisits: undefined });
-    expect(options(['fc9433a'])).toEqual({ base: 'fc9433a', firstVisits: undefined });
+    expect(options([])).toEqual({ base: 'origin/main', firstVisits: undefined, server: false });
+    expect(options(['fc9433a'])).toEqual({ base: 'fc9433a', firstVisits: undefined, server: false });
   });
 
   it('takes the number of first visits, at every size and tap or at one of each (#421)', () => {
     expect(options(['--first-visits', '24'])).toEqual({
       base: 'origin/main',
       firstVisits: { runs: 24, sizes: ['desktop', 'phone'], taps: [500, 3000] },
+      server: false,
     });
     expect(options(['fc9433a', '--first-visits', '24', '--size', 'phone', '--tap', '0.5'])).toEqual({
       base: 'fc9433a',
       firstVisits: { runs: 24, sizes: ['phone'], taps: [500] },
+      server: false,
     });
+  });
+
+  it('measures the release build, and the server build only when asked, in both kinds of check (#467)', () => {
+    expect(options(['--server'])).toEqual({ base: 'origin/main', firstVisits: undefined, server: true });
+    expect(options(['fc9433a', '--first-visits', '24', '--server'])).toMatchObject({ base: 'fc9433a', server: true });
+    expect(options(['--first-visits', '24']).server).toBe(false);
   });
 
   it.each([

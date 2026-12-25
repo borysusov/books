@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FRAMES, firstVisits, reloaded, report, RUNS } from './frames-report.mjs';
 
-// `pnpm frames:check` (#356): `report(before, after, { base, head })` pairs main's runs (`before`) with the branch's
+// `pnpm frames:check` (#356): `report(before, after, { base, head, build })` pairs main's runs (`before`) with the branch's
 // (`after`) in every section (the motions, the Switch cube, the Switch settle) and returns the lines to print and the
 // exit code. A row that one side has no runs for is printed with "missing on branch" or "missing on main", every
 // section still prints, and the exit code is then non-zero.
@@ -23,7 +23,7 @@ const side = () => ({
   cubes: { desktop: pairs(), phone: pairs() },
   settle: { 'en 1→2': still(), 'en 2→1': still() },
 });
-const LABELS = { base: 'main0001', head: 'branch01' };
+const LABELS = { base: 'main0001', head: 'branch01', build: 'the release build' };
 
 const marked = (lines, mark) => lines.filter((l) => l.includes(mark));
 
@@ -200,6 +200,20 @@ describe('firstVisits', () => {
     const named = visits([{ ...smooth(), path: '/books/a-real-slug', title: 'A real Title' }]);
     expect(firstVisits(named, named, LABELS).lines.join('\n')).not.toMatch(/a-real-slug|A real Title/);
   });
+});
+
+it('names the build it measured in its first line, also when nothing counts (#467)', () => {
+  const busy = side();
+  for (const row of Object.values(busy.cold)) row.warm = [run(34, 59), run(34, 59), run(34, 59)];
+  const visits = { 'phone   tap 0.5 s': cold() };
+  const slow = { 'phone   tap 0.5 s': { ...cold(), warm: [run(34, 59)] } };
+  for (const { lines } of [
+    report(side(), side(), LABELS),
+    report(busy, side(), LABELS),
+    firstVisits(visits, visits, LABELS),
+    firstVisits(slow, visits, LABELS),
+  ])
+    expect(lines[0]).toBe('\nMeasured: the release build, main0001 against branch01');
 });
 
 it('keeps the usual check at 3 runs of 60 frames (ADR-0009)', () => {
