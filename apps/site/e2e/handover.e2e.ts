@@ -1,5 +1,5 @@
+import { ready, visit } from './book';
 import { closedBook, visible } from './closed-book';
-import { hydrated } from './hydrated';
 import type { Outline } from './pixels';
 import { expect, test, type Page } from './test';
 
@@ -65,7 +65,7 @@ async function film(page: Page, act: () => Promise<unknown>, settled: () => Prom
 const still = async (page: Page) => `data:image/png;base64,${(await page.screenshot()).toString('base64')}`;
 
 /** Opens the first Book's page, closed on its Cover, with every picture in, and any later request for one slow. */
-async function visit(page: Page) {
+async function visitSlow(page: Page) {
   const seen = new Set<string>();
   await page.route(/\/books\/placeholder-\w+\/.*\.(webp|avif)$/, async (route) => {
     const url = route.request().url();
@@ -73,14 +73,9 @@ async function visit(page: Page) {
     seen.add(url);
     await route.continue().catch(() => {}); // the page may be gone by then
   });
-  await page.goto('/en/books/placeholder-one');
-  await ready(page);
+  await visit(page, '/en/books/placeholder-one');
   await page.waitForLoadState('networkidle');
 }
-const ready = async (page: Page) => {
-  await hydrated(page);
-  await expect(page.locator('.book-counter:visible')).toContainText('1 /');
-};
 
 /** `frames` against the Book lying still before and after: the first softer one, if any. */
 async function expectSharp(page: Page, frames: string[], rests: string[], box: Outline) {
@@ -99,7 +94,7 @@ async function expectSharp(page: Page, frames: string[], rests: string[], box: O
 }
 
 test('a refresh never shows the Cover blurred (#425)', async ({ page }) => {
-  await visit(page);
+  await visitSlow(page);
   const cover = visible(page, await closedBook(page));
   // the middle of the Cover: the Titles and ‹ › fade away in its place until it is in
   const box = { ...cover, y: cover.y + cover.height / 4, height: cover.height / 2 };
@@ -116,7 +111,7 @@ test('a refresh never shows the Cover blurred (#425)', async ({ page }) => {
 });
 
 test('a Switch never shows a Book blurred that was sharp, as it leaves, turns and lands (#425)', async ({ page }) => {
-  await visit(page);
+  await visitSlow(page);
   const box = visible(page, await closedBook(page));
   const before = await still(page);
   const frames = await film(

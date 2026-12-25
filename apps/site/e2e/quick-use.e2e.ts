@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
+import { counter, visit } from './book';
 import { landed } from './cube';
-import { hydrated } from './hydrated';
 import { stepAt } from './stored';
 
 // A reader does not wait for the cube: what they press while it turns counts (#426).
@@ -8,14 +8,7 @@ const path = (n: 'one' | 'two' | 'three') => `/en/books/placeholder-${n}`;
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-// `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
-const counter = (page: Page) => page.locator('.book-counter:visible');
-
-const start = async (page: Page) => {
-  await page.goto(path('one'));
-  await hydrated(page);
-  await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
-};
+const start = (page: Page) => visit(page, path('one'));
 
 for (const [how, press] of [
   ['a click on the Book', (page: Page) => page.mouse.click(700, 400)],

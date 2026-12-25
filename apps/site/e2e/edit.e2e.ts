@@ -3,6 +3,7 @@ import be from '../messages/be.json' with { type: 'json' };
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
+import { counter, visit } from './book';
 import { hydrated } from './hydrated';
 import { E2E_OWNER } from '../playwright.config';
 import { signInAsOwner } from './owner';
@@ -600,9 +601,7 @@ test.describe('the edit Book screen', () => {
     page,
   }) => {
     const toEnd = async () => {
-      await page.goto(one);
-      await hydrated(page);
-      await expect(page.locator('.book-counter')).toContainText('1 /'); // the viewer reports once its pages are in
+      await visit(page, one);
       for (let n = 2; n <= endStep('placeholder-one'); n++)
         await page.getByRole('button', { name: en.Book.next }).click();
       await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
@@ -966,7 +965,7 @@ test.describe('neighbouring fields (#260)', () => {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toBeHidden();
 
-      await expect(page.locator('.book-counter')).toContainText('1 /');
+      await expect(counter(page)).toContainText('1 /');
       // to the End card
       const next = page.getByRole('button', { name: en.Book.next });
       const view = size === 'phone' ? 'page' : 'spread';

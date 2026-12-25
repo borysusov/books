@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './test';
+import { counter, visit } from './book';
 import { pixels } from './pixels';
 import { stepAt, steps, stored } from './stored';
 
@@ -43,8 +44,7 @@ for (const [name, viewport] of [
     test.slow();
     await page.setViewportSize(viewport);
     const comes = await failing(page, book().cover.hash);
-    await page.goto(one);
-    await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
+    await visit(page, one);
     const blurred = await drawn(page);
     comes();
     await comesIn(page, blurred);
@@ -60,10 +60,9 @@ test('on a phone, a Page whose picture fails never shows the End card in its pla
   test.slow();
   await page.setViewportSize({ width: 390, height: 844 });
   const comes = await failing(page, book().pages[0]!.hash);
-  await page.goto(one);
-  await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
+  await visit(page, one);
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.book-counter')).toContainText(stepAt(2, one, 'page'));
+  await expect(counter(page)).toContainText(stepAt(2, one, 'page'));
   await page.waitForTimeout(1500); // the Turn has landed
 
   // what the curl draws covers all that lies under it: hiding the End card changes nothing
@@ -82,11 +81,10 @@ test('a Back cover whose picture fails is its blur until it comes, and the Book 
   test.slow();
   await page.setViewportSize({ width: 1280, height: 800 });
   const comes = await failing(page, book().backCover!.hash);
-  await page.goto(one);
-  await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
+  await visit(page, one);
   for (let n = 2; n <= steps(one); n++) {
     await page.keyboard.press('ArrowRight');
-    await expect(page.locator('.book-counter')).toContainText(stepAt(n, one), { timeout: 15_000 });
+    await expect(counter(page)).toContainText(stepAt(n, one), { timeout: 15_000 });
     await page.waitForTimeout(1500); // the Turn has landed
   }
   const blurred = await drawn(page);

@@ -36,7 +36,11 @@ export const readCube = (page: Page) =>
     };
   });
 
-/** The viewer has the Book a Switch went to: the cube is gone. The counter shows the new Book before that (#220). */
+/**
+ * A Switch has landed: the cube is gone, which it is once the viewer has the Book's Pages in. In CI's software WebGL that
+ * takes seconds, so 20 (#251). Also true before a cube appears: check the address, the Title or the counter first, which
+ * show the new Book while the cube still turns (#220).
+ */
 export const landed = (page: Page) => expect(page.locator('.cube')).toBeHidden({ timeout: 20_000 });
 
 /** No Sheet is in flight: the still image is under the canvas again. */

@@ -10,6 +10,7 @@ import { DEFAULTS } from '@books/page-curl';
 import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
 import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
 import { endCardColours } from '../src/app/[locale]/books/[slug]/tone';
+import { counter, visit } from './book';
 import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } from './closed-book';
 import { landed, liesStill, pressAt } from './cube';
 import { hydrated } from './hydrated';
@@ -34,16 +35,11 @@ const sizes = {
   desktop: { width: 1280, height: 800 },
 };
 
-// `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
-const counter = (page: Page) => page.locator('.book-counter:visible');
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next });
 const prev = (page: Page) => page.getByRole('button', { name: en.Book.prev });
 const open = async (page: Page, path: string, viewport = sizes.desktop) => {
   await page.setViewportSize(viewport);
-  await page.goto(path);
-  await hydrated(page);
-  // the viewer reports once its pages are in; the first Book of a run takes CI's software WebGL more than 5 s (#190, #193)
-  await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
+  await visit(page, path);
 };
 
 /** The open Book info: a box in the middle of the viewport, clear of its edges, over a veil. */

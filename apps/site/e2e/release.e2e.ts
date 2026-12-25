@@ -1,4 +1,5 @@
 import { siteLocales } from '../src/i18n/routing';
+import { counter } from './book';
 import { expect, test } from './test';
 
 // `pnpm e2e:release` only (#365): what the release build leaves out, and every public Screen from its plain files
@@ -34,7 +35,7 @@ for (const locale of siteLocales) {
       expect((await page.goto(href))?.status(), href).toBe(200);
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       // the viewer reports once its Pages are in
-      await expect(page.locator('.book-counter:visible')).toContainText('1 /', { timeout: 15_000 });
+      await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
     }
     expect(failed).toEqual([]);
   });
