@@ -510,6 +510,10 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
 });
 
 describe('fingers on the Book (#440)', () => {
+  // or the tests after it run zoomed in, and on a slow machine a viewer is made sharper in the middle of one
+  const plain = window;
+  afterEach(() => void vi.stubGlobal('window', plain));
+
   type Handler = (e: Partial<PointerEvent>) => void;
   /** A viewer of two Pages, its handlers, and its controller. */
   const held = (scale = 1) => {
