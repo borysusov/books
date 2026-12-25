@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameless, options, turns } from './frames-options.mjs';
+import { nameless, options, turns, withoutSlugs } from './frames-options.mjs';
 
 describe('options', () => {
   it('measures every motion against origin/main, as before, without --first-visits (#421)', () => {
@@ -64,6 +64,23 @@ describe('nameless', () => {
     ].join('\n');
     expect(nameless(error)).toBe(
       `Error: no box for locator('.shelf a[href$="/books/…"]').first() on http://localhost/en/books/…?page=2\n${at}`,
+    );
+  });
+});
+
+describe('withoutSlugs', () => {
+  it('takes the real Books’ slugs out of a build’s errors, wherever they stand, and keeps the rest (#467)', () => {
+    const error = [
+      `Error: ENOSPC: no space left on device, copyfile '/store/public/books/a-slug/ab12-800.avif' -> '/dev/books/apps/site/out/books/a-slug/ab12-800.avif'`,
+      'Error occurred prerendering page "/en/books/a-slug-two"',
+      'Book a-slug has no Cover',
+    ].join('\n');
+    expect(withoutSlugs(error, ['a-slug', 'a-slug-two'])).toBe(
+      [
+        `Error: ENOSPC: no space left on device, copyfile '/store/public/books/…/ab12-800.avif' -> '/dev/books/apps/site/out/books/…/ab12-800.avif'`,
+        'Error occurred prerendering page "/en/books/…"',
+        'Book … has no Cover',
+      ].join('\n'),
     );
   });
 });
