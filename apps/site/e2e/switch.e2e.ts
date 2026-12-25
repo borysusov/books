@@ -559,6 +559,69 @@ test('a vertical drag Switches: the cube follows the finger, a short drag spring
   await expect(counter(page)).toContainText(stepAt(1, two));
 });
 
+/**
+ * Notes every frame of a cube until it is gone: its turn, and how far apart the two Books' edges that meet are. Only the
+ * frames that show both Books: up to about 0.116 of a turn the next one's face points away and is not drawn (`cubeFaces`).
+ * `down`: the Book before comes from above, so its lower edge meets the leaving one's upper.
+ */
+const recordEdges = (page: Page, down: boolean) =>
+  page.evaluate(
+    (down) =>
+      new Promise<{ turn: number; gap: number }[]>((done) => {
+        const seen: { turn: number; gap: number }[] = [];
+        const rect = (face: string) => document.querySelector(`.cube [data-face=${face}] img`)?.getBoundingClientRect();
+        const shows = (face: string) =>
+          getComputedStyle(document.querySelector(`.cube [data-face=${face}]`)!).opacity === '1';
+        const frame = () => {
+          const [turn, from, to] = [window.cubeTurn(), rect('from'), rect('to')];
+          if (turn !== null && from && to && shows('from') && shows('to'))
+            seen.push({ turn: Math.abs(turn), gap: down ? from.top - to.bottom : to.top - from.bottom });
+          if (turn === null && seen.length) done(seen);
+          else requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+    down,
+  );
+
+for (const side of ['Cover', 'Back cover'] as const)
+  for (const way of ['up', 'down'] as const)
+    test(`a slow drag ${way} from a Book closed on its ${side}: the two Books' edges stay as far apart as the cube has them, in every frame, springing back too (#455)`, async ({
+      page,
+    }) => {
+      test.slow(); // held drags in CI's software WebGL
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await visit(page, two); // the middle Book, with one on either side
+      if (side === 'Back cover')
+        for (let n = 2; n <= steps(two); n++) {
+          await page.keyboard.press('ArrowRight');
+          await expect(counter(page)).toContainText(stepAt(n, two));
+        }
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await liesStill(page);
+      const lying = await closedBook(page);
+      const down = way === 'down';
+      const edges = recordEdges(page, down);
+      const from = down ? 0.2 : 0.8;
+      const move = await pressAt(page, 0.5, from);
+      for (const part of [0.05, 0.1, 0.2, 0.3, 0.4]) await move(0.5, down ? from + part : from - part);
+      await expect.poll(() => turnNow(page).then((t) => Math.abs(t!))).toBeGreaterThan(0.3);
+      await move(0.5, down ? from + 0.15 : from - 0.15);
+      await page.waitForTimeout(300); // holding still: not a flick
+      await move(0.5, down ? from + 0.15 : from - 0.15, 1);
+      await page.mouse.up();
+      const seen = await edges;
+      // the drag, held at 0.15, and the way back: CI draws few frames of the last
+      expect(seen.length).toBeGreaterThan(5);
+      expect(Math.max(...seen.map((e) => e.turn))).toBeGreaterThan(0.3);
+      const { height } = page.viewportSize()!;
+      const off = seen.map(({ turn, gap }) => ({ turn, off: Math.abs(gap - edgeGap(turn, lying.y, height)) }));
+      expect(off.filter((e) => e.off >= 2)).toEqual([]);
+      await landed(page);
+      await expect(page).toHaveURL(two);
+      expect(await closedBook(page)).toEqual(lying);
+    });
+
 test('a diagonal drag keeps the axis it started with until release', async ({ page }) => {
   test.slow(); // four drags in CI's software WebGL: ~18 s alone, past 30 s when the file runs in parallel
   await visit(page, one);
