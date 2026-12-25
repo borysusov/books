@@ -67,7 +67,7 @@ type Pointer = {
   catchUp: boolean;
   /** what is left of the catch-up: an offset from the held pose, decaying on a spring, and its time left */
   lag: { s: Spring; left: number } | null;
-  /** pressed on a Sheet that may not Turn yet (`mayTurn`): a click asks for it again */
+  /** pressed on a Sheet that may not Turn yet (`mayTurn`): a click, or a drag that would Turn it, asks for it */
   waits: boolean;
 };
 
@@ -101,8 +101,11 @@ export class TurnController {
   stage: Stage;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
-  /** Asked before a new Turn of Sheet `sheet`; false: not now, and the one who said so makes it later. */
-  mayTurn: ((sheet: number, dir: 1 | -1) => boolean) | undefined;
+  /**
+   * Asked before a new Turn of Sheet `sheet`; false: not now, and the one who said so makes it later. Not for a `press`,
+   * which may yet become a Switch, or nothing: it asks for no Turn (#474).
+   */
+  mayTurn: ((sheet: number, dir: 1 | -1, press?: boolean) => boolean) | undefined;
   private wheelGesture = wheelGesture();
 
   constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
@@ -375,7 +378,7 @@ export class TurnController {
       was = this.grab(turn, f, this.scaleFor(turn.dir), cx, cy);
     } else if (j < 0 || j >= this.stage.nSheets) {
       // nothing to Turn that way
-    } else if (this.mayTurn && !this.mayTurn(j, dir)) {
+    } else if (this.mayTurn && !this.mayTurn(j, dir, true)) {
       waits = true;
     } else if (this.isBoard(j)) {
       const g = { x: edge && !outside ? Math.max(Math.abs(f.x), 0.5) : 1, y: f.y };
@@ -458,6 +461,7 @@ export class TurnController {
             };
             t.s.x = from;
           }
+          if (ptr.waits && dx < 0 === ptr.forward) this.ask(ptr);
         } else if (!this.onVertical)
           return this.cancel(id); // vertical and nobody wants it
         else {
@@ -546,10 +550,7 @@ export class TurnController {
     if (ptr.state === 'vertical') return this.reportVertical(ptr, 'release');
     const t = ptr.turn;
     const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
-    if (!t && tap && ptr.waits && !ptr.outside) {
-      if (ptr.forward) this.next();
-      else this.prev();
-    }
+    if (tap && ptr.waits && !ptr.outside) this.ask(ptr);
     if (!t) return;
     // the pose follows the pointer only once a frame; on slow frames that pose is behind the release point
     if (ptr.state === 'dragging') this.hold(ptr, t, cx, cy);
@@ -561,15 +562,18 @@ export class TurnController {
         t.target = ptr.was.target;
         t.s.v = ptr.was.v;
       } else if (ptr.outside) this.settleBack(t);
-      if (!ptr.outside) {
-        if (ptr.forward) this.next();
-        else this.prev();
-      }
+      if (!ptr.outside) this.ask(ptr);
     } else {
       t.s.v = this.isBoard(t.sheet) ? this.boardVelocity(ptr, t) : { x: vf.x * t.scale, y: vf.y * t.scale };
       // a closed Book is larger: the same swipe closes it and opens it again, measured on the open one
       this.settleTo(t, this.decide(t, this.isBoard(t.sheet) ? this.velocity(ptr, { front: 0, back: 0 }) : vf));
     }
+  }
+
+  /** A Turn as ‹ › make it, the way of the side pressed. */
+  private ask(ptr: Pointer): void {
+    if (ptr.forward) this.next();
+    else this.prev();
   }
 
   /** The end of a press whose release never came: as if let go where the pointer last was. */
