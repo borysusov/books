@@ -26,7 +26,14 @@ describe('framesBuild', () => {
     expect(made).toBe('node scripts/release.mjs --build-only');
     expect(options.cwd).toBe(site);
     expect(served).toMatch(/^node \S+\/scripts\/static-serve\.mjs /);
-    expect(served.endsWith(` ${join(site, 'out')} 3456`)).toBe(true);
+    // compressed, as Cloudflare sends it: the first visit's throttled line downloads what a Visitor's does
+    expect(served.endsWith(` ${join(site, 'out')} 3456 --compress`)).toBe(true);
+  });
+
+  it('never builds the pseudo-language into it, even if .env.local turns it on (#467)', () => {
+    const run = vi.fn();
+    framesBuild(false).make(site, run, { env: { NEXT_PUBLIC_PSEUDO_LOCALE: '1', BOOKS_STORE: '/store' } });
+    expect(run.mock.calls[0][2].env).toEqual({ NEXT_PUBLIC_PSEUDO_LOCALE: '', BOOKS_STORE: '/store' });
   });
 
   it('makes and serves the server build with --server (#467)', () => {
@@ -37,10 +44,10 @@ describe('framesBuild', () => {
   });
 
   it('stops at a base from before the release build, and says what to do (#467)', () => {
-    expect(() => framesBuild(false).check(site, 'abc1234')).toThrow(/abc1234 .*no release build.*--server/);
-    expect(() => framesBuild(true).check(site, 'abc1234')).not.toThrow();
+    expect(() => framesBuild(false).assertBuildable(site, 'abc1234')).toThrow(/abc1234 .*no release build.*--server/);
+    expect(() => framesBuild(true).assertBuildable(site, 'abc1234')).not.toThrow();
     mkdirSync(join(site, 'scripts'));
     writeFileSync(join(site, 'scripts/release.mjs'), '');
-    expect(() => framesBuild(false).check(site, 'abc1234')).not.toThrow();
+    expect(() => framesBuild(false).assertBuildable(site, 'abc1234')).not.toThrow();
   });
 });

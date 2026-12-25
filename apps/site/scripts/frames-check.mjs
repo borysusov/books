@@ -6,7 +6,7 @@
 // `--first-visits <n> [--size desktop|phone] [--tap 0.5|3]` (#421) measures only the Opening on a first visit, n runs per
 // build, the two builds taking turns run by run: enough to tell a rare freeze from chance.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,7 +14,7 @@ import { bookMoved } from './book-moved.mjs';
 import { booksStore } from './books-store.mjs';
 import { framesBuild } from './frames-build.mjs';
 import { clearMetalCache } from './metal-cache.mjs';
-import { nameless, options, SIZES, TAPS, turns } from './frames-options.mjs';
+import { nameless, options, SIZES, TAPS, turns, withoutSlugs } from './frames-options.mjs';
 import { COLD_NET, FRAMES, firstVisits, reloaded, report, RUNS } from './frames-report.mjs';
 import { STALL, summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
@@ -50,7 +50,17 @@ const up = () =>
     () => false,
   );
 
-const build = (site) => BUILD.make(site, execFileSync, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+/** Builds `site`. What a failed build says is printed without the real Books' slugs, which its paths carry. */
+function build(site) {
+  try {
+    BUILD.make(site, execFileSync, { env, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 26 });
+  } catch (e) {
+    const books = resolve(SITE, env.BOOKS_STORE, 'public/books');
+    if (!existsSync(books)) throw new Error('the build failed: BOOKS_STORE is not a local store with public/books');
+    console.error(withoutSlugs(e.stderr || String(e), readdirSync(books)));
+    throw new Error('the build failed: see above');
+  }
+}
 
 /** Serves the built site in `site` on PORT, runs `measure`, stops the server. */
 async function served(site, measure) {
@@ -409,7 +419,7 @@ async function main() {
   let many;
   try {
     sh('git', ['worktree', 'add', '--detach', tree, BASE], SITE);
-    BUILD.check(baseSite, `${BASE} (${base})`);
+    BUILD.assertBuildable(baseSite, `${BASE} (${base})`);
     console.log(`Building ${MANY ? '' : 'and measuring '}${BASE} (${base}), ${BUILD.name}…`);
     execFileSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
       cwd: tree,

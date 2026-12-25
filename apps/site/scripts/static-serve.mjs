@@ -1,13 +1,16 @@
-// `node scripts/static-serve.mjs <folder> <port>` (#365, #381): serves the release build as Workers static assets
-// does with cloudflare.config.ts's `htmlHandling: 'auto-trailing-slash'` and `notFoundHandling: '404-page'`, for e2e
-// on the static build. Only the rules the site meets: `/en` is `en.html` and `/en.html` or `/en/`
+// `node scripts/static-serve.mjs <folder> <port> [--compress]` (#365, #381): serves the release build as Workers static
+// assets does with cloudflare.config.ts's `htmlHandling: 'auto-trailing-slash'` and `notFoundHandling: '404-page'`, for e2e
+// and `frames:check` on the static build. Only the rules the site meets: `/en` is `en.html` and `/en.html` or `/en/`
 // redirect to it (307, query string kept), as does any path not spelled as encodeURIComponent spells it (`$` →
 // `%24`), `/` is `index.html`, a query string is ignored, a missing file gets the
 // nearest `404.html` up its path with status 404, and caching follows Workers: `_headers` rules (on a 404 too), else
-// `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates. Text goes
-// uncompressed, unlike Cloudflare's: a slow-line Opening test failed 2 in 15 runs with compression, 0 in 20 without.
+// `max-age=0, must-revalidate` with an ETag, which a repeat request revalidates. With `--compress` text goes compressed,
+// as Cloudflare sends it (brotli, else gzip), so frames:check's throttled first visit downloads what it would from
+// Workers (#384); e2e leaves it off, as its timing bounds were set without it (a slow-line Opening test failed 2 in 15
+// runs with it, 0 in 20 without).
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const TYPES = {
@@ -122,6 +125,29 @@ export function headersFor(rules, pathname) {
   );
 }
 
+/** The text types Cloudflare compresses; images and fonts are compressed already. */
+const COMPRESSED = /^(text\/|application\/(json|xml)|image\/svg)/;
+
+// brotli at a CDN's on-the-fly level, not Node's default 11 (~1 s for the largest chunk, per request)
+const ENCODERS = {
+  br: (body) => brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }),
+  gzip: (body) => gzipSync(body),
+};
+/** Each file's compressed bytes by encoding, made once: the build never changes under a running server. */
+const encoded = new Map();
+const compressed = (file, encoding, body) => {
+  const key = `${encoding} ${file}`;
+  if (!encoded.has(key)) encoded.set(key, ENCODERS[encoding](body));
+  return encoded.get(key);
+};
+
+/** How to encode a file of `type` for a request's Accept-Encoding: `'br'`, `'gzip'` or nothing. */
+export function encodingFor(type, accept = '') {
+  if (!COMPRESSED.test(type)) return undefined;
+  const offered = accept.split(',').map((e) => e.split(';')[0].trim());
+  return offered.includes('br') ? 'br' : offered.includes('gzip') ? 'gzip' : undefined;
+}
+
 /** The whole answer for a request: `{ status, headers, file }`, `file` absent for a redirect or a bare 404. */
 export function responseFor(root, rules, pathname, search = '') {
   const { file, status, location } = resolveStatic(root, pathname);
@@ -132,7 +158,8 @@ export function responseFor(root, rules, pathname, search = '') {
 }
 
 if (import.meta.main) {
-  const [root, port] = process.argv.slice(2);
+  const [root, port, flag] = process.argv.slice(2);
+  const compress = flag === '--compress';
   const rules = isFile(join(root, '_headers')) ? parseHeaders(readFileSync(join(root, '_headers'), 'utf8')) : [];
   createServer((req, res) => {
     const { pathname, search } = new URL(req.url, 'http://x');
@@ -141,7 +168,15 @@ if (import.meta.main) {
     const { size, mtimeMs } = statSync(file);
     const etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
     if (status === 200 && req.headers['if-none-match'] === etag) return res.writeHead(304, { ...headers, etag }).end();
-    res.writeHead(status, { ...headers, etag });
-    res.end(req.method === 'HEAD' ? undefined : readFileSync(file));
+    const encoding = compress ? encodingFor(headers['content-type'], req.headers['accept-encoding']) : undefined;
+    const body = readFileSync(file);
+    res.writeHead(status, {
+      ...headers,
+      etag,
+      vary: 'accept-encoding',
+      ...(encoding && { 'content-encoding': encoding }),
+    });
+    if (req.method === 'HEAD') return res.end();
+    res.end(encoding ? compressed(file, encoding, body) : body);
   }).listen(Number(port), () => console.log(`Serving ${root} on http://localhost:${port}`));
 }

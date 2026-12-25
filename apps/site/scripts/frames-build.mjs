@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const RELEASE = {
   name: 'the release build, the plain files Visitors get',
-  check(site, base) {
+  assertBuildable(site, base) {
     if (!existsSync(join(site, 'scripts/release.mjs')))
       throw new Error(
         `${base} has no release build to compare with: it is from before #365. Compare server builds with --server.`,
@@ -17,21 +17,24 @@ const RELEASE = {
     run('node', ['scripts/release.mjs', '--build-only'], {
       ...options,
       cwd: site,
-      env: { ...options?.env, NEXT_PUBLIC_PSEUDO_LOCALE: '' }, // a Release never ships the pseudo-language
+      env: { ...options?.env, NEXT_PUBLIC_PSEUDO_LOCALE: '' }, // as `pnpm release` does (release.mjs)
     }),
-  // this checkout's server for both sides, so only the site differs
-  serve: (site, port) => ['node', [join(import.meta.dirname, 'static-serve.mjs'), join(site, 'out'), String(port)]],
+  // this checkout's server for both sides, so only the site differs; compressed, as Cloudflare sends it
+  serve: (site, port) => [
+    'node',
+    [join(import.meta.dirname, 'static-serve.mjs'), join(site, 'out'), String(port), '--compress'],
+  ],
 };
 
 const SERVER = {
   name: 'the server build',
-  check() {},
+  assertBuildable() {},
   make: (site, run, options) => run('pnpm', ['exec', 'next', 'build'], { ...options, cwd: site }),
   serve: (_site, port) => ['pnpm', ['exec', 'next', 'start', '-p', String(port)]],
 };
 
 /**
- * The build both sides are measured as: its `name`, `check(site, base)`, which throws when `base` can't be made that
- * way, `make(site, run, options)`, where `run` is `execFileSync`, and `serve(site, port)`, the command that serves it.
+ * The build both sides are measured as: its `name`, `assertBuildable(site, base)`, which throws when `base` can't be
+ * made that way, `make(site, run, options)`, where `run` is `execFileSync`, and `serve(site, port)`, the command that serves it.
  */
 export const framesBuild = (server) => (server ? SERVER : RELEASE);

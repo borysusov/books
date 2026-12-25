@@ -68,3 +68,7 @@ export const nameless = (stack) =>
     .filter((line, i) => i === 0 || /^\s+at /.test(line))
     .join('\n')
     .replace(/((?:["'`]|\/[a-z]{2})\/books\/)[^\s"'`\\\])?#]+/g, '$1…');
+
+/** A build's errors without the real Books: each of their `slugs` masked, wherever it stands. */
+export const withoutSlugs = (text, slugs) =>
+  [...slugs].sort((a, b) => b.length - a.length).reduce((t, slug) => t.replaceAll(slug, '…'), text);
