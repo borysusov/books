@@ -334,8 +334,10 @@ for (const [size, viewport, view] of [
     if (!E2E_GPU && (before?.size ?? 1) <= 1.005) return void (await page.mouse.up());
     expect(before, 'the Book is on its way').not.toBeNull();
     expect(before!.size).toBeGreaterThan(1.005);
-    expect(Math.abs(after!.size - before!.size), 'its size').toBeLessThan(0.01);
-    expect(Math.abs(after!.angle - before!.angle), 'its Board').toBeLessThan(0.05);
+    // pressed within about 1% of its way from rest, the Book goes to rest: no transform, so its own size, and flat
+    const { size: held, angle } = after ?? { size: 1, angle: 0 };
+    expect(Math.abs(held - before!.size), 'its size').toBeLessThan(0.01);
+    expect(Math.abs(angle - before!.angle), 'its Board').toBeLessThan(0.05);
     await page.mouse.up();
     await atRest(page);
     await expect(counter(page)).toContainText(stepAt(endStep(one, view), one, view));
