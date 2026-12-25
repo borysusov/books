@@ -704,12 +704,12 @@ describe('TurnController: the back Board closes the Book (#425)', () => {
 });
 
 describe('TurnController: a closed Book changes its size and place as its Board Turns (#426)', () => {
-  // seen from straight above, zoomed as the viewer zooms its camera
+  // seen from straight above, zoomed as the viewer zooms its camera; with `eye`, from 2.26 screen heights over the spine
   const screens = {
     desktop: [1280, 800, true, { x: 4, y: 121 }, { w: 1228, h: 629 }],
     phone: [390, 844, false, { x: 4, y: 44 }, { w: 382, h: 756 }],
   } as const;
-  const make = (screen: keyof typeof screens, turned: number, aspect = 0.8, params = {}) => {
+  const make = (screen: keyof typeof screens, turned: number, aspect = 0.8, params = {}, eye = false) => {
     const [w, h, spread, from, size] = screens[screen];
     const box = { ...size, room: { x: -from.x, y: -from.y, w, h } };
     const places = bookPlaces({ aspect, coverAspect: aspect, backAspect: aspect }, box, spread);
@@ -725,10 +725,11 @@ describe('TurnController: a closed Book changes its size and place as its Board 
         back: true,
         coverW: front.flat.w / fit.pageW,
         backW: back.flat.w / fit.pageW,
-        project: (cx, cy, _, closed = c.closed()) => {
+        project: (cx, cy, height, closed = c.closed()) => {
           const z = zoomAt(places, closed);
+          const nearer = eye ? 1 - (height * fit.pageW * z.sx) / (2.26 * h) : 1;
           return {
-            x: ((cx - from.x - z.x) / z.sx - spine) / fit.pageW,
+            x: (((cx - from.x - z.x) / z.sx - spine) / fit.pageW) * nearer,
             y: (fit.y + fit.h - (cy - from.y - z.y) / z.sy) / fit.pageW,
           };
         },
@@ -804,6 +805,40 @@ describe('TurnController: a closed Book changes its size and place as its Board 
         settle(c);
         expect(c.index).toBe(turned);
       }
+    },
+  );
+
+  it.each([
+    ['the Cover', 0, 900, 750],
+    ['the End card, closing', 3, 1090, 900],
+    ['the Back cover', 4, 380, 500],
+  ] as const)(
+    'desktop, seen through a camera: a press at any moment of the way back holds the Board where it is, and a drag from it goes on evenly: %s (#456)',
+    (_, turned, from, to) => {
+      for (const at of [0.2, 0.5, 0.8])
+        for (let frames = 1; frames < 40; frames++) {
+          const { c } = make('desktop', turned, 0.8, {}, true);
+          const angle = () => boardAngle(c.turnedPart(c.turns[0]!));
+          c.down(1, from, 150, 0);
+          for (let i = 1; i <= 10; i++) c.move(1, from + ((to - from) * i) / 10, 150, i * 10);
+          c.tick(1 / 60);
+          c.move(1, to, 150, 500); // held still: no flick
+          c.up(1, to, 150, 510);
+          for (let i = 0; i < frames; i++) c.tick(1 / 60);
+          if (!c.turns.length) break;
+          const before = angle();
+          const x = 1280 * at;
+          c.down(2, x, 150, 600);
+          for (let i = 0; i < 5; i++) c.tick(1 / 60);
+          expect(Math.abs(angle() - before), `pressed at ${at}, frame ${frames}`).toBeLessThan(0.02);
+          let last = angle();
+          for (let i = 1; i <= 40; i++) {
+            c.move(2, x + Math.sign(to - from) * 2 * i, 150, 600 + i * 10);
+            c.tick(1 / 60);
+            expect(Math.abs(angle() - last), `${2 * i} px on, frame ${frames}`).toBeLessThan(0.2);
+            last = angle();
+          }
+        }
     },
   );
 

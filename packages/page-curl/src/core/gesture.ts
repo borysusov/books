@@ -40,8 +40,8 @@ export type Turn = {
   scale: number;
   /** curl mode: the edge-tracking correction at the anchor (keeps a caught page from jumping) */
   anchorC: Vec2;
-  /** a held Board (`isBoard`): the finger's px across and how far over the Board was when grabbed, and how far the finger is then from its grab point */
-  board: { cx: number; part: number; off: number };
+  /** a held Board (`isBoard`): the finger's px across and how far over the Board was when grabbed, and how far the finger is then from its grab point; `caught` in flight (`caughtOff`) */
+  board: { cx: number; part: number; off: number; caught: boolean };
   /** radius cap set when the turn is re-anchored at the page edge (keeps that frame identical) */
   rCap: number;
 };
@@ -230,7 +230,7 @@ export class TurnController {
       anchorF: { x: 0, y: 0 },
       scale: 1,
       anchorC: { x: 0, y: 0 },
-      board: { cx: 0, part: 0, off: 0 },
+      board: { cx: 0, part: 0, off: 0, caught: false },
       rCap: Infinity,
     };
     this.turns.push(t);
@@ -243,7 +243,13 @@ export class TurnController {
     t.target = null;
     if (this.isBoard(t.sheet)) {
       const part = this.turnedPart(t);
-      t.board = { cx, part, off: this.boardOff(t, cx, cy, part) };
+      const caught = was.target !== null;
+      t.board = {
+        cx,
+        part,
+        off: (caught ? this.caughtOff(t, cx, cy) : (at: number) => this.boardOff(t, cx, cy, at))(part),
+        caught,
+      };
       t.s.v = { x: 0, y: 0 };
       return was;
     }
@@ -288,6 +294,30 @@ export class TurnController {
     return this.stage.project(cx, cy, t.g.x * Math.sin(angle), closed).x - t.g.x * Math.cos(angle);
   }
 
+  /**
+   * `boardOff` for a Board caught in flight, growing all the way from 0 to 1. Its own does not: near either end a rising
+   * Board comes towards the viewer faster than it goes over, and the Book grows, so its grab point first moves the wrong
+   * way on the screen, for up to about 50°. A press there found no place and dropped the Board flat (#456). On those
+   * stretches the finger's way counts instead, two Page widths for the whole way over.
+   */
+  private caughtOff(t: Turn, cx: number, cy: number): (part: number) => number {
+    const off = (part: number) => this.boardOff(t, cx, cy, part);
+    /** Where `off` is lowest (`sign` 1) or highest (-1) between `lo` and `hi`; it has one such place there. */
+    const turn = (lo: number, hi: number, sign: 1 | -1) => {
+      for (let i = 0; i < 16; i++) {
+        const [a, b] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
+        if (sign * off(a) < sign * off(b)) hi = b;
+        else lo = a;
+      }
+      return (lo + hi) / 2;
+    };
+    const [first, last] = [turn(0, 0.5, 1), turn(0.5, 1, -1)];
+    return (part) => {
+      const at = Math.min(last, Math.max(first, part));
+      return off(at) + 2 * (part - at);
+    };
+  }
+
   /** How far over the finger holds Board `t`. */
   private boardUnder(t: Turn, cx: number, cy: number): number {
     const { cx: from, part, off } = t.board;
@@ -296,13 +326,14 @@ export class TurnController {
       const way = this.stage.project(cx, cy, 0, open).x - this.stage.project(from, cy, 0, open).x;
       return Math.min(1, Math.max(0, part - way));
     }
-    // the further over, the further left the grab point lies, so `boardOff` grows: halve towards the grabbed one
-    if (this.boardOff(t, cx, cy, 0) >= off) return 0;
-    if (this.boardOff(t, cx, cy, 1) <= off) return 1;
+    // the further over, the further left the grab point lies, so the offset grows: halve towards the grabbed one
+    const offAt = t.board.caught ? this.caughtOff(t, cx, cy) : (at: number) => this.boardOff(t, cx, cy, at);
+    if (offAt(0) >= off) return 0;
+    if (offAt(1) <= off) return 1;
     let [lo, hi] = [0, 1];
     for (let i = 0; i < 24; i++) {
       const mid = (lo + hi) / 2;
-      if (this.boardOff(t, cx, cy, mid) < off) lo = mid;
+      if (offAt(mid) < off) lo = mid;
       else hi = mid;
     }
     return (lo + hi) / 2;

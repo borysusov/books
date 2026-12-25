@@ -581,8 +581,11 @@ export class Viewer {
           if (this.opening) return;
           this.draw();
           this.again();
-          // the Back cover comes in last, perhaps after the Visitor got near the end: made ready for the next Turn now
-          if (i === this.pageCount && this.imageAt(this.ctrl.index) >= i - 3) void this.ahead(i, i + 1);
+          // after a quick way there, a Page near the one shown may come in only now (`nearby` found nothing to make): made
+          // ready for the next Turn, or the Back cover would not open while the Page under it is missing (#456)
+          const at = this.imageAt(this.ctrl.index);
+          if (this.detail === 1 && ((i >= at - 3 && i < at + 3) || (i === this.pageCount && at >= i - 3)))
+            void this.ahead(i, i + 1);
         },
         (i) => i === pages.length,
         blurs,
@@ -735,7 +738,11 @@ export class Viewer {
     this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(index, this.sheetCount)));
     this.reportTurning(); // a Sheet in flight is gone: all lie flat
     this.draw();
+    const told = this.lastIndex;
     this.emitPage();
+    // the same place after `setParams` (reduced motion switched), which dropped every texture: a closed Back cover would
+    // not open under a drag until the Pages next to it are made again (#456)
+    if (this.lastIndex === told && !this.opening) this.nearby();
   }
 
   get sheetCount(): number {
