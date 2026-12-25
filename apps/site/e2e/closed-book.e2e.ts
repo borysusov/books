@@ -80,6 +80,15 @@ const drawn = async (page: Page): Promise<Outline> => {
   const [x, y] = [across.findIndex(book), down.findIndex(book)];
   return { x, y, width: across.findLastIndex(book) + 1 - x, height: down.findLastIndex(book) + 1 - y };
 };
+/** What shows across and down the middle of the screen. */
+const middle = async (page: Page) => {
+  const { width, height } = page.viewportSize()!;
+  const across = await pixels(page, { x: 0, y: height / 2, width, height: 1 });
+  return [...across, ...(await pixels(page, { x: width / 2, y: 0, width: 1, height }))].flat();
+};
+/** The Book stands otherwise: more than a step or two of a soft shadow's colour. */
+const moved = (a: number[][], b: number[][]) => a.some((c, i) => c.some((v, ch) => Math.abs(v - b[i]![ch]!) > 0.02));
+
 /** The open Book's outline: its Board round the Pages; one Page has none at its spine. */
 const openPlace = async (page: Page, view: View): Promise<Outline> => {
   const p = await pageBox(page);
@@ -290,6 +299,61 @@ for (const [size, viewport, view] of [
     await expect(counter(page)).toContainText(stepAt(steps(one, view), one, view));
   });
 
+  for (const side of ['cover', 'backCover'] as const)
+    test(`a press anywhere catches the Book as it falls back to its ${side === 'cover' ? 'Cover' : 'Back cover'}, and a drag from there moves that Board only, on ${size} (#456)`, async ({
+      page,
+    }) => {
+      test.slow(); // held drags in CI's software WebGL
+      await plainPictures(page);
+      await open(page, one, viewport);
+      if (side === 'backCover') {
+        await toEnd(page, one, view);
+        await page.keyboard.press('ArrowRight');
+      }
+      const closed = side === 'cover' ? 1 : steps(one, view);
+      await expect(counter(page)).toContainText(stepAt(closed, one, view));
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const width = (await pageBox(page)).width;
+      const large = visible(page, (await closedPlaces(page, one, side, view)).large);
+      const dir = side === 'cover' ? -1 : 1; // the way that opens it
+      const start = side === 'cover' ? large.x + large.width * 0.9 : large.x + large.width * 0.1;
+      const y = large.y + large.height / 2;
+      let caught = 0;
+      await atRest(page);
+      const rest = await middle(page);
+      for (const at of [0.3, 0.6, 0.8]) {
+        await atRest(page);
+        await page.mouse.move(start, y);
+        await page.mouse.down();
+        await page.mouse.move(start + dir * width * 0.3, y, { steps: 3 });
+        await page.waitForTimeout(300); // held still: not a flick
+        await page.mouse.move(start + dir * width * 0.3, y);
+        await page.mouse.up();
+        const x = large.x + large.width * at;
+        await page.mouse.move(x, y);
+        await page.mouse.down(); // as it falls back
+        await page.waitForTimeout(500); // held still: not a tap
+        const held = await middle(page);
+        await page.waitForTimeout(300);
+        expect(moved(await middle(page), held), `pressed at ${at}, it moves on`).toBe(false);
+        // CI's software drawing may be back at rest by the second press, which then proves less
+        if (moved(held, rest)) {
+          caught++;
+          await page.mouse.move(x + dir * width * 0.06, y, { steps: 3 });
+          await expect.poll(async () => moved(await middle(page), held), 'the caught Board follows').toBe(true);
+          await expect(counter(page)).toContainText(stepAt(closed, one, view));
+          await page.waitForTimeout(300);
+          await page.mouse.move(x - dir * width * 0.05, y);
+        }
+        await page.waitForTimeout(300);
+        await page.mouse.up();
+        await atRest(page);
+        await expect(counter(page)).toContainText(stepAt(closed, one, view));
+        await expect.poll(() => drawn(page)).toEqual(large);
+      }
+      if (E2E_GPU) expect(caught, 'the Book was on its way each time').toBe(3);
+    });
+
   test(`a second press while the Book closes does not make it jump, on ${size}`, async ({ page }) => {
     test.slow(); // held drags in CI's software WebGL
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -377,6 +441,62 @@ for (const [size, viewport, view] of [
     for (const s of zoomed) expect(Math.abs(s - large.height / small.height)).toBeLessThan(0.01);
   });
 }
+
+/** A drag on the closed Back cover lifts it, once what lies under it is ready: soon, and before any Turn made without it. */
+const backCoverFollows = async (page: Page, view: View) => {
+  const { x, y, width, height } = visible(page, await closedBook(page));
+  const rest = await middle(page);
+  const [from, to, at] = [x + width * 0.1, x + width * 0.4, y + height / 2];
+  await expect(async () => {
+    await page.mouse.move(from, at);
+    await page.mouse.down();
+    await page.mouse.move(to, at, { steps: 3 });
+    const follows = moved(await middle(page), rest);
+    await page.mouse.move(from, at); // back where it was
+    await page.mouse.up();
+    // a press that found it not ready opens the Book by itself seconds later: that is not the drag
+    await expect(counter(page)).toContainText(stepAt(steps(one, view), one, view), { timeout: 500 });
+    expect(follows, 'the Board follows').toBe(true);
+  }).toPass({ timeout: 20_000 });
+};
+/** To the closed Back cover, by keys. */
+const toBackCover = async (page: Page, view: View) => {
+  await toEnd(page, one, view);
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toContainText(stepAt(steps(one, view), one, view), { timeout: 15_000 });
+  await atRest(page);
+};
+
+test('the Back cover opens under a drag though a Page near it came in only after the Visitor was there (#456)', async ({
+  page,
+}) => {
+  test.slow(); // held drags in CI's software WebGL
+  await plainPictures(page);
+  let come!: () => void;
+  const late = new Promise<void>((yes) => (come = yes));
+  const { hash } = stored(one).pages.at(-2)!; // the last one shows at the End card, and is drawn there
+  await page.route(
+    (url) => url.pathname.includes(hash),
+    (route) => late.then(() => route.fallback()),
+  );
+  await open(page, one, desktop);
+  await toBackCover(page, 'spread'); // the last Turn does not wait for the picture for good
+  const came = page.waitForResponse((r) => r.url().includes(hash));
+  come();
+  await came;
+  await backCoverFollows(page, 'spread');
+});
+
+test('the Back cover opens under a drag after reduced motion is switched off there (#456)', async ({ page }) => {
+  test.slow(); // held drags in CI's software WebGL
+  await plainPictures(page);
+  await open(page, one, desktop);
+  await toBackCover(page, 'spread');
+  await backCoverFollows(page, 'spread'); // all is ready
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); // drops every texture (`setParams`)
+  await atRest(page);
+  await backCoverFollows(page, 'spread');
+});
 
 for (const from of ['no-preference', 'reduce'] as const)
   test(`a Turn is animated${from === 'reduce' ? ' again once reduced motion is switched off on an open Book' : ''}`, async ({
