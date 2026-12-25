@@ -186,7 +186,7 @@ async function paintEdges(
 /** `colour` multiplied by `tint`, both `#rrggbb`: a colour of an image as the Paper tint shows it. */
 export const multiply = (colour: string, tint: string) => hex(rgb(colour).map((c, i) => (c * rgb(tint)[i]!) / 255));
 
-/** The image's main colour as `#rrggbb` (sharp's most frequent colour bin): a Book's tone, from its Cover. */
+/** The image's main colour as `#rrggbb` (sharp's most frequent colour bin): a Book's tones, from its Cover and its Back cover. */
 export async function mainColour(original: Buffer): Promise<string> {
   const { dominant } = await sharp(original, { limitInputPixels: 50_000_000 }).toColourspace('srgb').stats();
   return hex([dominant.r, dominant.g, dominant.b]);

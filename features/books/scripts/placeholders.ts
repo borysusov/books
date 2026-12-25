@@ -49,13 +49,22 @@ const shapes: Shape[] = JSON.parse(await readFile(new URL('../shapes.json', impo
 // One placeholder per shape, in Shelf order: the real Books are final (#272).
 // `cover`: the Cover's colours, so each Book gets its own tone (#73): a dark, a mid and a light one, each with ink, grid
 // and ring that read on it (#331); `spine`: a band along the Cover's spine, 14% of its width, which the Board takes at
-// the spine (#208), and along the Back cover's, on its right; the light one has none.
-const BOOKS: { slug: string; language: string; title: string; cover: PlaceholderCover; spine?: string }[] = [
+// the spine (#208), and along the Back cover's, on its right; the light one has none; `back`: the Back cover's colours
+// where they are its own (#468).
+const BOOKS: {
+  slug: string;
+  language: string;
+  title: string;
+  cover: PlaceholderCover;
+  back?: PlaceholderCover;
+  spine?: string;
+}[] = [
   {
     slug: 'placeholder-one',
     language: 'ru',
     title: 'Книга-заглушка',
     cover: { background: '#1f5f8b', ink: '#ffffff', grid: '#3f7fab', major: '#6fa3c7', ring: '#ffd166' },
+    back: { background: '#7d3f6b', ink: '#ffffff', grid: '#a0628e', major: '#c493b5', ring: '#ffd166' },
     spine: '#d9a441',
   },
   {
@@ -63,6 +72,7 @@ const BOOKS: { slug: string; language: string; title: string; cover: Placeholder
     language: 'be',
     title: 'Кніга-заглушка',
     cover: { background: '#6b8e4e', ink: '#1a1a1a', grid: '#4a6935', major: '#2a3d1f', ring: '#2a3d1f' },
+    back: { background: '#e3b04b', ink: '#1a1a1a', grid: '#a87c22', major: '#6e4f10', ring: '#2a3d1f' },
     spine: '#c4572a',
   },
   {
@@ -95,7 +105,7 @@ ${flowers.join('\n')}
 }
 
 for (const [i, book] of BOOKS.entries()) {
-  const { cover, spine, ...b } = book;
+  const { cover, back: backColours = cover, spine, ...b } = book;
   const shape = shapes[i]!;
   const dir = join(originalsDir, b.slug);
   await mkdir(join(dir, 'pages'), { recursive: true });
@@ -137,9 +147,9 @@ for (const [i, book] of BOOKS.entries()) {
     await writeFile(join(dir, 'pages', 'placeholder-01.svg'), pastedown(width, height, cover, true));
     await writeFile(join(dir, 'pages', 'placeholder-02.svg'), pastedown(width, height, cover));
   }
-  // the Back cover, in the Cover's colours, its spine on the right (#425)
+  // the Back cover, in its own colours or the Cover's, its spine on the right (#425)
   const [backW, backH] = shape.backCover.map((v) => Math.round(fit * v)) as [number, number];
-  const back = placeholderPage(0, { width: backW, height: backH, cover, label: 'BACK' });
+  const back = placeholderPage(0, { width: backW, height: backH, cover: backColours, label: 'BACK' });
   await writeFile(
     join(dir, 'back-cover.svg'),
     spine ? back.replace('</svg>', `<rect x="86%" width="14%" height="100%" fill="${spine}"/>\n</svg>`) : back,

@@ -151,13 +151,15 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     const pastedown = await beside('pastedown', 'Pastedown', 'its End card is plain');
     const backCover = await beside('back-cover', 'Back cover', 'it does not close at the end');
     const original = await read(coverFile);
-    // Tone and spine band as the tinted Cover shows them: found on the Original, then multiplied by the tint.
+    // Tones and spine band as the tinted Cover and Back cover show them: found on the Originals, then multiplied by the tint.
     const main = await mainColour(original);
     const band = await spineBand(original, main);
     const backFile = await fileBeside('back-cover');
-    const backBand = backFile && (await backSpine(await readFile(join(dir, backFile)), main));
+    const back = backFile && (await readFile(join(dir, backFile)));
+    const backBand = back && (await backSpine(back, main));
     const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
     const tone = tinted(main);
+    const backTone = back && tinted(await mainColour(back));
     const spine = band && { ...band, colour: tinted(band.colour) };
     books.push({
       ...details,
@@ -167,6 +169,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       ...(backCover && { backCover }),
       updatedAt,
       tone,
+      ...(backTone && { backTone }),
       ...(spine && { spine }),
       ...(backBand && { backSpineWidth: backBand.width }),
       ...(backBand && backBand.side === 'left' && { backSpineSide: 'left' as const }),

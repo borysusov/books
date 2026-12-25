@@ -333,29 +333,30 @@
       },
       "backCover": {
         "id": "back-cover",
-        "hash": "63de785a173dcffc",
+        "hash": "0c9c926199e6ddf6",
         "w": 1621,
         "h": 2048,
         "variants": [
           {
             "w": 811,
             "h": 1024,
-            "avif": "/books/placeholder-one/63de785a173dcffc-1024.avif",
-            "webp": "/books/placeholder-one/63de785a173dcffc-1024.webp"
+            "avif": "/books/placeholder-one/0c9c926199e6ddf6-1024.avif",
+            "webp": "/books/placeholder-one/0c9c926199e6ddf6-1024.webp"
           },
           {
             "w": 1621,
             "h": 2048,
-            "avif": "/books/placeholder-one/63de785a173dcffc-2048.avif",
-            "webp": "/books/placeholder-one/63de785a173dcffc-2048.webp"
+            "avif": "/books/placeholder-one/0c9c926199e6ddf6-2048.avif",
+            "webp": "/books/placeholder-one/0c9c926199e6ddf6-2048.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRrQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBoAAAAUAIAnQEqDQAQAAFAJiWwAnRHAAHgybzkN4qAAP70LdP+JF5m9WD61lNHKp+lTG9AdhdesicWj1ElsKF4SdXc8cc0cqswmnxppSfvM//EOeP/4Nuf0N0//B3R3/+K+f+N5/yl3/bTAAA="
+        "blurDataURL": "data:image/webp;base64,UklGRqwAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBgAAAA0AEAnQEqDQAQAAFAJiWgAnQBCNvuFAAA/vLFkT/15fZ6Bsd8IlX8LuFSEP07kdwtCK3K8DMKQ9DrH0OjpDqszLVax7R3Mdf5+n7pfv/gyDzJl/l0sf7g/qTn1Pz6AAAA"
       },
       "previewCount": 5,
       "shelfOrder": 0,
-      "updatedAt": "2026-12-24T19:59:18.751Z",
+      "updatedAt": "2026-12-25T16:12:09.610Z",
       "tone": "#185888",
+      "backTone": "#783868",
       "spine": {
         "colour": "#d9a441",
         "width": 0.14
@@ -676,8 +677,9 @@
       },
       "previewCount": 5,
       "shelfOrder": 2,
-      "updatedAt": "2026-12-24T19:59:18.751Z",
-      "tone": "#deca87"
+      "updatedAt": "2026-12-25T16:12:09.610Z",
+      "tone": "#deca87",
+      "backTone": "#deca87"
     },
     {
       "id": "b2",
@@ -971,29 +973,30 @@
       },
       "backCover": {
         "id": "back-cover",
-        "hash": "4e23531ba939ddce",
+        "hash": "a82ed1194b642c2e",
         "w": 1621,
         "h": 2048,
         "variants": [
           {
             "w": 811,
             "h": 1024,
-            "avif": "/books/placeholder-two/4e23531ba939ddce-1024.avif",
-            "webp": "/books/placeholder-two/4e23531ba939ddce-1024.webp"
+            "avif": "/books/placeholder-two/a82ed1194b642c2e-1024.avif",
+            "webp": "/books/placeholder-two/a82ed1194b642c2e-1024.webp"
           },
           {
             "w": 1621,
             "h": 2048,
-            "avif": "/books/placeholder-two/4e23531ba939ddce-2048.avif",
-            "webp": "/books/placeholder-two/4e23531ba939ddce-2048.webp"
+            "avif": "/books/placeholder-two/a82ed1194b642c2e-2048.avif",
+            "webp": "/books/placeholder-two/a82ed1194b642c2e-2048.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRpIAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBGAAAAsAEAnQEqDQAQAAFAJiWoAnQA2/imaAD51+bYUQT+83mUrX/uJ7XYbXLF8KNbsWv3Df4t/r1X2j0vHln8I+WXa6rw+ml8AA=="
+        "blurDataURL": "data:image/webp;base64,UklGRqwAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBgAAAAcAIAnQEqDQAQAAFAJiWwAnS6AfgAAxOiyrW5ZAD+83nuIqvMVLr1aPFSG7eKe2qGw7YFbe+NNKOJHYwaCGF9c3yAsG1jY71R3/9Nhlq3fHjSPfIlP/iHM3VgW/VpRwAA"
       },
       "previewCount": 5,
       "shelfOrder": 1,
-      "updatedAt": "2026-12-24T19:59:18.751Z",
+      "updatedAt": "2026-12-25T16:12:09.610Z",
       "tone": "#688848",
+      "backTone": "#e8a848",
       "spine": {
         "colour": "#c4572a",
         "width": 0.14003701418877237
