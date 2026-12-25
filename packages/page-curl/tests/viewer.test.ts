@@ -707,7 +707,7 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
 });
 
 describe('Viewer: a picture that failed to load (#450)', () => {
-  it('is asked for again a few times, further and further apart, never in a Turn, and once the browser is online', async () => {
+  it('is asked for again a few times, further and further apart, never in a Turn or a Switch, and once the browser is online', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 10));
     const on: Record<string, () => void> = {};
@@ -718,9 +718,12 @@ describe('Viewer: a picture that failed to load (#450)', () => {
     vi.spyOn(v.textures, 'load').mockImplementation(async () => void (v.textures.urls = ['p0', 'p1', 'p2']));
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
-    vi.spyOn(v.textures, 'missing', 'get').mockReturnValue(true);
+    vi.spyOn(v.textures, 'failed', 'get').mockReturnValue([1]);
     const asked: number[] = [];
-    const upgrade = vi.spyOn(v.textures, 'upgrade').mockImplementation(async () => (asked.push(Date.now()), false));
+    // only the calls that ask for failed pictures
+    const upgrade = vi
+      .spyOn(v.textures, 'upgrade')
+      .mockImplementation(async (...[, , , , retry]) => (retry && asked.push(Date.now()), false));
     void v.setPages(['p0', 'p1', 'p2']);
     await vi.advanceTimersByTimeAsync(500);
     upgrade.mockClear();
@@ -739,6 +742,10 @@ describe('Viewer: a picture that failed to load (#450)', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(asked).toEqual([]);
     moving.mockReturnValue(false);
+    v.setPaused(true); // the Switch's cube turns over it
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked).toEqual([]);
+    v.setPaused(false);
     await vi.advanceTimersByTimeAsync(50);
     expect(asked).toHaveLength(1);
 

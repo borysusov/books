@@ -683,6 +683,7 @@ export function BookViewer({
           room={roomOf}
           board={endCardColours(end.tone)['--end-board']}
           spine={end.spine}
+          paused={hidden || !afterTransition}
           style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
           endReady={endReady}
           end={<EndCard hidden={!atEnd} drawn={drawn} {...end} />}

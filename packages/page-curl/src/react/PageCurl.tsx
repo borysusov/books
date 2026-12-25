@@ -62,6 +62,8 @@ export type PageCurlProps = {
   room?(container: HTMLElement): Rect | undefined;
   /** The host's picture stands in for the Book, closed at the open one's size: once it goes, a closed Book grows to its place (`Viewer.setStill`). */
   still?: boolean;
+  /** The host moves something over the Book, or hides it for a motion (`Viewer.setPaused`). */
+  paused?: boolean;
   /** The Board's colour (the hard cover round the Pages), a CSS colour. */
   board?: string;
   /** The band along the Cover's spine, which the Board takes at the spine (`Viewer.setBoard`). */
@@ -101,6 +103,7 @@ export function PageCurl({
   backAspect,
   room,
   still = false,
+  paused = false,
   board,
   spine,
   backBand,
@@ -117,6 +120,7 @@ export function PageCurl({
   const onTurn = useRef(onTurning);
   const start = useRef(openAt);
   const blurry = useRef(blurs);
+  const pausedNow = useRef(paused);
   const roomOf = useRef(room);
   const standIn = useRef(still);
   // what the Sheets ↔ Pages conversion needs: the page count, whether a Sheet shows two Pages, and a back Board
@@ -147,8 +151,9 @@ export function PageCurl({
     onTurn.current = onTurning;
     start.current = openAt;
     blurry.current = blurs;
+    pausedNow.current = paused;
     book.current = { count: pages.length, spread: layout === 'spread', back: !!back };
-  }, [onPageChange, onVerticalDrag, onTurning, openAt, blurs, pages.length, back, layout]);
+  }, [onPageChange, onVerticalDrag, onTurning, openAt, blurs, paused, pages.length, back, layout]);
 
   /** The Sheets turned at a number of Pages shown. */
   const sheets = (shown: number) => openFrame(shown, book.current.count, book.current.spread, book.current.back).turned;
@@ -175,6 +180,7 @@ export function PageCurl({
     });
     viewer.current = v;
     if (standIn.current) v.setStill(true, 0);
+    v.setPaused(pausedNow.current);
     return () => {
       v.dispose();
       viewer.current = null;
@@ -213,6 +219,8 @@ export function PageCurl({
     standIn.current = still;
     viewer.current?.setStill(still);
   }, [still]);
+
+  useLayoutEffect(() => viewer.current?.setPaused(paused), [paused]);
 
   // a new "open at": jump there in place, no remount and no animation, unless it is where the curl already stands
   // (the host passing back what it was told, perhaps mid-Turn); while the Pages load, they open there (#327)
