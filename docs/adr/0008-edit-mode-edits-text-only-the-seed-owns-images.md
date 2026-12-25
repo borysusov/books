@@ -4,6 +4,8 @@ An Owner needs to fix a description or a Title from the browser, nothing more; t
 
 Because both now write the same documents, the rule is: the store owns the text, the seed owns the images. For a Book already in the store the seed keeps the store's text and replaces only images and settings, in both `draft.json` and `published.json`; `book.json` text is used only for a new Book. A seed that rebuilds the documents from `book.json` would silently overwrite an Owner's edits.
 
+The Pages' texts for a screen reader (each picture's description and the printed words, #438) are the exception: Edit mode does not show them, so they belong to the images. The seed always takes them from `texts` in `book.json`, also for a Book already in the store.
+
 ## Considered Options
 
 - **Uploads and server-side import in Edit mode**: rejected; it means Poppler and large uploads on Railway for a change that happens once per Book.

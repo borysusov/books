@@ -96,7 +96,14 @@
             "webp": "/books/placeholder-one/e25f7fbc73e62c74-768w.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRrIAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH0CQbeNPOont14iIuAwE2Tbb7k9+gYj+h5CwWwBWUDggbgAAAPACAJ0BKg0AEAABQCYlsAJ0cgCqAMkA/QAFvPClj4jgAP3H0KL/Pmz8rwfMt/5f4746tSYFSeOlygiX0fnRmWxUF9yvrpGTKr5MiJOtjDfPQ81vIP3/ocIyqyD971n1K6UoTv+Snw2yqhO8MgAA"
+        "blurDataURL": "data:image/webp;base64,UklGRrIAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH0CQbeNPOont14iIuAwE2Tbb7k9+gYj+h5CwWwBWUDggbgAAAPACAJ0BKg0AEAABQCYlsAJ0cgCqAMkA/QAFvPClj4jgAP3H0KL/Pmz8rwfMt/5f4746tSYFSeOlygiX0fnRmWxUF9yvrpGTKr5MiJOtjDfPQ81vIP3/ocIyqyD971n1K6UoTv+Snw2yqhO8MgAA",
+        "alt": {
+          "ru": "Рисунок-заглушка 0: сетка и круг.",
+          "be": "Малюнак-заглушка 0: сетка і круг.",
+          "pl": "Ilustracja zastępcza 0: siatka i koło.",
+          "en": "Placeholder picture 0: a grid and a ring."
+        },
+        "words": "Книга-заглушка"
       },
       "pages": [
         {
@@ -135,7 +142,13 @@
               "spareAbove": 0.25
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAAPABAJ0BKg0AEAABQCYlnAAC511Op+LKvAD+/v93fo7wn9XL/Hb//Fj37HeZJ/DfVhw6gpRzb3bH5v85ujSzF6TLhqCEyB+U46AA"
+          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAAPABAJ0BKg0AEAABQCYlnAAC511Op+LKvAD+/v93fo7wn9XL/Hb//Fj37HeZJ/DfVhw6gpRzb3bH5v85ujSzF6TLhqCEyB+U46AA",
+          "alt": {
+            "ru": "Рисунок-заглушка 1: сетка и круг.",
+            "be": "Малюнак-заглушка 1: сетка і круг.",
+            "pl": "Ilustracja zastępcza 1: siatka i koło.",
+            "en": "Placeholder picture 1: a grid and a ring."
+          }
         },
         {
           "id": "p2",
@@ -173,7 +186,14 @@
               "keep": "left"
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAANABAJ0BKg0AEAABQCYlnAAC511PmWJAAP7+/3d/UP6gwJurSX0eDboS3z5/9QE4/NHcfZ2Nf19ZoXOi2r8v2e4grQ75ebHKcdAA"
+          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAANABAJ0BKg0AEAABQCYlnAAC511PmWJAAP7+/3d/UP6gwJurSX0eDboS3z5/9QE4/NHcfZ2Nf19ZoXOi2r8v2e4grQ75ebHKcdAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 2: сетка и круг.",
+            "be": "Малюнак-заглушка 2: сетка і круг.",
+            "pl": "Ilustracja zastępcza 2: siatka i koło.",
+            "en": "Placeholder picture 2: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 2."
         },
         {
           "id": "p3",
@@ -210,7 +230,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSAAAANABAJ0BKg0AEAABQCYlnAAC511PGvAQAP7+/3d/Y/+KM1uf3rb22gB6f/FUYBOGnNs399NSLl2EvDgUYWiCW9FmU+1JlOOgAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSAAAANABAJ0BKg0AEAABQCYlnAAC511PGvAQAP7+/3d/Y/+KM1uf3rb22gB6f/FUYBOGnNs399NSLl2EvDgUYWiCW9FmU+1JlOOgAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 3: сетка и круг.",
+            "be": "Малюнак-заглушка 3: сетка і круг.",
+            "pl": "Ilustracja zastępcza 3: siatka i koło.",
+            "en": "Placeholder picture 3: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 3."
         },
         {
           "id": "p4",
@@ -247,7 +274,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRogAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggRAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VeaFooAA/v7/d3+dH2doZ3mrRu3av6in+E5lzmpjJwdeDlw3no6VrZ1skPnagAAA"
+          "blurDataURL": "data:image/webp;base64,UklGRogAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggRAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VeaFooAA/v7/d3+dH2doZ3mrRu3av6in+E5lzmpjJwdeDlw3no6VrZ1skPnagAAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 4: сетка и круг.",
+            "be": "Малюнак-заглушка 4: сетка і круг.",
+            "pl": "Ilustracja zastępcza 4: siatka i koło.",
+            "en": "Placeholder picture 4: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 4."
         },
         {
           "id": "p5",
@@ -284,7 +318,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUAAAADACAJ0BKg0AEAABQCYlnALsBcB5mVgQEfaIAP7+/3d/dP4buqXov/3r4jW7v24xCt+rDh1BTV3W398M8I33CGX/wwtEEEeAleICwgn14AAA"
+          "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUAAAADACAJ0BKg0AEAABQCYlnALsBcB5mVgQEfaIAP7+/3d/dP4buqXov/3r4jW7v24xCt+rDh1BTV3W398M8I33CGX/wwtEEEeAleICwgn14AAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 5: сетка и круг.",
+            "be": "Малюнак-заглушка 5: сетка і круг.",
+            "pl": "Ilustracja zastępcza 5: siatka i koło.",
+            "en": "Placeholder picture 5: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 5."
         },
         {
           "id": "p6",
@@ -321,7 +362,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAAFACAJ0BKg0AEAABQCYlnALsBcABmVgblXJQAAD+/v93f61+LNK9+8P/xIMns/tz3+yQwOFfZlQBfi2ur3ZPmv3bsC9ZMtl92g14gAA="
+          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAAFACAJ0BKg0AEAABQCYlnALsBcABmVgblXJQAAD+/v93f61+LNK9+8P/xIMns/tz3+yQwOFfZlQBfi2ur3ZPmv3bsC9ZMtl92g14gAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 6: сетка и круг.",
+            "be": "Малюнак-заглушка 6: сетка і круг.",
+            "pl": "Ilustracja zastępcza 6: siatka i koło.",
+            "en": "Placeholder picture 6: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 6."
         },
         {
           "id": "p7",
@@ -358,7 +406,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSBwAAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D+if0ejaO8AVlA4IEoAAADwAQCdASoNABAAAUAmJZwC7AEO/0shEgAA/v7/d38NvN13G2C/eL3/ofGu7ffetTKH7U36iokdxJ8bM8BE2JjAFDp4FbJ2YiAAAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSBwAAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D+if0ejaO8AVlA4IEoAAADwAQCdASoNABAAAUAmJZwC7AEO/0shEgAA/v7/d38NvN13G2C/eL3/ofGu7ffetTKH7U36iokdxJ8bM8BE2JjAFDp4FbJ2YiAAAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 7: сетка и круг.",
+            "be": "Малюнак-заглушка 7: сетка і круг.",
+            "pl": "Ilustracja zastępcza 7: siatka i koło.",
+            "en": "Placeholder picture 7: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 7."
         },
         {
           "id": "p8",
@@ -395,7 +450,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA="
+          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 8: сетка и круг.",
+            "be": "Малюнак-заглушка 8: сетка і круг.",
+            "pl": "Ilustracja zastępcza 8: siatka i koło.",
+            "en": "Placeholder picture 8: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 8."
         },
         {
           "id": "p9",
@@ -432,7 +494,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA="
+          "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 9: сетка и круг.",
+            "be": "Малюнак-заглушка 9: сетка і круг.",
+            "pl": "Ilustracja zastępcza 9: siatka i koło.",
+            "en": "Placeholder picture 9: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 9."
         },
         {
           "id": "p10",
@@ -469,7 +538,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 10: сетка и круг.",
+            "be": "Малюнак-заглушка 10: сетка і круг.",
+            "pl": "Ilustracja zastępcza 10: siatka i koło.",
+            "en": "Placeholder picture 10: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 10."
         }
       ],
       "pastedown": {
@@ -522,11 +598,18 @@
             "webp": "/books/placeholder-one/0c9c926199e6ddf6-2048.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRqwAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBgAAAA0AEAnQEqDQAQAAFAJiWgAnQBCNvuFAAA/vLFkT/15fZ6Bsd8IlX8LuFSEP07kdwtCK3K8DMKQ9DrH0OjpDqszLVax7R3Mdf5+n7pfv/gyDzJl/l0sf7g/qTn1Pz6AAAA"
+        "blurDataURL": "data:image/webp;base64,UklGRqwAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBgAAAA0AEAnQEqDQAQAAFAJiWgAnQBCNvuFAAA/vLFkT/15fZ6Bsd8IlX8LuFSEP07kdwtCK3K8DMKQ9DrH0OjpDqszLVax7R3Mdf5+n7pfv/gyDzJl/l0sf7g/qTn1Pz6AAAA",
+        "alt": {
+          "ru": "Рисунок-заглушка BACK: сетка и круг.",
+          "be": "Малюнак-заглушка BACK: сетка і круг.",
+          "pl": "Ilustracja zastępcza BACK: siatka i koło.",
+          "en": "Placeholder picture BACK: a grid and a ring."
+        },
+        "words": "Текст-заглушка на обороте."
       },
       "previewCount": 5,
       "shelfOrder": 0,
-      "updatedAt": "2026-12-25T18:44:25.580Z",
+      "updatedAt": "2026-12-25T20:00:32.555Z",
       "tone": "#185888",
       "backTone": "#783868",
       "spine": {
@@ -591,7 +674,14 @@
             "webp": "/books/placeholder-three/6cf103da379a5bed-768w.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADwAADAAAQUxQSBcAAAABF/D5/4iIgkCAIpY1zX4LIvofAQu7CgBWUDggTgAAABACAJ0BKhAADQABQCYloAJ0ugADCQKiaAAA/vqlf4As9rovbULo62IbJDdZnyBHXmCdo7lCxloRcmN0oG/1nf/i0OtDrQ27fFhoTbgAAA=="
+        "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADwAADAAAQUxQSBcAAAABF/D5/4iIgkCAIpY1zX4LIvofAQu7CgBWUDggTgAAABACAJ0BKhAADQABQCYloAJ0ugADCQKiaAAA/vqlf4As9rovbULo62IbJDdZnyBHXmCdo7lCxloRcmN0oG/1nf/i0OtDrQ27fFhoTbgAAA==",
+        "alt": {
+          "ru": "Рисунок-заглушка 0: сетка и круг.",
+          "be": "Малюнак-заглушка 0: сетка і круг.",
+          "pl": "Ilustracja zastępcza 0: siatka i koło.",
+          "en": "Placeholder picture 0: a grid and a ring."
+        },
+        "words": "Ещё одна заглушка"
       },
       "pages": [
         {
@@ -630,7 +720,13 @@
               "spareAbove": 0.25
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRsAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwqoim2bWtf7UyQRRBNBBDkliOh/dmA34A7gdGBl4CVg+g4AVlA4IGYAAADQAgCdASoQAAwAAUAmJagCdGuAFXBloGAGoBzFh2wgAP75dlp7lL6tE//+0cXNs07TJdw4RHV5IHe7JvnJdsPIcWDbC0W7Xd7wMTHHZbAWfiZwF9Q3f60NAmshGmS3YR/28wAAAAA="
+          "blurDataURL": "data:image/webp;base64,UklGRsAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwqoim2bWtf7UyQRRBNBBDkliOh/dmA34A7gdGBl4CVg+g4AVlA4IGYAAADQAgCdASoQAAwAAUAmJagCdGuAFXBloGAGoBzFh2wgAP75dlp7lL6tE//+0cXNs07TJdw4RHV5IHe7JvnJdsPIcWDbC0W7Xd7wMTHHZbAWfiZwF9Q3f60NAmshGmS3YR/28wAAAAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 1: сетка и круг.",
+            "be": "Малюнак-заглушка 1: сетка і круг.",
+            "pl": "Ilustracja zastępcza 1: siatka i koło.",
+            "en": "Placeholder picture 1: a grid and a ring."
+          }
         },
         {
           "id": "p2",
@@ -668,7 +764,14 @@
               "keep": "left"
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRsIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwowiCQpTvN/JpCAJCQgIfqjIKL/WYA3gTuALwNvAScA2+8AVlA4IGgAAADQAgCdASoQAAwAAUAmJagCdGuAFWoFvGXcvASiKr4AAP75eSqhujLQ3HRvlSJMcUx6lCoCFJ6AVFQtiRxyAnY9BucMhkrhr+QsEs8l1Xfpphu1cML1f1T/mHwkFuwiSWJRkPNXwAAAAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRsIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwowiCQpTvN/JpCAJCQgIfqjIKL/WYA3gTuALwNvAScA2+8AVlA4IGgAAADQAgCdASoQAAwAAUAmJagCdGuAFWoFvGXcvASiKr4AAP75eSqhujLQ3HRvlSJMcUx6lCoCFJ6AVFQtiRxyAnY9BucMhkrhr+QsEs8l1Xfpphu1cML1f1T/mHwkFuwiSWJRkPNXwAAAAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 2: сетка и круг.",
+            "be": "Малюнак-заглушка 2: сетка і круг.",
+            "pl": "Ilustracja zastępcza 2: siatka i koło.",
+            "en": "Placeholder picture 2: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 2."
         },
         {
           "id": "p3",
@@ -705,7 +808,14 @@
               "to": 0.78
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFgAAAAQAgCdASoQAAwAAUAmJYwCdAELz5dtCPmYAP7+fBXN7x8z3gYFsfezaowa+PEFzBhD5tpyDOHcFeYMY+ckwYel6pWt9LxK/sV1eS/1xV+9y0Vf/Y9rgAAA"
+          "blurDataURL": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFgAAAAQAgCdASoQAAwAAUAmJYwCdAELz5dtCPmYAP7+fBXN7x8z3gYFsfezaowa+PEFzBhD5tpyDOHcFeYMY+ckwYel6pWt9LxK/sV1eS/1xV+9y0Vf/Y9rgAAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 3: сетка и круг.",
+            "be": "Малюнак-заглушка 3: сетка і круг.",
+            "pl": "Ilustracja zastępcza 3: siatka i koło.",
+            "en": "Placeholder picture 3: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 3."
         },
         {
           "id": "p4",
@@ -742,7 +852,14 @@
               "to": 0.78
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFgAAAAwAgCdASoQAAwAAUAmJYwCdAEPhxuSvRGwAAD+/ntLz7CWOiW9/y6/Hx26nLss2ZE43JwLXHo2Y29L96YyUUgXoKtNBK0Ez5fXGl2V5l1/vctFX/2Pa4AA"
+          "blurDataURL": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFgAAAAwAgCdASoQAAwAAUAmJYwCdAEPhxuSvRGwAAD+/ntLz7CWOiW9/y6/Hx26nLss2ZE43JwLXHo2Y29L96YyUUgXoKtNBK0Ez5fXGl2V5l1/vctFX/2Pa4AA",
+          "alt": {
+            "ru": "Рисунок-заглушка 4: сетка и круг.",
+            "be": "Малюнак-заглушка 4: сетка і круг.",
+            "pl": "Ilustracja zastępcza 4: siatka i koło.",
+            "en": "Placeholder picture 4: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 4."
         },
         {
           "id": "p5",
@@ -789,7 +906,14 @@
               "keep": "right"
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCMAAAABJ3Dc/4iIDgVtpDDPEIIEJOBf10ZBRP8nQJCaZvGPCi5k4gBWUDggXAAAAFACAJ0BKhAADAABQCYljAJ0BioO5X1XnJUAgAD+/nwVze8fL2g4ptvvZtUYNe+KwMSXbwMvNwHnfid3n/jB7Q158H+zYAGJEtVGjuCmZrJpTz+MWG6zrJ3iAAAA"
+          "blurDataURL": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCMAAAABJ3Dc/4iIDgVtpDDPEIIEJOBf10ZBRP8nQJCaZvGPCi5k4gBWUDggXAAAAFACAJ0BKhAADAABQCYljAJ0BioO5X1XnJUAgAD+/nwVze8fL2g4ptvvZtUYNe+KwMSXbwMvNwHnfid3n/jB7Q158H+zYAGJEtVGjuCmZrJpTz+MWG6zrJ3iAAAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 5: сетка и круг.",
+            "be": "Малюнак-заглушка 5: сетка і круг.",
+            "pl": "Ilustracja zastępcza 5: siatka i koło.",
+            "en": "Placeholder picture 5: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 5."
         },
         {
           "id": "p6",
@@ -826,7 +950,14 @@
               "to": 0.78
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRqIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCMAAAABJ3Dc/4iIDgVtpDDPEIIEJOBf10ZBRP8nQJCaZvGPCi5k4gBWUDggWAAAADACAJ0BKhAADAABQCYljAJ0Bio3BGxIzK4AAP7+fBXN7x8vZ7XP+04itMU1bMM8GccZnkARUicdKJ7vYtmtU7f1DEjF+W6LA134fDo9G6CkulzWxN2BgAA="
+          "blurDataURL": "data:image/webp;base64,UklGRqIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCMAAAABJ3Dc/4iIDgVtpDDPEIIEJOBf10ZBRP8nQJCaZvGPCi5k4gBWUDggWAAAADACAJ0BKhAADAABQCYljAJ0Bio3BGxIzK4AAP7+fBXN7x8vZ7XP+04itMU1bMM8GccZnkARUicdKJ7vYtmtU7f1DEjF+W6LA134fDo9G6CkulzWxN2BgAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 6: сетка и круг.",
+            "be": "Малюнак-заглушка 6: сетка і круг.",
+            "pl": "Ilustracja zastępcza 6: siatka i koło.",
+            "en": "Placeholder picture 6: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 6."
         },
         {
           "id": "p7",
@@ -863,7 +994,14 @@
               "to": 0.78
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAwAgCdASoQAAwAAUAmJYwCdAEQzW6gKDn4AAD+/nwkaidVUTWW5nlFETnzH4kTkWt5/yVvnq7vh9Oxf5DnFFg8kMnnCZe0FoyqAlrCfHvSywHUUT8AAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAwAgCdASoQAAwAAUAmJYwCdAEQzW6gKDn4AAD+/nwkaidVUTWW5nlFETnzH4kTkWt5/yVvnq7vh9Oxf5DnFFg8kMnnCZe0FoyqAlrCfHvSywHUUT8AAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 7: сетка и круг.",
+            "be": "Малюнак-заглушка 7: сетка і круг.",
+            "pl": "Ilustracja zastępcza 7: siatka i koło.",
+            "en": "Placeholder picture 7: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 7."
         },
         {
           "id": "p8",
@@ -900,7 +1038,14 @@
               "to": 0.78
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAwAgCdASoQAAwAAUAmJYwCdAYoBuV82MYOmAD+/nwVze8fLzeSJB75IynrGCuuTBvcxGyvobbRV8uEsrFHAuvGBDEjLQPtpfW2ZjO2JUl0ua2JuwMAAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAwAgCdASoQAAwAAUAmJYwCdAYoBuV82MYOmAD+/nwVze8fLzeSJB75IynrGCuuTBvcxGyvobbRV8uEsrFHAuvGBDEjLQPtpfW2ZjO2JUl0ua2JuwMAAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 8: сетка и круг.",
+            "be": "Малюнак-заглушка 8: сетка і круг.",
+            "pl": "Ilustracja zastępcza 8: siatka i koło.",
+            "en": "Placeholder picture 8: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 8."
         },
         {
           "id": "p9",
@@ -937,7 +1082,14 @@
               "to": 0.78
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAQAgCdASoQAAwAAUAmJYwCdAELz4jIA/sAAP7+fBXN7x8z3gYFsfe8zkvoiQ3tFdzTrvQ3Dbqu2tAO6/vkV2+GonkXFP55bwdsmhYTCMJpLbLJ3iAAAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAQAgCdASoQAAwAAUAmJYwCdAELz4jIA/sAAP7+fBXN7x8z3gYFsfe8zkvoiQ3tFdzTrvQ3Dbqu2tAO6/vkV2+GonkXFP55bwdsmhYTCMJpLbLJ3iAAAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 9: сетка и круг.",
+            "be": "Малюнак-заглушка 9: сетка і круг.",
+            "pl": "Ilustracja zastępcza 9: siatka i koło.",
+            "en": "Placeholder picture 9: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 9."
         },
         {
           "id": "p10",
@@ -974,7 +1126,14 @@
               "to": 0.78
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IF4AAAAQAgCdASoQAAwAAUAmJYwCdAEPhqkHACAAAP7+fCHhUbiMI7SFck6phNzy2zUpD+A16rf0xS59U/kGvS+5V2zVF/5R03k1rCfglwHBGW+EAYUalAX4wmktssneIAAA"
+          "blurDataURL": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IF4AAAAQAgCdASoQAAwAAUAmJYwCdAEPhqkHACAAAP7+fCHhUbiMI7SFck6phNzy2zUpD+A16rf0xS59U/kGvS+5V2zVF/5R03k1rCfglwHBGW+EAYUalAX4wmktssneIAAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 10: сетка и круг.",
+            "be": "Малюнак-заглушка 10: сетка і круг.",
+            "pl": "Ilustracja zastępcza 10: siatka i koło.",
+            "en": "Placeholder picture 10: a grid and a ring."
+          },
+          "words": "Текст-заглушка страницы 10."
         }
       ],
       "pastedown": {
@@ -1027,11 +1186,18 @@
             "webp": "/books/placeholder-three/1ea71ed72b83a122-2048.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRooAAABXRUJQVlA4WAoAAAAQAAAADwAADAAAQUxQSBkAAAABF3D7/4iIwiDbSL0je7Tjf4KI/ke4sr8wAFZQOCBKAAAAEAIAnQEqEAANAAFAJiWgAnS6AAMJDAW3AAD++qV/gSD9VV49oBZHWEzqoL/H9FfOMTGcXmRDbLuzC5Gk/+LQ60OtDbt8WGhNuAA="
+        "blurDataURL": "data:image/webp;base64,UklGRooAAABXRUJQVlA4WAoAAAAQAAAADwAADAAAQUxQSBkAAAABF3D7/4iIwiDbSL0je7Tjf4KI/ke4sr8wAFZQOCBKAAAAEAIAnQEqEAANAAFAJiWgAnS6AAMJDAW3AAD++qV/gSD9VV49oBZHWEzqoL/H9FfOMTGcXmRDbLuzC5Gk/+LQ60OtDbt8WGhNuAA=",
+        "alt": {
+          "ru": "Рисунок-заглушка BACK: сетка и круг.",
+          "be": "Малюнак-заглушка BACK: сетка і круг.",
+          "pl": "Ilustracja zastępcza BACK: siatka i koło.",
+          "en": "Placeholder picture BACK: a grid and a ring."
+        },
+        "words": "Текст-заглушка на обороте."
       },
       "previewCount": 5,
       "shelfOrder": 2,
-      "updatedAt": "2026-12-25T18:44:25.580Z",
+      "updatedAt": "2026-12-25T20:00:32.555Z",
       "tone": "#deca87",
       "backTone": "#deca87"
     },
@@ -1090,7 +1256,14 @@
             "webp": "/books/placeholder-two/56a999026e31bc1f-768w.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCIAAAABJ6CQbQTI3/I0/tOIiDjxQWkAAoz1/9NUPaL/E0C0Vg4YVlA4IEwAAADwAQCdASoNABAAAUAmJaACdAE2Kehb3gAA/Yc73ETrvxo3rc+K5oG8E7/AZcGJlx2f+yJT7R/xVzxXcamD6//BvuTnb8fX/4NaQAAA"
+        "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCIAAAABJ6CQbQTI3/I0/tOIiDjxQWkAAoz1/9NUPaL/E0C0Vg4YVlA4IEwAAADwAQCdASoNABAAAUAmJaACdAE2Kehb3gAA/Yc73ETrvxo3rc+K5oG8E7/AZcGJlx2f+yJT7R/xVzxXcamD6//BvuTnb8fX/4NaQAAA",
+        "alt": {
+          "ru": "Рисунок-заглушка 0: сетка и круг.",
+          "be": "Малюнак-заглушка 0: сетка і круг.",
+          "pl": "Ilustracja zastępcza 0: siatka i koło.",
+          "en": "Placeholder picture 0: a grid and a ring."
+        },
+        "words": "Кніга-заглушка"
       },
       "pages": [
         {
@@ -1129,7 +1302,13 @@
               "spareAbove": 0.25
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAAPABAJ0BKg0AEAABQCYlnAAC511Op+LKvAD+/v93fo7wn9XL/Hb//Fj37HeZJ/DfVhw6gpRzb3bH5v85ujSzF6TLhqCEyB+U46AA"
+          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAAPABAJ0BKg0AEAABQCYlnAAC511Op+LKvAD+/v93fo7wn9XL/Hb//Fj37HeZJ/DfVhw6gpRzb3bH5v85ujSzF6TLhqCEyB+U46AA",
+          "alt": {
+            "ru": "Рисунок-заглушка 1: сетка и круг.",
+            "be": "Малюнак-заглушка 1: сетка і круг.",
+            "pl": "Ilustracja zastępcza 1: siatka i koło.",
+            "en": "Placeholder picture 1: a grid and a ring."
+          }
         },
         {
           "id": "p2",
@@ -1167,7 +1346,14 @@
               "keep": "left"
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAANABAJ0BKg0AEAABQCYlnAAC511PmWJAAP7+/3d/UP6gwJurSX0eDboS3z5/9QE4/NHcfZ2Nf19ZoXOi2r8v2e4grQ75ebHKcdAA"
+          "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAANABAJ0BKg0AEAABQCYlnAAC511PmWJAAP7+/3d/UP6gwJurSX0eDboS3z5/9QE4/NHcfZ2Nf19ZoXOi2r8v2e4grQ75ebHKcdAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 2: сетка и круг.",
+            "be": "Малюнак-заглушка 2: сетка і круг.",
+            "pl": "Ilustracja zastępcza 2: siatka i koło.",
+            "en": "Placeholder picture 2: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 2."
         },
         {
           "id": "p3",
@@ -1204,7 +1390,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSAAAANABAJ0BKg0AEAABQCYlnAAC511PGvAQAP7+/3d/Y/+KM1uf3rb22gB6f/FUYBOGnNs399NSLl2EvDgUYWiCW9FmU+1JlOOgAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSAAAANABAJ0BKg0AEAABQCYlnAAC511PGvAQAP7+/3d/Y/+KM1uf3rb22gB6f/FUYBOGnNs399NSLl2EvDgUYWiCW9FmU+1JlOOgAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 3: сетка и круг.",
+            "be": "Малюнак-заглушка 3: сетка і круг.",
+            "pl": "Ilustracja zastępcza 3: siatka i koło.",
+            "en": "Placeholder picture 3: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 3."
         },
         {
           "id": "p4",
@@ -1241,7 +1434,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRogAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggRAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VeaFooAA/v7/d3+dH2doZ3mrRu3av6in+E5lzmpjJwdeDlw3no6VrZ1skPnagAAA"
+          "blurDataURL": "data:image/webp;base64,UklGRogAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggRAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VeaFooAA/v7/d3+dH2doZ3mrRu3av6in+E5lzmpjJwdeDlw3no6VrZ1skPnagAAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 4: сетка и круг.",
+            "be": "Малюнак-заглушка 4: сетка і круг.",
+            "pl": "Ilustracja zastępcza 4: siatka i koło.",
+            "en": "Placeholder picture 4: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 4."
         },
         {
           "id": "p5",
@@ -1278,7 +1478,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUAAAADACAJ0BKg0AEAABQCYlnALsBcB5mVgQEfaIAP7+/3d/dP4buqXov/3r4jW7v24xCt+rDh1BTV3W398M8I33CGX/wwtEEEeAleICwgn14AAA"
+          "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUAAAADACAJ0BKg0AEAABQCYlnALsBcB5mVgQEfaIAP7+/3d/dP4buqXov/3r4jW7v24xCt+rDh1BTV3W398M8I33CGX/wwtEEEeAleICwgn14AAA",
+          "alt": {
+            "ru": "Рисунок-заглушка 5: сетка и круг.",
+            "be": "Малюнак-заглушка 5: сетка і круг.",
+            "pl": "Ilustracja zastępcza 5: siatka i koło.",
+            "en": "Placeholder picture 5: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 5."
         },
         {
           "id": "p6",
@@ -1315,7 +1522,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAAFACAJ0BKg0AEAABQCYlnALsBcABmVgblXJQAAD+/v93f61+LNK9+8P/xIMns/tz3+yQwOFfZlQBfi2ur3ZPmv3bsC9ZMtl92g14gAA="
+          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAAFACAJ0BKg0AEAABQCYlnALsBcABmVgblXJQAAD+/v93f61+LNK9+8P/xIMns/tz3+yQwOFfZlQBfi2ur3ZPmv3bsC9ZMtl92g14gAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 6: сетка и круг.",
+            "be": "Малюнак-заглушка 6: сетка і круг.",
+            "pl": "Ilustracja zastępcza 6: siatka i koło.",
+            "en": "Placeholder picture 6: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 6."
         },
         {
           "id": "p7",
@@ -1352,7 +1566,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSBwAAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D+if0ejaO8AVlA4IEoAAADwAQCdASoNABAAAUAmJZwC7AEO/0shEgAA/v7/d38NvN13G2C/eL3/ofGu7ffetTKH7U36iokdxJ8bM8BE2JjAFDp4FbJ2YiAAAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSBwAAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D+if0ejaO8AVlA4IEoAAADwAQCdASoNABAAAUAmJZwC7AEO/0shEgAA/v7/d38NvN13G2C/eL3/ofGu7ffetTKH7U36iokdxJ8bM8BE2JjAFDp4FbJ2YiAAAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 7: сетка и круг.",
+            "be": "Малюнак-заглушка 7: сетка і круг.",
+            "pl": "Ilustracja zastępcza 7: siatka i koło.",
+            "en": "Placeholder picture 7: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 7."
         },
         {
           "id": "p8",
@@ -1389,7 +1610,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA="
+          "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 8: сетка и круг.",
+            "be": "Малюнак-заглушка 8: сетка і круг.",
+            "pl": "Ilustracja zastępcza 8: siatka i koło.",
+            "en": "Placeholder picture 8: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 8."
         },
         {
           "id": "p9",
@@ -1426,7 +1654,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA="
+          "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA=",
+          "alt": {
+            "ru": "Рисунок-заглушка 9: сетка и круг.",
+            "be": "Малюнак-заглушка 9: сетка і круг.",
+            "pl": "Ilustracja zastępcza 9: siatka i koło.",
+            "en": "Placeholder picture 9: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 9."
         },
         {
           "id": "p10",
@@ -1463,7 +1698,14 @@
               "to": 0.94
             }
           ],
-          "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA=="
+          "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA==",
+          "alt": {
+            "ru": "Рисунок-заглушка 10: сетка и круг.",
+            "be": "Малюнак-заглушка 10: сетка і круг.",
+            "pl": "Ilustracja zastępcza 10: siatka i koło.",
+            "en": "Placeholder picture 10: a grid and a ring."
+          },
+          "words": "Тэкст-заглушка старонкі 10."
         }
       ],
       "pastedown": {
@@ -1516,11 +1758,18 @@
             "webp": "/books/placeholder-two/a82ed1194b642c2e-2048.webp"
           }
         ],
-        "blurDataURL": "data:image/webp;base64,UklGRqwAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBgAAAAcAIAnQEqDQAQAAFAJiWwAnS6AfgAAxOiyrW5ZAD+83nuIqvMVLr1aPFSG7eKe2qGw7YFbe+NNKOJHYwaCGF9c3yAsG1jY71R3/9Nhlq3fHjSPfIlP/iHM3VgW/VpRwAA"
+        "blurDataURL": "data:image/webp;base64,UklGRqwAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCUAAAABJyAWTPwp4+iaRkSEA4ratoF68Se9PAcgov8TEF3viVBpVAoBAFZQOCBgAAAAcAIAnQEqDQAQAAFAJiWwAnS6AfgAAxOiyrW5ZAD+83nuIqvMVLr1aPFSG7eKe2qGw7YFbe+NNKOJHYwaCGF9c3yAsG1jY71R3/9Nhlq3fHjSPfIlP/iHM3VgW/VpRwAA",
+        "alt": {
+          "ru": "Рисунок-заглушка BACK: сетка и круг.",
+          "be": "Малюнак-заглушка BACK: сетка і круг.",
+          "pl": "Ilustracja zastępcza BACK: siatka i koło.",
+          "en": "Placeholder picture BACK: a grid and a ring."
+        },
+        "words": "Тэкст-заглушка на адвароце."
       },
       "previewCount": 5,
       "shelfOrder": 1,
-      "updatedAt": "2026-12-25T18:44:25.580Z",
+      "updatedAt": "2026-12-25T20:00:32.555Z",
       "tone": "#688848",
       "backTone": "#e8a848",
       "spine": {

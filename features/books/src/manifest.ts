@@ -65,8 +65,17 @@ export const pageImageSchema = z.strictObject({
   /** A Page's Crops; without them a phone shows it whole. */
   crops: crops.optional(),
   blurDataURL: z.string().startsWith('data:image/webp;base64,'),
+  /** What the picture shows, per Site language, for a screen reader (#438). */
   alt: l10n.optional(),
+  /** The words printed on it, in the Book language; absent where there are none. */
+  words: z.string().min(1).optional(),
 });
+
+/** A Page's texts in `book.json`, by the id of its picture (`pageImageSchema`): `cover`, `p1`, `p2`, … and `back-cover`. */
+const textsSchema = z.record(
+  z.string().regex(/^(cover|p[1-9]\d*|back-cover)$/),
+  z.strictObject({ alt: pageImageSchema.shape.alt, words: pageImageSchema.shape.words }),
+);
 
 const bookFields = z.strictObject({
   id: z.string().min(1),
@@ -141,6 +150,8 @@ export const bookJsonSchema = bookFields
     crops: z.record(z.string().regex(/^[1-9]\d*$/), crops).optional(),
     /** A Page's left and right side colour chosen by eye, by its number, before the Paper tint; null: the seed takes it from the image. */
     sides: z.record(z.string().regex(/^[1-9]\d*$/), z.tuple([colour.nullable(), colour.nullable()])).optional(),
+    /** The Pages' texts for a screen reader (#438); the seed puts each on its picture. */
+    texts: textsSchema.optional(),
   });
 
 /** `site.json` next to the Book folders, optional: the site-wide settings the seed copies into both documents. */
