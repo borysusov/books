@@ -114,6 +114,16 @@ describe('TurnController gestures', () => {
     expect(events).toEqual([]);
   });
 
+  it('a Page caught as it Turns goes on when the press becomes a vertical drag (#474)', () => {
+    const c = make(() => {});
+    c.next();
+    for (let i = 0; i < 5; i++) c.tick(1 / 60);
+    expect(c.turns[0]!.target).toBe('turned');
+    drag(c, 130, 150, 3, 100);
+    settle(c);
+    expect(c.index).toBe(1);
+  });
+
   it('a pointer cancel during a vertical drag is reported', () => {
     const events: VerticalDrag[] = [];
     const c = make((d) => events.push(d));
@@ -807,6 +817,23 @@ describe('TurnController: a closed Book changes its size and place as its Board 
       }
     },
   );
+
+  it.each([
+    ['opens', 0, 'next', 1],
+    ['closes on its Back cover', 3, 'next', 4],
+    ['opens from its Back cover', 4, 'prev', 3],
+    ['closes on its Cover', 1, 'prev', 0],
+  ] as const)('a Book that %s does so also when a vertical drag catches its Board (#474)', (_, turned, step, to) => {
+    for (const at of [0.1, 0.5, 0.9]) {
+      const { c } = make('desktop', turned);
+      c.onVertical = () => {};
+      c[step]();
+      for (let i = 0; i < 5; i++) c.tick(1 / 60);
+      drag(c, screens.desktop[0] * at, 420, 40, -200);
+      settle(c);
+      expect(c.index, `pressed at ${at}`).toBe(to);
+    }
+  });
 
   it.each([
     ['the Cover', 0, 900, 750],
