@@ -1,6 +1,7 @@
 import { hydrated } from './hydrated';
 import { stepAt } from './stored';
 import { expect, test, type Page } from './test';
+import { counter } from './book';
 
 // The first press on a Book, with nothing cached and its Pages still on their way (#425): the zoom and the Cover Turn are
 // one motion, so no closed Book stands still between them. Checked by order: the zoom starts once the Pages are in.
@@ -56,7 +57,7 @@ test('a press before a Book’s first Pages are in lifts its Cover, and the zoom
 }) => {
   await shelf(page); // they come as the Cover lifts
   await press(page);
-  await expect(page.locator('.book-counter:visible')).toContainText(stepAt(2, one.slug), { timeout: 20_000 });
+  await expect(counter(page)).toContainText(stepAt(2, one.slug), { timeout: 20_000 });
   const { lifted, zoom, end } = await seen(page);
   expect(lifted).toBeLessThan(zoom!);
   // the Cover and the first two Pages, all in before the zoom: the Cover Turn has nothing left to wait for

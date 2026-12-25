@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
+import { counter, visit } from './book';
 import { afterPause, landed, liesStill, pressAt, wheelSwipe } from './cube';
-import { hydrated } from './hydrated';
 import { stepAt, steps } from './stored';
 
 // A Switch never opens or closes a Book: each lies as its reader left it (#426). The Books in Shelf order, left closed on
@@ -12,9 +12,6 @@ const path = (i: number) => `/en/books/${books[i]}`;
 const lies = (i: number) => stepAt(left[i]!(path(i)), path(i));
 
 test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
-
-// `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
-const counter = (page: Page) => page.locator('.book-counter:visible');
 
 /**
  * Every text the counter shows from now until a cube has come and gone and 30 frames after it, so also a Book that opens
@@ -63,9 +60,7 @@ for (const [how, go] of [
     page,
   }) => {
     test.slow(); // six animated Switches in CI's software WebGL
-    await page.goto(path(0));
-    await hydrated(page);
-    await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
+    await visit(page, path(0));
     for (const i of books.keys()) {
       if (i > 0) await page.keyboard.press('ArrowDown');
       await expect(page).toHaveURL(path(i));

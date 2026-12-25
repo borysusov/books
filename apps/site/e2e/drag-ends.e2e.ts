@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
+import { visit } from './book';
 import { landed, pressAt, readCube } from './cube';
-import { hydrated } from './hydrated';
 
 // The release of a mouse may never come (a system menu, another window). The cube must not wait for it for good: any sign
 // that the button is up, or that the Visitor went on, ends the drag (#426).
@@ -34,9 +34,7 @@ for (const [how, end] of [
         { capture: true },
       );
     });
-    await page.goto(books[0]!);
-    await hydrated(page);
-    await expect(page.locator('.book-counter:visible')).toContainText('1 /', { timeout: 15_000 });
+    await visit(page, books[0]!);
 
     const move = await pressAt(page, 0.5, 0.8);
     await move(0.5, 0.35);

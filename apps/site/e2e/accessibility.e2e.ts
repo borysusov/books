@@ -3,6 +3,7 @@ import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import { endonyms } from '../src/i18n/routing';
+import { visit } from './book';
 import { hydrated } from './hydrated';
 
 // the placeholder Books in Shelf order, each Title in its Book language
@@ -19,11 +20,7 @@ const openHome = async (page: Page) => {
   await page.goto('/en');
   await hydrated(page);
 };
-const openBook = async (page: Page) => {
-  await page.goto('/en/books/placeholder-one');
-  await hydrated(page);
-  await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
-};
+const openBook = (page: Page) => visit(page, '/en/books/placeholder-one');
 const openEndCard = async (page: Page) => {
   await openBook(page);
   await expect(async () => {

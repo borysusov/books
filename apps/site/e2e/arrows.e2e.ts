@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
+import { counter, visit } from './book';
 import { openCover } from './closed-book';
-import { hydrated } from './hydrated';
 import { signInAsOwner } from './owner';
 import { stepAt } from './stored';
 
@@ -14,18 +14,13 @@ test.use({ reducedMotion: 'reduce', hasTouch: true });
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 390, height: 844 };
 
-// `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
-const counter = (page: Page) => page.locator('.book-counter:visible');
 const back = (page: Page) => page.getByRole('link', { name: en.Book.back, exact: true });
 const prev = (page: Page) => page.getByRole('button', { name: en.Book.prev, exact: true });
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next, exact: true });
 
 const open = async (page: Page, path: string, viewport = desktop) => {
   await page.setViewportSize(viewport);
-  await page.goto(path);
-  await hydrated(page);
-  // the viewer reports once its pages are in; the first Book of a run takes CI's software WebGL more than 5 s (#190, #193)
-  await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
+  await visit(page, path);
 };
 
 for (const { screen, path, viewport, arrows } of [

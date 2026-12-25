@@ -2,8 +2,8 @@ import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOARD } from '@books/page-curl/frame';
 import { E2E_GPU } from '../playwright.config';
+import { counter, visit } from './book';
 import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } from './closed-book';
-import { hydrated } from './hydrated';
 import { frames, pixels, plainPictures, type Outline } from './pixels';
 import { endStep, stepAt, steps, stored } from './stored';
 
@@ -35,16 +35,12 @@ const setups = [
 type View = 'spread' | 'page';
 type Size = { width: number; height: number };
 
-// `:visible`: Next keeps the previous Screen mounted but hidden (React Activity) after a client navigation
-const counter = (page: Page) => page.locator('.book-counter:visible');
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next, exact: true });
 const prev = (page: Page) => page.getByRole('button', { name: en.Book.prev, exact: true });
 
 const open = async (page: Page, path: string, viewport: Size) => {
   await page.setViewportSize(viewport);
-  await page.goto(path);
-  await hydrated(page);
-  await expect(counter(page)).toContainText('1 /', { timeout: 15_000 });
+  await visit(page, path);
 };
 /** What the Book shows now, a Page or a Spread, from its counter. */
 const viewOf = async (page: Page, path: string): Promise<View> =>
@@ -61,10 +57,10 @@ const turnToEnd = async (page: Page, path: string, view: View) => {
   await openCover(page);
   for (let n = 3; n <= endStep(path, view); n++) await next(page).click();
   await expect(counter(page)).toContainText(stepAt(endStep(path, view), path, view), { timeout: 30_000 });
-  await landed(page);
+  await atRest(page);
 };
 /** No Sheet is in flight: the still image is under the canvas again. */
-const landed = async (page: Page) => {
+const atRest = async (page: Page) => {
   await expect(page.locator('.book-still, .book-closed').first()).toBeVisible({ timeout: 20_000 });
   await frames(page);
 };
@@ -227,7 +223,7 @@ for (const [size, viewport, turned, view] of [
       await plainPictures(page);
       await open(page, path, viewport);
       const places = async (where: string, expected: () => Promise<Outline>) => {
-        await landed(page);
+        await atRest(page);
         for (const to of [viewport, turned, viewport]) {
           await page.setViewportSize(to);
           await expect
@@ -271,7 +267,7 @@ for (const [size, viewport, view] of [
     /** Drags `dir` (-1: to the left) from the outer side of the closed Book, holds it still, lets go. */
     const pull = async (side: 'cover' | 'backCover', dir: 1 | -1) => {
       const { large } = await closedPlaces(page, one, side, view);
-      await landed(page);
+      await atRest(page);
       expect(await drawn(page)).toEqual(visible(page, large));
       const { x, width, y, height } = visible(page, large);
       const [from, middle] = [dir < 0 ? x + width * 0.9 : x + width * 0.1, y + height / 2];
@@ -282,7 +278,7 @@ for (const [size, viewport, view] of [
       expect(await drawn(page), 'it moves with the finger').not.toEqual(visible(page, large));
       await page.mouse.move(from + dir * travel, middle);
       await page.mouse.up();
-      await landed(page);
+      await atRest(page);
       await expect.poll(() => drawn(page)).toEqual(visible(page, large));
     };
     await pull('cover', -1);
@@ -341,7 +337,7 @@ for (const [size, viewport, view] of [
     expect(Math.abs(after!.size - before!.size), 'its size').toBeLessThan(0.01);
     expect(Math.abs(after!.angle - before!.angle), 'its Board').toBeLessThan(0.05);
     await page.mouse.up();
-    await landed(page);
+    await atRest(page);
     await expect(counter(page)).toContainText(stepAt(endStep(one, view), one, view));
   });
 
@@ -388,7 +384,7 @@ for (const from of ['no-preference', 'reduce'] as const)
     await open(page, one, desktop);
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toContainText(stepAt(2, one));
-    await landed(page);
+    await atRest(page);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await frames(page);
     await page.evaluate(() => {
@@ -403,7 +399,7 @@ for (const from of ['no-preference', 'reduce'] as const)
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toContainText(stepAt(3, one));
     await page.waitForTimeout(500);
-    await landed(page);
+    await atRest(page);
     const inFlight = await page.evaluate(() => (window as unknown as { inFlight: number }).inFlight);
     // an instant Turn has 2; an animated one 3 on CI, which draws in software
     expect(inFlight, 'frames with a Sheet in flight').toBeGreaterThan(E2E_GPU ? 8 : 2);

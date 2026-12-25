@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './test';
+import { counter } from './book';
 import en from '../messages/en.json' with { type: 'json' };
 import { stepAt } from './stored';
 
@@ -54,7 +55,7 @@ test('a press on ⓘ and then on a Cover, before the page’s script runs, opens
   await page.getByRole('link', { name: one.title }).click({ noWaitAfter: true });
   release();
   await expect(page).toHaveURL(`/en/books/${one.slug}`);
-  await expect(page.locator('.book-counter:visible')).toContainText(stepAt(2, one.slug));
+  await expect(counter(page)).toContainText(stepAt(2, one.slug));
   // the same document: the Book opened with no reload, and no Book info on the way
   expect(await page.evaluate(() => (window as unknown as { infoSeen?: boolean }).infoSeen)).toBe(false);
 });

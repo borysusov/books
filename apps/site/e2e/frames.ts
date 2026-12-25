@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { counter, visit } from './book';
 import { hydrated } from './hydrated';
 import { endStep, stepAt } from './stored';
 // @ts-expect-error: a plain .mjs script, shared with `pnpm frames:check`
@@ -15,13 +16,6 @@ const QUIET_MS = 1000; // no new frame for this long: the motion is over
 const LATENCY = Number(process.env.FRAMES_LATENCY ?? 0);
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
-
-const counter = (page: Page) => page.locator('.book-counter:visible');
-const visit = async (page: Page, path: string) => {
-  await page.goto(path);
-  await hydrated(page);
-  await expect(counter(page)).toContainText('1 /'); // the viewer reports once its pages are in
-};
 
 /**
  * Plays `act` while Chrome streams every painted frame, then saves a strip to `screenshots/frames/<name>.png`. With
