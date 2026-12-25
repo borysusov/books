@@ -179,9 +179,10 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     const view = window.visualViewport;
+    const el = main.current!;
     const mark = () => {
-      const { style } = main.current!;
-      main.current!.toggleAttribute('data-zoomed', zoomed());
+      const { style } = el;
+      el.toggleAttribute('data-zoomed', zoomed());
       // the back button stays where it is on the glass, and as large (globals.css `.phone-back`)
       style.setProperty('--view-x', `${zoomed() ? view!.offsetLeft : 0}px`);
       style.setProperty('--view-y', `${zoomed() ? view!.offsetTop : 0}px`);
@@ -193,6 +194,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
     return () => {
       stop();
       view?.removeEventListener('scroll', mark);
+      el.removeAttribute('data-zoomed'); // Next keeps the Screen: the home screen keeps its pull to reload
     };
   }, []);
 

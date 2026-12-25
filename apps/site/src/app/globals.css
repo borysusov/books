@@ -1465,6 +1465,11 @@
   }
 }
 
+/* one finger moves the zoomed view, but at its top Safari would pull the page down and reload it */
+:root:has(.phone-screen[data-zoomed]) {
+  overscroll-behavior: none;
+}
+
 .phone-screen {
   position: fixed;
   inset: 0;
@@ -1657,9 +1662,18 @@
     padding: 24px 20px 12px;
     border-radius: 16px;
     overflow-wrap: anywhere; /* a long word, or the address, at the browser's largest text */
-    /* larger text may not fit: it scrolls */
+    /*
+     * Larger text may not fit: it scrolls, and only then may a finger pan it. A box that can scroll does not take the
+     * screen's own `touch-action`: without one here Safari pulls the whole page down by text that fits, and reloads it.
+     * `:where`: zoomed in, the rule of `.phone-screen` wins.
+     */
     overflow-y: auto;
-    touch-action: pan-y pinch-zoom;
+    overscroll-behavior: contain;
+    touch-action: pinch-zoom;
+
+    &:where([data-overflows]) {
+      touch-action: pan-y pinch-zoom;
+    }
 
     /* text so large that a line holds few words */
     @container (max-width: 17rem) {
