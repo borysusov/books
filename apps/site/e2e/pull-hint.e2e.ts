@@ -11,7 +11,7 @@ import { endStep, stepAt, stored } from './stored';
 import { expect, test, type Page } from './test';
 
 // The hint that a Page can be pulled (docs/plan.md "Pull hint", #475): a corner that lifts by itself with a few words when
-// a Book opens (#477), and the corner under a mouse (#478). Every other spec's Visitor has pulled a Page before (test.ts).
+// a Book opens (#477), and the corner under a mouse (#478). In every other spec no corner lifts by itself, and there are no words (test.ts).
 const one = 'placeholder-one';
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 390, height: 844 };
@@ -43,10 +43,11 @@ const record = (page: Page) =>
   });
 const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: Seen[] }).seen);
 const words = (page: Page) => page.locator('.pull-hint');
-/** Where the hint of the Screen on show stands (PullHint.tsx): `due`, `soon`, `words`, `leaving` or `over`. */
+/** Where the hint of the Screen on show stands (PullHint.tsx): `due`, `soon`, `words`, `leaving`, `again` or `over`. */
 const hint = (page: Page) => page.locator('[data-hint]').filter({ visible: true });
 const lifted = (page: Page) => page.locator('[data-lifted]');
 const slow = { timeout: 20_000 }; // CI draws in software
+const count = async (page: Page, what: Seen) => (await seen(page)).filter((s) => s === what).length;
 
 /** The words, once they are in, never fade: a slow machine has the time to measure them. */
 const wordsStay = (page: Page) =>
@@ -78,18 +79,46 @@ const openPhone = async (page: Page, locale = 'en', slug = one) => {
 /** The open Spread's box on the screen: its Pages, without the Board. */
 const spreadBox = async (page: Page) => (await page.locator('.book-still .cube-page').first().boundingBox())!;
 
-test('after a Book opens from the Shelf a corner lifts once with the words, both go by themselves, and nothing is Turned', async ({
+test('after a Book opens from the Shelf a corner lifts with the words, both go by themselves, and nothing is Turned', async ({
   page,
 }) => {
   await record(page);
   await openFromShelf(page);
   await expect(words(page)).toHaveText(en.Book.pullHint, slow);
   await expect.poll(() => seen(page), slow).toContain('gone');
-  await expect(lifted(page)).toHaveCount(0);
-  expect((await seen(page)).toSorted()).toEqual(
+  expect((await seen(page)).slice(0, 5).toSorted()).toEqual(
     (['lifts', 'words', 'lies flat', 'fading', 'gone'] as const).toSorted(),
   );
   await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`));
+});
+
+test('while the Visitor does nothing the corner lifts again, three times in all, with the words only at the first', async ({
+  page,
+}) => {
+  test.slow(); // the hint waits for real
+  await record(page);
+  await openByAddress(page);
+  await expect(hint(page)).toHaveAttribute('data-hint', 'over', { timeout: 60_000 });
+  await expect(lifted(page)).toHaveCount(0, slow);
+  expect(await count(page, 'lifts')).toBe(3);
+  expect(await count(page, 'words')).toBe(1);
+  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`));
+});
+
+test('for who has pulled a Page before the corner lifts without the words, and a Turn ends it', async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('pulled', '1');
+    } catch {} // about:blank has none
+  });
+  await record(page);
+  await openByAddress(page);
+  await expect(hint(page)).toHaveAttribute('data-hint', 'again', slow);
+  await expect.poll(() => seen(page), slow).toContain('lifts');
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(3, one)}`), slow);
+  await expect(hint(page)).toHaveAttribute('data-hint', 'over', slow);
+  expect(await count(page, 'words')).toBe(0);
 });
 
 for (const [how, act, step] of [
@@ -97,13 +126,14 @@ for (const [how, act, step] of [
   ['an arrow key', (page: Page) => page.keyboard.press('ArrowRight'), 3],
   ['the other arrow key', (page: Page) => page.keyboard.press('ArrowLeft'), 1],
 ] as const)
-  test(`${how} during the lift Turns at once, and the words go`, async ({ page }) => {
+  test(`${how} during the lift Turns at once, the words go, and no lift comes again`, async ({ page }) => {
     await record(page);
     await openByAddress(page);
     await expect.poll(() => seen(page), slow).toContain('lifts');
     await act(page);
     await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(step, one)}`), slow);
-    await expect(words(page)).toHaveCount(0, slow);
+    await expect(hint(page)).toHaveAttribute('data-hint', 'over', slow);
+    await expect(words(page)).toHaveCount(0);
     expect((await seen(page)).filter((s) => s === 'words' || s === 'lifts')).toHaveLength(2);
   });
 
@@ -173,7 +203,7 @@ test('with nothing pulled, a Book opened again from the Shelf shows the hint aga
   await expect(words(page)).toHaveText(en.Book.pullHint);
 });
 
-test('after a pull, also one that falls back, no Book shows the hint again, also after a reload', async ({ page }) => {
+test('after a pull, also one that falls back, no Book shows the words again, also after a reload', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openByAddress(page);
   await expect(words(page)).toBeVisible(slow);
@@ -190,7 +220,7 @@ test('after a pull, also one that falls back, no Book shows the hint again, also
   expect(await seen(page)).toEqual([]);
 });
 
-test('with storage refused the Book works, and a pull stops the hint for the tab', async ({ page }) => {
+test('with storage refused the Book works, and a pull stops the words for the tab', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() =>
     Object.defineProperty(window, 'localStorage', {
@@ -304,10 +334,9 @@ test.describe('on a phone', () => {
     for (const x of [320, 300, 320, 335]) await send('touchMove', x);
     await send('touchEnd');
     await expect.poll(() => page.evaluate(() => localStorage.length)).toBe(1);
-    await record(page);
-    await openPhone(page);
-    await expect(hint(page)).toHaveAttribute('data-hint', 'over', slow);
-    expect(await seen(page)).toEqual([]);
+    await openPhone(page); // `record` runs in every document
+    await expect.poll(() => seen(page), slow).toContain('lifts');
+    expect(await count(page, 'words')).toBe(0);
   });
 
   test('a tap on the words Turns the Page under them', async ({ page }) => {

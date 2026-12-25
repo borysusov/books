@@ -26,7 +26,8 @@ export const test = base.extend<{ pullHint: boolean; pageErrors: void }, { realS
     },
     { scope: 'worker', auto: true },
   ],
-  // the Visitor of every test has pulled a Page before, so no hint shows that one can be (pull-hint.e2e.ts tests it)
+  // the Visitor of every test has pulled a Page before, and the corner that would lift by itself at every opening never
+  // does, so no hint shows that a Page can be pulled (pull-hint.e2e.ts tests it)
   pullHint: [false, { option: true }],
   pageErrors: [
     async ({ context, browser, pullHint }, use) => {
@@ -35,6 +36,10 @@ export const test = base.extend<{ pullHint: boolean; pageErrors: void }, { realS
         ctx.on('weberror', (e) => errors.push(e.error().stack ?? String(e.error())));
         if (pullHint) return;
         await ctx.addInitScript(() => {
+          const later = window.setTimeout;
+          const STILL_MS = 1100; // PullHint.tsx
+          window.setTimeout = ((f: () => void, ms?: number, ...args: unknown[]) =>
+            ms === STILL_MS ? 0 : later(f, ms, ...args)) as typeof setTimeout;
           try {
             localStorage.setItem('pulled', '1');
           } catch {} // about:blank has none

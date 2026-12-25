@@ -299,6 +299,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         </Link>
         <PullHint
           lying={lying && !open.end}
+          turning={turning}
           here={afterTransition}
           reduce={reduce}
           curl={curl}

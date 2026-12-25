@@ -800,7 +800,7 @@ export class Viewer {
   }
 
   /**
-   * The right Page's lower corner lifts by itself, once, and lies down again: a hint that it can be pulled (#477). It is no
+   * The right Page's lower corner lifts by itself and lies down again: a hint that it can be pulled (#477). It is no
    * Turn: nothing is reported, and whatever the Visitor does takes the Page over. False when it cannot now, as a Sheet
    * moves or what lies under it is not in; true also when a corner is up already, under the mouse.
    */
