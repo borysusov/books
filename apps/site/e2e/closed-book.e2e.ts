@@ -321,7 +321,9 @@ for (const [size, viewport, view] of [
       let caught = 0;
       await atRest(page);
       const rest = await middle(page);
-      for (const at of [0.3, 0.6, 0.8]) {
+      // each press takes several screenshots, seconds each in CI's software WebGL: one press there, the unit test has all
+      const presses = E2E_GPU ? [0.3, 0.6, 0.8] : [0.6];
+      for (const at of presses) {
         await atRest(page);
         await page.mouse.move(start, y);
         await page.mouse.down();
@@ -351,7 +353,7 @@ for (const [size, viewport, view] of [
         await expect(counter(page)).toContainText(stepAt(closed, one, view));
         await expect.poll(() => drawn(page)).toEqual(large);
       }
-      if (E2E_GPU) expect(caught, 'the Book was on its way each time').toBe(3);
+      if (E2E_GPU) expect(caught, 'the Book was on its way each time').toBe(presses.length);
     });
 
   test(`a second press while the Book closes does not make it jump, on ${size}`, async ({ page }) => {
