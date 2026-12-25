@@ -100,7 +100,7 @@ export function raster(url: string, w: number, h: number, r: Rect): Promise<Imag
   });
 }
 
-/** In `chosen`, a Page whose picture failed to load: smaller than any copy, so `upgrade` asks for the picture again. */
+/** In `chosen`, a Page whose picture failed to load: until `upgrade` is told to ask for it again. */
 const FAILED: ImageVariant = { w: -1, h: -1, url: '' };
 /** The long side of a blur's texture, px: it has no more to show, and it is made on the main thread. */
 const BLUR_PX = 256;
@@ -122,6 +122,8 @@ export class PageTextures {
   /** Each Page's blur, and its texture: it stands in while the Page's picture is not in (#450). */
   private blurs: (HTMLImageElement | null)[] = [];
   private blurred = new Map<number, { key: string; tex: Texture }>();
+  /** The Pages whose picture failed and has not come in since, also while it is asked for again. */
+  private lost = new Set<number>();
   private renderer: WebGLRenderer;
   private sources: ImageVariant[][] = [];
   /** The copy each Page shows, or is loading. */
@@ -142,7 +144,7 @@ export class PageTextures {
    * the Pages `first` picks are in (those the viewer opens at and its next Turn shows, #241); the others load
    * behind them, at low priority, and `onLate` runs as each one comes in. `count` covers them all from then on:
    * a Page not in yet shows its blur (`blurs`, one a Page), and without one the viewer draws it blank. So does one whose
-   * picture failed, until an `upgrade` gets it (`missing`). `last`: only once all others are in.
+   * picture failed, until an `upgrade` gets it (`failed`). `last`: only once all others are in.
    */
   async load(
     pages: PageSource[],
@@ -159,6 +161,7 @@ export class PageTextures {
     this.chosen = this.sources.map((v, i) => this.pick(v, longCss(i)));
     this.imgs = this.chosen.map(() => null);
     this.blurs = this.chosen.map(() => null);
+    this.lost.clear();
     let late = false;
     const blur = async (i: number) => {
       if (this.blurs[i] || !blurs[i]) return;
@@ -172,7 +175,7 @@ export class PageTextures {
       // a later load, or an upgrade to a larger copy, took over
       if (this.sources !== sources || this.chosen[i] !== v) return;
       this.imgs[i] = img;
-      if (!img) this.chosen[i] = FAILED;
+      if (!img) this.fail(i);
       if (late) onLate?.(i);
     };
     const all = [...sources.keys()];
@@ -191,7 +194,7 @@ export class PageTextures {
 
   /**
    * Swap in a larger copy where the Page grew past the one shown, keeping the shown one until it is in;
-   * never a smaller one; also the picture of a Page that failed to load; only the Pages `which` picks. A texture the Page already has is made anew in the Worker, of the size `size(i)`, and takes its
+   * never a smaller one; only the Pages `which` picks; those whose picture failed only with `retry`. A texture the Page already has is made anew in the Worker, of the size `size(i)`, and takes its
    * place once `still` resolves: drawn on the main thread, or in the middle of a Turn, it would cost frames (#426).
    * `still` resolves false when the viewer closed. Resolves true when a Page changed.
    */
@@ -200,10 +203,11 @@ export class PageTextures {
     size: (i: number) => TextureSize,
     still: () => Promise<boolean>,
     which: (i: number) => boolean = () => true,
+    retry = false,
   ): Promise<boolean> {
     if (this.loading) return false; // the viewer lays out, and so upgrades, again once `load` is done
     const ups = this.sources.flatMap((v, i) => {
-      if (!which(i)) return [];
+      if (!which(i) || (this.chosen[i] === FAILED && !retry)) return [];
       const c = this.pick(v, longCss(i));
       return long(c) > long(this.chosen[i]!) ? [{ i, c, was: this.chosen[i]! }] : [];
     });
@@ -213,7 +217,9 @@ export class PageTextures {
         const img = await loadImage(c.url).catch(() => null);
         if (this.chosen[i] !== c) return false; // a later load or upgrade took over
         if (!img) {
-          this.chosen[i] = was; // the next call tries again
+          // the next call tries again; with none shown (this one took over from its first copy), it has failed too
+          if (this.imgs[i]) this.chosen[i] = was;
+          else this.fail(i);
           return false;
         }
         let drawn: { key: string; bm: ImageBitmap } | undefined;
@@ -228,6 +234,7 @@ export class PageTextures {
           return false;
         }
         this.imgs[i] = img;
+        this.lost.delete(i);
         const hit = this.cache.get(i);
         if (drawn && (!hit || drawn.key === hit.key)) this.put(i, drawn.key, drawn.bm);
         else {
@@ -278,14 +285,19 @@ export class PageTextures {
     this.put(i, key, bm);
   }
 
-  /** A Page's picture failed to load: an `upgrade` asks for it again. */
-  get missing(): boolean {
-    return this.chosen.includes(FAILED);
+  private fail(i: number): void {
+    this.chosen[i] = FAILED;
+    this.lost.add(i);
+  }
+
+  /** The Pages whose picture failed to load: an `upgrade` with `retry` asks for it again. */
+  get failed(): number[] {
+    return [...this.chosen.keys()].filter((i) => this.chosen[i] === FAILED);
   }
 
   /** Page i's texture is made, or its picture failed: nothing to wait for. */
   has(i: number): boolean {
-    return this.cache.has(i) || this.chosen[i] === FAILED;
+    return this.cache.has(i) || this.lost.has(i);
   }
 
   /** Page i's texture is `bm` from now on, drawn in the Worker. */

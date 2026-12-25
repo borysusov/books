@@ -453,7 +453,9 @@ export class Viewer {
   /** How many times finer than at normal size the Book is drawn: more once a pinch zoom comes to rest (#440). */
   private detail = 1;
   private zoomTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The wait before a failed picture is asked for again, and how many there were. */
+  /** The host moves something over the Book (`setPaused`). */
+  private paused = false;
+  /** The wait before failed pictures are asked for again, and how often they were. */
   private againTimer: ReturnType<typeof setTimeout> | undefined;
   private agains = 0;
 
@@ -528,9 +530,7 @@ export class Viewer {
     window.addEventListener('resize', relayout);
     this.off.push(() => window.removeEventListener('resize', relayout));
     const online = () => {
-      this.agains = 0;
-      this.stopAgain();
-      this.again(0);
+      this.askAnew(0);
     };
     window.addEventListener('online', online);
     this.off.push(() => {
@@ -570,7 +570,6 @@ export class Viewer {
     this.opening = true;
     this.loading = true;
     this.openIndex = index;
-    this.agains = 0;
     this.stopAgain();
     try {
       // a later Page drawn as it comes in, not while the first textures are made one a frame
@@ -816,11 +815,16 @@ export class Viewer {
     return this.ctrl.animating || this.growing;
   }
 
+  /** The host moves something over the Book, or hides it for a motion: no picture is asked for again or swapped meanwhile. */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+  }
+
   /** Waits for a frame in which nothing moves, one after another for each call; false when the viewer closed. */
   private stillFrame(): Promise<boolean> {
     const next = this.lastStill.then(async () => {
       do await new Promise(requestAnimationFrame);
-      while (this.moving && !this.disposed);
+      while ((this.moving || this.paused) && !this.disposed);
       return !this.disposed;
     });
     this.lastStill = next;
@@ -1065,10 +1069,10 @@ export class Viewer {
     this.upgrade();
   }
 
-  /** Larger copies where the Book needs them; zoomed in, only of the Pages in sight. */
-  private upgrade(): void {
+  /** Larger copies where the Book needs them; zoomed in, only of the Pages in sight. `retry`: this Page's failed picture. */
+  private upgrade(retry?: number): void {
     const at = this.imageAt(this.ctrl.index);
-    const which = this.detail === 1 ? undefined : this.inSight(at);
+    const which = retry !== undefined ? (i: number) => i === retry : this.detail === 1 ? undefined : this.inSight(at);
     const long = this.longs();
     void this.textures
       .upgrade(
@@ -1076,6 +1080,7 @@ export class Viewer {
         (i) => this.textureSize(i),
         () => this.stillFrame(),
         which,
+        retry !== undefined,
       )
       .then((changed) => {
         this.again();
@@ -1086,20 +1091,31 @@ export class Viewer {
       });
   }
 
-  /** While a Page's picture is missing, asks for it again in a while, with nothing moving. */
+  /** While Pages miss their picture, asks for it again in a while, with nothing moving; each comes in by itself. */
   private again(wait = AGAIN[this.agains]): void {
-    if (this.disposed || this.againTimer || wait === undefined || !this.textures.missing) return;
-    this.agains++;
+    if (this.disposed || this.againTimer || wait === undefined || !this.textures.failed.length) return;
     this.againTimer = setTimeout(async () => {
       if (!(await this.stillFrame())) return;
       this.againTimer = undefined;
-      this.upgrade();
+      // zoomed in, pictures are large: only those in sight, and with none there this was no try
+      const seen = this.detail === 1 ? () => true : this.inSight(this.imageAt(this.ctrl.index));
+      const pages = this.textures.failed.filter(seen);
+      if (!pages.length) return this.again();
+      this.agains++;
+      for (const i of pages) this.upgrade(i);
     }, wait * 1000);
+  }
+
+  /** The waits start over: the browser is online again, or the Visitor turned to another Page. */
+  private askAnew(wait?: number): void {
+    this.stopAgain();
+    this.again(wait);
   }
 
   private stopAgain(): void {
     clearTimeout(this.againTimer);
     this.againTimer = undefined;
+    this.agains = 0;
   }
 
   private rebuildGeometry(): void {
@@ -1351,6 +1367,7 @@ export class Viewer {
     this.opts.onPageChange?.(i);
     // the Pages the next Turn either way shows: a Turn that met them here would draw and upload them in its frames
     if (!this.opening) this.nearby();
+    this.askAnew();
     if (this.detail > 1) this.upgrade();
   }
 

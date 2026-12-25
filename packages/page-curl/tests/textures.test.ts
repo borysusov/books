@@ -228,6 +228,8 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
       () => 400,
       () => [300, 400, false, 1],
       still,
+      undefined,
+      true,
     );
 
   it('shows its blur, over the whole Page, and says one is missing', async () => {
@@ -235,7 +237,7 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
     up.add('p0.webp').add('p2.webp');
     await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
     expect(t.count).toBe(3);
-    expect(t.missing).toBe(true);
+    expect(t.failed).toEqual([1]);
     expect(t.get(1, 300, 400)).not.toBeNull();
     expect(drawn).toEqual([['data:b1', 0, 0, 300, 400]]); // as the Page lies, not as the square blur would
     expect(t.has(1)).toBe(true); // nothing waits for it
@@ -248,12 +250,12 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
     await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
     const blur = t.get(1, 300, 400);
     expect(await again(t)).toBe(false);
-    expect(t.missing).toBe(true);
+    expect(t.failed).toEqual([1]);
     expect(t.get(1, 300, 400)).toBe(blur);
 
     up.add('p1.webp');
     expect(await again(t)).toBe(true);
-    expect(t.missing).toBe(false);
+    expect(t.failed).toEqual([]);
     expect(t.get(1, 300, 400)).not.toBe(blur);
     expect(drawn.at(-1)).toEqual(['p1.webp', 0, 0, 300, 400]);
     expect(asked.filter((u) => u === 'p1.webp')).toHaveLength(3);
@@ -265,7 +267,7 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
     const t = make();
     up.add('a.svg');
     await t.load(['a.svg', 'b.svg'], () => 400);
-    expect(t.missing).toBe(true);
+    expect(t.failed).toEqual([1]);
     expect(t.get(1, 300, 400)).toBeNull();
     up.add('b.svg');
     expect(await again(t)).toBe(true);
@@ -294,12 +296,76 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
       blurs,
     );
     await vi.waitFor(() => expect(t.get(2, 300, 400)).not.toBeNull());
-    expect(t.missing).toBe(false); // it has not failed
+    expect(t.failed).toEqual([]); // it has not failed
     expect(drawn).toEqual([['data:b2', 0, 0, 300, 400]]);
     arrive();
     await vi.waitFor(() => {
       t.get(2, 300, 400);
       expect(drawn.at(-1)).toEqual(['p2.webp', 0, 0, 300, 400]);
     });
+  });
+
+  it('is not asked for by a layout, and a Turn to it does not wait while it is asked for again', async () => {
+    const t = make();
+    up.add('p0.webp').add('p2.webp');
+    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    const before = asked.length;
+    await t.upgrade(
+      () => 400,
+      () => [300, 400, false, 1],
+      still,
+    );
+    expect(asked).toHaveLength(before);
+    const trying = again(t);
+    expect(t.failed).toEqual([]);
+    expect(t.has(1)).toBe(true);
+    await trying;
+    expect(t.failed).toEqual([1]);
+  });
+
+  it('a larger copy that took over from the first one while that loaded, and failed, counts as failed too', async () => {
+    const t = make();
+    const two = [
+      { w: 300, h: 400, url: 'a-400.webp' },
+      { w: 600, h: 800, url: 'a-800.webp' },
+    ];
+    up.add('p0.webp').add('a-400.webp');
+    const Img = Image;
+    let arrive!: () => void;
+    vi.stubGlobal(
+      'Image',
+      class extends (Img as unknown as new () => { src: string; decode(): Promise<void> }) {
+        override decode() {
+          return this.src === 'a-400.webp' ? new Promise<void>((r) => (arrive = r)) : super.decode();
+        }
+      },
+    );
+    await t.load(
+      [pages[0]!, two],
+      () => 400,
+      (i) => i < 1,
+      undefined,
+      undefined,
+      blurs,
+    );
+    await t.upgrade(
+      () => 800,
+      () => [600, 800, false, 1],
+      still,
+    ); // the screen turned meanwhile
+    arrive();
+    await Promise.resolve();
+    expect(t.failed).toEqual([1]);
+    up.add('a-800.webp');
+    expect(
+      await t.upgrade(
+        () => 800,
+        () => [600, 800, false, 1],
+        still,
+        undefined,
+        true,
+      ),
+    ).toBe(true);
+    expect(t.failed).toEqual([]);
   });
 });

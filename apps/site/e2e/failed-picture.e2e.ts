@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
 import { pixels } from './pixels';
-import { stepAt, stored } from './stored';
+import { stepAt, steps, stored } from './stored';
 
 // A picture that fails to load (#450): its blur stands in, and it is asked for again until it comes.
 const one = '/en/books/placeholder-one';
@@ -74,4 +74,24 @@ test('on a phone, a Page whose picture fails never shows the End card in its pla
 
   comes();
   await comesIn(page, blurred);
+});
+
+test('a Back cover whose picture fails is its blur until it comes, and the Book closes on it at once (#450)', async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const comes = await failing(page, book.backCover!.hash);
+  await page.goto(one);
+  await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
+  for (let n = 2; n <= steps(one); n++) {
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.book-counter')).toContainText(stepAt(n, one), { timeout: 15_000 });
+    await page.waitForTimeout(1500); // the Turn has landed
+  }
+  const blurred = await drawn(page);
+  comes();
+  await comesIn(page, blurred);
+  const [soft, sharp] = [mean(blurred), mean(await drawn(page))];
+  for (const ch of [0, 1, 2]) expect(Math.abs(soft[ch]! - sharp[ch]!), `${soft} ~ ${sharp}`).toBeLessThan(0.1);
 });
