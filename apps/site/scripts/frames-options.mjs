@@ -7,6 +7,8 @@ export const SIZES = {
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
 };
+/** Where the Switch is measured: a phone, `SIZES.phone` with its touch screen, has none (#471). */
+export const SWITCH_SIZES = ['desktop'];
 export const TAPS = [500, 3000]; // ms from the Shelf's first byte to the tap: a quick one, and one after a look
 
 /** The one of `all` that `--name` asks for, or all of them. */
