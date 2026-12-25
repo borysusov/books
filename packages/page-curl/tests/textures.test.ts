@@ -263,6 +263,17 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
     expect(asked.filter((u) => u === 'p1.webp')).toHaveLength(3);
   });
 
+  it('is asked for again past the browser’s memory, which may keep a "not found" for a year (#453)', async () => {
+    const t = make();
+    const get = vi.fn(async () => new Response());
+    vi.stubGlobal('fetch', get);
+    up.add('p0.webp').add('p2.webp');
+    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    expect(get).not.toHaveBeenCalled();
+    await again(t);
+    expect(get.mock.calls).toEqual([['p1.webp', { cache: 'reload' }]]);
+  });
+
   it('a plain URL is asked for again too, and without a blur the Page stays blank until then', async () => {
     const t = make();
     up.add('a.svg');

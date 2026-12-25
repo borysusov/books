@@ -2,9 +2,10 @@
 // published Books in BOOKS_STORE, and deploys it as an assets-only Cloudflare Worker with `cf deploy` (#381), which
 // reads cloudflare.config.ts. `--build-only` stops after the build (e2e serves it with
 // scripts/static-serve.mjs). CI runs only `--build-only`, on the placeholder store (#380): the real Books stay here.
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
+import { mendMissing } from '../src/mend.ts';
 import { booksStore } from './books-store.mjs';
 
 export const SITE = resolve(import.meta.dirname, '..');
@@ -26,6 +27,16 @@ export const HEADERS = ['/_next/static/*', '/books/*']
   .map((path) => `${path}\n  Cache-Control: public, max-age=31536000, immutable\n`)
   .join('');
 
+/**
+ * Puts `mendMissing` (#453) first in the head of a page Next exported: React writes the page's stylesheets and code
+ * before any script of a component, and one of those may fail before that script runs.
+ */
+export function addMend(html) {
+  const [start] = /<meta charset="utf-8"\s*\/?>/i.exec(html) ?? [];
+  if (!start) throw new Error('A page without <meta charset>: Next writes its head another way now.');
+  return html.replace(start, () => `${start}<script>(${mendMissing})()</script>`);
+}
+
 /** The list of a Release's own code files, which the next Release reads from the live site (`carry`, #453). */
 const FILES = 'release.json';
 const CODE = '_next/static';
@@ -40,6 +51,8 @@ export function build(store, run, { env = process.env, out = OUT } = {}) {
     stdio: 'inherit',
     env: { ...env, RELEASE: '1', BOOKS_STORE: store, SITE_URL: env.SITE_URL ?? SITE_URL },
   });
+  for (const file of readdirSync(out, { recursive: true }).filter((f) => f.endsWith('.html')))
+    writeFileSync(join(out, file), addMend(readFileSync(join(out, file), 'utf8')));
   writeFileSync(join(out, 'index.html'), firstVisitPage());
   writeFileSync(join(out, '_headers'), HEADERS);
   // the paths the manifest names, `/books/<slug>/<hash>-<w>.<ext>`; the seed keeps only what the published Books use
