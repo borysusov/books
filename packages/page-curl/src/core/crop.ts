@@ -67,7 +67,7 @@ export function stripsAt(page: Rect, { w, h }: { w: number; h: number }, colours
 }
 
 /** A strip's gradient: each stop's place, 0 to 1, and its colour with its alpha, `#rrggbbaa`. */
-export const fadeOf = ({ colour, solid }: Strip): [number, string][] =>
+export const fadeOf = ({ colour, solid }: Pick<Strip, 'colour' | 'solid'>): [number, string][] =>
   FADE.map((a, i) => [
     Math.min(1, solid + ((1 - solid) * i) / (FADE.length - 1)), // a canvas refuses a stop a rounding error past 1
     colour +

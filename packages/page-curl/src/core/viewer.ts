@@ -272,8 +272,8 @@ const PRIME_CAP = 3000;
 const primed = new WeakMap<WebGLRenderer, Promise<void>>();
 
 /**
- * Makes one texture as a Page's is made, of a picture that has to be enlarged, and hands it to the GPU: the browser's
- * own drawing needs a GPU program for that too, built only once the texture is used.
+ * Makes one texture as a phone's Page is made, of a picture that has to be enlarged with a strip over it (crop.ts), and
+ * hands it to the GPU: the browser's own drawing needs GPU programs for those too, built only once the texture is used.
  */
 async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
   const from = document.createElement('canvas');
@@ -282,7 +282,8 @@ async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
   const picture = await new Promise<Blob | null>((done) => from.toBlob(done, 'image/jpeg'));
   if (!picture) return;
   const url = URL.createObjectURL(picture);
-  const bm = await raster(url, 400, 400, [0, 0, 400, 400]);
+  const stops = fadeOf({ colour: '#ffffff', solid: 0.5 });
+  const bm = await raster(url, 400, 400, [0, 0, 400, 400], [{ r: [0, 0, 400, 80], line: [0, 0, 0, 80], stops }]);
   URL.revokeObjectURL(url);
   if (!bm || gl.isContextLost()) return;
   const tex = gl.createTexture();
