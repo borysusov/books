@@ -383,7 +383,7 @@ for (const [size, viewport, view] of [
       );
     });
     const p = await pageBox(page);
-    const y = p.y + p.height * 0.06; // on the End card's art, clear of its button
+    const y = p.y + p.height * 0.06; // on the End card's art, clear of its contact row
     await page.mouse.move(p.x + p.width * 0.95, y); // and it stays on the right half: on a phone the left one Turns back
     await page.mouse.down();
     await page.mouse.move(p.x + p.width * 0.6, y, { steps: 3 });

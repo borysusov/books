@@ -1007,7 +1007,7 @@
 
   /* zoomed in, one finger moves the view, also from the End card (#440); the curl does the same for its own box */
   .book-screen[data-zoomed],
-  [data-zoomed] .end-cover {
+  [data-zoomed] .end-text {
     touch-action: pan-x pan-y pinch-zoom;
   }
 
@@ -1147,10 +1147,10 @@
   }
 
   /*
-   * The End card (#73): the inside of the printed Book's back cover, its own Pastedown shaded along the spine, and the
-   * text on a small copy of the Book's Cover lying on it, cloth band and all (#424). The Board round it is the curl's, as
-   * round every Page (#154). Its colours come from `endCardColours` (tone.ts). Its sizes follow the card's shorter side
-   * and never go under a readable one; a Visitor's larger text grows them as far as the card has room.
+   * The End card (#73): the inside of the printed Book's back cover, its own Pastedown (#424), and the text on a plain
+   * white card lying on it, as on the printed Back cover (#458). The Board round it is the curl's, as round every Page
+   * (#154). Its sizes follow the card's shorter side and never go under a readable one; a Visitor's larger text grows them
+   * as far as the card has room.
    */
   .end-card,
   .end-still {
@@ -1175,95 +1175,60 @@
     object-fit: cover; /* its own proportions, never stretched */
   }
 
-  /* the fold's shade, over the Pastedown */
-  .end-page::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(to right, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.1) 1.2%, transparent 4%);
-  }
-
-  .end-cover {
-    --band: 6.5cqmin;
+  .end-text {
+    --icon: clamp(4.5cqmin, 1.375rem, 7cqmin);
     position: relative;
     box-sizing: border-box;
     display: grid;
-    justify-items: start;
-    gap: 2.4cqmin;
-    width: 80cqw;
-    padding: 7.5cqmin 6cqmin 7cqmin calc(2 * var(--band));
-    color: var(--end-ink);
-    -webkit-font-smoothing: antialiased; /* light on dark, a Mac draws the letters heavier than the printed Covers' */
-    background:
-      linear-gradient(
-        to right,
-        var(--end-spine) var(--band),
-        rgb(0 0 0 / 0.22) var(--band),
-        transparent calc(var(--band) + 1.9cqmin)
-      ),
-      var(--end-board);
-    border-radius: 3px 7px 7px 3px;
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.35),
-      0 12px 28px rgb(0 0 0 / 0.36);
+    gap: 2.6cqmin;
+    width: 78cqw;
+    padding: 6.5cqmin 6cqmin;
+    color: #231f20; /* the ink of the printed card's text, in every Book */
+    -webkit-font-smoothing: antialiased; /* a Mac draws the letters heavier than the printed ones */
+    background: #fff;
+    border-radius: 3cqmin;
   }
 
-  .end-cover h2 {
+  .end-text h2 {
     margin: 0;
-    font-size: clamp(5.4cqmin, max(1.3125rem, 6.9cqmin), 7.6cqmin);
-    font-weight: 400;
-    line-height: 1.08;
+    font-size: clamp(5cqmin, max(1.2rem, 5.8cqmin), 7cqmin);
+    font-weight: 700;
+    line-height: 1.15;
     text-wrap: balance;
   }
 
-  .end-cover p {
-    font-size: clamp(3.5cqmin, 0.90625rem, 4.4cqmin);
+  .end-text p {
+    font-size: clamp(3.6cqmin, 0.92rem, 4.6cqmin);
     line-height: 1.36;
-    text-wrap: balance;
+    text-wrap: pretty;
   }
 
-  /* the one button, in two parts: it lifts and sinks as one */
   .end-contact {
-    margin-top: 2cqmin;
-    color: var(--end-button-label);
-    background: var(--end-button);
-    box-shadow:
-      0 3px 0 color-mix(in srgb, var(--end-button), black 38%),
-      0 9px 18px rgb(0 0 0 / 0.3);
-    transition:
-      translate 0.12s,
-      background-color 0.12s,
-      box-shadow 0.12s;
-  }
-
-  @media (hover: hover) {
-    .end-contact:hover {
-      translate: 0 -2px;
-      background: var(--end-button-hover);
-      box-shadow:
-        0 5px 0 color-mix(in srgb, var(--end-button), black 38%),
-        0 14px 24px rgb(0 0 0 / 0.36);
-    }
-  }
-
-  .end-contact:has(:active) {
-    translate: 0 3px;
-    background: var(--end-button-press);
-    box-shadow: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 1.5cqmin;
   }
 
   .end-write {
-    --write-size: clamp(4.3cqmin, 1.125rem, 5.4cqmin);
+    display: grid;
+    align-content: center;
+    justify-content: start;
+    min-width: 0;
+    min-height: 44px; /* in px: in rem, larger text would stretch it apart on a small card */
+    line-height: 1.36;
+    color: inherit;
+    text-decoration: none; /* only the address in it is underlined */
   }
 
   .end-invite {
+    font-size: clamp(4.2cqmin, 1.05rem, 5.2cqmin);
     font-weight: 700;
   }
 
   .end-line {
     display: grid;
-    font-size: max(0.72em, min(0.84375rem, 4cqmin));
+    font-size: clamp(3.9cqmin, 1rem, 5cqmin);
   }
 
   .end-line > * {
@@ -1272,30 +1237,34 @@
 
   .end-email {
     overflow-wrap: anywhere;
+    text-decoration: underline 1px;
+    text-underline-offset: 0.2em;
     /* selected whole when the clipboard refuses it (#407) */
     -webkit-user-select: all;
     user-select: all;
   }
 
   .end-copy {
-    width: clamp(11cqmin, 3.25rem, 18cqmin);
+    --size: max(44px, 2 * var(--icon));
+    width: var(--size);
+    height: var(--size);
+    margin-right: calc((var(--icon) - var(--size)) / 2); /* the icon itself ends where the text does */
   }
 
-  /* a card short on height (a landscape Book on a phone, a phone on its side): a wider cover, its lines closer */
+  /* a card short on height (a landscape Book on a phone, a phone on its side): a wider one, its lines closer */
   @container (height < 24rem) {
-    .end-cover {
-      width: 90cqw;
-      gap: 1.8cqmin;
-      padding: 5cqmin 5cqmin 5.5cqmin 12cqmin;
+    .end-text {
+      gap: 2cqmin;
+      width: 86cqw;
+      padding: 5cqmin 6cqmin;
     }
 
-    .end-cover p {
-      font-size: clamp(3.5cqmin, 0.875rem, 5.2cqmin);
-      line-height: 1.3;
+    .end-text h2 {
+      font-size: clamp(5cqmin, 1.2rem, 7.4cqmin);
     }
 
-    .end-write {
-      --write-size: clamp(4.3cqmin, 1.125rem, 6.3cqmin);
+    .end-text p {
+      font-size: clamp(3.6cqmin, 0.92rem, 5.3cqmin);
     }
   }
 
@@ -1493,43 +1462,30 @@
     }
 
     .end-card[aria-hidden='false'] {
-      .end-cover {
+      .end-text {
+        --icon: 1.25rem;
         align-content: start;
         gap: 0.5rem;
         width: 100%;
         height: 100cqh;
-        padding: 0.75rem 1rem 1rem 1.75rem;
+        padding: 0.75rem 1rem 1rem;
         overflow: hidden auto;
         overscroll-behavior: contain;
         touch-action: pan-x pan-y pinch-zoom; /* a finger scrolls the text; it neither Turns nor Switches (scrollsText) */
-        background: linear-gradient(to right, var(--end-spine) 0.75rem, transparent 0.75rem), var(--end-board);
         border-radius: 0;
-        box-shadow: none;
       }
 
-      .end-cover h2 {
+      .end-text h2 {
         font-size: 1.25rem;
       }
 
-      .end-cover p {
+      .end-text p,
+      .end-line {
         font-size: 0.9375rem;
       }
 
-      .end-write {
-        --write-size: 1rem;
-      }
-
-      .end-line {
-        font-size: 0.875rem;
-      }
-
-      .end-copy {
-        width: 44px;
-      }
-
-      .end-copy svg {
-        width: 20px;
-        height: 20px;
+      .end-invite {
+        font-size: 1rem;
       }
     }
   }

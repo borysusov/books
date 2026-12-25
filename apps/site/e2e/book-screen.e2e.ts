@@ -189,9 +189,9 @@ test('the Turn buttons count Pages, the End card and the Back cover, announce th
   await expect(counter(page)).toContainText(stepAt(end - 1, one));
 });
 
-// #424: the End card's one button has two parts: writing an e-mail, and copying the address, as a `mailto:` link does
-// nothing in a browser with no mail app (#407)
-/** The live End card's button: its two parts, the address in it and what a screen reader hears of a copy. */
+// #458: the End card's contact row: a link that writes an e-mail, and an icon that copies the address, as a `mailto:` link
+// does nothing in a browser with no mail app (#407)
+/** The live End card's contact row: its two controls, the address and what a screen reader hears of a copy. */
 const contactOf = (page: Page) => {
   const card = page.locator('.book-view .end-card');
   return {
@@ -208,7 +208,7 @@ const toEndCard = async (page: Page, path: string, viewport = sizes.desktop, vie
 };
 const selected = (page: Page) => page.evaluate(() => getSelection()!.toString());
 
-test('the End card offers an e-mail naming the Book, and both parts of its button are ≥ 44×44, reachable by keyboard with a focus ring of their own', async ({
+test('the End card offers an e-mail naming the Book; its link and its copy icon are each ≥ 44×44, reachable by keyboard with a focus ring of their own', async ({
   page,
 }) => {
   await open(page, one);
@@ -238,10 +238,7 @@ test('the End card offers an e-mail naming the Book, and both parts of its butto
   await expect(mail).toHaveAttribute('data-clicked');
 });
 
-test('the copying part of the button copies the address and says so, by keyboard too (#407)', async ({
-  page,
-  context,
-}) => {
+test('the copy icon copies the address and says so, by keyboard too (#407)', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await toEndCard(page, one);
   const { address, copy, status } = contactOf(page);
@@ -291,7 +288,7 @@ for (const [name, viewport, view] of [
   ['a desktop', sizes.desktop, undefined],
   ['a phone', sizes.phone, 'page'],
 ] as const)
-  test(`a press on either part of the End card's button, or a drag from it, neither Turns nor Switches: ${name} (#407, #424)`, async ({
+  test(`a press on the End card's link or copy icon, or a drag from it, neither Turns nor Switches: ${name} (#407, #424)`, async ({
     page,
   }) => {
     await toEndCard(page, two, viewport, view);
@@ -327,7 +324,7 @@ for (const [name, viewport, view] of [
     await expect(page.locator('.cube')).toBeHidden();
   });
 
-test('without a contact address the End card has no button (#407)', async ({ page }) => {
+test('without a contact address the End card has no contact row (#407)', async ({ page }) => {
   // the address is baked into the static build, so the page is served as a build without one makes it
   let taken = 0;
   await page.route(`**${one}`, async (route) => {
@@ -354,7 +351,7 @@ for (const [name, path, viewport, view] of [
   ['a portrait Book on a desktop', one, sizes.desktop, 'spread'],
   ['a landscape Book on a desktop', three, sizes.desktop, 'spread'],
 ] as const)
-  test(`the End card's small cover fits its Pastedown in every Site language, its text and button stand off what is behind them, and the still image under it is the same picture: ${name} (#392, #424)`, async ({
+  test(`the End card's white card fits its Pastedown in every Site language, its text and icon stand off it, and the still image under it is the same picture: ${name} (#392, #458)`, async ({
     page,
   }) => {
     test.slow(); // CI's software WebGL
@@ -379,7 +376,7 @@ for (const [name, path, viewport, view] of [
     const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
     const still = (await pixels(page, p)).flat();
     const off = live.flat().map((c, i) => Math.max(...c.map((v, ch) => Math.abs(v - still[i]![ch]!))));
-    // CI's software drawing: a wrong shade is off over an area. A few px at the button's round ends and along the Board
+    // CI's software drawing: a wrong shade is off over an area. A few px at the white card's round corners and along the Board
     // (up to 0.12 % of them) are smoothed another way, as the live card is a layer that Turns (#425). The Mac's GPU
     // differs by up to 0.09 everywhere.
     if (E2E_GPU) expect(off.reduce((m, d) => Math.max(m, d), 0)).toBeLessThanOrEqual(0.18);
@@ -392,20 +389,13 @@ for (const [name, path, viewport, view] of [
     }
     await noText?.evaluate((style) => (style as Element).remove());
     await hide.evaluate((style) => (style as Element).remove());
-    // the button's own colours fade back in
-    const fades = () => document.getAnimations().filter((f) => f instanceof CSSTransition).length;
-    await expect.poll(() => page.evaluate(fades)).toBe(0);
-
-    // what is really behind the text, and behind the button, as drawn, with both gone
-    const colours = await page.locator('.end-card').evaluate((card) => {
-      const colour = (s: string, of: 'color' | 'backgroundColor') => getComputedStyle(card.querySelector(s)!)[of];
-      return {
-        ink: colour('h2', 'color'),
-        button: colour('.end-contact', 'backgroundColor'),
-        invite: colour('.end-invite', 'color'),
-        address: colour('.end-email', 'color'),
-      };
-    });
+    // what is really behind the text and the icon, as drawn, with both gone: the plain white card, nothing else
+    const card = page.locator('.end-card');
+    const read = ['h2', 'h2 + p', 'h2 + p + p', '.end-invite', '.end-email'];
+    const colourOf = (selector: string) => card.locator(selector).evaluate((e) => getComputedStyle(e).color);
+    const inks = Object.fromEntries(
+      await Promise.all([...read, '.end-copy'].map(async (s) => [s, await colourOf(s)] as const)),
+    );
     const css = (rgb: string) =>
       hex(
         rgb
@@ -415,20 +405,13 @@ for (const [name, path, viewport, view] of [
       );
     const drawn = (linear: number[]) =>
       hex(linear.map((v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
-    for (const label of [colours.invite, colours.address])
-      expect(contrast(css(label), css(colours.button))).toBeGreaterThanOrEqual(4.5);
     const bare = await page.addStyleTag({
-      content: '.end-card .end-cover > * { opacity: 0 !important; transition: none !important }',
+      content: '.end-card .end-text > * { opacity: 0 !important; transition: none !important }',
     });
-    for (const [selector, colour, least] of [
-      ['h2', colours.ink, 4.5],
-      ['h2 + p', colours.ink, 4.5],
-      ['h2 + p + p', colours.ink, 4.5],
-      ['.end-contact', colours.button, 3],
-    ] as const) {
-      const box = (await page.locator(`.end-card ${selector}`).boundingBox())!;
-      const behind = new Set((await pixels(page, box)).flat().map(drawn));
-      expect(Math.min(...[...behind].map((c) => contrast(c, css(colour)))), selector).toBeGreaterThanOrEqual(least);
+    for (const [selector, ink] of Object.entries(inks)) {
+      const behind = new Set((await pixels(page, (await card.locator(selector).boundingBox())!)).flat().map(drawn));
+      expect([...behind], selector).toEqual(['#ffffff']);
+      expect(contrast('#ffffff', css(ink)), selector).toBeGreaterThanOrEqual(selector === '.end-copy' ? 3 : 4.5);
     }
     await bare.evaluate((style) => (style as Element).remove());
 
@@ -464,36 +447,79 @@ for (const [name, path, viewport, view] of [
                 ),
               );
             };
-            const cover = q('.end-cover');
+            const white = q('.end-text');
             const over = Math.max(
-              past(cover, card),
-              ...[...cover.children].map((e) => (e.getAttribute('role') === 'status' ? 0 : past(e, cover))),
+              past(white, card),
+              ...[...white.children].map((e) => (e.getAttribute('role') === 'status' ? 0 : past(e, white))),
               ...[...card.querySelectorAll('.end-invite, .end-line, .end-line > *')].map((e) =>
                 past(e, q('.end-write')),
               ),
             );
-            // the button's two lines stay one label, however large the text
+            // the link's two lines stay together, however large the text
             const apart = box(q('.end-line')).top - box(q('.end-invite')).bottom;
             const targets = [...card.querySelectorAll('a, button')].map((e) => Math.min(box(e).width, box(e).height));
+            const line = parseFloat(getComputedStyle(q('h2 + p')).fontSize);
+            const icon = box(q('.end-copy'));
+            const stretched = icon.height - icon.width;
             texts.forEach(([e], i) => (e.textContent = was[i]!));
             document.documentElement.style.fontSize = '';
-            return { over, apart, target: Math.min(...targets) };
+            return { over, apart, target: Math.min(...targets), line, stretched };
           },
           { book, text },
         );
         expect(fit.over, `${language}, text ${text}`).toBeLessThanOrEqual(0.5);
         expect(fit.apart, `${language}, text ${text}`).toBeLessThanOrEqual(12);
         expect(fit.target, `${language}, text ${text}`).toBeGreaterThanOrEqual(44);
+        expect(fit.stretched, `${language}, text ${text}`).toBeLessThanOrEqual(0.5); // the icon's button stays as wide as tall
+        expect(fit.line, `${language}, text ${text}`).toBeGreaterThanOrEqual(13.5);
       }
   });
 
+/** How far the colours along a box's spine, its first 6 %, are off the colour in its middle, over a few rows. */
+const shadeAtSpine = async (page: Page, { x, y, width, height }: Outline) => {
+  const rows = await Promise.all(
+    [0.06, 0.94].map((at) => pixels(page, { x: x + 2, y: y + height * at, width: width / 2, height: 2 })),
+  );
+  return Math.max(
+    ...rows.flat().flatMap((row) => {
+      const middle = row.at(-1)!;
+      return row.slice(0, Math.ceil(row.length * 0.12)).flatMap((c) => c.map((v, ch) => Math.abs(v - middle[ch]!)));
+    }),
+  );
+};
+
+test('the last Spread has no shade along its spine, as no other has: the live End card, its still image and its face on the cube (#458)', async ({
+  page,
+}) => {
+  test.slow(); // CI's software WebGL
+  await plainPictures(page); // the Pastedown in one colour, so any shade is the site's
+  await toEndCard(page, two);
+  for (const drawing of ['.end-card', '.end-still'])
+    await expect(page.locator(`${drawing} .end-pastedown`).first()).toBeAttached();
+  await liesStill(page);
+  const p = await pageBox(page);
+  expect(await shadeAtSpine(page, p), 'the live card').toBeLessThanOrEqual(0.01);
+  const hide = await page.addStyleTag({ content: '.book-view, .book-view * { visibility: hidden !important }' });
+  expect(await shadeAtSpine(page, p), 'the still image').toBeLessThanOrEqual(0.01);
+  await hide.evaluate((style) => (style as Element).remove());
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const move = await pressAt(page, 0.25, 0.8);
+  await move(0.25, 0.7);
+  const face = page.locator('.cube [data-face=from] .end-page');
+  await expect(face).toBeVisible();
+  await frames(page);
+  expect(await shadeAtSpine(page, (await face.boundingBox())!), "the cube's face").toBeLessThanOrEqual(0.01);
+  await page.mouse.up();
+});
+
 // #439: a 1280×800 laptop zoomed to 400%; at the Page's own size the text would be ~4 px
 for (const path of [one, two, three])
-  test(`320×200, ${path}: the End card's text is readable and scrolls to its button, in every Site language, and scrolling neither Turns nor Switches`, async ({
+  test(`320×200, ${path}: the End card's text is readable and scrolls to its contact row, in every Site language, and scrolling neither Turns nor Switches`, async ({
     page,
   }) => {
     await toEndCard(page, path, { width: 320, height: 200 }, 'page');
-    const card = page.locator('.book-view .end-card .end-cover');
+    const card = page.locator('.book-view .end-card .end-text');
     const { copy } = contactOf(page);
     for (const [language, { Book: book }] of Object.entries({ ru, be, pl, en })) {
       const seen = await card.evaluate((el, title) => {
@@ -1821,7 +1847,7 @@ for (const [name, path, viewport, view] of [
     const end = endStep(path, view);
     for (let i = 1; i < end; i++) await turn(page, i, end - 1);
     const at = (n: number) => expect(counter(page)).toContainText(stepAt(n, path, view));
-    const y = p.y + p.height * 0.06; // on the End card's art, clear of its button
+    const y = p.y + p.height * 0.06; // on the End card's art, clear of its contact row
     /** A drag from `from` to `to`, let go at rest. */
     const pull = async (from: number, to: number) => {
       await page.mouse.move(from, y);
@@ -1881,23 +1907,23 @@ for (const [name, path, viewport, view] of [
   });
 }
 
-test("the End card's button works on the open Book, and no key or press reaches it once the Book is closed (#425)", async ({
+test("the End card's contact row works on the open Book, and no key or press reaches it once the Book is closed (#425)", async ({
   page,
 }) => {
   await toEndCard(page, two);
   const { mail, copy } = contactOf(page);
-  const button = (await copy.boundingBox())!;
+  const icon = (await copy.boundingBox())!;
   await copy.click({ trial: true });
   await next(page).click();
   await expect(counter(page)).toContainText(stepAt(endStep(two) + 1, two));
   await expect(mail).toHaveCount(0);
   await expect(copy).toHaveCount(0);
   await prev(page).focus();
-  await page.keyboard.press('Shift+Tab'); // from ‹, which comes right after the End card's button
+  await page.keyboard.press('Shift+Tab'); // from ‹, which comes right after the End card's copy icon
   expect(await page.evaluate(() => !!document.activeElement!.closest('.end-card'))).toBe(false);
   const under = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.end-card'), [
-    button.x + button.width / 2,
-    button.y + button.height / 2,
+    icon.x + icon.width / 2,
+    icon.y + icon.height / 2,
   ] as const);
   expect(under).toBe(false);
   await openBackCover(page);
