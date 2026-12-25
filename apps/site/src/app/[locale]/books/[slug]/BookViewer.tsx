@@ -451,6 +451,15 @@ export function EndCard({
   const note = localizeElement(notes, content);
   const font = useEndCardFont();
   const image = usePastedown(pastedown);
+  const text = useRef<HTMLDivElement>(null);
+  // CSS cannot ask whether a box has more in it than shows: on a phone a finger may pan only that one (globals.css)
+  useEffect(() => {
+    const box = text.current!;
+    const resize = new ResizeObserver(() => box.toggleAttribute('data-overflows', box.scrollHeight > box.clientHeight));
+    resize.observe(box);
+    for (const line of box.children) resize.observe(line); // a box as tall as it may be keeps its size as they grow
+    return () => resize.disconnect();
+  }, []);
   return (
     // inert: out of the Tab order while it is under the Pages, and once the Book closes on it
     <div
@@ -470,7 +479,7 @@ export function EndCard({
       >
         {background}
         {!background && image && <Picture source={image} className="end-pastedown" />}
-        <div className="end-text" data-scrolls>
+        <div ref={text} className="end-text" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>
           {edit && !still ? (

@@ -275,6 +275,8 @@ test('two fingers zoom the Page; one finger then moves the view, and Turns nothi
   const view = () => page.evaluate(() => ({ scale: visualViewport!.scale, left: visualViewport!.offsetLeft }));
   await expect.poll(async () => (await view()).scale).toBeGreaterThan(1.5);
   await expect(page.locator('.phone-screen')).toHaveAttribute('data-zoomed');
+  // at the view's top a finger's pull would reload the page in Safari
+  await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
   const before = (await view()).left;
   await touches('touchStart', 300);
   for (const x of [270, 230, 190, 150, 100]) await touches('touchMove', x);
@@ -420,6 +422,23 @@ for (const viewport of [small, upright, sideways])
       await page.evaluate(() => (document.documentElement.style.fontSize = ''));
     }
   });
+
+test('a finger may pan the End card’s text only where it overflows, so none pulls the page down; a swipe over it Turns back', async ({
+  page,
+}) => {
+  await open(page, one);
+  await toEndByKeys(page);
+  const text = card(page).locator('.end-text');
+  // Safari pulls and reloads a page whose touch-action lets a finger pan it; no browser here does, so the rule is tested
+  await expect(text).toHaveCSS('touch-action', 'pinch-zoom');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '300%'));
+  await expect(text).toHaveCSS('touch-action', 'pan-y pinch-zoom');
+  await expect(text).toHaveCSS('overscroll-behavior-y', 'contain');
+  await page.evaluate(() => (document.documentElement.style.fontSize = ''));
+  await expect(text).toHaveCSS('touch-action', 'pinch-zoom');
+  await swipe(page, [0.3, 0.5], [0.8, 0.5]);
+  await expect(counter(page)).toHaveText(steps(one).at(-2)!);
+});
 
 test('a finger scrolls an End card too tall for the screen, and Turns nothing', async ({ page }) => {
   await open(page, one, small);
