@@ -389,6 +389,10 @@ for (const [name, path, viewport, view] of [
     }
     await noText?.evaluate((style) => (style as Element).remove());
     await hide.evaluate((style) => (style as Element).remove());
+    // the icon's own colour fades back in
+    const fades = () => document.getAnimations().filter((f) => f instanceof CSSTransition).length;
+    await expect.poll(() => page.evaluate(fades)).toBe(0);
+
     // what is really behind the text and the icon, as drawn, with both gone: the plain white card, nothing else
     const card = page.locator('.end-card');
     const read = ['h2', 'h2 + p', 'h2 + p + p', '.end-invite', '.end-email'];
@@ -520,19 +524,28 @@ for (const path of [one, two, three])
   }) => {
     await toEndCard(page, path, { width: 320, height: 200 }, 'page');
     const card = page.locator('.book-view .end-card .end-text');
-    const { copy } = contactOf(page);
+    const { mail, copy } = contactOf(page);
     for (const [language, { Book: book }] of Object.entries({ ru, be, pl, en })) {
-      const seen = await card.evaluate((el, title) => {
-        const h2 = el.querySelector('h2')!;
-        const was = h2.textContent;
-        h2.textContent = title;
-        const sizes = [...el.querySelectorAll('h2, p, .end-invite, .end-email')].map((e) =>
-          parseFloat(getComputedStyle(e).fontSize),
-        );
+      const seen = await card.evaluate((el, book) => {
+        const q = (s: string) => el.querySelector<HTMLElement>(s)!;
+        const texts = [
+          [q('h2'), book.endTitle],
+          [q('h2 + p'), book.endBody],
+          [q('.end-invite'), book.contact],
+          [q('.end-line > :last-child'), book.copied],
+        ] as const;
+        const was = texts.map(([e]) => e.textContent);
+        texts.forEach(([e, text]) => (e.textContent = text));
+        const pieces = [...el.querySelectorAll('h2, p, .end-invite, .end-line > *, .end-copy')];
+        const sizes = pieces.map((e) => parseFloat(getComputedStyle(e).fontSize));
+        const top = el.getBoundingClientRect().top - el.scrollTop;
+        // the least room under a word or control at the end of the scroll
+        const under = Math.min(...pieces.map((e) => el.scrollHeight - (e.getBoundingClientRect().bottom - top)));
         const sideways = el.scrollWidth - el.clientWidth;
-        h2.textContent = was;
-        return { smallest: Math.min(...sizes), sideways };
-      }, book.endTitle);
+        texts.forEach(([e], i) => (e.textContent = was[i]!));
+        return { smallest: Math.min(...sizes), sideways, under };
+      }, book);
+      expect(seen.under, language).toBeGreaterThanOrEqual(0);
       expect(seen.smallest, language).toBeGreaterThanOrEqual(14);
       expect(seen.sideways, language).toBe(0);
     }
@@ -542,6 +555,7 @@ for (const path of [one, two, three])
     await page.mouse.move(box.x + 40, box.y + 20);
     await page.mouse.wheel(0, 2000);
     await expect(copy).toBeInViewport({ ratio: 1 });
+    await expect(mail).toBeInViewport({ ratio: 1 });
     await page.mouse.wheel(0, 300); // at its end too
     await frames(page);
     await expect(page.locator('.cube')).toBeHidden();

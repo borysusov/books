@@ -1260,7 +1260,7 @@
     }
 
     .end-text h2 {
-      font-size: clamp(5cqmin, 1.2rem, 7.4cqmin);
+      font-size: clamp(5cqmin, max(1.2rem, 5.8cqmin), 7.4cqmin);
     }
 
     .end-text p {

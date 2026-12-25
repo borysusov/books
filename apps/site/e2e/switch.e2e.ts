@@ -949,14 +949,18 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
     () =>
       new Promise<{ cube: Box[]; end: boolean; seeThrough: boolean; viewer: Box[]; looks: string[][] }>(
         (done, fail) => {
-          /** An End card's art, font and colours (#424). */
+          /** An End card's white card and every word and control on it (#458). */
+          const pieces = (card: Element) => [
+            ...card.querySelectorAll('.end-text, .end-text :is(h2, p, .end-invite, .end-line > *, .end-copy, svg)'),
+          ];
+          /** An End card's art, fonts and colours (#424). */
           const look = (card: Element) => {
             const art = card.querySelector<HTMLImageElement>('.end-pastedown');
             return [
               art ? `${art.srcset} ${getComputedStyle(art).objectFit}` : 'no art',
-              ...['h2', '.end-text', '.end-write'].map((s) => {
-                const { fontFamily, fontSize, color, backgroundColor } = getComputedStyle(card.querySelector(s)!);
-                return [s, fontFamily, fontSize, color, backgroundColor].join(' ');
+              ...pieces(card).map((e) => {
+                const { fontFamily, fontSize, fontWeight, color, backgroundColor } = getComputedStyle(e);
+                return [e.localName, fontFamily, fontSize, fontWeight, color, backgroundColor].join(' ');
               }),
             ];
           };
@@ -973,10 +977,10 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
               cube = [...face.children].map((c) =>
                 box((c.matches('.contents') ? c.querySelector('img')! : c).getBoundingClientRect()),
               );
-              const text = face.querySelector('.end-text');
-              end = !!text;
-              if (text) {
-                cube.push(box(text.getBoundingClientRect())); // the End card's white card (#458)
+              const texts = pieces(face);
+              end = texts.length > 0;
+              if (end) {
+                cube.push(...texts.map((e) => box(e.getBoundingClientRect())));
                 onCube = look(face);
               }
               seeThrough = !!face.querySelector('.see-through img');
@@ -989,7 +993,7 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
               const c = view.getBoundingClientRect();
               const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;
               const viewer = spread ? [{ ...p, x: p.x - p.w }, p] : [p];
-              if (end) viewer.push(box(view.querySelector('.end-text')!.getBoundingClientRect()));
+              if (end) viewer.push(...pieces(view).map((e) => box(e.getBoundingClientRect())));
               const looks = end ? [onCube, look(view.querySelector('.end-card')!)] : [];
               return done({ cube, end, seeThrough, viewer, looks });
             }
