@@ -160,6 +160,19 @@ test('a click or a key does not stop the hint: the next opening shows it again',
   await expect(words(page)).toBeVisible(slow);
 });
 
+// Next keeps the Screen that was left, hidden, and shows the same one again
+test('with nothing pulled, a Book opened again from the Shelf shows the hint again', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await record(page);
+  await openFromShelf(page);
+  await expect(words(page)).toBeVisible(slow);
+  await page.getByRole('link', { name: en.Book.back }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/en$/);
+  await page.getByRole('link', { name: 'Книга-заглушка' }).click();
+  await expect.poll(async () => (await seen(page)).filter((s) => s === 'words'), slow).toHaveLength(2);
+  await expect(words(page)).toHaveText(en.Book.pullHint);
+});
+
 test('after a pull, also one that falls back, no Book shows the hint again, also after a reload', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openByAddress(page);
