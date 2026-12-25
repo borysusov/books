@@ -4,7 +4,7 @@ import { stepAt, steps, stored } from './stored';
 
 // A picture that fails to load (#450): its blur stands in, and it is asked for again until it comes.
 const one = '/en/books/placeholder-one';
-const book = stored(one);
+const book = () => stored(one); // read in a test: the store may not be there yet when the tests are listed
 
 /** Fails every request of `hash`'s picture until `let through`; the elements' and the viewer's alike. */
 const failing = async (page: Page, hash: string) => {
@@ -42,7 +42,7 @@ for (const [name, viewport] of [
   }) => {
     test.slow();
     await page.setViewportSize(viewport);
-    const comes = await failing(page, book.cover.hash);
+    const comes = await failing(page, book().cover.hash);
     await page.goto(one);
     await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
     const blurred = await drawn(page);
@@ -59,7 +59,7 @@ test('on a phone, a Page whose picture fails never shows the End card in its pla
 }) => {
   test.slow();
   await page.setViewportSize({ width: 390, height: 844 });
-  const comes = await failing(page, book.pages[0]!.hash);
+  const comes = await failing(page, book().pages[0]!.hash);
   await page.goto(one);
   await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
   await page.keyboard.press('ArrowRight');
@@ -81,7 +81,7 @@ test('a Back cover whose picture fails is its blur until it comes, and the Book 
 }) => {
   test.slow();
   await page.setViewportSize({ width: 1280, height: 800 });
-  const comes = await failing(page, book.backCover!.hash);
+  const comes = await failing(page, book().backCover!.hash);
   await page.goto(one);
   await expect(page.locator('.book-counter')).toContainText('1 /', { timeout: 15_000 });
   for (let n = 2; n <= steps(one); n++) {
