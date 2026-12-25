@@ -1716,11 +1716,11 @@
 /*
  * The Opening on a phone: the Cover grows once to the whole screen and fades into Page 1 on the way, over the home screen,
  * which darkens; going back is the same in reverse. Both pictures fill the growing frame, cut, never stretched.
+ * Its corners are square: rounded ones stopped Chrome for 0.2 s in the middle of it, to build a GPU program for them (#467).
  */
 ::view-transition-group(.phone-opening) {
   z-index: 1;
   overflow: clip;
-  border-radius: 6px;
   animation-duration: 0.42s;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
