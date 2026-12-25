@@ -153,6 +153,18 @@ export function bookPlaces(
   return { fit, front: closed(coverAspect, false), back: closed(backAspect, true) };
 }
 
+/** The places of a Book whose Page (or Spread) fills `box` edge to edge, with no Board: a phone's (crop.ts). */
+export function fullPlaces(box: Box, spread: boolean): ReturnType<typeof bookPlaces> {
+  const pageW = Math.ceil(box.w / (spread ? 2 : 1));
+  const h = Math.ceil(box.h);
+  const w = spread ? 2 * pageW : pageW;
+  const x = Math.floor((box.w - w) / 2);
+  const y = Math.floor((box.h - h) / 2);
+  const right = { x: spread ? x + pageW : x, y, w: pageW, h };
+  const closed = { flat: right, small: right, large: right }; // never closed
+  return { fit: { w, h, x, y, pageW, board: 0, pageLong: Math.max(pageW, h) }, front: closed, back: closed };
+}
+
 /** Moves and scales the open Book's plane: a point at p comes to `scale × p + move`. */
 export type Zoom = { sx: number; sy: number; x: number; y: number };
 

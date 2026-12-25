@@ -8,7 +8,7 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
  */
 export function Home({ bar, children }: { bar?: ReactNode; children: ReactNode }) {
   return (
-    <ScreenFade>
+    <ScreenFade under>
       <main className="screen home">
         {bar ?? (
           <div className="corner">

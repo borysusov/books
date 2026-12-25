@@ -14,7 +14,7 @@ import { DEFAULTS, type Params } from '../core/config';
 import { openAt as openFrame, pagesShown, type Rect } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
 import type { PageSource } from '../core/textures';
-import { Viewer, type BackBand, type EndPose } from '../core/viewer';
+import { Viewer, type BackBand, type EndPose, type Full } from '../core/viewer';
 
 export type PageCurlHandle = {
   next(): void;
@@ -38,6 +38,8 @@ export type PageCurlProps = {
   /** A tiny copy of each Page, then of the Back cover: it stands in while the picture loads, or if it fails (#450). */
   blurs?: string[];
   layout?: Params['layout'];
+  /** The Pages fill the container edge to edge, with no Board and no Cover (`Viewer.setFull`). The same object as long as `pages` is. */
+  full?: Full;
   /**
    * The Pages shown to open at: 0 = the Cover, the page count = the End card, one more = the Back cover. When it changes to a position other than
    * the one last reported, the curl jumps there in place, with no animation; the pages, the layout or the params
@@ -95,6 +97,7 @@ export function PageCurl({
   lastBack,
   blurs,
   layout = 'single',
+  full,
   openAt = 0,
   params,
   onPageChange,
@@ -200,8 +203,9 @@ export function PageCurl({
 
   // before the first layout, which builds the Sheets' geometry to the Page's shape: not twice on a mount (#254)
   useEffect(() => {
+    viewer.current?.setFull(full);
     viewer.current?.setAspect(aspect, coverAspect, backAspect);
-  }, [aspect, coverAspect, backAspect]);
+  }, [full, aspect, coverAspect, backAspect]);
 
   useEffect(() => {
     const v = viewer.current;
@@ -214,7 +218,7 @@ export function PageCurl({
     const v = viewer.current;
     if (!v) return;
     void v.setPages(pages, sheets(start.current), back, lastBack, blurry.current);
-  }, [pages, back, lastBack, aspect, coverAspect, backAspect]);
+  }, [pages, back, lastBack, full, aspect, coverAspect, backAspect]);
 
   // before paint: the host's picture goes in this very commit
   useLayoutEffect(() => {

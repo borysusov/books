@@ -31,6 +31,7 @@ test.use({ reducedMotion: 'reduce' });
 const sizes = {
   phone: { width: 390, height: 844 },
   landscape: { width: 844, height: 390 },
+  tablet: { width: 768, height: 1024 },
   desktop: { width: 1280, height: 800 },
 };
 
@@ -129,26 +130,27 @@ for (const [width, height, rows] of [
   });
 }
 
-for (const size of ['phone', 'landscape'] as const) {
-  test.describe(`${size}, by touch`, () => {
-    test.use({ hasTouch: true });
+// a phone has no such controls (phone-book.e2e.ts)
+test.describe('tablet, by touch', () => {
+  test.use({ hasTouch: true });
 
-    test('a tap Turns either way and changes the Book either way (#437)', async ({ page }) => {
-      await open(page, one, sizes[size]);
-      await next(page).tap();
-      await expect(counter(page)).toContainText('2 /');
-      await prev(page).tap();
-      await expect(counter(page)).toContainText('1 /');
-      const dots = page.locator('.book-dots button');
-      await dots.nth(1).tap();
-      await expect(page).toHaveURL(two);
-      await dots.nth(0).tap();
-      await expect(page).toHaveURL(one);
-    });
+  test('a tap Turns either way and changes the Book either way (#437)', async ({ page }) => {
+    await open(page, one, sizes.tablet);
+    await openCover(page);
+    await expect(counter(page)).toContainText('2 /');
+    await next(page).tap();
+    await expect(counter(page)).toContainText('3 /');
+    await prev(page).tap();
+    await expect(counter(page)).toContainText('2 /');
+    const dots = page.locator('.book-dots button');
+    await dots.nth(1).tap();
+    await expect(page).toHaveURL(two);
+    await dots.nth(0).tap();
+    await expect(page).toHaveURL(one);
   });
-}
+});
 
-test('one Page on phones, a Spread on wide screens', async ({ page }) => {
+test('one Page in a small window, a Spread on wide screens', async ({ page }) => {
   await open(page, two, sizes.phone);
   await expect(counter(page)).toHaveText(`${stepAt(1, two, 'page')}Page 1 of ${steps(two, 'page')}`);
   await open(page, two);
@@ -1976,7 +1978,7 @@ for (const [locale, { Book: texts }] of Object.entries({ ru, be, pl, en }))
 
 // #440: two fingers zoom the page, as anywhere; zoomed in, one finger moves the view
 test.describe('pinch zoom, by touch', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: sizes.phone });
+  test.use({ hasTouch: true, isMobile: true, viewport: sizes.tablet });
 
   type Finger = { x: number; y: number };
   const touches = async (page: Page) => {
@@ -1987,7 +1989,7 @@ test.describe('pinch zoom, by touch', () => {
   };
   const scale = (page: Page) => page.evaluate(() => visualViewport!.scale);
   /** Two fingers apart from the middle of the Page, `to` px each. */
-  const pinch = async (page: Page, to = 120) => {
+  const pinch = async (page: Page, to = 160) => {
     const p = await pageBox(page);
     const [x, y] = [p.x + p.width / 2, p.y + p.height / 2];
     const send = await touches(page);
@@ -1999,7 +2001,7 @@ test.describe('pinch zoom, by touch', () => {
   test('two fingers on the Book zoom the page; one finger then moves the view, and ‹ › still Turn', async ({
     page,
   }) => {
-    await open(page, one, sizes.phone);
+    await open(page, one, sizes.tablet);
     await pinch(page);
     await expect.poll(() => scale(page)).toBeGreaterThan(1.5);
     await expect(page.locator('.book-screen')).toHaveAttribute('data-zoomed');
@@ -2018,7 +2020,7 @@ test.describe('pinch zoom, by touch', () => {
 
   test('a second finger during a Turn lets the Page fall back', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await open(page, one, sizes.phone);
+    await open(page, one, sizes.tablet);
     const p = await pageBox(page);
     const y = p.y + p.height / 2;
     const send = await touches(page);

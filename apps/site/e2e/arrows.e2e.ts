@@ -9,10 +9,10 @@ import { stepAt } from './stored';
 // edit.e2e.ts, which writes the Draft.
 const one = '/en/books/placeholder-one';
 // Turns are instant: CI renders WebGL in software
-test.use({ reducedMotion: 'reduce', hasTouch: true });
+test.use({ reducedMotion: 'reduce' });
 
 const desktop = { width: 1280, height: 800 };
-const phone = { width: 390, height: 844 };
+const small = { width: 390, height: 844 };
 
 const back = (page: Page) => page.getByRole('link', { name: en.Book.back, exact: true });
 const prev = (page: Page) => page.getByRole('button', { name: en.Book.prev, exact: true });
@@ -25,9 +25,9 @@ const open = async (page: Page, path: string, viewport = desktop) => {
 
 for (const { screen, path, viewport, arrows } of [
   { screen: 'public, desktop', path: one, viewport: desktop, arrows: [back, prev, next] },
-  { screen: 'public, phone', path: one, viewport: phone, arrows: [back, prev, next] },
+  { screen: 'public, small window', path: one, viewport: small, arrows: [back, prev, next] },
   { screen: 'edit, desktop', path: '/en/edit/books/placeholder-one', viewport: desktop, arrows: [back, prev, next] },
-  { screen: 'edit, phone', path: '/en/edit/books/placeholder-one', viewport: phone, arrows: [back, prev, next] },
+  { screen: 'edit, small window', path: '/en/edit/books/placeholder-one', viewport: small, arrows: [back, prev, next] },
 ]) {
   test(`each drawn arrow is centred in its button within 0.5 px: ${screen}`, async ({ page }) => {
     const edit = path.includes('/edit/');
@@ -43,22 +43,25 @@ for (const { screen, path, viewport, arrows } of [
   });
 }
 
-for (const [how, press] of [
-  ['mouse', (page: Page, arrow: typeof back) => arrow(page).click()],
-  ['tap', (page: Page, arrow: typeof back) => arrow(page).tap()],
-  ['keyboard', (page: Page, arrow: typeof back) => arrow(page).press('Enter')],
-] as const) {
-  test(`‹, › and the back arrow keep their names and work by ${how}`, async ({ page }) => {
-    await open(page, one);
-    await openCover(page); // the closed Book covers ‹ and › on a desktop (#426; closed-book.e2e.ts)
-    await expect(counter(page)).toContainText(stepAt(2, one));
-    await expect(next(page)).toBeEnabled();
-    await press(page, next);
-    await expect(counter(page)).toContainText(stepAt(3, one));
-    await expect(prev(page)).toBeEnabled();
-    await press(page, prev);
-    await expect(counter(page)).toContainText(stepAt(2, one));
-    await press(page, back);
-    await expect(page).toHaveURL('/en');
-  });
-}
+test.describe('by hand', () => {
+  test.use({ hasTouch: true });
+  for (const [how, press] of [
+    ['mouse', (page: Page, arrow: typeof back) => arrow(page).click()],
+    ['tap', (page: Page, arrow: typeof back) => arrow(page).tap()],
+    ['keyboard', (page: Page, arrow: typeof back) => arrow(page).press('Enter')],
+  ] as const) {
+    test(`‹, › and the back arrow keep their names and work by ${how}`, async ({ page }) => {
+      await open(page, one);
+      await openCover(page); // the closed Book covers ‹ and › on a desktop (#426; closed-book.e2e.ts)
+      await expect(counter(page)).toContainText(stepAt(2, one));
+      await expect(next(page)).toBeEnabled();
+      await press(page, next);
+      await expect(counter(page)).toContainText(stepAt(3, one));
+      await expect(prev(page)).toBeEnabled();
+      await press(page, prev);
+      await expect(counter(page)).toContainText(stepAt(2, one));
+      await press(page, back);
+      await expect(page).toHaveURL('/en');
+    });
+  }
+});

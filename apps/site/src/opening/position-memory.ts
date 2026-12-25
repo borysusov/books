@@ -22,6 +22,8 @@ const screens = new Set<() => void>();
 let seen = false;
 /** The Visitor has just left the Shelf, and no viewer has taken the Opening yet. */
 let pending = false;
+/** The Book opened last on a phone: the Shelf, which scrolls sideways there, comes back to its Cover. */
+let opened: string | undefined;
 /** Openings so far in this tab (times the Visitor left the Shelf). */
 let openings = 0;
 /** The viewer that took the current Opening: it alone Turns the Cover (docs/plan.md "Opening", #161). */
@@ -54,6 +56,11 @@ export function showShelf() {
   pages.clear();
   for (const reset of screens) reset();
 }
+
+/** A phone's Book screen shows `slug`. */
+export const rememberOpened = (slug: string) => void (opened = slug);
+/** The Book the Visitor comes back from, if they do. */
+export const cameFrom = () => opened;
 
 /** The Visitor left the Shelf: the next Book screen came by an Opening. */
 export function leaveShelf() {

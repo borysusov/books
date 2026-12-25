@@ -53,6 +53,7 @@
     "next": "Next page",
     "language": "{language, select, be {In Belarusian} ru {In Russian} other {}}",
     "page": "Page {n} of {m}",
+    "pagePart": "Page {n} of {m}, part {part} of {parts}",
     "spread": "Spread {n} of {m}",
     "backCover": "Back cover",
     "endTitle": "End of the preview",

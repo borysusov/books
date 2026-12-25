@@ -21,10 +21,12 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
       <ForgetPositions />
       <ShelfList
         className="shelf"
+        slugs={books.map((b) => b.slug)}
         // the Pages each Cover Turn shows (#241)
         preload={books.map((b) => ({
           aspect: pageAspect(b),
           pages: [b.cover, ...b.pages.slice(0, 2)].map(viewerCopies),
+          crops: [undefined, ...b.pages.slice(0, 2).map((p) => p.crops)],
         }))}
       >
         {books.map(({ id, slug, title, language, cover, titleTranslation, description, spine }, i) => {

@@ -1,11 +1,12 @@
 import type { Box } from '@books/page-curl/frame';
-import type { ImageVariant } from '@books/page-curl/pick';
 import { keepPicture } from '@books/page-curl/pictures';
 import { copyUrl } from '../opening/face';
-import { WIDE } from '../opening/Opening';
+import { loadPicture } from '../opening/Picture';
+import { PHONE, WIDE } from '../opening/Opening';
+import { phoneOpening, type PhonePages } from '../opening/phone';
 
 /** What the Shelf loads ahead of a Book: the Pages its Cover Turn shows (the Cover and first Page or Spread). */
-export type Preload = { aspect: number; pages: ImageVariant[][] };
+export type Preload = PhonePages;
 
 /** A tap never waits longer than this for its Opening to be ready, ms from the end of the rise: on a laptop that is ~1550. */
 export const HOLD = 1800;
@@ -90,10 +91,10 @@ export function loadInOrder(
 const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /**
- * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): on a phone
- * the Book has the screen less its side padding and a row of controls above and below (#437), on its side less the row
+ * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): in a small
+ * window the Book has the screen less its side padding and a row of controls above and below (#437), on its side less the row
  * below and the back arrow's room; elsewhere less the bar, the Title rows and the Turn row too.
- * ponytail: measured at 1280×800 (52 × 171 px), a phone's from the CSS; a longer Title or a safe area changes it a
+ * ponytail: measured at 1280×800 (52 × 171 px), a small window's from the CSS; a longer Title or a safe area changes it a
  * little, so a copy is missed only when the Book's size sits at a copy's edge. Measure the Book screen if that matters.
  */
 export const guessBox = (): Box => {
@@ -110,6 +111,12 @@ export const guessBox = (): Box => {
  * lands on a slow connection too (#241). Resolves once they are in, or failed.
  */
 export function openingPictures(b: Preload): Promise<unknown> {
+  if (matchMedia(PHONE).matches)
+    return Promise.all(
+      phoneOpening(b, { w: innerWidth, h: innerHeight }).map((url) =>
+        Promise.all([keepPicture(url), loadPicture(url)]),
+      ),
+    );
   const wide = matchMedia(WIDE).matches;
   const box = guessBox();
   return Promise.all(b.pages.map((_, i) => keepPicture(copyUrl(b, i, wide, box))));

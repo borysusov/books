@@ -16,8 +16,13 @@ const ptSans = PT_Sans({
   fallback: ['-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
 });
 
-/** The Pastedown as `BookScreen` gets it: its web copies and its blur. */
-export type Pastedown = { copies: { w: number; url: string }[]; blur: string };
+/** The Pastedown as `BookScreen` gets it: its web copies and its blur, and for a phone its `bars` and `sides`. */
+export type Pastedown = {
+  copies: { w: number; h: number; url: string }[];
+  blur: string;
+  bars?: [string, string][];
+  sides?: [string, string];
+};
 
 let fontIn = false;
 /** The Pastedowns that are in and decoded, by `srcSet`. */

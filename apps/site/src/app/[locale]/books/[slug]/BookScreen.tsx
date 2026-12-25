@@ -4,7 +4,7 @@ import { DEFAULTS } from '@books/page-curl/config';
 import { bookPlaces, fillsPage, openAt, type Box, type ClosedPlace } from '@books/page-curl/frame';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import type { BackBand, VerticalDrag } from '@books/page-curl/react';
-import type { Book, PageImage } from '@books/books';
+import type { Book, Crop, PageImage } from '@books/books';
 import { EditableText, EditBar, useLatestText } from '@books/editor';
 import { Button, buttonVariants, ChevronLeftIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
@@ -16,6 +16,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -29,11 +30,12 @@ import { BookViewer, EndCard, forBook, type End } from './BookViewer';
 import { loadPastedown } from '../../../../end-card';
 import { boxOf, copyUrl } from '../../../../opening/face';
 import { keepPictures, loadPicture, Picture } from '../../../../opening/Picture';
-import { Linen, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
+import { Linen, PHONE, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
 import { pageOf, registerScreen, shelfSeen } from '../../../../opening/position-memory';
 import { boardColours } from './tone';
 import { cubeFaces, cubePath, wheelSwitch, type Side } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
+import { PhoneBook } from './PhoneBook';
 import { wishedTurn } from './wish';
 import { frameLoop } from './frame-loop';
 import { scrollsText, swipeAxis, wheelGesture } from '@books/page-curl/wheel';
@@ -65,19 +67,31 @@ export type ScreenBook = {
   aspect: number;
   /** The Page beside the End card in a Spread: the endpaper's left half (#459). */
   lastBack?: number;
+  /** Each Page's Crops, `bars` and `sides`, the Cover's place empty: what a phone shows (PhoneBook.tsx). */
+  crops: (Crop[] | undefined)[];
+  bars: ([string, string][] | undefined)[];
+  sides: ([string, string] | undefined)[];
   end: End;
 };
 
 /**
- * The Book screen: top bar, Title rows, the Book, and the Book dots; on a phone the Title rows are for screen readers
+ * The Book screen: top bar, Title rows, the Book, and the Book dots; in a small window the Title rows are for screen readers
  * only and the dots stand beside ‹ n / m › (globals.css, #437). A Switch (dots, ↑/↓, a vertical drag or wheel) moves to another Book in place, like a cube
  * turning on a spring, and replaces the URL, so Back still returns to the home screen.
+ *
+ * A phone has a screen of its own (PhoneBook.tsx), except in Edit mode.
  *
  * `edit`: the edit Book screen, inside an `<Editor>`: the top bar is the edit bar (with the Owner's `email` and
  * `signOut`), the printed Title, Translated title and description are edited in place in the Site language, and every
  * link stays in Edit mode.
  */
-export function BookScreen({
+export function BookScreen(props: ComponentProps<typeof FullBookScreen>) {
+  const phone = useMedia(PHONE);
+  if (phone && !props.edit) return <PhoneBook book={props.books[props.start]!} />;
+  return <FullBookScreen {...props} />;
+}
+
+function FullBookScreen({
   books,
   start,
   edit,

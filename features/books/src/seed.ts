@@ -9,6 +9,7 @@ import {
   previewPageLimit,
   referencedKeys,
   type Book,
+  type Crop,
   type Manifest,
   type SiteJson,
 } from './manifest.ts';
@@ -71,6 +72,21 @@ const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =
     }),
   });
 
+/** How far a Crop may reach past its Page, a share of the Page's width: a little air beside words at the edge. */
+const CROP_MARGIN = 0.05;
+
+const WHOLE = { from: 0, to: 1 };
+
+/** Stops the seed at a Crop that shows nothing, or too much of what is not the Page. */
+function checkCrops(name: string, crops: Crop[]): void {
+  for (const { from, to } of crops) {
+    const crop = `${name}: the Crop from ${from} to ${to}`;
+    if (to <= from) throw new Error(`${crop} is empty`);
+    if (from < -CROP_MARGIN || to > 1 + CROP_MARGIN)
+      throw new Error(`${crop} reaches more than ${CROP_MARGIN} past the Page`);
+  }
+}
+
 const write = (content: Storage, key: string, doc: Manifest) => content.put(key, JSON.stringify(doc, null, 2) + '\n');
 
 /** `<originals>/site.json`, the site-wide settings; none when the file is missing. */
@@ -119,17 +135,22 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
 
   for (const {
     dir,
-    details: { paperTint, ...details },
+    details: { paperTint, crops = {}, sides = {}, ...details },
   } of folders) {
     const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
     if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
     const read = (file: string) => readFile(join(dir, 'pages', file));
-    const image = async (original: Buffer, id: string, name: string, thumbs = false) =>
+    const image = async (
+      original: Buffer,
+      id: string,
+      name: string,
+      extra: { thumbs?: boolean; phone?: Pick<Crop, 'from' | 'to'>[] } = {},
+    ) =>
       processImage(original, {
         id,
         slug: details.slug,
         store: publicStore,
-        thumbs,
+        ...extra,
         tint: paperTint,
         onEdgeLine: ({ side, width, colour, paper }) => {
           const line = `${details.slug}, ${name}: a line of ${width} px in ${colour} along the ${side} edge`;
@@ -139,13 +160,25 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       });
 
     const pages = [];
-    for (const [n, f] of pageFiles.slice(0, previewPageLimit(details)).entries())
-      pages.push(await image(await read(f), `p${n + 1}`, `Page ${n + 1}`));
+    for (const [i, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) {
+      const n = i + 1;
+      const own = crops[n];
+      if (own) checkCrops(`${details.slug}, Page ${n}`, own);
+      else console.warn(`warning: ${details.slug}, Page ${n} has no Crop: a phone shows it whole`);
+      const page = await image(await read(f), `p${n}`, `Page ${n}`, { phone: own ?? [WHOLE] });
+      const [left, right] = (sides[n] ?? [null, null]).map((c) => c && multiply(c, paperTint ?? '#ffffff'));
+      const [leftSeen, rightSeen] = page.sides!;
+      pages.push({
+        ...page,
+        sides: [left ?? leftSeen, right ?? rightSeen] as [string, string],
+        ...(own && { crops: own }),
+      });
+    }
     /** The image beside the Pages folder (`<id>.*`); without one, a warning that says what the Book then lacks. */
     const fileBeside = async (id: string) => (await visible(dir, false)).find((f) => f.startsWith(`${id}.`));
     const beside = async (id: string, name: string, lacks: string) => {
       const file = await fileBeside(id);
-      if (file) return image(await readFile(join(dir, file)), id, name);
+      if (file) return image(await readFile(join(dir, file)), id, name, id === 'pastedown' ? { phone: [WHOLE] } : {});
       console.warn(`warning: ${details.slug} has no ${name}, so ${lacks}: import its Print PDF again`);
     };
     const pastedown = await beside('pastedown', 'Pastedown', 'its End card is plain');
@@ -163,7 +196,7 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     const spine = band && { ...band, colour: tinted(band.colour) };
     books.push({
       ...details,
-      cover: await image(original, 'cover', 'Cover', true),
+      cover: await image(original, 'cover', 'Cover', { thumbs: true }),
       pages,
       ...(pastedown && { pastedown }),
       ...(backCover && { backCover }),

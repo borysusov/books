@@ -75,6 +75,8 @@ export type Stage = {
   layout: 'single' | 'spread';
   pageH: number;
   nSheets: number;
+  /** the first Sheet that Turns: those before it lie turned for good (a phone shows no Cover); 0 without it */
+  first?: number;
   /** the Cover's Board past the Page above and below (page widths): Sheet 0 is [0, coverW] × [−board, pageH + board] */
   board?: number;
   /** the Cover's width from the spine (page widths, `coverWidth`): with it, Sheet 0 Turns as a stiff board */
@@ -91,6 +93,7 @@ const MIN_R = 1e-4; // keeps the flap off the page plane (no z-fighting) when R 
 const EDGE_PX = 20; // no Turn starts this close to the screen's left edge (iOS back swipe)
 // ω·T for the catch-up spring: (1 + ωT)·e^(−ωT) ≈ 0.7 %, so the last step to exact at T is invisible
 const CATCH_UP_OMEGA_T = 7;
+const SLIVER = 0.01; // what is left on the screen of a Sheet as good as off it (page widths)
 const ORIGIN: Vec2 = { x: 0, y: 0 };
 
 export class TurnController {
@@ -126,6 +129,11 @@ export class TurnController {
     let n = 0;
     for (let j = 0; j < this.stage.nSheets; j++) if (this.side(j) === 'L') n++;
     return n;
+  }
+
+  /** The first Sheet that Turns, and so the fewest Sheets turned. */
+  get least(): number {
+    return this.stage.first ?? 0;
   }
 
   get spine(): Spine {
@@ -342,6 +350,18 @@ export class TurnController {
     return (lo + hi) / 2;
   }
 
+  /**
+   * One Page shown: ends the Turns whose Sheet has left the screen and only comes to rest there, which takes most of a
+   * second. A drag back would catch such a Sheet by the forward Turn's grab, and it would lag behind the finger.
+   */
+  private landUnseen(): void {
+    this.turns = this.turns.filter((t) => {
+      const unseen = t.target === 'turned' && !this.isBoard(t.sheet) && t.axis && t.axis.p0.x + t.axis.r < SLIVER;
+      if (unseen) this.turned[t.sheet] = true;
+      return !unseen;
+    });
+  }
+
   down(id: number, cx: number, cy: number, time: number): void {
     if (this.pointer) return;
     const p = this.params;
@@ -367,6 +387,7 @@ export class TurnController {
     let turn: Turn | null = null;
     let was: Pointer['was'] = null;
     let waits = false;
+    if (!spread && !forward) this.landUnseen();
     const frozen = this.turns.find((t) => t.target === null);
     const j = forward ? this.firstRight() : this.lastLeft();
     const dir = forward ? 1 : -1;
@@ -376,7 +397,7 @@ export class TurnController {
     } else if (existing) {
       turn = existing;
       was = this.grab(turn, f, this.scaleFor(turn.dir), cx, cy);
-    } else if (j < 0 || j >= this.stage.nSheets) {
+    } else if (j < this.least || j >= this.stage.nSheets) {
       // nothing to Turn that way
     } else if (this.mayTurn && !this.mayTurn(j, dir, true)) {
       waits = true;
@@ -462,12 +483,11 @@ export class TurnController {
             t.s.x = from;
           }
           if (ptr.waits && dx < 0 === ptr.forward) this.ask(ptr);
-        } else if (!this.onVertical)
-          return this.cancel(id); // vertical and nobody wants it
-        else {
-          // a Switch: a Sheet caught in flight lands where it was going, one only pressed falls back (#474)
+        } else {
+          // no Turn: a Sheet caught in flight lands where it was going, one only pressed falls back (#474)
           if (ptr.turn && !this.goOn(ptr.turn, ptr.was)) this.settleBack(ptr.turn);
           ptr.turn = null;
+          if (!this.onVertical) return this.cancel(id); // and nobody wants the drag
           ptr.state = 'vertical';
         }
       }
@@ -623,7 +643,7 @@ export class TurnController {
 
   prev(y = 0.5): void {
     const j = this.lastLeft();
-    if (j < 0) return;
+    if (j < this.least) return;
     const t = this.turns.find((x) => x.sheet === j);
     if (t) this.settleTo(t, 'flat');
     else if (!this.mayTurn || this.mayTurn(j, -1)) {

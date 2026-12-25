@@ -31,6 +31,21 @@ const variant = z.strictObject({
   webp: publicPath,
 });
 
+/**
+ * A Crop: the part of a Page a phone held upright shows, all its words inside (docs/plan.md "Book on a phone"). `from` and
+ * `to` are shares of the Page's width, and may reach a little past it.
+ */
+export const cropSchema = z.strictObject({
+  from: z.number(),
+  to: z.number(),
+  /** Where the Crop is taller than the Page: the share of the spare height above it; half without it. */
+  spareAbove: z.number().min(0).max(1).optional(),
+  /** On a screen wider than the Crop, the side of it that stays at the screen's edge; without it the Crop is in the middle. */
+  keep: z.enum(['left', 'right']).optional(),
+});
+/** One, or for a wide Page two, shown one after the other. */
+const crops = z.array(cropSchema).min(1).max(2);
+
 export const pageImageSchema = z.strictObject({
   id: z.string().min(1),
   hash: z.string().regex(/^[0-9a-f]+$/),
@@ -40,6 +55,15 @@ export const pageImageSchema = z.strictObject({
   variants: z.array(variant).min(1),
   /** The Cover's Shelf thumbnails by width (`THUMB_WIDTHS`); absent on Pages and in a store seeded before them. */
   thumbs: z.array(variant).optional(),
+  /** The main colour along the top and the bottom of each of the Page's Crops, or of the whole Page: a phone's strips and its browser bars take them. */
+  bars: z
+    .array(z.tuple([colour, colour]))
+    .min(1)
+    .optional(),
+  /** The main colour along the Page's left and right side: the strips of a phone on its side. Absent on the Covers, as `bars`. */
+  sides: z.tuple([colour, colour]).optional(),
+  /** A Page's Crops; without them a phone shows it whole. */
+  crops: crops.optional(),
   blurDataURL: z.string().startsWith('data:image/webp;base64,'),
   alt: l10n.optional(),
 });
@@ -113,6 +137,10 @@ export const bookJsonSchema = bookFields
   .extend({
     /** Paper tint, `#rrggbb`: the seed multiplies it into the Book's Web copies (#247). Not in the manifest: the images carry it. */
     paperTint: colour.optional(),
+    /** Each Page's Crops by its number, the first after the Cover being 1; the seed puts them on the Pages. */
+    crops: z.record(z.string().regex(/^[1-9]\d*$/), crops).optional(),
+    /** A Page's left and right side colour chosen by eye, by its number, before the Paper tint; null: the seed takes it from the image. */
+    sides: z.record(z.string().regex(/^[1-9]\d*$/), z.tuple([colour.nullable(), colour.nullable()])).optional(),
   });
 
 /** `site.json` next to the Book folders, optional: the site-wide settings the seed copies into both documents. */
@@ -166,6 +194,7 @@ export const manifestSchema = storedManifestSchema.refine((m) => Object.keys(m.s
 });
 
 export type PageImage = z.infer<typeof pageImageSchema>;
+export type Crop = z.infer<typeof cropSchema>;
 export type Book = z.infer<typeof bookSchema>;
 export type BookJson = z.infer<typeof bookJsonSchema>;
 export type SiteJson = z.infer<typeof siteJsonSchema>;

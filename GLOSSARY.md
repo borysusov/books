@@ -42,6 +42,10 @@ _Avoid_: format, aspect, trim
 The part of a Page that a phone held upright shows, chosen once for each Page so that all its words are inside; a wide Page may have two, shown one after the other.
 _Avoid_: frame (the Board), zoom, slice
 
+**Strip**:
+One calm colour from a Page's edge, fading into its picture, which fills what of a phone's screen the Page does not reach.
+_Avoid_: surround, background, margin, bleed
+
 **Back cover**:
 The back of a Book, printed on its last Page. It is not part of the Preview, but it is public: a Visitor who Turns past the End card sees the Book closed on it.
 _Avoid_: rear cover, back page

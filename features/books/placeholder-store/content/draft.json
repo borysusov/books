@@ -118,6 +118,23 @@
               "webp": "/books/placeholder-one/b0bfa301c60465d4-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94,
+              "spareAbove": 0.25
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAAPABAJ0BKg0AEAABQCYlnAAC511Op+LKvAD+/v93fo7wn9XL/Hb//Fj37HeZJ/DfVhw6gpRzb3bH5v85ujSzF6TLhqCEyB+U46AA"
         },
         {
@@ -137,6 +154,23 @@
               "h": 2048,
               "avif": "/books/placeholder-one/6f2c80092187aaea-2048.avif",
               "webp": "/books/placeholder-one/6f2c80092187aaea-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0,
+              "to": 0.4,
+              "keep": "left"
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAANABAJ0BKg0AEAABQCYlnAAC511PmWJAAP7+/3d/UP6gwJurSX0eDboS3z5/9QE4/NHcfZ2Nf19ZoXOi2r8v2e4grQ75ebHKcdAA"
@@ -160,6 +194,22 @@
               "webp": "/books/placeholder-one/265ac8dbef08707b-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSAAAANABAJ0BKg0AEAABQCYlnAAC511PGvAQAP7+/3d/Y/+KM1uf3rb22gB6f/FUYBOGnNs399NSLl2EvDgUYWiCW9FmU+1JlOOgAA=="
         },
         {
@@ -179,6 +229,22 @@
               "h": 2048,
               "avif": "/books/placeholder-one/1828ae95a2bc97e7-2048.avif",
               "webp": "/books/placeholder-one/1828ae95a2bc97e7-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRogAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggRAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VeaFooAA/v7/d3+dH2doZ3mrRu3av6in+E5lzmpjJwdeDlw3no6VrZ1skPnagAAA"
@@ -202,6 +268,22 @@
               "webp": "/books/placeholder-one/9b3ba5202cc2d1d7-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUAAAADACAJ0BKg0AEAABQCYlnALsBcB5mVgQEfaIAP7+/3d/dP4buqXov/3r4jW7v24xCt+rDh1BTV3W398M8I33CGX/wwtEEEeAleICwgn14AAA"
         },
         {
@@ -221,6 +303,22 @@
               "h": 2048,
               "avif": "/books/placeholder-one/ddff66f267fc7bf4-2048.avif",
               "webp": "/books/placeholder-one/ddff66f267fc7bf4-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAAFACAJ0BKg0AEAABQCYlnALsBcABmVgblXJQAAD+/v93f61+LNK9+8P/xIMns/tz3+yQwOFfZlQBfi2ur3ZPmv3bsC9ZMtl92g14gAA="
@@ -244,6 +342,22 @@
               "webp": "/books/placeholder-one/745664f8967333db-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSBwAAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D+if0ejaO8AVlA4IEoAAADwAQCdASoNABAAAUAmJZwC7AEO/0shEgAA/v7/d38NvN13G2C/eL3/ofGu7ffetTKH7U36iokdxJ8bM8BE2JjAFDp4FbJ2YiAAAA=="
         },
         {
@@ -263,6 +377,22 @@
               "h": 2048,
               "avif": "/books/placeholder-one/af69412caca35cbf-2048.avif",
               "webp": "/books/placeholder-one/af69412caca35cbf-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA="
@@ -286,6 +416,22 @@
               "webp": "/books/placeholder-one/d43c949acb275626-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA="
         },
         {
@@ -305,6 +451,22 @@
               "h": 2048,
               "avif": "/books/placeholder-one/5fde3304edd563f5-2048.avif",
               "webp": "/books/placeholder-one/5fde3304edd563f5-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA=="
@@ -328,6 +490,16 @@
             "avif": "/books/placeholder-one/e173236ccb493373-2048.avif",
             "webp": "/books/placeholder-one/e173236ccb493373-2048.webp"
           }
+        ],
+        "bars": [
+          [
+            "#bfe3f2",
+            "#1f5f8b"
+          ]
+        ],
+        "sides": [
+          "#1f5f8b",
+          "#1f5f8b"
         ],
         "blurDataURL": "data:image/webp;base64,UklGRr4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCsAAAABR0AmDNG/q8/NakREaOyAgrZtJO8//rSPQET/M0Ee2AeuQB2YBr1gA4RvAFZQOCBsAAAA0AEAnQEqDQAQAAFAJiWgAnQBDszCVuAA/vx/UeSw3q3y54IN6PzW0VzgrdM9Hp3JJubzahhHHa6a6MMenHSzzuB8anYJ/xClmdKZlsh/D4H86YB2HlR1hXj5r79sJPedxZE15RFP89U6AAAA"
       },
@@ -354,7 +526,7 @@
       },
       "previewCount": 5,
       "shelfOrder": 0,
-      "updatedAt": "2026-12-25T16:12:09.610Z",
+      "updatedAt": "2026-12-25T18:44:25.580Z",
       "tone": "#185888",
       "backTone": "#783868",
       "spine": {
@@ -441,6 +613,23 @@
               "webp": "/books/placeholder-three/024b7801bb7540b1-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#b6d3d6",
+              "#dfca8d"
+            ]
+          ],
+          "sides": [
+            "#dfca8d",
+            "#dfca8d"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78,
+              "spareAbove": 0.25
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRsAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwqoim2bWtf7UyQRRBNBBDkliOh/dmA34A7gdGBl4CVg+g4AVlA4IGYAAADQAgCdASoQAAwAAUAmJagCdGuAFXBloGAGoBzFh2wgAP75dlp7lL6tE//+0cXNs07TJdw4RHV5IHe7JvnJdsPIcWDbC0W7Xd7wMTHHZbAWfiZwF9Q3f60NAmshGmS3YR/28wAAAAA="
         },
         {
@@ -460,6 +649,23 @@
               "h": 1595,
               "avif": "/books/placeholder-three/66b1a3892bfde97f-2048.avif",
               "webp": "/books/placeholder-three/66b1a3892bfde97f-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#b6d3d6",
+              "#dfca8d"
+            ]
+          ],
+          "sides": [
+            "#dfca8d",
+            "#dfca8d"
+          ],
+          "crops": [
+            {
+              "from": 0,
+              "to": 0.4,
+              "keep": "left"
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRsIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwowiCQpTvN/JpCAJCQgIfqjIKL/WYA3gTuALwNvAScA2+8AVlA4IGgAAADQAgCdASoQAAwAAUAmJagCdGuAFWoFvGXcvASiKr4AAP75eSqhujLQ3HRvlSJMcUx6lCoCFJ6AVFQtiRxyAnY9BucMhkrhr+QsEs8l1Xfpphu1cML1f1T/mHwkFuwiSWJRkPNXwAAAAA=="
@@ -483,6 +689,22 @@
               "webp": "/books/placeholder-three/4afc9dc9b5b85ec3-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFgAAAAQAgCdASoQAAwAAUAmJYwCdAELz5dtCPmYAP7+fBXN7x8z3gYFsfezaowa+PEFzBhD5tpyDOHcFeYMY+ckwYel6pWt9LxK/sV1eS/1xV+9y0Vf/Y9rgAAA"
         },
         {
@@ -502,6 +724,22 @@
               "h": 1595,
               "avif": "/books/placeholder-three/d617b8aed46f330d-2048.avif",
               "webp": "/books/placeholder-three/d617b8aed46f330d-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFgAAAAwAgCdASoQAAwAAUAmJYwCdAEPhxuSvRGwAAD+/ntLz7CWOiW9/y6/Hx26nLss2ZE43JwLXHo2Y29L96YyUUgXoKtNBK0Ez5fXGl2V5l1/vctFX/2Pa4AA"
@@ -525,6 +763,32 @@
               "webp": "/books/placeholder-three/295c70525739ed3c-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f4ecdb"
+            ],
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0,
+              "to": 0.5,
+              "keep": "left"
+            },
+            {
+              "from": 0.5,
+              "to": 1,
+              "keep": "right"
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCMAAAABJ3Dc/4iIDgVtpDDPEIIEJOBf10ZBRP8nQJCaZvGPCi5k4gBWUDggXAAAAFACAJ0BKhAADAABQCYljAJ0BioO5X1XnJUAgAD+/nwVze8fL2g4ptvvZtUYNe+KwMSXbwMvNwHnfid3n/jB7Q158H+zYAGJEtVGjuCmZrJpTz+MWG6zrJ3iAAAA"
         },
         {
@@ -544,6 +808,22 @@
               "h": 1595,
               "avif": "/books/placeholder-three/28e3405f0a0b2072-2048.avif",
               "webp": "/books/placeholder-three/28e3405f0a0b2072-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRqIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCMAAAABJ3Dc/4iIDgVtpDDPEIIEJOBf10ZBRP8nQJCaZvGPCi5k4gBWUDggWAAAADACAJ0BKhAADAABQCYljAJ0Bio3BGxIzK4AAP7+fBXN7x8vZ7XP+04itMU1bMM8GccZnkARUicdKJ7vYtmtU7f1DEjF+W6LA134fDo9G6CkulzWxN2BgAA="
@@ -567,6 +847,22 @@
               "webp": "/books/placeholder-three/0da05f374e63fa9d-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAwAgCdASoQAAwAAUAmJYwCdAEQzW6gKDn4AAD+/nwkaidVUTWW5nlFETnzH4kTkWt5/yVvnq7vh9Oxf5DnFFg8kMnnCZe0FoyqAlrCfHvSywHUUT8AAA=="
         },
         {
@@ -586,6 +882,22 @@
               "h": 1595,
               "avif": "/books/placeholder-three/6fcaca271b0b7d8b-2048.avif",
               "webp": "/books/placeholder-three/6fcaca271b0b7d8b-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAwAgCdASoQAAwAAUAmJYwCdAYoBuV82MYOmAD+/nwVze8fLzeSJB75IynrGCuuTBvcxGyvobbRV8uEsrFHAuvGBDEjLQPtpfW2ZjO2JUl0ua2JuwMAAA=="
@@ -609,6 +921,22 @@
               "webp": "/books/placeholder-three/96a460c176fe79c0-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IFYAAAAQAgCdASoQAAwAAUAmJYwCdAELz4jIA/sAAP7+fBXN7x8z3gYFsfe8zkvoiQ3tFdzTrvQ3Dbqu2tAO6/vkV2+GonkXFP55bwdsmhYTCMJpLbLJ3iAAAA=="
         },
         {
@@ -628,6 +956,22 @@
               "h": 1595,
               "avif": "/books/placeholder-three/1ab861b87107aea1-2048.avif",
               "webp": "/books/placeholder-three/1ab861b87107aea1-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#f3ecdb",
+              "#f3ebdb"
+            ]
+          ],
+          "sides": [
+            "#f3ebdb",
+            "#f4ecdb"
+          ],
+          "crops": [
+            {
+              "from": 0.22,
+              "to": 0.78
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSCIAAAABJ3Dc/4iIrlDQRgrDEvQS8K9rY4GI/k+AUgiL/B4nknwHVlA4IF4AAAAQAgCdASoQAAwAAUAmJYwCdAEPhqkHACAAAP7+fCHhUbiMI7SFck6phNzy2zUpD+A16rf0xS59U/kGvS+5V2zVF/5R03k1rCfglwHBGW+EAYUalAX4wmktssneIAAA"
@@ -651,6 +995,16 @@
             "avif": "/books/placeholder-three/66b1a3892bfde97f-2048.avif",
             "webp": "/books/placeholder-three/66b1a3892bfde97f-2048.webp"
           }
+        ],
+        "bars": [
+          [
+            "#b6d3d6",
+            "#dfca8d"
+          ]
+        ],
+        "sides": [
+          "#dfca8d",
+          "#dfca8d"
         ],
         "blurDataURL": "data:image/webp;base64,UklGRsIAAABXRUJQVlA4WAoAAAAQAAAADwAACwAAQUxQSDMAAAABX2CmbRv+IPuPRGYaERH2hwowiCQpTvN/JpCAJCQgIfqjIKL/WYA3gTuALwNvAScA2+8AVlA4IGgAAADQAgCdASoQAAwAAUAmJagCdGuAFWoFvGXcvASiKr4AAP75eSqhujLQ3HRvlSJMcUx6lCoCFJ6AVFQtiRxyAnY9BucMhkrhr+QsEs8l1Xfpphu1cML1f1T/mHwkFuwiSWJRkPNXwAAAAA=="
       },
@@ -677,7 +1031,7 @@
       },
       "previewCount": 5,
       "shelfOrder": 2,
-      "updatedAt": "2026-12-25T16:12:09.610Z",
+      "updatedAt": "2026-12-25T18:44:25.580Z",
       "tone": "#deca87",
       "backTone": "#deca87"
     },
@@ -758,6 +1112,23 @@
               "webp": "/books/placeholder-two/b0bfa301c60465d4-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94,
+              "spareAbove": 0.25
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAAPABAJ0BKg0AEAABQCYlnAAC511Op+LKvAD+/v93fo7wn9XL/Hb//Fj37HeZJ/DfVhw6gpRzb3bH5v85ujSzF6TLhqCEyB+U46AA"
         },
         {
@@ -777,6 +1148,23 @@
               "h": 2048,
               "avif": "/books/placeholder-two/6f2c80092187aaea-2048.avif",
               "webp": "/books/placeholder-two/6f2c80092187aaea-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0,
+              "to": 0.4,
+              "keep": "left"
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSgAAANABAJ0BKg0AEAABQCYlnAAC511PmWJAAP7+/3d/UP6gwJurSX0eDboS3z5/9QE4/NHcfZ2Nf19ZoXOi2r8v2e4grQ75ebHKcdAA"
@@ -800,6 +1188,22 @@
               "webp": "/books/placeholder-two/265ac8dbef08707b-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggSAAAANABAJ0BKg0AEAABQCYlnAAC511PGvAQAP7+/3d/Y/+KM1uf3rb22gB6f/FUYBOGnNs399NSLl2EvDgUYWiCW9FmU+1JlOOgAA=="
         },
         {
@@ -819,6 +1223,22 @@
               "h": 2048,
               "avif": "/books/placeholder-two/1828ae95a2bc97e7-2048.avif",
               "webp": "/books/placeholder-two/1828ae95a2bc97e7-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRogAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggRAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VeaFooAA/v7/d3+dH2doZ3mrRu3av6in+E5lzmpjJwdeDlw3no6VrZ1skPnagAAA"
@@ -842,6 +1262,22 @@
               "webp": "/books/placeholder-two/9b3ba5202cc2d1d7-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUAAAADACAJ0BKg0AEAABQCYlnALsBcB5mVgQEfaIAP7+/3d/dP4buqXov/3r4jW7v24xCt+rDh1BTV3W398M8I33CGX/wwtEEEeAleICwgn14AAA"
         },
         {
@@ -861,6 +1297,22 @@
               "h": 2048,
               "avif": "/books/placeholder-two/ddff66f267fc7bf4-2048.avif",
               "webp": "/books/placeholder-two/ddff66f267fc7bf4-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAAFACAJ0BKg0AEAABQCYlnALsBcABmVgblXJQAAD+/v93f61+LNK9+8P/xIMns/tz3+yQwOFfZlQBfi2ur3ZPmv3bsC9ZMtl92g14gAA="
@@ -884,6 +1336,22 @@
               "webp": "/books/placeholder-two/745664f8967333db-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRowAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSBwAAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D+if0ejaO8AVlA4IEoAAADwAQCdASoNABAAAUAmJZwC7AEO/0shEgAA/v7/d38NvN13G2C/eL3/ofGu7ffetTKH7U36iokdxJ8bM8BE2JjAFDp4FbJ2YiAAAA=="
         },
         {
@@ -903,6 +1371,22 @@
               "h": 2048,
               "avif": "/books/placeholder-two/af69412caca35cbf-2048.avif",
               "webp": "/books/placeholder-two/af69412caca35cbf-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRpAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggTAAAABACAJ0BKg0AEAABQCYlnALsAQ7/VWI/yAAA/v7/d3+335oJBPr3/8dbikXpX+v/wlQK+zKvYv1M3L5ts1vKyE55sJVn1LWxvMxEAAA="
@@ -926,6 +1410,22 @@
               "webp": "/books/placeholder-two/d43c949acb275626-2048.webp"
             }
           ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
+            }
+          ],
           "blurDataURL": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggUgAAAPABAJ0BKg0AEAABQCYlnALsAQ7/TXxkAAD+/v93f61/tw1Nuc//g1XDKYP8NFfzHIMSSHUFUk2X/v0ri3nNL9KmP8Du8+jzq6vo6xYQT68AAAA="
         },
         {
@@ -945,6 +1445,22 @@
               "h": 2048,
               "avif": "/books/placeholder-two/5fde3304edd563f5-2048.avif",
               "webp": "/books/placeholder-two/5fde3304edd563f5-2048.webp"
+            }
+          ],
+          "bars": [
+            [
+              "#fefcf7",
+              "#fefcf7"
+            ]
+          ],
+          "sides": [
+            "#fdfcf7",
+            "#fefcf7"
+          ],
+          "crops": [
+            {
+              "from": 0.06,
+              "to": 0.94
             }
           ],
           "blurDataURL": "data:image/webp;base64,UklGRrAAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSB0AAAABH3Ds/4iIBqK2beQ1/Fnf6xBE9D/Goj9Ho2jvAABWUDggbAAAAPABAJ0BKg0AEAABQCYlnAAC52ZB65oXQAD+/v+x7h2nBvZnlp7ce/P/7/UH//m4yYte8hGWiHaK5vAv/ybewXPteQwPczqgtI9fW/yS8X7bdkLuhAUjIziLC+91uluK3yp42zroqI7ynHQAAA=="
@@ -968,6 +1484,16 @@
             "avif": "/books/placeholder-two/71ea6860fe0538d7-2048.avif",
             "webp": "/books/placeholder-two/71ea6860fe0538d7-2048.webp"
           }
+        ],
+        "bars": [
+          [
+            "#bfe3f2",
+            "#6b8e4e"
+          ]
+        ],
+        "sides": [
+          "#6b8e4e",
+          "#6b8e4e"
         ],
         "blurDataURL": "data:image/webp;base64,UklGRsQAAABXRUJQVlA4WAoAAAAQAAAADAAADwAAQUxQSCsAAAABR0AmDNG/q8/NakREaOyAgrZtJO8//rSPQET/M0Ee2AeuQB2YBr1gA4RvAFZQOCByAAAAUAIAnQEqDQAQAAFAJiWYAnQIABLuL+3ucXgAAP78Go/QyDkDkv4EArJBVChHanf0IVSKAIi5TB+l1V6PT2hrVd9mGOm4lci4BVhRcCzO8wjOAeyFlY/6cy8ODnaz50e4m18s8zrL42kvmupvr1paJcAA"
       },
@@ -994,7 +1520,7 @@
       },
       "previewCount": 5,
       "shelfOrder": 1,
-      "updatedAt": "2026-12-25T16:12:09.610Z",
+      "updatedAt": "2026-12-25T18:44:25.580Z",
       "tone": "#688848",
       "backTone": "#e8a848",
       "spine": {

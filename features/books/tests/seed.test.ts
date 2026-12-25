@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backSpine, spineBand } from '../src/images.ts';
 import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson } from '../src/index.ts';
 import { DRAFT_KEY, PUBLISHED_KEY, folderStorage, readPublished, seed, unreferencedPublicFiles } from '../src/node.ts';
+import type { Manifest } from '../src/index.ts';
 
 const details = (over: Partial<BookJson> = {}): BookJson => ({
   id: 'b1',
@@ -218,6 +219,93 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/book-one has no Pastedown/));
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/book-one has no Back cover/));
     warn.mockRestore();
+  });
+
+  describe('Crops (#470)', () => {
+    const crops = (own: unknown) => ({ ...details(), crops: { 1: own } });
+    const pages = async () => ({ '001.png': await png(10), '002.png': await png(20) });
+    let warn: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => void (warn = vi.spyOn(console, 'warn').mockImplementation(() => {})));
+    afterEach(() => warn.mockRestore());
+
+    it('a Page gets its Crops, and seeding again keeps them', async () => {
+      const own = [
+        { from: 0, to: 0.5 },
+        { from: 0.5, to: 1.04, spareAbove: 1, keep: 'right' },
+      ];
+      await bookFolder('book-one', crops(own), await pages());
+      for (let i = 0; i < 2; i++) {
+        await seed(originals, store);
+        const page = (await readPublished(folderStorage(join(store, 'content')))).books[0]!.pages[0]!;
+        expect(page.crops).toEqual(own);
+      }
+      expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/no Crop/));
+    });
+
+    it("a Page's side colours are its own, unless book.json gives one, which takes the Paper tint", async () => {
+      const page = await sharp({ create: { width: 300, height: 400, channels: 3, background: '#1f6a6e' } })
+        .composite([
+          { input: { create: { width: 150, height: 400, channels: 3, background: '#cc6740' } }, left: 0, top: 0 },
+        ])
+        .png()
+        .toBuffer();
+      const sides = async (own: object) => {
+        await bookFolder('book-one', { ...details(), ...own }, { '001.png': await png(10), '002.png': page });
+        await seed(originals, store);
+        return (await readPublished(folderStorage(join(store, 'content')))).books[0]!.pages[0]!.sides;
+      };
+      expect(await sides({})).toEqual(['#cc6740', '#1f6a6e']);
+      expect(await sides({ sides: { 1: [null, '#ffffff'] } })).toEqual(['#cc6740', '#ffffff']);
+      const [, right] = (await sides({ sides: { 1: [null, '#ffffff'] }, paperTint: '#f4eee2' }))!;
+      expect(right).toBe('#f4eee2');
+    });
+
+    it('Crops added later reach both documents of a Book already in the store', async () => {
+      await bookFolder('book-one', details(), await pages());
+      await seed(originals, store);
+      const content = folderStorage(join(store, 'content'));
+      const readDraft = async () => JSON.parse((await content.get(DRAFT_KEY))!.toString()) as Manifest;
+      const before = await Promise.all([readPublished(content), readDraft()]);
+      expect(before.map((d) => d.books[0]!.pages[0]!.crops)).toEqual([undefined, undefined]);
+      const own = [{ from: 0.1, to: 0.9 }];
+      await bookFolder('book-one', crops(own), await pages());
+      await seed(originals, store);
+      const after = await Promise.all([readPublished(content), readDraft()]);
+      expect(after.map((d) => d.books[0]!.pages[0]!.crops)).toEqual([own, own]);
+    });
+
+    it('each Crop has the exact colour along its own top and bottom, for a phone browser’s bars (#471)', async () => {
+      // the left half sky over grass, the right half sand over night; a few flowers do not count
+      const art = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+        <rect width="200" height="150" fill="#bfe3f2"/><rect y="150" width="200" height="150" fill="#3f7a2b"/>
+        <rect x="200" width="200" height="150" fill="#f2ecdf"/><rect x="200" y="150" width="200" height="150" fill="#101833"/>
+        <rect x="20" width="30" height="40" fill="#e4572e"/></svg>`;
+      const own = [
+        { from: 0, to: 0.5 },
+        { from: 0.5, to: 1 },
+      ];
+      await bookFolder('book-one', crops(own), { '001.png': await png(10), '002.svg': art });
+      await seed(originals, store);
+      const page = (await readPublished(folderStorage(join(store, 'content')))).books[0]!.pages[0]!;
+      expect(page.bars).toEqual([
+        ['#bfe3f2', '#3f7a2b'],
+        ['#f2ecdf', '#101833'],
+      ]);
+    });
+
+    it('a Page without a Crop is a warning that names it', async () => {
+      await bookFolder('book-one', details(), await pages());
+      await seed(originals, store);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/book-one, Page 1 has no Crop/));
+    });
+
+    it.each([
+      ['empty', [{ from: 0.5, to: 0.5 - 0.1 }], /book-one, Page 1.*empty/],
+      ['past the Page', [{ from: 0.5, to: 1.06 }], /book-one, Page 1.*past the Page/],
+    ])('a Crop that is %s stops the seed', async (_, own, message) => {
+      await bookFolder('book-one', crops(own), await pages());
+      await expect(seed(originals, store)).rejects.toThrow(message);
+    });
   });
 
   describe('Paper tint (#247): multiplied into every Web copy, so white reads as the tint and black stays black', () => {
