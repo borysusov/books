@@ -28,6 +28,7 @@ import { rememberPulled } from '../../../../opening/pulled';
 import type { ScreenBook } from './BookScreen';
 import { EndCard, forBook, PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './BookViewer';
 import { PullHint } from './PullHint';
+import { PageTexts } from './PageTexts';
 
 /** The window, again after every change of its size. */
 const onResize = (onChange: () => void) => {
@@ -243,6 +244,8 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
       }
     />
   );
+  // a Page with two Crops is read once, on its first
+  const texts = stops.map(({ page, part }) => (part ? undefined : book.pageTexts[page]));
   const seen = open.end ? undefined : stops[open.right];
   const left = open.seeThrough && book.lastBack !== undefined ? book.lastBack : open.left;
   /** The counter: the printed Page, with its part where it has two; sideways the Spread. */
@@ -312,6 +315,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             {t('next')}
           </Button>
         </div>
+        <PageTexts texts={texts} open={open} lastBack={book.lastBack} language={book.language} />
       </main>
     </ScreenFade>
   );

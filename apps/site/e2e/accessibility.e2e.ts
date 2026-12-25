@@ -4,7 +4,10 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import { endonyms } from '../src/i18n/routing';
 import { visit } from './book';
+import { landed } from './cube';
 import { hydrated } from './hydrated';
+import { expectTexts, textsOf } from './page-texts';
+import { hasEndpaper, stored } from './stored';
 
 // the placeholder Books in Shelf order, each Title in its Book language
 const shelf = [
@@ -160,6 +163,58 @@ test('with forced colours on, the current Book dot is full and the others are ri
     }),
   );
   expect(dots).toEqual(shelf.map((_, i) => ({ current: i === 0, full: i === 0, seen: true })));
+});
+
+for (const [slug, viewport, locale] of [
+  ['placeholder-one', sizes.desktop, 'en'],
+  ['placeholder-three', sizes.desktop, 'be'],
+  ['placeholder-two', sizes.phone, 'pl'], // one Page at a time
+] as const)
+  test(`after every Turn a screen reader finds the texts of the open Pages after the › button, and no other: ${slug}, ${viewport.width}×${viewport.height}, ${locale}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await visit(page, `/${locale}/books/${slug}`);
+    const last = stored(slug).pages.length;
+    const numbers = Array.from({ length: last }, (_, i) => i + 1);
+    const spread = viewport === sizes.desktop;
+    // a Preview is whole Spreads, so beside the End card lies the endpaper's left half, the first Page (#459), or a Page seen through
+    const steps: (number | 'back')[][] = [
+      [0],
+      ...(spread ? numbers.filter((n) => n % 2).map((n) => [n, n + 1]) : numbers.map((n) => [n])),
+      spread && hasEndpaper(slug) ? [1] : [],
+      ['back'],
+    ];
+    const turnTo = async (i: number) => {
+      const step = `step ${i + 1}`;
+      await expect(page.locator('.book-counter'), step).toContainText(`${i + 1} /`);
+      await expectTexts(page, textsOf(slug, steps[i]!, locale), step);
+    };
+    await turnTo(0);
+    for (let i = 1; i < steps.length; i++) {
+      await page.keyboard.press('ArrowRight');
+      await turnTo(i);
+    }
+    await page.keyboard.press('ArrowLeft');
+    await turnTo(steps.length - 2);
+  });
+
+test('after an Opening and after a Switch a screen reader finds the texts of the Book on the screen, and no other', async ({
+  page,
+}) => {
+  await openHome(page);
+  await page.getByRole('link', { name: shelf[0]!.title }).click();
+  // the Cover Turns by itself (#161)
+  await expect(page.locator('.book-counter:visible')).toContainText('2 /', { timeout: 15_000 });
+  await expectTexts(page, textsOf('placeholder-one', [1, 2]));
+  await page.keyboard.press('ArrowDown');
+  await expect(page).toHaveURL('/en/books/placeholder-two');
+  await landed(page);
+  await expectTexts(page, textsOf('placeholder-two', [0]));
+  await page.keyboard.press('ArrowUp');
+  await expect(page).toHaveURL('/en/books/placeholder-one');
+  await landed(page);
+  await expectTexts(page, textsOf('placeholder-one', [1, 2]));
 });
 
 /** What axe may not fail on: the rule, and why. A fault another ticket fixes carries that ticket's number. */

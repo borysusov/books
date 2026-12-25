@@ -38,6 +38,8 @@ import {
 } from '../../../../opening/position-memory';
 import { rememberPulled } from '../../../../opening/pulled';
 import { PullHint } from './PullHint';
+import type { ScreenBook } from './BookScreen';
+import { PageTexts, type PageText } from './PageTexts';
 import type { Wish } from './wish';
 import { boxOf, roomOf } from '../../../../opening/face';
 import { Picture } from '../../../../opening/Picture';
@@ -231,6 +233,9 @@ type Props = {
   /** The Page on the last Sheet's back, in a Spread: the endpaper's left half (#459). */
   lastBack?: number;
   end: End;
+  /** Each picture's text for a screen reader, by `openAt`'s numbers (`ScreenBook.pageTexts`), and its words' language. */
+  pageTexts: (PageText | undefined)[];
+  language: ScreenBook['language'];
   /** Hides the Book (canvas and End card) while the Switch's cube stands in for it. */
   switching?: boolean;
   /**
@@ -499,6 +504,8 @@ export function BookViewer({
   back,
   lastBack,
   end,
+  pageTexts,
+  language,
   switching = false,
   covered: coveredFrom,
   counterBook,
@@ -538,7 +545,8 @@ export function BookViewer({
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
   useLayoutEffect(() => catchUp(), []);
-  const { end: atEnd, back: atBack } = openAt(pagesShown, pages.length, spread, !!back);
+  const open = openAt(pagesShown, pages.length, spread, !!back);
+  const { end: atEnd, back: atBack } = open;
   const counter = counterBook
     ? counterAt(counterBook.shown, counterBook.pages, wide, counterBook.hasBack)
     : counterAt(pagesShown, pages.length, spread, !!back);
@@ -769,6 +777,8 @@ export function BookViewer({
           <ChevronRightIcon aria-hidden className="size-6" />
         </Button>
       </div>
+      {/* none while the cube turns: the viewer still has the Book it leaves */}
+      {!switching && <PageTexts texts={pageTexts} open={open} lastBack={lastBack} language={language} />}
     </div>
   );
 }

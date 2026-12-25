@@ -1,6 +1,7 @@
-import type { Book, Manifest } from '@books/books';
+import type { Book, Manifest, PageImage } from '@books/books';
 import { pageAspect, viewerCopies } from '../../../../opening/face';
 import type { ScreenBook } from './BookScreen';
+import type { PageText } from './PageTexts';
 
 /**
  * The Page on the last Sheet's back, beside the End card (#459): the endpaper's left half. A Print PDF has one endpaper
@@ -9,6 +10,8 @@ import type { ScreenBook } from './BookScreen';
  */
 const endpaperLeft = (b: Book) =>
   b.pastedown && b.pages[1]?.variants[0]?.webp === b.pastedown.variants[0]?.webp ? 1 : undefined;
+
+const textOf = (p?: PageImage): PageText | undefined => p && { alt: p.alt, words: p.words };
 
 /**
  * `shelf` as the Book screen needs it, with `endNote` (the End card's note, one for every Book), the Owner text in
@@ -35,6 +38,7 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     crops: [undefined, ...b.pages.map((p) => p.crops)],
     bars: [undefined, ...b.pages.map((p) => p.bars)],
     sides: [undefined, ...b.pages.map((p) => p.sides)],
+    pageTexts: [b.cover, ...b.pages, undefined, b.backCover].map(textOf),
     aspect: pageAspect(b),
     end: {
       tone: b.tone,
