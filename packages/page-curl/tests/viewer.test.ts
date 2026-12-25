@@ -97,6 +97,41 @@ vi.stubGlobal('cancelAnimationFrame', noop);
 
 afterEach(() => vi.restoreAllMocks());
 
+type Handler = (e: Partial<PointerEvent>) => void;
+/** A container for a viewer made after it, and what sends the pointer events the viewer hears there and on the window. */
+const touched = (scale = 1) => {
+  const [box, win]: Record<string, Handler[]>[] = [{}, {}];
+  const into = (to: Record<string, Handler[]>) => (type: string, fn: Handler) => (to[type] ??= []).push(fn);
+  const viewport = Object.assign(new EventTarget(), { scale });
+  vi.stubGlobal('window', {
+    ...window,
+    visualViewport: viewport,
+    addEventListener: into(win!),
+  });
+  const el = container();
+  el.addEventListener = into(box!) as unknown as typeof el.addEventListener;
+  el.setPointerCapture = noop;
+  const target = { closest: () => null } as unknown as EventTarget;
+  const finger = (e: Partial<PointerEvent>) => ({
+    button: 0,
+    pointerType: 'touch',
+    isPrimary: true,
+    pointerId: 1,
+    clientY: 200,
+    timeStamp: 0,
+    buttons: 1,
+    target,
+    ...e,
+  });
+  // the window hears an event before the Book does
+  const send = (type: string) => (e: Partial<PointerEvent>) =>
+    [win!, box!].forEach((h) => h[type]?.forEach((fn) => fn(finger(e))));
+  return { el, send };
+};
+// or the tests after it run zoomed in, and on a slow machine a viewer is made sharper in the middle of one
+const plain = window;
+afterEach(() => void vi.stubGlobal('window', plain));
+
 describe('Viewer.setPages (#210)', () => {
   it('does nothing once the viewer is closed while its Pages load', async () => {
     const onPageChange = vi.fn();
@@ -490,6 +525,43 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
     close(v);
   });
 
+  /** The closed Back cover, its End card not ready yet, pressed at (150, 200) and moved by (dx, dy). */
+  const pressedEarly = async (dx: number, dy: number, end: 'pointerup' | 'pointercancel') => {
+    const { el, send } = touched();
+    const { v } = await open(5, { container: el, onVerticalDrag: () => {} });
+    v.setEndReady(false);
+    send('pointerdown')({ clientX: 150 });
+    // like a hand's drag, in steps, the first ones small
+    for (const k of [0.02, 0.1, 0.5, 1])
+      send('pointermove')({ clientX: 150 + k * dx, clientY: 200 + k * dy, timeStamp: 400 + 100 * k });
+    send(end)({ clientX: 150 + dx, clientY: 200 + dy, timeStamp: 510 });
+    return v;
+  };
+
+  it.each([
+    ['up or down, drifting sideways (a Switch)', 100, -150, 'pointerup'],
+    ['nowhere, let go late', 0, 0, 'pointerup'],
+    ['nowhere, and taken over by the browser', 0, 0, 'pointercancel'],
+    ['on, away from the Pages', -100, 0, 'pointerup'],
+  ] as const)(
+    'a press before the End card is ready opens nothing once it is, moved %s (#474)',
+    async (_, dx, dy, end) => {
+      const v = await pressedEarly(dx, dy, end);
+      expect(v['waiting']).toBeUndefined();
+      v.setEndReady(true);
+      await vi.waitFor(() => expect(v['endReady']).toBe(true)); // when a Turn that waits is made
+      expect(v['ctrl'].index).toBe(5);
+      close(v);
+    },
+  );
+
+  it('a drag that opens the Back cover before the End card is ready still opens it once it is (#474)', async () => {
+    const v = await pressedEarly(100, 10, 'pointerup');
+    v.setEndReady(true);
+    await vi.waitFor(() => expect(v['ctrl'].index).toBe(4));
+    close(v);
+  });
+
   it('tells the host how the End card lies: flat, turning with the Board, then hidden under it', async () => {
     const onEndMove = vi.fn();
     const { v } = await open(4, { onEndMove });
@@ -510,44 +582,14 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
 });
 
 describe('fingers on the Book (#440)', () => {
-  // or the tests after it run zoomed in, and on a slow machine a viewer is made sharper in the middle of one
-  const plain = window;
-  afterEach(() => void vi.stubGlobal('window', plain));
-
-  type Handler = (e: Partial<PointerEvent>) => void;
   /** A viewer of two Pages, its handlers, and its controller. */
   const held = (scale = 1) => {
-    const [box, win]: Record<string, Handler[]>[] = [{}, {}];
-    const into = (to: Record<string, Handler[]>) => (type: string, fn: Handler) => (to[type] ??= []).push(fn);
-    const viewport = Object.assign(new EventTarget(), { scale });
-    vi.stubGlobal('window', {
-      ...window,
-      visualViewport: viewport,
-      addEventListener: into(win!),
-    });
-    const el = container();
-    el.addEventListener = into(box!) as unknown as typeof el.addEventListener;
-    el.setPointerCapture = noop;
+    const { el, send } = touched(scale);
     const onVerticalDrag = vi.fn();
     const v = new Viewer({ container: el, onVerticalDrag });
     const ctrl = v['ctrl'];
     v.layout(); // the Page fills the 300 × 400 box
     ctrl.reset(2, 0);
-    const target = { closest: () => null } as unknown as EventTarget;
-    const finger = (e: Partial<PointerEvent>) => ({
-      button: 0,
-      pointerType: 'touch',
-      isPrimary: true,
-      pointerId: 1,
-      clientY: 200,
-      timeStamp: 0,
-      buttons: 1,
-      target,
-      ...e,
-    });
-    // the window hears an event before the Book does
-    const send = (type: string) => (e: Partial<PointerEvent>) =>
-      [win!, box!].forEach((h) => h[type]?.forEach((fn) => fn(finger(e))));
     const phases = () => onVerticalDrag.mock.calls.map(([d]) => (d as { phase: string }).phase);
     return { v, ctrl, el, send, down: send('pointerdown'), move: send('pointermove'), phases };
   };

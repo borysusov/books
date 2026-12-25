@@ -512,10 +512,10 @@ export class Viewer {
     };
     this.ctrl = new TurnController(this.params, this.stage, opts.onVerticalDrag && ((d) => opts.onVerticalDrag?.(d)));
 
-    this.ctrl.mayTurn = (sheet, dir) => {
+    this.ctrl.mayTurn = (sheet, dir, press) => {
       this.stopWaiting(); // a newer wish
       if (this.readyFor(sheet, dir)) return true;
-      this.waiting = { dir, timer: setTimeout(() => this.turnWaiting(), BOARD_CAP) };
+      if (!press) this.waiting = { dir, timer: setTimeout(() => this.turnWaiting(), BOARD_CAP) };
       return false;
     };
 
