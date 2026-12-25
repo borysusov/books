@@ -446,6 +446,12 @@ test.describe('the edit Book screen', () => {
   test.use({ reducedMotion: 'reduce' });
 
   const one = '/en/edit/books/placeholder-one';
+
+  test('has no hint that a Page can be pulled (#477)', async ({ page }) => {
+    await visit(page, '/en/edit/books/placeholder-one');
+    await expect(page.locator('.book-stage')).toBeVisible();
+    await expect(page.locator('[data-hint]')).toHaveCount(0);
+  });
   // by its attribute: an open Book info makes the rest of the page aria-hidden, and the End card has a status too
   const saved = (page: Page) => expect(page.locator('[role=status][data-status]')).toHaveText(en.Edit.saved);
 

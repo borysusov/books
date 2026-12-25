@@ -31,6 +31,7 @@ export const DEFAULTS = {
   fov: 25,
   dprCap: 3,
   jumpZoom: false, // a closed Book changes its size and place at once, not as its Board Turns (reduced motion, #426)
+  lifts: true, // a corner lifts by itself (`Viewer.lift`) and under the mouse; not under reduced motion (#475)
 };
 
 export type Params = typeof DEFAULTS;

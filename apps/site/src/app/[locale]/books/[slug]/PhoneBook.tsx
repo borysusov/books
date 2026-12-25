@@ -24,8 +24,10 @@ import { Opening, REDUCE, ScreenFade, useMedia } from '../../../../opening/Openi
 import { stopPlace, phoneCopy, phoneView, type Size } from '../../../../opening/phone';
 import { Picture } from '../../../../opening/Picture';
 import { registerViewer, rememberOpened, rememberPage } from '../../../../opening/position-memory';
+import { rememberPulled } from '../../../../opening/pulled';
 import type { ScreenBook } from './BookScreen';
-import { EndCard, forBook, PageCurl, useAfterTransition, useCurlLoaded, useNextFrame } from './BookViewer';
+import { EndCard, forBook, PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './BookViewer';
+import { PullHint } from './PullHint';
 
 /** The window, again after every change of its size. */
 const onResize = (onChange: () => void) => {
@@ -207,7 +209,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const [endPictures, setEndPictures] = useState(false);
   if (lying && !endPictures) setEndPictures(true);
 
-  const params = useMemo(() => (reduce ? { omega: 1000, jumpZoom: true } : undefined), [reduce]);
+  const params = reduce ? REDUCED : undefined;
   const page = (i: number) => {
     const stop = stops[i]!;
     const place = stopPlace(book, stop, size);
@@ -276,6 +278,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             params={params}
             onPageChange={onPageChange}
             onTurning={setTurning}
+            onPull={rememberPulled}
             aspect={book.aspect}
             paused={!afterTransition}
             style={!afterTransition ? { visibility: 'hidden' } : undefined}
@@ -291,6 +294,13 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         >
           <ChevronLeftIcon aria-hidden className="size-6" />
         </Link>
+        <PullHint
+          lying={lying && !open.end}
+          here={afterTransition}
+          reduce={reduce}
+          curl={curl}
+          className="phone-hint"
+        />
         <div className="phone-turns" lang={locale}>
           <Button variant="ghost" onClick={() => turn(-1)} disabled={!ready || open.turned === 1} focusableWhenDisabled>
             {t('prev')}

@@ -873,9 +873,17 @@
 
   .book-view,
   .book-closed,
-  .book-still {
+  .book-still,
+  .book-hint {
     grid-area: 1 / 1;
     min-height: 0;
+  }
+
+  /* the pull hint's words, over the canvas; placed inline by `placeHint` in BookViewer.tsx */
+  .book-hint {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
   }
 
   /* The closed Book (#11): the Cover under the canvas, placed inline by ClosedBook in BookViewer.tsx. */
@@ -1363,7 +1371,7 @@
         display: contents;
       }
 
-      :is(.book-view, .book-closed, .book-still) {
+      :is(.book-view, .book-closed, .book-still, .book-hint) {
         grid-area: 1 / 1 / 2 / -1;
       }
 
@@ -1426,7 +1434,7 @@
         grid-template-columns: 44px minmax(0, 1fr) auto auto minmax(0, 1fr) 44px;
       }
 
-      :is(.book-view, .book-closed, .book-still) {
+      :is(.book-view, .book-closed, .book-still, .book-hint) {
         grid-column: 2 / -2;
       }
 
@@ -1570,6 +1578,52 @@
 
   &:focus-visible {
     border-radius: 50%;
+  }
+}
+
+/* the pull hint's words: low on the Page, beside the corner that lifts; upright, long ones take two lines to stay clear of it */
+.phone-hint {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+
+  > .pull-hint {
+    left: max(20px, env(safe-area-inset-left) + 8px);
+    bottom: max(34px, env(safe-area-inset-bottom) + 8px);
+    max-width: 58vw;
+
+    @media (orientation: landscape) {
+      max-width: none;
+      left: auto;
+      right: 170px; /* clear of the corner, which lifts about 130 px */
+    }
+  }
+}
+
+/* a few words that a Page can be pulled (PullHint.tsx): a press goes through them */
+.pull-hint {
+  position: absolute;
+  width: max-content;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: #fff;
+  color: #1d1d1f;
+  font-size: 15px;
+  line-height: 1.3;
+  text-align: center;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 2px 12px rgb(0 0 0 / 0.18);
+  transition: opacity 0.35s;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  [data-hint='leaving'] > & {
+    opacity: 0;
+    transition-duration: 0.4s; /* FADE_MS in PullHint.tsx */
   }
 }
 
