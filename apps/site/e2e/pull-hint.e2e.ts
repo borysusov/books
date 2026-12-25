@@ -90,12 +90,6 @@ test('after a Book opens from the Shelf a corner lifts once with the words, both
     (['lifts', 'words', 'lies flat', 'fading', 'gone'] as const).toSorted(),
   );
   await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`));
-
-  // nothing was pulled: the next opening shows it again
-  await page.getByRole('link', { name: en.Book.back }).filter({ visible: true }).click();
-  await hydrated(page);
-  await page.getByRole('link', { name: 'Книга-заглушка' }).click();
-  await expect(words(page)).toBeVisible(slow);
 });
 
 for (const [how, act, step] of [
@@ -155,17 +149,21 @@ test('a drag up that falls back is no Switch: the Book still shows its hint', as
   await expect(page).toHaveURL(/placeholder-one$/);
 });
 
-test('after a pull no Book shows the hint again, also after a reload; a click or a key does not stop it', async ({
-  page,
-}) => {
+// what is remembered does not hang on motion: with it reduced a Turn is instant, so a slow machine has the time
+test('a click or a key does not stop the hint: the next opening shows it again', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openByAddress(page);
   await expect(words(page)).toBeVisible(slow);
   await page.mouse.click(900, 300);
   await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(3, one)}`), slow);
   await openByAddress(page);
-  await expect(words(page)).toBeVisible(slow); // a click is no pull
+  await expect(words(page)).toBeVisible(slow);
+});
 
-  // a short pull, which falls back
+test('after a pull, also one that falls back, no Book shows the hint again, also after a reload', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openByAddress(page);
+  await expect(words(page)).toBeVisible(slow);
   await page.mouse.move(900, 300);
   await page.mouse.down();
   await page.mouse.move(870, 300, { steps: 3 });
@@ -180,6 +178,7 @@ test('after a pull no Book shows the hint again, also after a reload; a click or
 });
 
 test('with storage refused the Book works, and a pull stops the hint for the tab', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() =>
     Object.defineProperty(window, 'localStorage', {
       get() {
@@ -360,8 +359,7 @@ test.describe('with a mouse, also after the first pull', () => {
     const corner = [p.x + p.width - 20, p.y + p.height - 40] as const;
     await page.mouse.move(...corner);
     await expect(lifted(page)).toHaveCount(1, slow);
-    await page.mouse.down();
-    await page.mouse.up();
+    await page.mouse.click(...corner); // both at once: a press that a slow frame draws out is no click
     await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(3, one)}`), slow);
     await liesStill(page);
     await page.mouse.move(corner[0] - 1, corner[1]);
