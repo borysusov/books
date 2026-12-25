@@ -5,7 +5,8 @@ import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 import { hydrated } from './hydrated';
 import { frames, pixels } from './pixels';
-import { stored } from './stored';
+import { expectTexts, textsOf } from './page-texts';
+import { hasEndpaper, stored } from './stored';
 import { expect, test, type Page } from './test';
 
 // The Book on a phone (docs/plan.md "Book on a phone", #460): a finger and a window under 500 px on its shorter side. A
@@ -290,6 +291,32 @@ test('two fingers zoom the Page; one finger then moves the view, and Turns nothi
   await tap(page, 'right');
   await frames(page);
   await expect(counter(page)).toHaveText(steps(one)[0]!);
+});
+
+for (const slug of [one, three] as const)
+  test(`at every stop a screen reader finds the text of the open Page, once for a Page with two Crops, and no other: ${slug}`, async ({
+    page,
+  }) => {
+    await open(page, slug);
+    const stops = stored(slug).pages.flatMap(({ crops }, i) => (crops?.length === 2 ? [[i + 1], []] : [[i + 1]]));
+    for (const [i, text] of steps(slug).entries()) {
+      if (i) await tap(page, 'right');
+      await expect(counter(page)).toHaveText(text);
+      await expectTexts(page, textsOf(slug, stops[i] ?? []), text); // the End card is real text
+    }
+  });
+
+test('on its side a phone gives a screen reader both Pages of a Spread, the left first, and one wide Page', async ({
+  page,
+}) => {
+  await open(page, one, sideways);
+  await expectTexts(page, textsOf(one, [1, 2]));
+  await tap(page, 'right');
+  await expectTexts(page, textsOf(one, [3, 4]));
+  await toEndByKeys(page);
+  await expectTexts(page, hasEndpaper(one) ? textsOf(one, [1]) : []);
+  await open(page, three, sideways);
+  await expectTexts(page, textsOf(three, [1]));
 });
 
 test('a screen reader finds the back button, both Turn buttons and the counter; a focused Turn button shows; axe finds no fault', async ({

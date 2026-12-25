@@ -35,6 +35,7 @@ import { pageOf, registerScreen, shelfSeen } from '../../../../opening/position-
 import { boardColours } from './tone';
 import { cubeFaces, cubePath, wheelSwitch, type Side } from './switch';
 import { SwitchController, type Switching } from './switch-controller';
+import type { PageText } from './PageTexts';
 import { PhoneBook } from './PhoneBook';
 import { wishedTurn } from './wish';
 import { frameLoop } from './frame-loop';
@@ -71,6 +72,8 @@ export type ScreenBook = {
   crops: (Crop[] | undefined)[];
   bars: ([string, string][] | undefined)[];
   sides: ([string, string] | undefined)[];
+  /** Each picture's text for a screen reader (#438), by `openAt`'s numbers: the Cover, the Pages, none for the End card, the Back cover. */
+  pageTexts: (PageText | undefined)[];
   end: End;
 };
 
@@ -591,6 +594,8 @@ function FullBookScreen({
             back={viewing.back}
             lastBack={viewing.lastBack}
             end={viewing.end}
+            pageTexts={viewing.pageTexts}
+            language={viewing.language}
             switching={!!switching}
             covered={stillCovered}
             counterBook={
