@@ -18,7 +18,7 @@ test('a Switch settles in ~0.3–0.5 s with slight overshoot, exactly on the nex
   const r = run({ x: 0, v: 0 }, 1);
   expect(r.t).toBeGreaterThan(0.3);
   expect(r.t).toBeLessThan(0.55);
-  expect(r.peak).toBeGreaterThan(1.01);
+  expect(r.peak).toBeGreaterThan(1.06); // springy: ~8 %, 7° past the face
   expect(r.peak).toBeLessThan(1.1);
   expect(r.x).toBe(1);
 });

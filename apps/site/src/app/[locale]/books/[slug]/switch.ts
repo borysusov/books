@@ -2,12 +2,13 @@ import { wheelStep, type WheelGesture } from '@books/page-curl/wheel';
 
 /**
  * The Switch's spring: the cube's turn in quarter turns (0 = the current face, ±1 = the neighbouring one).
- * Underdamped for a slight overshoot; ω and ζ give a settle in ~0.3–0.5 s (docs/plan.md "Apple guidelines").
+ * Underdamped for a slight overshoot; ω and ζ give ~8 % of it (7° past the face), there
+ * first after ~0.14 s and settled in ~0.5 s (docs/plan.md "Apple guidelines").
  */
 export type Spring = { x: number; v: number };
 
-const OMEGA = 16; // rad/s
-const ZETA = 0.7;
+const OMEGA = 20; // rad/s
+const ZETA = 0.62;
 /** The spring of a turn with another one waiting behind it, which it gives way to as soon as it is there. */
 const OMEGA_QUICK = 36;
 const H = 1 / 1000; // fixed substep, s

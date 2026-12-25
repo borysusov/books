@@ -122,3 +122,39 @@ it.each([16, 30, 45, 60, 80, 110, 140])(
     expect(steps.y.filter(Boolean)).toEqual([1, 1, -1, -1]);
   },
 );
+
+/**
+ * A macOS trackpad swipe, [ms, px] at 120 Hz: the finger's 110 ms up to `peak` px an event, then the momentum's decay, up
+ * to `until` ms.
+ */
+const macSwipe = (peak: number, from = 0, until = 1800) => {
+  const events: [number, number][] = [];
+  for (let t = 0; t < until; t += 1000 / 120) {
+    const speed =
+      t < 70 ? Math.sin((Math.PI * t) / 140) ** 1.5 : t < 110 ? 1 - (t - 70) / 270 : 0.85 * Math.exp((110 - t) / 325);
+    const d = Math.round(peak * speed);
+    if (d) events.push([from + t, d]);
+  }
+  return events;
+};
+const stepTimes = (events: [number, number][]) => {
+  const w = wheelGesture();
+  return events.filter(([t, d]) => wheelStep(w, d, t, 40)).map(([t]) => t);
+};
+
+it.each([5, 15, 40, 80, 150])('one trackpad swipe of up to %i px an event steps once, momentum and all', (peak) => {
+  expect(stepTimes(macSwipe(peak))).toHaveLength(1);
+});
+
+it.each([150, 300, 500].flatMap((at) => [0, 60].flatMap((rest) => [40, 80].map((peak) => [at, rest, peak] as const))))(
+  'a second swipe %i ms after the first, the fingers at rest for %i ms before it, steps within ~0.1 s (%i px an event)',
+  (at, rest, peak) => {
+    const steps = stepTimes([...macSwipe(peak, 0, at - rest), ...macSwipe(peak, at)]);
+    expect(steps).toHaveLength(2);
+    expect(steps[1]! - at).toBeLessThan(110);
+  },
+);
+
+it('a mouse wheel spun on, its notches 50 ms apart, steps once', () => {
+  expect(stepTimes(Array.from({ length: 20 }, (_, i) => [i * 50, 100]))).toHaveLength(1);
+});
