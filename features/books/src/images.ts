@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import sharp, { type ResizeOptions } from 'sharp';
+import sharp, { type Region, type ResizeOptions } from 'sharp';
 import { hex, rgb } from './colour.ts';
-import { SIZES, THUMB_WIDTHS, WIDE_THUMB_WIDTH, type PageImage } from './manifest.ts';
+import { SIZES, THUMB_WIDTHS, WIDE_THUMB_WIDTH, type Crop, type PageImage } from './manifest.ts';
 import type { Storage } from './storage.ts';
 
 // The image pipeline (docs/plan.md, "Image pipeline"): web copies at long side 1024/2048/4096 without
@@ -27,6 +27,8 @@ export async function processImage(
     slug: string;
     store: Storage;
     thumbs?: boolean;
+    /** A Page: also what a phone needs, the `bars` of each of these Crops and its `sides`. */
+    phone?: Pick<Crop, 'from' | 'to'>[];
     tint?: string;
     onEdgeLine?: (line: EdgeLine) => void;
   },
@@ -78,6 +80,8 @@ export async function processImage(
   const widths = [...THUMB_WIDTHS, ...(variants[0]!.w > WIDE_THUMB_WIDTH ? [WIDE_THUMB_WIDTH] : [])];
   if (opts.thumbs) for (const s of widths) thumbs.push(await copy(`${s}w`, { width: s }));
 
+  const small = opts.phone && (await base.clone().resize(512, 512, { fit: 'inside' }).png().toBuffer());
+
   const blur = await base
     .clone()
     .resize({ width: 16, height: 16, fit: 'inside' })
@@ -91,6 +95,7 @@ export async function processImage(
     h,
     variants,
     ...(opts.thumbs && { thumbs }),
+    ...(small && { bars: await barColours(small, opts.phone!), sides: await sideColours(small) }),
     blurDataURL: `data:image/webp;base64,${blur.toString('base64')}`,
   };
 }
@@ -185,6 +190,46 @@ async function paintEdges(
 
 /** `colour` multiplied by `tint`, both `#rrggbb`: a colour of an image as the Paper tint shows it. */
 export const multiply = (colour: string, tint: string) => hex(rgb(colour).map((c, i) => (c * rgb(tint)[i]!) / 255));
+
+/** How much of a Page counts as its edge, for the colour beside it on a phone: a share of its side there. */
+const BAND = 0.06;
+
+/** The main colour along the top and the bottom of each Crop of a Page: a phone's strips and Safari's bars take them. */
+async function barColours(image: Buffer, crops: Pick<Crop, 'from' | 'to'>[]): Promise<[string, string][]> {
+  const { width: W, height: H } = await sharp(image).metadata();
+  const height = Math.ceil(BAND * H);
+  const out: [string, string][] = [];
+  for (const { from, to } of crops) {
+    const left = Math.max(0, Math.floor(from * W));
+    const width = Math.max(1, Math.min(W, Math.ceil(to * W)) - left);
+    const band = (top: number) => partColour(image, { left, top, width, height });
+    out.push([await band(0), await band(H - height)]);
+  }
+  return out;
+}
+
+/** The main colour along the left and the right side of a Page: a phone on its side carries them on beside it. */
+async function sideColours(image: Buffer): Promise<[string, string]> {
+  const { width: W, height } = await sharp(image).metadata();
+  const width = Math.ceil(BAND * W);
+  const band = (left: number) => partColour(image, { left, top: 0, width, height });
+  return [await band(0), await band(W - width)];
+}
+
+/** The main colour of a part of `image`, close enough to lie beside it: the mean of the pixels near `mainColour`'s step of 16. */
+async function partColour(image: Buffer, part: Region): Promise<string> {
+  const cut = await sharp(image).extract(part).removeAlpha().png().toBuffer();
+  const main = rgb(await mainColour(cut));
+  const data = await sharp(cut).toColourspace('srgb').raw().toBuffer();
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < data.length; i += 3) {
+    if (main.some((v, c) => Math.abs(data[i + c]! - v) > 16)) continue;
+    main.forEach((_, c) => (sum[c]! += data[i + c]!));
+    n++;
+  }
+  return hex(n ? sum.map((v) => v / n) : main);
+}
 
 /** The image's main colour as `#rrggbb` (sharp's most frequent colour bin): a Book's tones, from its Cover and its Back cover. */
 export async function mainColour(original: Buffer): Promise<string> {

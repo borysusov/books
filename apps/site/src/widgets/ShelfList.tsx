@@ -1,8 +1,9 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, REDUCE } from '../opening/Opening';
+import { cameFrom } from '../opening/position-memory';
 import { endRehearsal, popupOpen, popupsClosed, rehearse } from '../opening/rehearsal';
 import { holdEarlyTaps, playHeldTap } from './shelf-early';
 import { HOLD, loadInOrder, openingPictures, riseOver, type Preload } from './shelf-order';
@@ -16,11 +17,25 @@ const graphics = () => loadCurl().then((m) => m.warmUp());
  * The Shelf's list, labelled in the Site language: `data-rise` gives the Covers their entrance on the first load only
  * (globals.css). It loads what an Opening needs after that (`loadInOrder`, #384); `preload`: each Book's first Pages.
  */
-export function ShelfList({ preload, ...props }: ComponentProps<'ul'> & { preload: Preload[] }) {
+export function ShelfList({
+  preload,
+  slugs,
+  ...props
+}: ComponentProps<'ul'> & { preload: Preload[]; slugs: string[] }) {
   const t = useTranslations('Home');
   const [rise, setRise] = useState(!risen);
   const ul = useRef<HTMLUListElement>(null);
   const books = useEffectEvent(() => preload);
+  // back from a Book whose Cover lay further along the row: there again before the Opening's reverse looks for it
+  const comeBack = useEffectEvent(() => {
+    const from = cameFrom();
+    const cover = from && (ul.current?.children[slugs.indexOf(from)] as HTMLElement | undefined);
+    if (cover && ul.current!.scrollWidth > ul.current!.clientWidth)
+      cover.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'start' });
+  });
+  useLayoutEffect(() => {
+    comeBack();
+  }, []);
   useEffect(() => {
     risen = true;
     const list = ul.current!;

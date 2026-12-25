@@ -34,6 +34,10 @@ async function loadImage(
 export { pickVariant, type ImageVariant, type PageSource } from './pick';
 
 type Rect = [x: number, y: number, w: number, h: number];
+/** One colour over a part of a Page's texture, fading along `line`: its stops as a canvas gradient takes them. */
+type Fade = { r: Rect; line: [x0: number, y0: number, x1: number, y1: number]; stops: [number, string][] };
+/** Where a Page's picture lies on its texture, all in shares of it, and the strips over it: a Page that fills the screen (crop.ts). */
+export type Placing = { r: Rect; strips?: Fade[] };
 /** A texture's px, whether its image fills it, and the px it has per CSS px. */
 export type TextureSize = [w: number, h: number, fill: boolean, dpr: number];
 
@@ -54,9 +58,19 @@ export function place(iw: number, ih: number, w: number, h: number, fill: boolea
   return [x, y, snap((w + dw) / 2, w) - x, snap((h + dh) / 2, h) - y];
 }
 
+/** Draws `strips`; the Worker below runs it from its source, so it may use nothing from outside. */
+function drawStrips(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, strips: Fade[] = []) {
+  for (const { r, line, stops } of strips) {
+    const fade = ctx.createLinearGradient(...line);
+    for (const [at, colour] of stops) fade.addColorStop(at, colour);
+    ctx.fillStyle = fade;
+    ctx.fillRect(...r);
+  }
+}
+
 // A Worker that fetches a Page's copy (from the HTTP cache: it is in already) and draws its texture as `get` does,
 // upside down, as WebGL wants it (an ImageBitmap ignores `flipY`). Inline, so no bundler has to find a worker file.
-const RASTER = `onmessage = async ({ data: { id, url, w, h, r } }) => {
+const RASTER = `onmessage = async ({ data: { id, url, w, h, r, strips } }) => {
   try {
     const img = await createImageBitmap(await (await fetch(url)).blob());
     const c = new OffscreenCanvas(w, h);
@@ -68,6 +82,7 @@ const RASTER = `onmessage = async ({ data: { id, url, w, h, r } }) => {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, r[0], r[1], r[2], r[3]);
+    (${drawStrips})(ctx, strips);
     img.close();
     const bm = c.transferToImageBitmap();
     postMessage({ id, bm }, [bm]);
@@ -84,8 +99,8 @@ const stop = () => {
   waiting.clear();
 };
 
-/** Page `url` drawn on a `w`×`h` texture at `r`, made in the Worker; null where there is none, or it failed. */
-export function raster(url: string, w: number, h: number, r: Rect): Promise<ImageBitmap | null> {
+/** Page `url` drawn on a `w`×`h` texture at `r`, `strips` over it, made in the Worker; null where there is none, or it failed. */
+export function raster(url: string, w: number, h: number, r: Rect, strips?: Fade[]): Promise<ImageBitmap | null> {
   if (worker === undefined) {
     try {
       worker =
@@ -106,7 +121,7 @@ export function raster(url: string, w: number, h: number, r: Rect): Promise<Imag
   const w0 = worker;
   return new Promise((done) => {
     waiting.set(id, done);
-    w0.postMessage({ id, url, w, h, r });
+    w0.postMessage({ id, url, w, h, r, strips });
   });
 }
 
@@ -139,10 +154,35 @@ export class PageTextures {
   /** The copy each Page shows, or is loading. */
   private chosen: ImageVariant[] = [];
   private loading = false;
+  /** Each Page's place on its texture where the host gives it, and the strips over it. */
+  placing: ((i: number) => Placing) | undefined;
   urls: string[] = [];
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
+  }
+
+  /** Where Page `i`'s `iw`×`ih` picture goes on its `w`×`h` px texture, and the strips over it. */
+  private at(i: number, iw: number, ih: number, [w, h, fill, dpr]: TextureSize): Placing {
+    const own = this.placing?.(i);
+    if (!own) return { r: place(iw, ih, w, h, fill, dpr) };
+    const px = ([x, y, rw, rh]: Rect): Rect => [x * w, y * h, rw * w, rh * h];
+    const strips = own.strips?.map(({ r, line: [x0, y0, x1, y1], stops }) => ({
+      r: px(r),
+      line: [x0 * w, y0 * h, x1 * w, y1 * h] as Fade['line'],
+      stops,
+    }));
+    return { r: px(own.r), strips };
+  }
+
+  /** Draws a Page's picture as `at` says on a `w`×`h` canvas. */
+  private paint(ctx: CanvasRenderingContext2D, img: HTMLImageElement, { r, strips }: Placing, w: number, h: number) {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, ...r);
+    drawStrips(ctx, strips);
   }
 
   private pick(variants: ImageVariant[], longCss: number): ImageVariant {
@@ -234,9 +274,10 @@ export class PageTextures {
         }
         let drawn: { key: string; bm: ImageBitmap } | undefined;
         if (this.cache.has(i) || this.blurred.has(i)) {
-          const [w, h, fill, dpr] = size(i);
-          const at = place(img.naturalWidth || w, img.naturalHeight || h, w, h, fill, dpr);
-          const bm = await raster(img.src, w, h, at);
+          const px = size(i);
+          const [w, h] = px;
+          const { r, strips } = this.at(i, img.naturalWidth || w, img.naturalHeight || h, px);
+          const bm = await raster(img.src, w, h, r, strips);
           if (bm) drawn = { key: `${w}x${h}`, bm };
         }
         if (!(await still()) || this.chosen[i] !== c) {
@@ -288,7 +329,8 @@ export class PageTextures {
     const img = this.imgs[i];
     const key = `${w}x${h}`;
     if (!img || w < 1 || h < 1 || this.cache.get(i)?.key === key) return;
-    const bm = await raster(img.src, w, h, place(img.naturalWidth || w, img.naturalHeight || h, w, h, fill, dpr));
+    const { r, strips } = this.at(i, img.naturalWidth || w, img.naturalHeight || h, [w, h, fill, dpr]);
+    const bm = await raster(img.src, w, h, r, strips);
     if (!bm) return;
     // a later load or upgrade took over, or `get` drew it meanwhile
     if (this.imgs[i] !== img || this.cache.get(i)?.key === key) return bm.close();
@@ -334,11 +376,7 @@ export class PageTextures {
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, ...place(img.naturalWidth || w, img.naturalHeight || h, w, h, fill, dpr));
+    this.paint(ctx, img, this.at(i, img.naturalWidth || w, img.naturalHeight || h, [w, h, fill, dpr]), w, h);
     const tex = this.texture(new CanvasTexture(canvas));
     this.cache.set(i, { key, tex });
     return tex;
@@ -357,14 +395,16 @@ export class PageTextures {
     canvas.width = Math.ceil(w * k);
     canvas.height = Math.ceil(h * k);
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.scale(canvas.width / w, canvas.height / h);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
     // the picture's own shape: a blur's few px round it
     const v = this.sources[i]![0]!;
-    ctx.drawImage(img, ...place(v.w || img.naturalWidth || w, v.h || img.naturalHeight || h, w, h, fill, 1));
+    this.paint(
+      ctx,
+      img,
+      this.at(i, v.w || img.naturalWidth || w, v.h || img.naturalHeight || h, [w, h, fill, 1]),
+      w,
+      h,
+    );
     const tex = new CanvasTexture(canvas);
     tex.colorSpace = SRGBColorSpace;
     tex.generateMipmaps = false;

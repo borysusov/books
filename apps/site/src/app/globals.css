@@ -698,8 +698,9 @@
 
   /*
    * The Book screen: one viewport tall, never scrolls. Top bar, Title rows, the Book in the remaining space,
-   * ‹ n / m › at the bottom. Under 500 px tall (a phone on its side) the edit screen's Title rows go and its controls
-   * overlay the Book; on a phone the public screen has one slim row under the Book (#437, at the end).
+   * ‹ n / m › at the bottom. Under 500 px tall the edit screen's Title rows go and its controls
+   * overlay the Book; in a small window the public screen has one slim row under the Book (#437, at the end). A phone has a
+   * screen of its own (`.phone-screen`).
    * Two fingers zoom it (#440). At normal size a finger never pans it, wherever it lands, also while the cube hides the viewer: only the cube follows (#391).
    */
   .book-screen {
@@ -730,7 +731,7 @@
   /*
    * A closed Book fills the screen's height (#426), over the controls. Where it covers them (`data-large`,
    * BookViewer.tsx), the back arrow, ⓘ and the language menu stay, on it. The Title rows fade. The Turn buttons, the
-   * counter and the Book dots fade too, but show under a keyboard's focus; on a phone they always stay (#437).
+   * counter and the Book dots fade too, but show under a keyboard's focus; in a small window they always stay (#437).
    */
   .book-bar {
     position: relative;
@@ -1313,7 +1314,7 @@
   }
 
   /*
-   * On a phone, and on a laptop zoomed in until its window is as small (#437), the public Book screen is the Book, as
+   * In a small window that is not a phone's, such as a laptop's zoomed in (#437), the public Book screen is the Book, as
    * large as the rest leaves it, over one slim row: ‹ n / m › and the Book dots. Upright, the back arrow, ⓘ and the
    * language menu are a row above it, in height the Book has no use for. The Title rows are for screen readers only.
    * Nothing overlaps the Book. The controls are in px: larger text must not push one out of the window.
@@ -1437,6 +1438,271 @@
         grid-column: 4;
       }
     }
+  }
+}
+
+/*
+ * The Book on a phone (docs/plan.md "Book on a phone", PhoneBook.tsx): the Page over the whole screen and a back button.
+ * `(pointer: coarse)` with a window under 500 px on its shorter side is `PHONE` in Opening.tsx.
+ */
+@media (pointer: coarse) and (max-width: 499.98px), (pointer: coarse) and (max-height: 499.98px) {
+  /* the page's HTML is a wide window's; the phone's screen takes its place as the site's code runs */
+  .book-screen:not([data-edit]) {
+    visibility: hidden;
+  }
+
+  /* in its picture under the growing Cover, to darken with it */
+  .home {
+    background: var(--background);
+  }
+}
+
+.phone-screen {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+  touch-action: pinch-zoom;
+  background: var(--background);
+
+  /* one finger moves the view then, also from the End card */
+  &[data-zoomed],
+  &[data-zoomed] .end-page .end-text {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+}
+
+.phone-still {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  overflow: clip;
+  pointer-events: none;
+}
+
+/* over the still image; the curl sets its own place inline */
+.phone-screen > .phone-view {
+  position: absolute !important;
+  inset: 0;
+}
+
+.phone-page {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  background: center / cover;
+
+  > span {
+    position: absolute;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    background-size: 100% 100%;
+  }
+}
+
+.end-page > .phone-page {
+  position: absolute;
+  inset: 0;
+}
+
+/* shows nothing; Safari colours its bars by what CSS paints under it (BarColours) */
+.phone-bar {
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  height: 8px;
+  mask-image: linear-gradient(transparent, transparent);
+  background: var(--background);
+  pointer-events: none;
+
+  /* the colour it reads: over the still image, under the curl's canvas */
+  &[data-colour] {
+    position: absolute;
+    z-index: 0;
+    mask-image: none;
+  }
+
+  /* the End card is no canvas: the line would show on it */
+  .phone-screen[data-end] &[data-colour] {
+    clip-path: inset(100%);
+  }
+}
+
+.phone-back {
+  position: absolute;
+  z-index: 3; /* over the canvas */
+  --top: max(12px, env(safe-area-inset-top));
+  --left: max(12px, env(safe-area-inset-left));
+  top: var(--top);
+  left: var(--left);
+  /* zoomed in, at the same place on the glass and as large (PhoneBook.tsx) */
+  transform: translate(var(--view-x, 0), var(--view-y, 0)) scale(var(--view-scale, 1));
+  transform-origin: calc(-1 * var(--left)) calc(-1 * var(--top));
+  width: 48px;
+  height: 48px;
+  min-height: 0; /* in px also at a larger text size */
+  border-radius: 50%;
+  background: #fff;
+  color: #1d1d1f;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.16),
+    0 1px 4px rgb(0 0 0 / 0.16);
+
+  > svg {
+    translate: -1px 0;
+  }
+
+  transition: opacity 0.2s;
+
+  /* it comes once the Cover has grown */
+  &:not([data-in]) {
+    opacity: 0;
+  }
+
+  &:focus-visible {
+    border-radius: 50%;
+  }
+}
+
+/* for screen readers and keyboards: a Turn button shows while it has the focus */
+.phone-turns {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 12px;
+  pointer-events: none;
+
+  > button {
+    background: #fff;
+    pointer-events: auto;
+
+    &:not(:focus-visible) {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+}
+
+.phone-screen .end-page {
+  .end-text {
+    --icon: 24px;
+    gap: 12px;
+    width: min(100% - 40px, 25rem);
+    max-height: calc(100cqh - 2 * (max(12px, env(safe-area-inset-top)) + 60px)); /* clear of the back button */
+    padding: 24px 20px 12px;
+    border-radius: 16px;
+    overflow-wrap: anywhere; /* a long word, or the address, at the browser's largest text */
+    /* larger text may not fit: it scrolls */
+    overflow-y: auto;
+    touch-action: pan-y pinch-zoom;
+
+    /* text so large that a line holds few words */
+    @container (max-width: 17rem) {
+      hyphens: auto;
+    }
+
+    @media (orientation: landscape) {
+      max-height: calc(100cqh - 2 * max(12px, env(safe-area-inset-bottom)));
+    }
+
+    /* a wide Book's, beside the back button */
+    @container (min-width: 600px) {
+      width: min(100% - 2 * (max(12px, env(safe-area-inset-left)) + 60px), 25rem);
+    }
+  }
+
+  .end-text h2 {
+    font-size: 1.625rem;
+  }
+
+  .end-text p {
+    font-size: 1.125rem;
+  }
+
+  .end-contact {
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .end-write {
+    flex: 1;
+    align-content: end;
+    justify-content: stretch;
+    min-height: 56px;
+  }
+
+  .end-invite {
+    font-size: 1.125rem;
+  }
+
+  .end-line {
+    align-items: center;
+    min-height: 56px;
+    font-size: 1.5rem;
+  }
+
+  .end-copy {
+    --size: 56px;
+    align-self: end;
+    margin-right: -16px;
+  }
+}
+
+/*
+ * The Opening on a phone: the Cover grows once to the whole screen and fades into Page 1 on the way, over the home screen,
+ * which darkens; going back is the same in reverse. Both pictures fill the growing frame, cut, never stretched.
+ */
+::view-transition-group(.phone-opening) {
+  z-index: 1;
+  overflow: clip;
+  border-radius: 6px;
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+::view-transition-old(.phone-opening),
+::view-transition-new(.phone-opening) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation-duration: 0.42s;
+}
+
+::view-transition-group(.phone-under),
+::view-transition-old(.phone-under),
+::view-transition-new(.phone-under) {
+  animation-duration: 0.42s;
+}
+
+::view-transition-old(.phone-under) {
+  animation-name: phone-under;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(.phone-under) {
+  animation-name: phone-under;
+  animation-direction: reverse;
+  mix-blend-mode: normal;
+}
+
+@keyframes phone-under {
+  from {
+    filter: none;
+  }
+
+  to {
+    filter: brightness(0.75);
   }
 }
 

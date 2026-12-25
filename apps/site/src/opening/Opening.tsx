@@ -14,6 +14,8 @@ export const loadedCurl = () => curl;
 
 /** A Spread needs a landscape screen that is not a phone on its side (those are under 500 px tall). */
 export const WIDE = '(orientation: landscape) and (min-height: 500px)';
+/** A phone: its main input is a finger, and its window is under 500 px on the shorter side (docs/plan.md "Book on a phone"). CSS has the same query (globals.css). */
+export const PHONE = '(pointer: coarse) and (max-width: 499.98px), (pointer: coarse) and (max-height: 499.98px)';
 export const REDUCE = '(prefers-reduced-motion: reduce)';
 
 export function useMedia(query: string) {
@@ -81,12 +83,14 @@ export function CoverPicture({
  * The Opening (#11): the Cover of Book `slug`, on the Shelf and as the closed Book, named for its Book, so a
  * navigation between the two grows it from one place into the other (View Transitions) and going back shrinks it.
  * Nothing else moves it (`default="none"`); under reduced motion it stays still and the Screens crossfade (ScreenFade).
+ * On a phone the Cover grows straight into the full-screen Page (globals.css `phone-opening`).
  * Only the class changes with the media query: a different element type would remount the Shelf or the Book.
  */
 export function Opening({ slug, children }: { slug: string; children: ReactNode }) {
   const reduce = useMedia(REDUCE);
+  const phone = useMedia(PHONE);
   return (
-    <ViewTransition name={`cover-${slug}`} share={reduce ? 'none' : 'auto'} default="none">
+    <ViewTransition name={`cover-${slug}`} share={reduce ? 'none' : phone ? 'phone-opening' : 'auto'} default="none">
       {children}
     </ViewTransition>
   );
@@ -95,9 +99,12 @@ export function Opening({ slug, children }: { slug: string; children: ReactNode 
 /**
  * Around a whole Screen, above its DOM: under reduced motion a navigation to or from it crossfades (the Opening's
  * stand-in). React runs an enter or exit only for a `<ViewTransition>` with no element of the Screen above it.
+ * `under`: the home screen, which on a phone stays under the growing Cover (globals.css `phone-under`).
  */
-export function ScreenFade({ children }: { children: ReactNode }) {
-  const fade = useMedia(REDUCE) ? 'auto' : 'none';
+export function ScreenFade({ under, children }: { under?: boolean; children: ReactNode }) {
+  const reduce = useMedia(REDUCE);
+  const phone = useMedia(PHONE);
+  const fade = reduce ? 'auto' : phone && under ? 'phone-under' : 'none';
   return (
     <ViewTransition enter={fade} exit={fade} default="none">
       {children}

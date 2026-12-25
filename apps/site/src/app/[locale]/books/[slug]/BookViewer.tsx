@@ -55,7 +55,7 @@ import { boardColours } from './tone';
  * code is in, and React holds a Suspense reveal back ~300 ms, so the Cover sat still that long after the Opening
  * before it Turned (#209).
  */
-function useCurlLoaded() {
+export function useCurlLoaded() {
   const [loaded, setLoaded] = useState(!!loadedCurl());
   useEffect(() => {
     if (!loaded) void loadCurl().then(() => setLoaded(true));
@@ -64,7 +64,7 @@ function useCurlLoaded() {
 }
 
 /** The curl, rendered only once `useCurlLoaded` is true. */
-function PageCurl(props: ComponentProps<typeof PageCurlType>) {
+export function PageCurl(props: ComponentProps<typeof PageCurlType>) {
   const curl = loadedCurl();
   return curl ? createElement(curl.PageCurl, props) : null;
 }
@@ -268,7 +268,7 @@ const transitioning = () => {
  * True once no View Transition runs: the curl is hidden until the Opening is over, and the Cover Turns then (#161).
  * False again while Next keeps the Screen hidden, so a kept Screen shown again by an Opening waits too.
  */
-function useAfterTransition() {
+export function useAfterTransition() {
   const [after, setAfter] = useState(false);
   useEffect(() => {
     let raf = 0;
@@ -287,7 +287,7 @@ function useAfterTransition() {
  * drawn when the Cover lands and Turns at once (#239); not in the commit that starts the Opening, whose long task its
  * set-up would lengthen into a stutter at the start of the grow (#157). Its WebGL set-up was made on the Shelf (warmUp).
  */
-function useNextFrame() {
+export function useNextFrame() {
   const [next, setNext] = useState(false);
   useEffect(() => {
     const raf = requestAnimationFrame(() => setNext(true));
@@ -393,19 +393,21 @@ function Contact({ email, title }: { email: string; title: string }) {
  * printed Book's back cover: the Print PDF's own Pastedown, with the text on a plain white card (#458), in
  * the Board the curl draws round every Page (#73, #154).
  * `drawn`: false while the Book opens, over it.
+ * `background`: in place of the Pastedown filling the card (a phone's, PhoneBook.tsx).
  * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
  */
 export function EndCard({
   hidden,
   drawn = true,
   still,
+  background,
   tone,
   backTone,
   pastedown,
   notes,
   contact,
   edit,
-}: End & { hidden?: boolean; drawn?: boolean; still?: boolean }) {
+}: End & { hidden?: boolean; drawn?: boolean; still?: boolean; background?: ReactNode }) {
   const t = useTranslations('Book');
   const content = ownerLocale(useLocale());
   const note = localizeElement(notes, content);
@@ -424,8 +426,12 @@ export function EndCard({
       aria-hidden={hidden}
       inert={hidden}
     >
-      <div className="end-page" style={pastedown && { backgroundImage: `url(${pastedown.blur})` }}>
-        {image && <Picture source={image} className="end-pastedown" />}
+      <div
+        className="end-page"
+        style={pastedown && !background ? { backgroundImage: `url(${pastedown.blur})` } : undefined}
+      >
+        {background}
+        {!background && image && <Picture source={image} className="end-pastedown" />}
         <div className="end-text" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>

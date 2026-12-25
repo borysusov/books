@@ -50,6 +50,31 @@ describe('TurnController gestures', () => {
     expect(c.index).toBe(1);
   });
 
+  it('a slow drag back right after a Turn has the Page under the finger, though the Turn is not quite at rest (#471)', () => {
+    const c = make();
+    c.next();
+    for (let i = 0; i < 40; i++) c.tick(1 / 60); // off the screen, still coming to rest
+    expect(c.turns).toHaveLength(1);
+    c.down(1, 110, 75, 0);
+    for (let i = 1; i <= 50; i++) {
+      c.move(1, 110 + 1.4 * i, 75, i * 20);
+      c.tick(1 / 60);
+    }
+    c.move(1, 180, 75, 1500); // held still, so no flick
+    c.up(1, 180, 75, 1510);
+    settle(c);
+    expect(c.index).toBe(0);
+  });
+
+  it('Sheets before the first one never Turn: a phone shows no Cover (#471)', () => {
+    const c = make();
+    c.stage.first = 1;
+    c.reset(3, 1);
+    c.prev();
+    drag(c, 120, 75, 70, 0);
+    expect([c.index, c.turns.length]).toEqual([1, 0]);
+  });
+
   it('a quick swipe Turns the Page also where slow frames let few of its moves through', () => {
     const c = make();
     c.down(1, 190, 150, 0);
@@ -123,6 +148,24 @@ describe('TurnController gestures', () => {
     settle(c);
     expect(c.index).toBe(1);
   });
+
+  it.each([
+    ['forward', 'next', 1, 1],
+    ['back', 'prev', 1, 0],
+  ] as const)(
+    'so does one Turning %s where a vertical drag means nothing: a phone has no Switch (#471)',
+    (_, step, from, to) => {
+      for (const x of [130, 170]) {
+        const c = make();
+        c.reset(3, step === 'next' ? 0 : from);
+        c[step]();
+        for (let i = 0; i < 5; i++) c.tick(1 / 60);
+        drag(c, x, 150, 3, 100);
+        settle(c);
+        expect(c.index, `pressed at ${x}`).toBe(to);
+      }
+    },
+  );
 
   it('a pointer cancel during a vertical drag is reported', () => {
     const events: VerticalDrag[] = [];

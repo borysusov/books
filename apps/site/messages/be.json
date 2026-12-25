@@ -53,6 +53,7 @@
     "next": "Наступная старонка",
     "language": "{language, select, be {На беларускай} ru {На рускай} other {}}",
     "page": "Старонка {n} з {m}",
+    "pagePart": "Старонка {n} з {m}, частка {part} з {parts}",
     "spread": "Разварот {n} з {m}",
     "backCover": "Задняя вокладка",
     "endTitle": "Канец азнаямленчага фрагмента",

@@ -26,7 +26,18 @@ import {
   type Texture,
 } from 'three';
 import { DEFAULTS, type Params } from './config';
-import { bookPlaces, COVER_CORNERS, COVER_SPINE, zoomAt, type Box, type Closed, type Rect, type Zoom } from './frame';
+import { fadeOf, type Strip } from './crop';
+import {
+  bookPlaces,
+  COVER_CORNERS,
+  COVER_SPINE,
+  fullPlaces,
+  zoomAt,
+  type Box,
+  type Closed,
+  type Rect,
+  type Zoom,
+} from './frame';
 import { edgeImage, linenTile, toneBytes } from './look';
 import { boardAngle } from './math';
 import { isSettled, stepSpring, type Spring } from './spring';
@@ -40,6 +51,17 @@ export type EndPose = { transform: string; hidden: boolean };
 
 /** The band printed on the Back cover: its width, a share of the Back cover's, and its side; `right` is the spine's. */
 export type BackBand = { width: number; side: 'left' | 'right' };
+
+/**
+ * A Book whose Pages fill the container edge to edge, with no Board, no Cover and no Back cover (a phone's, crop.ts): the
+ * first image of `setPages` stands for the Cover and is never shown.
+ */
+export type Full = {
+  /** Where image `i`'s picture lies on a Page `size` large, CSS px; it may reach past the Page, or leave some of it to strips. */
+  place(i: number, size: { w: number; h: number }): Rect;
+  /** The strips where that leaves the Page bare, over the picture (`stripsAt`). */
+  strips(i: number, size: { w: number; h: number }): Strip[];
+};
 
 export type ViewerOptions = {
   /** The viewer fills this element; its size is the host's job. */
@@ -412,6 +434,8 @@ export class Viewer {
   private hasBack = false;
   /** The Page on the back of a Spread Book's last Sheet, where no Page of its own lies: the endpaper's left half (#459). */
   private lastBack: number | undefined;
+  /** The Pages fill the container (`setFull`). */
+  private full: Full | undefined;
   private endPose: EndPose = { transform: '', hidden: false };
   /** Sheets turned to open at once the Pages are in: `setPages`'s, or a later `goTo` while they load. */
   private openIndex = 0;
@@ -594,7 +618,7 @@ export class Viewer {
       if (id !== this.loadId) return; // a later setPages started meanwhile: it opens the Book (#354)
       this.loading = false;
       if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
-      this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(this.openIndex, this.sheetCount)));
+      this.ctrl.reset(this.sheetCount, this.within(this.openIndex));
       if (!(await this.ahead(at - 1, at + 3, at)) || id !== this.loadId) return;
       await prime(this.renderer);
       if (this.disposed || id !== this.loadId) return;
@@ -606,6 +630,38 @@ export class Viewer {
       if (id === this.loadId) this.loading = this.opening = false;
       throw e;
     }
+  }
+
+  /** The Pages fill the container, each laid as `full` says; undefined: a Book in its Board. Before `setPages`. */
+  setFull(full: Full | undefined): void {
+    this.full = full;
+    this.stage.first = full ? 1 : 0;
+    this.textures.placing =
+      full &&
+      ((i) => {
+        const fit = this.measure()?.places.fit;
+        const size = { w: fit?.pageW ?? 1, h: fit?.h ?? 1 };
+        const share = ({ x, y, w, h }: Rect) =>
+          [x / size.w, y / size.h, w / size.w, h / size.h] as [number, number, number, number];
+        const at = full.place(i, size);
+        const strips = full.strips(i, size).map((strip) => {
+          const r = share(strip.r);
+          const [x, y, w, h] = r;
+          const line = {
+            right: [x, y, x + w, y],
+            left: [x + w, y, x, y],
+            bottom: [x, y, x, y + h],
+            top: [x, y + h, x, y],
+          };
+          return { r, line: line[strip.to] as [number, number, number, number], stops: fadeOf(strip) };
+        });
+        return { r: share(at), strips };
+      });
+  }
+
+  /** `index` Sheets turned, or the nearest a Visitor can turn to. */
+  private within(index: number): number {
+    return Math.max(this.ctrl.least, Math.min(index, this.sheetCount));
   }
 
   /** A Page's, the Cover's and the Back cover's width / height, the original images': applied at the next layout. */
@@ -708,7 +764,7 @@ export class Viewer {
   update(key?: keyof Params): void {
     if (key === 'layout') {
       this.stage.layout = this.params.layout;
-      this.ctrl.reset(this.sheetCount, 0);
+      this.ctrl.reset(this.sheetCount, this.within(0));
     }
     if (key && LAYOUT_KEYS.includes(key)) {
       this.textures.dispose();
@@ -736,7 +792,7 @@ export class Viewer {
       this.openIndex = index;
       return;
     }
-    this.ctrl.reset(this.sheetCount, Math.max(0, Math.min(index, this.sheetCount)));
+    this.ctrl.reset(this.sheetCount, this.within(index));
     this.reportTurning(); // a Sheet in flight is gone: all lie flat
     this.draw();
     const told = this.lastIndex;
@@ -848,6 +904,10 @@ export class Viewer {
     return (i) => {
       places ??= this.measure()?.places;
       if (!places) return 0;
+      if (this.full) {
+        const { w, h } = this.full.place(i, { w: places.fit.pageW, h: places.fit.h });
+        return Math.max(w, h);
+      }
       const closed = i === 0 ? places.front : this.hasBack && i === this.textures.last ? places.back : null;
       return closed ? Math.max(closed.large.w, closed.large.h) : places.fit.pageLong;
     };
@@ -862,7 +922,7 @@ export class Viewer {
   private textureSize(page: number): TextureSize {
     const { coverPx, backPx, pagePx, dpr } = this.view;
     const back = this.hasBack && page === this.pageCount;
-    const cover = page === 0 || back;
+    const cover = !this.full && (page === 0 || back);
     return [...(page === 0 ? coverPx : back ? backPx : pagePx), cover, cover ? this.coverDpr(dpr) : dpr];
   }
 
@@ -916,7 +976,15 @@ export class Viewer {
   /** The Pages the next Turn either way shows are made ahead; zoomed in, their textures are too large to keep several. */
   private nearby(): void {
     const at = this.imageAt(this.ctrl.index);
-    if (this.detail === 1) void this.ahead(at - 3, at + 3, at);
+    if (this.full) {
+      // as large as a phone's screen each, and its memory is small: a Turn or two either way
+      const step = this.params.layout === 'spread' ? 2 : 1;
+      const near = (i: number) => (i > at - 2 * step && i <= at + 2 * step) || this.endpaper(at).includes(i);
+      if (this.detail > 1) return this.textures.keep(this.inSight(at));
+      void this.ahead(at - 2 * step + 1, at + 2 * step + 1, at).then(
+        (open) => open && at === this.imageAt(this.ctrl.index) && !this.moving && this.textures.keep(near),
+      );
+    } else if (this.detail === 1) void this.ahead(at - 3, at + 3, at);
     else this.textures.keep(this.inSight(at));
   }
 
@@ -955,7 +1023,9 @@ export class Viewer {
     const spread = this.params.layout === 'spread';
     const box: Box = { w: width, h: height, room: this.opts.room?.(c) };
     const { coverAspect, backAspect } = this;
-    const places = bookPlaces({ aspect: this.aspect ?? this.textures.aspect, coverAspect, backAspect }, box, spread);
+    const places = this.full
+      ? fullPlaces(box, spread)
+      : bookPlaces({ aspect: this.aspect ?? this.textures.aspect, coverAspect, backAspect }, box, spread);
     return { spread, places };
   }
 
@@ -1189,7 +1259,7 @@ export class Viewer {
     u.uCoverW.value = back || turningBack ? backW : C;
     u.uInsideW.value = C;
     u.uBackBoard.value = back || turningBack ? 1 : 0;
-    u.uCorner.value.set(cover ? corner[0] : 0, corner[1]); // the Board has no edge at the spine: square there
+    u.uCorner.value.set(cover ? corner[0] : 0, this.full ? 0 : corner[1]); // the Board has no edge at the spine: square there
     u.uPx.value = px;
     setLook(u, this.renderer);
     u.uSpine.value = cover ? COVER_SPINE * px : 0;
@@ -1243,7 +1313,7 @@ export class Viewer {
     ur.uTex.value = rt;
     ur.uHasTex.value = rt ? 1 : 0;
     // not before the Pages are in: the closed Book's Cover shows under the canvas; nor once the back Board has left it
-    ur.uFrame.value = n > 0 && (!this.hasBack || right < n) ? 1 : 0;
+    ur.uFrame.value = !this.full && n > 0 && (!this.hasBack || right < n) ? 1 : 0;
     ur.uPageX.value = 0;
 
     const ul = this.underLeft.material.uniforms as unknown as U;
@@ -1262,7 +1332,7 @@ export class Viewer {
     ul.uTex.value = lt;
     ul.uHasTex.value = lt ? 1 : 0;
     ul.uSeeThrough.value = seeThrough ? 1 : 0;
-    ul.uFrame.value = under >= 0 ? 1 : 0; // the Cover's back, once it is turned
+    ul.uFrame.value = !this.full && under >= 0 ? 1 : 0; // the Cover's back, once it is turned
     ul.uPageX.value = -1;
     ul.uBackWhite.value = p.backWhite;
     ul.uBackShade.value = p.backShade;

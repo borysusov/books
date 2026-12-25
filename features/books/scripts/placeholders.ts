@@ -6,7 +6,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { placeholderPage, type PlaceholderCover } from '@books/page-curl/placeholders';
-import { bookJsonSchema, siteJsonSchema } from '../src/index.ts';
+import { bookJsonSchema, siteJsonSchema, type BookJson, type Crop } from '../src/index.ts';
 
 const [originalsDir] = process.argv.slice(2);
 if (!originalsDir) throw new Error('usage: placeholders.ts <originals-dir>');
@@ -83,6 +83,28 @@ const BOOKS: {
   },
 ];
 
+/**
+ * A placeholder's Crops (#470): its texts and ring lie in the middle. A wide Page shows less of its width; one of its Pages
+ * has two Crops, left then right. The first Page's has its spare height below, the second's keeps its left edge.
+ */
+const cropsFor = (pages: number, wide: boolean): BookJson['crops'] =>
+  Object.fromEntries(
+    Array.from({ length: pages }, (_, i): [number, Crop[]] => {
+      const crop = wide ? { from: 0.22, to: 0.78 } : { from: 0.06, to: 0.94 };
+      if (i === 0) return [1, [{ ...crop, spareAbove: 0.25 }]];
+      if (i === 1) return [2, [{ from: 0, to: 0.4, keep: 'left' }]];
+      if (wide && i === 4)
+        return [
+          5,
+          [
+            { from: 0, to: 0.5, keep: 'left' },
+            { from: 0.5, to: 1, keep: 'right' },
+          ],
+        ];
+      return [i + 1, [crop]];
+    }),
+  );
+
 /** A placeholder Pastedown (#424): a sky, a hill and flowers all over, as busy as the real art, in its Book's own shape. */
 function pastedown(width: number, height: number, { background, ring }: PlaceholderCover, mirrored = false) {
   const petals = [0, 72, 144, 216, 288]
@@ -117,6 +139,7 @@ for (const [i, book] of BOOKS.entries()) {
     titleTranslation: Object.fromEntries(shape.titleTranslation.map((l) => [l, `Placeholder Book ${i + 1}`])),
     description: Object.fromEntries(shape.description.map((l) => [l, DESCRIPTION[l]])),
     ...(shape.paperTint && { paperTint: shape.paperTint }),
+    crops: cropsFor(shape.pages, shape.page[0] > shape.page[1]),
     shelfOrder: i,
   });
   await writeFile(join(dir, 'book.json'), JSON.stringify(details, null, 2) + '\n');

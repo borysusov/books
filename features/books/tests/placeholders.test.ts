@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { PageImage } from '../src/index.ts';
 
 const run = promisify(execFile);
 const placeholdersScript = fileURLToPath(new URL('../scripts/placeholders.ts', import.meta.url));
@@ -155,6 +156,21 @@ describe('placeholder Books (#331)', { timeout: 60_000 }, () => {
       const book = store.books.find((b: { slug: string }) => b.slug === slug);
       expect([book.previewCount, book.pages.length], `${slug} in the store`).toEqual([previewCount, pages]);
     }
+  });
+
+  it('gives every Page a Crop and the edge colours of a phone, and one wide Page two Crops, in the store too (#470)', async () => {
+    const store = JSON.parse(await readFile(join(booksDir, 'placeholder-store/content/published.json'), 'utf8'));
+    const crops = SLUGS.map((slug) =>
+      store.books
+        .find((b: { slug: string }) => b.slug === slug)
+        .pages.map((p: PageImage) => {
+          expect(p.sides, slug).toHaveLength(2);
+          expect(p.bars, slug).toHaveLength(p.crops!.length);
+          return p.crops!.length;
+        }),
+    );
+    const one = Array(10).fill(1);
+    expect(crops).toEqual([one, one, one.with(4, 2)]);
   });
 
   it('draws each Cover and Page SVG in its Book shape, with no preserveAspectRatio="none"', () => {
