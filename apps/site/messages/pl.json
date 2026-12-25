@@ -61,6 +61,7 @@
     "contact": "Napisz do nas",
     "contactSubject": "O książce „{title}”",
     "copy": "Kopiuj adres",
-    "copied": "Adres skopiowany"
+    "copied": "Adres skopiowany",
+    "pullHint": "Spróbuj pociągnąć stronę"
   }
 }

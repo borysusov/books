@@ -89,6 +89,8 @@ export type ViewerOptions = {
   onTurning?(turning: boolean): void;
   /** A vertical drag (the axis locks at the drag threshold). Without it a vertical drag does nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;
+  /** A drag takes hold of a Page: the Visitor pulls it. */
+  onPull?(): void;
 };
 
 const uniforms = () => ({
@@ -376,11 +378,16 @@ function takeRenderer(dprCap: number): WebGLRenderer {
 
 /** A closed Cover is drawn from at most so many texture px per CSS px: its copy has no more (`pickVariant`), and a phone's memory is small. */
 const COVER_DPR = 2;
+/** The hint that a Page can be pulled (`lift`): its corner is up for so long, seconds, so about 1.5 s with its way down. */
+const HINT_UP = 0.95;
 const GROWN = { x: 1, y: 0 };
 /** The back Board waits this long for its pictures (`boardReady`), ms: one that never comes in must not lock the Book. */
 const BOARD_CAP = 3000;
 /** A Page's picture that failed to load is asked for again after so many seconds, one after another (#450). */
 const AGAIN = [1, 2, 4, 8, 15, 30, 60];
+
+/** What on the End card takes its own presses. */
+const CONTROLS = 'a, button, [contenteditable]';
 
 /** Params that change the layout or the textures, not just the shading. */
 const LAYOUT_KEYS: (keyof Params)[] = ['layout', 'mesh', 'fov', 'dprCap'];
@@ -469,6 +476,7 @@ export class Viewer {
   private lastT = 0;
   private lastIndex = -1;
   private turning = false;
+  private lifted = false;
   private readonly off: (() => void)[] = [];
   private disposed = false;
   /** setPages is making its first textures: a Page coming in later waits for its layout to be drawn. */
@@ -542,6 +550,8 @@ export class Viewer {
       if (!press) this.waiting = { dir, timer: setTimeout(() => this.turnWaiting(), BOARD_CAP) };
       return false;
     };
+    this.ctrl.mayLift = (sheet) => this.mayLift(sheet);
+    this.ctrl.onPull = () => opts.onPull?.();
 
     this.underRight = underMesh();
     this.underLeft = underMesh();
@@ -564,6 +574,7 @@ export class Viewer {
     });
     const zoom = () => {
       c.style.touchAction = touchAction();
+      if (zoomed()) this.hover(null);
       this.sharpen();
     };
     this.off.push(onZoom(zoom), () => clearTimeout(this.zoomTimer));
@@ -712,6 +723,7 @@ export class Viewer {
       requestAnimationFrame(() => {
         this.endReady = true;
         this.turnWaiting(true);
+        this.hoverAgain();
       }),
     );
   }
@@ -783,6 +795,29 @@ export class Viewer {
     this.ctrl.prev();
     this.committed();
     this.wake();
+  }
+
+  /**
+   * The right Page's lower corner lifts by itself, once, and lies down again: a hint that it can be pulled (#477). It is no
+   * Turn: nothing is reported, and whatever the Visitor does takes the Page over. False when it cannot now, as a Sheet
+   * moves or what lies under it is not in; true also when a corner is up already, under the mouse.
+   */
+  lift(): boolean {
+    if (this.ctrl.lifted) return true;
+    // about as large on the screen for a phone's Page, held upright or on its side, as for a desktop's
+    const size = Math.min(1, this.view.pageH);
+    const how = this.full ? { dx: 0.34 * size, dy: 0.24 * size } : { dx: 0.26, dy: 0.16 };
+    if (this.moving || !this.ctrl.lift({ dir: 1, top: false }, { ...how, up: 8, down: 8 }, HINT_UP)) return false;
+    this.wake();
+    return true;
+  }
+
+  /** A corner of Sheet `sheet` may lift: all it shows is in, so nothing is loaded for it, and the view is not zoomed in. */
+  private mayLift(sheet: number): boolean {
+    if (this.loading || this.opening || this.paused || !this.params.lifts || zoomed()) return false;
+    const [front, back] = [this.frontPage(sheet), this.backPage(sheet)];
+    const shows = [front, back, this.frontPage(sheet + 1), sheet > 0 ? this.backPage(sheet - 1) : -1];
+    return this.readyFor(sheet, 1) && shows.every((i) => i < 0 || i >= this.pageCount || this.textures.has(i));
   }
 
   /** Jump to a position without animation; while the Pages load, where they open. */
@@ -865,6 +900,7 @@ export class Viewer {
       await new Promise(requestAnimationFrame);
     }
     this.turnWaiting(true);
+    if (!this.disposed) this.hoverAgain();
     return !this.disposed;
   }
 
@@ -884,6 +920,9 @@ export class Viewer {
   /** The host moves something over the Book, or hides it for a motion: no picture is asked for again or swapped meanwhile. */
   setPaused(paused: boolean): void {
     this.paused = paused;
+    if (!paused || !this.ctrl.lifted) return;
+    this.ctrl.dropLifts();
+    this.draw();
   }
 
   /** Waits for a frame in which nothing moves, one after another for each call; false when the viewer closed. */
@@ -1134,7 +1173,10 @@ export class Viewer {
     this.stage.coverW = C;
     this.stage.backW = K;
     this.stage.layout = p.layout;
-    if (changed) this.rebuildGeometry();
+    if (changed) {
+      this.ctrl.dropLifts(); // posed on the Page's old shape
+      this.rebuildGeometry();
+    }
     const cam = this.camera;
     cam.fov = p.fov;
     const dist = bh / pageCssW / 2 / Math.tan((p.fov * Math.PI) / 360);
@@ -1405,9 +1447,14 @@ export class Viewer {
     this.opts.onEndMove?.(this.endPose);
   }
 
-  private reportTurning(now = this.ctrl.turns.length > 0 || this.growing): void {
+  private reportTurning(now = this.ctrl.turning || this.growing): void {
+    if (this.lifted !== this.ctrl.lifted) {
+      this.lifted = this.ctrl.lifted;
+      this.opts.container.toggleAttribute('data-lifted', this.lifted);
+    }
     if (now === this.turning) return;
     this.turning = now;
+    if (!now) this.showHand(); // the Book may have opened, or closed, under a mouse that lies still
     this.opts.onTurning?.(now);
   }
 
@@ -1456,6 +1503,35 @@ export class Viewer {
 
   /** The press is a mouse's, whose `buttons` tell whether it is still held. */
   private mouse = false;
+  /** Where the mouse last was over the container, and whether on a control of the End card. */
+  private mouseAt: { cx: number; cy: number; control: boolean } | undefined;
+
+  /** The mouse's hand over the Book: open, closed while it holds it, and the usual pointer beside the Book and on a control. */
+  private hand(e: PointerEvent): void {
+    if (e.pointerType !== 'mouse') return;
+    this.mouseAt = { cx: e.clientX, cy: e.clientY, control: !!(e.target as Element).closest?.(CONTROLS) };
+    this.showHand();
+  }
+
+  private showHand(): void {
+    if (!this.mouseAt) return;
+    const { cx, cy, control } = this.mouseAt;
+    const open = !control && this.ctrl.over(cx, cy) ? 'grab' : '';
+    const { pointer } = this.ctrl;
+    const holds = pointer && (!pointer.outside || pointer.state === 'dragging'); // a click beside the Book holds nothing
+    this.opts.container.style.cursor = holds ? 'grabbing' : open;
+  }
+
+  private hover(at: { cx: number; cy: number } | null): void {
+    this.ctrl.hover(zoomed() ? null : at);
+    if (this.ctrl.lifted && this.ctrl.animating) this.wake();
+  }
+
+  /** What a lift shows has come in: the mouse may be waiting at a corner, with no further move. */
+  private hoverAgain(): void {
+    this.ctrl.liftHovered();
+    if (this.ctrl.lifted) this.wake();
+  }
 
   private listen(): void {
     const c = this.opts.container;
@@ -1469,7 +1545,7 @@ export class Viewer {
       if (e.pointerType === 'touch' && (zoomed() || !e.isPrimary)) return;
       // a press on a link, a button or editable text in the end slot is theirs: capturing it would retarget
       // the click to the container, and a tap would Turn back instead of placing the caret
-      if ((e.target as Element).closest('a, button, [contenteditable]')) return;
+      if ((e.target as Element).closest(CONTROLS)) return;
       if (scrollsText(e.target)) return; // the finger scrolls it
       try {
         c.setPointerCapture(e.pointerId);
@@ -1478,7 +1554,19 @@ export class Viewer {
       }
       this.mouse = e.pointerType === 'mouse';
       this.ctrl.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      this.hand(e);
       this.wake();
+    });
+    // under a mouse the Book is there to be taken: an open hand, and near a Page's outer edge its corner lifts (#478)
+    on('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      this.hand(e);
+      const free = !e.buttons && !(e.target as Element).closest(CONTROLS);
+      this.hover(free ? { cx: e.clientX, cy: e.clientY } : null);
+    });
+    on('pointerleave', () => {
+      this.mouseAt = undefined;
+      this.hover(null);
     });
     // a second finger, wherever it lands, starts a pinch: the Page falls back, and the first finger's moves are no Turn
     const second = (e: PointerEvent) => {
@@ -1523,6 +1611,7 @@ export class Viewer {
     onWindow('pointerup', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
       this.ctrl.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      this.hand(e);
       this.committed();
       this.wake();
     });

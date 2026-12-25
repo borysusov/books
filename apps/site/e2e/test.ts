@@ -9,7 +9,7 @@ export * from '@playwright/test';
  * (#210): a test passes while the page throws otherwise. It watches the test's own context and any context the test
  * opens with `browser.newContext`. Every e2e file imports `test` and `expect` from here.
  */
-export const test = base.extend<{ pageErrors: void }, { realScreenshots: void }>({
+export const test = base.extend<{ pullHint: boolean; pageErrors: void }, { realScreenshots: void }>({
   // `pnpm e2e:real` (#273): a screenshot a test saves goes to the temp folder, never to `screenshots/` in the repo
   realScreenshots: [
     async ({ browser }, use) => {
@@ -26,16 +26,25 @@ export const test = base.extend<{ pageErrors: void }, { realScreenshots: void }>
     },
     { scope: 'worker', auto: true },
   ],
+  // the Visitor of every test has pulled a Page before, so no hint shows that one can be (pull-hint.e2e.ts tests it)
+  pullHint: [false, { option: true }],
   pageErrors: [
-    async ({ context, browser }, use) => {
+    async ({ context, browser, pullHint }, use) => {
       const errors: string[] = [];
-      const watch = (ctx: BrowserContext) =>
+      const watch = async (ctx: BrowserContext) => {
         ctx.on('weberror', (e) => errors.push(e.error().stack ?? String(e.error())));
-      watch(context);
+        if (pullHint) return;
+        await ctx.addInitScript(() => {
+          try {
+            localStorage.setItem('pulled', '1');
+          } catch {} // about:blank has none
+        });
+      };
+      await watch(context);
       const newContext = browser.newContext;
       browser.newContext = async (...args) => {
         const ctx = await newContext.apply(browser, args);
-        watch(ctx);
+        await watch(ctx);
         return ctx;
       };
       await use();

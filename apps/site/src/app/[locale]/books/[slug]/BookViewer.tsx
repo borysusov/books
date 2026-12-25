@@ -19,7 +19,6 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -37,6 +36,8 @@ import {
   shelfSeen,
   takeOpening,
 } from '../../../../opening/position-memory';
+import { rememberPulled } from '../../../../opening/pulled';
+import { PullHint } from './PullHint';
 import type { Wish } from './wish';
 import { boxOf, roomOf } from '../../../../opening/face';
 import { Picture } from '../../../../opening/Picture';
@@ -310,6 +311,38 @@ export const forBook = (e: KeyboardEvent | WheelEvent) =>
   // an open sheet or menu owns the keys, also before focus has moved into it
   !document.querySelector('[role=dialog], [role=menu]');
 
+/**
+ * The viewer's params under reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic
+ * one too), the Book is large or not, with no zoom between, under a finger too (#426), and no corner lifts (#477, #478).
+ */
+export const REDUCED = { omega: 1000, jumpZoom: true, lifts: false };
+
+/**
+ * The pull hint's words by the open Book's lower right corner: under the Book, where they are clear of the window's edge
+ * and every control, else low on the Page, beside the corner that lifts (docs/plan.md "Pull hint").
+ */
+function placeHint(words: HTMLElement, aspect: number, spread: boolean) {
+  const box = words.parentElement!;
+  const from = box.getBoundingClientRect();
+  const { x, y, w, h, board, pageW } = bookPlaces({ aspect }, boxOf(box), spread).fit;
+  words.style.maxWidth = '';
+  const [width, height] = [words.offsetWidth, words.offsetHeight];
+  const under = { left: Math.max(4 - from.left, x + w + board - width), top: y + h + board + 8 };
+  const [left, top] = [from.left + under.left, from.top + under.top];
+  const taken = [...(box.closest('.book-screen')?.querySelectorAll('a, button, .book-counter') ?? [])].some((el) => {
+    const r = el.getBoundingClientRect();
+    return r.left < left + width + 4 && r.right > left - 4 && r.top < top + height && r.bottom > top;
+  });
+  const room = top + height + 4 <= innerHeight && !taken;
+  const onPage = () => {
+    // long words take two lines there
+    words.style.maxWidth = `${0.72 * pageW - 16}px`;
+    return { left: x + w - 0.28 * pageW - words.offsetWidth, top: y + h - words.offsetHeight - 16 };
+  };
+  const at = room ? under : onPage();
+  Object.assign(words.style, { left: `${Math.round(at.left)}px`, top: `${Math.round(at.top)}px` });
+}
+
 /** What the End card shows of a Book. */
 export type End = {
   /** The Book's tone (the Cover's main colour); without one, a neutral warm grey. */
@@ -505,7 +538,7 @@ export function BookViewer({
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the remembered position is outside React; before paint
   useLayoutEffect(() => catchUp(), []);
-  const { end: atEnd } = openAt(pagesShown, pages.length, spread, !!back);
+  const { end: atEnd, back: atBack } = openAt(pagesShown, pages.length, spread, !!back);
   const counter = counterBook
     ? counterAt(counterBook.shown, counterBook.pages, wide, counterBook.hasBack)
     : counterAt(pagesShown, pages.length, spread, !!back);
@@ -580,9 +613,7 @@ export function BookViewer({
     };
   }, [unseen, pastedown]);
   const endReady = drawn && settled === pastedown;
-  // reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic one too), and the
-  // Book is large or not, with no zoom between, under a finger too (#426)
-  const params = useMemo(() => (reduce ? { omega: 1000, jumpZoom: true } : undefined), [reduce]);
+  const params = reduce ? REDUCED : undefined;
 
   const onPageChange = useCallback(
     (n: number) => {
@@ -674,6 +705,7 @@ export function BookViewer({
           onPageChange={onPageChange}
           onTurning={onTurning}
           onVerticalDrag={onVerticalDrag}
+          onPull={rememberPulled}
           aspect={aspect}
           coverAspect={coverAspect}
           room={roomOf}
@@ -684,6 +716,17 @@ export function BookViewer({
           style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
           endReady={endReady}
           end={<EndCard hidden={!atEnd} drawn={drawn} {...end} />}
+        />
+      )}
+      {!end.edit && (
+        <PullHint
+          lying={reading && !atBack}
+          here={afterTransition}
+          switching={switching}
+          reduce={reduce}
+          curl={curl}
+          className="book-hint"
+          place={(words) => placeHint(words, aspect, spread)}
         />
       )}
       <div className="book-turns">

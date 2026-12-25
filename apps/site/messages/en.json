@@ -61,6 +61,7 @@
     "contact": "Write to us",
     "contactSubject": "About the book “{title}”",
     "copy": "Copy the address",
-    "copied": "Address copied"
+    "copied": "Address copied",
+    "pullHint": "Try pulling the page"
   }
 }

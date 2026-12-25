@@ -19,6 +19,8 @@ import { Viewer, type BackBand, type EndPose, type Full } from '../core/viewer';
 export type PageCurlHandle = {
   next(): void;
   prev(): void;
+  /** The right Page's lower corner lifts once by itself (`Viewer.lift`); false when it cannot now. */
+  lift(): boolean;
   /** Jump without animation to a number of Pages shown: 0 = the Cover, the page count = the End card, one more = the Back cover. */
   goTo(shown: number): void;
   /** How far a closed Book has grown to its place, 0 (the open one's size) to 1 (`still`). */
@@ -54,6 +56,8 @@ export type PageCurlProps = {
   onTurning?(turning: boolean): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
   onVerticalDrag?(drag: VerticalDrag): void;
+  /** A drag takes hold of a Page. */
+  onPull?(): void;
   /** A Page's width / height, the original image's: pass it when the host draws the Book itself too (`fitPage`). */
   aspect?: number;
   /** The Cover's width / height, the original image's: the Cover keeps its own shape (`coverWidth`), as the host's. */
@@ -103,6 +107,7 @@ export function PageCurl({
   onPageChange,
   onTurning,
   onVerticalDrag,
+  onPull,
   aspect,
   coverAspect,
   backAspect,
@@ -124,6 +129,7 @@ export function PageCurl({
   const onChange = useRef(onPageChange);
   const onVertical = useRef(onVerticalDrag);
   const onTurn = useRef(onTurning);
+  const onPulled = useRef(onPull);
   const start = useRef(openAt);
   const blurry = useRef(blurs);
   const pausedNow = useRef(paused);
@@ -155,11 +161,12 @@ export function PageCurl({
     onChange.current = onPageChange;
     onVertical.current = onVerticalDrag;
     onTurn.current = onTurning;
+    onPulled.current = onPull;
     start.current = openAt;
     blurry.current = blurs;
     pausedNow.current = paused;
     book.current = { count: pages.length, spread: layout === 'spread', back: !!back };
-  }, [onPageChange, onVerticalDrag, onTurning, openAt, blurs, paused, pages.length, back, layout]);
+  }, [onPageChange, onVerticalDrag, onTurning, onPull, openAt, blurs, paused, pages.length, back, layout]);
 
   /** The Sheets turned at a number of Pages shown. */
   const sheets = (shown: number) => openFrame(shown, book.current.count, book.current.spread, book.current.back).turned;
@@ -176,6 +183,7 @@ export function PageCurl({
         moveEnd();
       },
       onTurning: (on) => onTurn.current?.(on),
+      onPull: () => onPulled.current?.(),
       onPageChange: (i) => {
         if (viewer.current !== v) return; // disposed while its pages loaded: a newer one reports
         setDrawn(true);
@@ -252,6 +260,7 @@ export function PageCurl({
     () => ({
       next: () => viewer.current?.next(),
       prev: () => viewer.current?.prev(),
+      lift: () => viewer.current?.lift() ?? false,
       goTo: (shown) => viewer.current?.goTo(sheets(shown)),
       grown: () => viewer.current?.grown ?? 1,
     }),

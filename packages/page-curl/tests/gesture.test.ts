@@ -1027,3 +1027,233 @@ describe('TurnController: a closed Book changes its size and place as its Board 
     expect(c.closed()).toEqual({ front: 0, back: 0 });
   });
 });
+
+describe('TurnController: a lifted corner is no Turn (#477, #478)', () => {
+  // two Pages side by side, 100 px each, the spine at x = 200 and y going down from the Page's top at 100, as on a screen
+  const spread = (nSheets = 4, turned = 2) => {
+    const c = new TurnController(
+      { ...DEFAULTS },
+      { layout: 'spread', pageH: 1.5, nSheets, project: (cx, cy) => ({ x: (cx - 200) / 100, y: (250 - cy) / 100 }) },
+    );
+    c.reset(nSheets, turned);
+    return c;
+  };
+  const how = { dx: 0.26, dy: 0.16, up: 8, down: 8 };
+  const corner = { dir: 1, top: false } as const;
+  const run = (c: TurnController, seconds: number) => {
+    for (let i = 0; i < seconds * 60; i++) c.tick(1 / 60);
+  };
+  const click = (c: TurnController, x: number, y: number) => {
+    c.down(1, x, y, 0);
+    c.tick(1 / 60);
+    c.up(1, x, y, 50);
+  };
+  /** The corner that is up. */
+  const up = (c: TurnController) => c.turns.filter((t) => t.peek?.left).map((t) => t.peek!.corner);
+
+  it('rises to its pose and lies flat where it began; nothing counts as turned meanwhile', () => {
+    const c = spread();
+    expect(c.lift(corner, how, 0.95)).toBe(true);
+    let highest = 0;
+    while (c.turns.length) {
+      highest = Math.max(highest, 1 - c.turns[0]!.s.x.x);
+      expect([c.index, c.turning, c.lifted, c.animating]).toEqual([2, false, true, true]);
+      c.tick(1 / 60);
+    }
+    expect(highest).toBeGreaterThan(0.25);
+    expect(highest).toBeLessThanOrEqual(0.26);
+    expect([c.index, c.lifted, c.animating]).toEqual([2, false, false]);
+    expect(c.turned).toEqual([true, true, false, false]);
+  });
+
+  it('takes the Page over in the middle: next, prev, a click and a wheel Turn as from a flat Page', () => {
+    const act: [(c: TurnController) => void, number][] = [
+      [(c) => c.next(), 3],
+      [(c) => c.prev(), 1],
+      [(c) => click(c, 290, 200), 3],
+      [(c) => click(c, 250, 200), 3],
+      [(c) => click(c, 150, 200), 1],
+      [(c) => void c.wheel(80, 0, 0), 3],
+    ];
+    for (const [turn, index] of act) {
+      const c = spread();
+      c.lift(corner, how, 0.95);
+      run(c, 0.4);
+      turn(c);
+      expect(c.index).toBe(index);
+      settle(c);
+      expect([c.index, c.turns.length]).toEqual([index, 0]);
+    }
+  });
+
+  it('a drag from the lifted corner starts where the Page is, with no jump, and pulls it over', () => {
+    const c = spread();
+    c.lift(corner, how, 0.95);
+    run(c, 0.4);
+    const before = { ...c.turns[0]!.s.x };
+    c.down(1, 295, 245, 0);
+    c.tick(1 / 60);
+    expect(Math.hypot(c.turns[0]!.s.x.x - before.x, c.turns[0]!.s.x.y - before.y)).toBeLessThan(1e-9);
+    c.move(1, 285, 245, 20);
+    c.tick(1 / 60);
+    expect(c.turns[0]!.s.x.x).toBeCloseTo(before.x - 0.1);
+    for (let i = 1; i <= 10; i++) c.move(1, 285 - 15 * i, 245, 20 + 10 * i);
+    c.up(1, 135, 245, 130);
+    settle(c);
+    expect(c.index).toBe(3);
+  });
+
+  it('a drag from the middle of the Page brings the lifted corner to the finger, as a flat Page’s edge (#69)', () => {
+    const c = spread();
+    c.lift(corner, how, 0.95);
+    run(c, 0.4);
+    const before = c.turns[0]!.s.x.x;
+    c.down(1, 250, 200, 0);
+    c.move(1, 240, 200, 10);
+    expect(c.turns[0]!.s.x.x).toBeCloseTo(before); // no jump
+    run(c, 0.5);
+    expect(c.turns[0]!.s.x.x).toBeCloseTo(0.4);
+  });
+
+  it('a drag from beside the Page moves the lifted corner by the finger’s way, with no jump', () => {
+    const c = spread();
+    c.lift(corner, how, 0.95);
+    run(c, 0.4);
+    const before = c.turns[0]!.s.x.x;
+    c.down(1, 360, 200, 0);
+    c.tick(1 / 60);
+    expect(c.turns[0]!.s.x.x).toBeCloseTo(before);
+    c.move(1, 340, 200, 20);
+    c.tick(1 / 60);
+    expect(c.turns[0]!.s.x.x).toBeCloseTo(before - 0.2);
+  });
+
+  it('a press that becomes a Switch lets the corner down', () => {
+    const c = spread();
+    c.onVertical = () => {};
+    c.lift(corner, how, 0.95);
+    run(c, 0.4);
+    c.down(1, 290, 200, 0);
+    c.move(1, 290, 240, 20);
+    settle(c);
+    expect([c.index, c.turns.length]).toEqual([2, 0]);
+  });
+
+  it('never lifts a Board, or a Page whose other side is not in', () => {
+    const boards = spread(4, 1); // the Cover turned on the left
+    boards.stage.coverW = 1.03;
+    boards.stage.back = true;
+    expect(boards.lift({ dir: -1, top: false }, how, 1)).toBe(false);
+    boards.reset(4, 3); // the End card on the right
+    expect(boards.lift(corner, how, 1)).toBe(false);
+    const c = spread();
+    c.mayLift = () => false;
+    expect(c.lift(corner, how, 1)).toBe(false);
+  });
+
+  it('the mouse lifts the nearest of the four corners, holds it up at rest, and lets it down', () => {
+    for (const [x, y, dir, top] of [
+      [290, 230, 1, false],
+      [290, 120, 1, true],
+      [110, 230, -1, false],
+      [110, 120, -1, true],
+    ] as const) {
+      const c = spread();
+      c.hover({ cx: x, cy: y });
+      run(c, 2);
+      expect(up(c)).toEqual([{ dir, top }]);
+      expect([c.animating, c.index]).toEqual([false, 2]); // no frames are drawn while it rests
+      c.hover(null);
+      expect(c.animating).toBe(true);
+      run(c, 2);
+      expect([c.turns.length, c.index]).toEqual([0, 2]);
+    }
+  });
+
+  it('not in the middle of a Page, nor beside the Book', () => {
+    const c = spread();
+    for (const [cx, cy] of [
+      [250, 200],
+      [305, 200],
+      [290, 260],
+    ] as const) {
+      c.hover({ cx, cy });
+      expect(c.turns).toEqual([]);
+    }
+  });
+
+  it('a mouse that goes back and forth quickly leaves the Page flat', () => {
+    const c = spread();
+    for (let i = 0; i < 40; i++) {
+      c.hover(i % 2 ? { cx: 240, cy: 200 } : { cx: 292, cy: i % 4 ? 130 : 230 });
+      c.tick(1 / 60);
+      expect(c.turns.length).toBeLessThanOrEqual(1);
+    }
+    c.hover({ cx: 240, cy: 200 });
+    run(c, 2);
+    expect([c.turns.length, c.index]).toEqual([0, 2]);
+  });
+
+  it('a mouse that went on to another corner lifts that one once the first lies flat, with no further move', () => {
+    const c = spread();
+    c.hover({ cx: 290, cy: 230 });
+    run(c, 0.5);
+    c.hover({ cx: 290, cy: 120 });
+    run(c, 2);
+    expect(up(c)).toEqual([{ dir: 1, top: true }]);
+  });
+
+  it('a left Page lies on the left in every frame, also in the one its corner starts to lift in', () => {
+    const c = spread();
+    c.hover({ cx: 110, cy: 230 });
+    const onLeft = () => c.turns.every((t) => c.turnedPart(t) > 0.5);
+    expect([c.turns.length, onLeft()]).toEqual([1, true]);
+    run(c, 0.5);
+    c.hover({ cx: 110, cy: 120 });
+    for (let i = 0; i < 120; i++) {
+      c.tick(1 / 60);
+      expect(onLeft()).toBe(true);
+    }
+    expect(up(c)).toEqual([{ dir: -1, top: true }]);
+  });
+
+  it('a mouse that came while the Page Turned lifts the next one’s corner once it has landed', () => {
+    const c = spread();
+    c.next();
+    run(c, 0.1);
+    c.hover({ cx: 290, cy: 230 });
+    expect(c.lifted).toBe(false);
+    settle(c);
+    run(c, 1);
+    expect(up(c)).toEqual([{ dir: 1, top: false }]);
+  });
+
+  it('after a click the next Page waits for the mouse to move', () => {
+    const c = spread();
+    c.hover({ cx: 290, cy: 230 });
+    run(c, 0.5);
+    click(c, 290, 230);
+    settle(c);
+    expect([c.index, c.lifted]).toEqual([3, false]);
+    c.hover({ cx: 291, cy: 230 });
+    expect(c.lifted).toBe(true);
+  });
+
+  it('tells of a pull: a drag that moves a Page, also one that falls back; not a click, a Switch or a drag the wrong way', () => {
+    const pulls = (x: number, dx: number, dy: number) => {
+      const c = spread();
+      let n = 0;
+      c.onPull = () => n++;
+      c.onVertical = () => {};
+      drag(c, x, 200, dx, dy);
+      settle(c);
+      return [n, c.index];
+    };
+    expect(pulls(290, -150, 0)).toEqual([1, 3]);
+    expect(pulls(110, 150, 0)).toEqual([1, 1]);
+    expect(pulls(290, -12, 0)[0]).toBe(1);
+    expect(pulls(290, 0, 0)[0]).toBe(0);
+    expect(pulls(290, 0, 60)[0]).toBe(0);
+    expect(pulls(290, 30, 0)[0]).toBe(0);
+  });
+});
