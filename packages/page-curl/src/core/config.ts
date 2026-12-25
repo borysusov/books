@@ -26,7 +26,7 @@ export const DEFAULTS = {
   shadow: 0.5,
   shadowSigma: 1,
   boardShadow: 0.25, // the Cover's and the back Board's: a whole Board's shadow at a Page's strength was far too dark
-  flapShadow: 0.35,
+  flapShadow: 0.2, // was 0.35, a grey patch on a white Page
   flapSigma: 0.8,
   fov: 25,
   dprCap: 3,

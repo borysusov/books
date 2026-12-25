@@ -143,16 +143,18 @@ const shadows = /* glsl */ `
   }
 
   // Shadow from the flap (the part with d > πR, lying at height 2R) on a surface point q with d ≤ 0.
-  // The page point above q is q reflected across the line d = πR/2.
+  // The page point above q is q reflected across the line d = πR/2. It fades out to nothing at the fold: the rising
+  // paper past it has no such shadow, so one that stopped there drew a line along it, a dirty crease on a white Page.
   float flapShadow(vec2 q, float d, float r) {
     vec2 v = q + (PI * r - 2.0 * d) * uN;
     float sd = sdBox(v - 0.5 * uSize, 0.5 * uSize);
     float sigma = uFlapSigma * r + 0.004;
-    return uFlapShadow * uLift * exp(-max(sd, 0.0) / sigma);
+    return uFlapShadow * uLift * exp(-max(sd, 0.0) / sigma) * smoothstep(0.0, 2.0 * r + 0.004, -d);
   }
 
   // Shadow from the cylinder on the page below at q with d > 0: falls off beyond the silhouette
-  // of the strip of paper that passes over q's line.
+  // of the strip of paper that passes over q's line, and fades out towards the fold, as the flap's does: on the Board
+  // beside the Page nothing hides that line.
   float curlShadow(vec2 q, float d, float r) {
     vec2 tv = vec2(-uN.y, uN.x);
     vec2 a = uP0 + dot(q - uP0, tv) * tv;
@@ -174,7 +176,7 @@ const shadows = /* glsl */ `
     float k = sin(min(tmax / r, 0.5 * PI));   // how far this strip rises (corner curls rise less)
     float e = r * k;                           // projected silhouette of the strip
     float sigma = uShadowSigma * r + 0.004;
-    return uShadow * uLift * k * exp(-max(d - e, 0.0) / sigma);
+    return uShadow * uLift * k * exp(-max(d - e, 0.0) / sigma) * smoothstep(0.0, max(e, 1e-6), d);
   }
 
   // Shadow from the Cover turning as a stiff board (uStiff) at x: it falls off from the board's footprint on the page
