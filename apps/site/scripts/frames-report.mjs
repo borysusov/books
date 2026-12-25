@@ -71,8 +71,12 @@ const each = (rs, key) => (rs ?? []).map((r) => (r.reload ? 'reload' : r[key])).
 
 const missing = (main, branch) => (!main ? '  missing on main' : !branch ? '  missing on branch' : '');
 
+/** The report's first line: which build the numbers are of (#467). */
+const measured = ({ base, head, build }) => `\nMeasured: ${build}, ${base} against ${head}`;
+
 /** ADR-0009: when `main` itself drops most frames, the Mac was throttled or busy, and no comparison counts. */
-function busyMac(sections, base) {
+function busyMac(sections, labels) {
+  const { base } = labels;
   const busy = sections.flatMap(({ title, rows }) =>
     rows
       .map((r) => ({ ...r, main: r.mainWarm ?? r.main }))
@@ -83,6 +87,7 @@ function busyMac(sections, base) {
   return {
     exitCode: 1,
     lines: [
+      measured(labels),
       `\nThe Mac was throttled or busy: ${base}'s median run dropped most frames, so these numbers don't count.`,
       ...busy.map(
         ({ title, label, main }) =>
@@ -97,7 +102,8 @@ function busyMac(sections, base) {
  * The lines `frames:check` prints and its exit code: 1 when `main` was throttled (nothing compared, ADR-0009) or when a
  * row is missing on either side (after every section), else 0. "← worse" marks a regression but doesn't fail the check.
  */
-export function report(before, after, { base, head }) {
+export function report(before, after, labels) {
+  const { base, head } = labels;
   const sections = [
     ...Object.entries(MOTIONS).map(([motion, title]) => ({
       title: `${title}; rAF gaps over ${FRAMES} frames, ${RUNS} runs per Book`,
@@ -113,10 +119,10 @@ export function report(before, after, { base, head }) {
     },
   ];
 
-  const busy = busyMac(sections, base);
+  const busy = busyMac(sections, labels);
   if (busy) return busy;
 
-  const lines = [];
+  const lines = [measured(labels)];
   let gaps = 0;
   for (const { title, rows } of sections) {
     lines.push(`\n${title} (${base} | ${head})`);
@@ -170,13 +176,14 @@ function visitLines(name, rs) {
  * The lines `frames:check --first-visits <n>` prints, and its exit code (#421): `before` and `after` are the two builds'
  * `cold` rows. Many runs show how often a rare freeze or a lost rise comes, which a median hides.
  */
-export function firstVisits(before, after, { base, head }) {
+export function firstVisits(before, after, labels) {
+  const { base, head } = labels;
   const title = `Opening on a first visit, the builds taking turns: a new browser (nothing cached, no compiled GPU programs) through a ${COLD_LINE}, the tap that long after the Shelf's first byte; rAF gaps from its View Transition to ${FRAMES} frames after, Book 1; the second visit is the same browser's`;
   const rows = coldRows(before, after);
-  const busy = busyMac([{ title, rows }], base);
+  const busy = busyMac([{ title, rows }], labels);
   if (busy) return busy;
 
-  const lines = [`\n${title}`];
+  const lines = [measured(labels), `\n${title}`];
   for (const { label, main, branch, warm } of rows)
     lines.push(
       `\n${label}${marks(main, branch, warm)}`,

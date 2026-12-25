@@ -13,6 +13,6 @@ The first Release goes online without Edit mode, as plain files with no server c
 ## Consequences
 
 - Static export with `cacheComponents: true` is not confirmed in Next.js's docs; #365 checks it with a test build first. It fails (Next 16.4.6 stops with "PPR cannot be enabled in export mode"), so the release build runs without Cache Components, keeping `'use cache'` through `experimental.useCache`; dev, e2e and Edit mode stay on them.
-- `frames:check` compared the static build against `main`'s server build once, in #365's PR; it measures server builds only now (ADR-0009).
+- `frames:check` compared the static build against `main`'s server build once, in #365's PR. From then until #467 it measured server builds only; now it measures the release build, and the server build with `--server` (ADR-0009).
 - Workers' local runtime (Miniflare, which `cf` installs) is not the e2e server: `scripts/static-serve.mjs` mimics the two serving rules and the default caching, and its tests hold the answers Cloudflare's own asset Worker gave for the same paths (#381).
 - Workers' `_headers` go by path, so a file missing in the seconds a Release goes out is answered 404 with the year-long `immutable` cache time of the file itself (#453). Static assets alone can't answer it otherwise: that takes a Worker script, which this ADR leaves out. So a Release carries the previous one's code files, and a page asks again, past the browser's cache, for a file that failed (`src/mend.ts`, the first script of each page, and the viewer's textures); the browser then keeps the good answer.

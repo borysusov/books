@@ -1,7 +1,8 @@
 // `pnpm frames:check [base]` (#273, ADR-0009): the frame gaps of four motions, the Opening on a first visit in a new
 // browser, the Opening, a Page Turn and the Switch cube, and the px a Book moves after a Switch settles, on the real Books
 // (BOOKS_STORE), for this checkout and for `base` (default origin/main), side by side. Each is a production build served
-// on one port, one at a time. It prints numbers only, and Books by Shelf position: never a slug or a Title.
+// on one port, one at a time: the release build, the plain files Visitors get, or with `--server` the server build
+// (#467). It prints numbers only, and Books by Shelf position: never a slug or a Title.
 // `--first-visits <n> [--size desktop|phone] [--tap 0.5|3]` (#421) measures only the Opening on a first visit, n runs per
 // build, the two builds taking turns run by run: enough to tell a rare freeze from chance.
 import { execFileSync, spawn } from 'node:child_process';
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bookMoved } from './book-moved.mjs';
 import { booksStore } from './books-store.mjs';
+import { framesBuild } from './frames-build.mjs';
 import { clearMetalCache } from './metal-cache.mjs';
 import { nameless, options, SIZES, TAPS, turns } from './frames-options.mjs';
 import { COLD_NET, FRAMES, firstVisits, reloaded, report, RUNS } from './frames-report.mjs';
@@ -22,7 +24,8 @@ const { chromium } = createRequire(import.meta.url)('@playwright/test');
 const SITE = resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
-const { base: BASE, firstVisits: MANY } = options(process.argv.slice(2));
+const { base: BASE, firstVisits: MANY, server: SERVER } = options(process.argv.slice(2));
+const BUILD = framesBuild(SERVER);
 const SLOW = PORT + 1; // the throttled line in front of the server, for the first visit's Opening (#384)
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
 const WALKS = 4; // round the Shelf, to photograph every pair's settled cube
@@ -47,14 +50,13 @@ const up = () =>
     () => false,
   );
 
-const build = (site) =>
-  execFileSync('pnpm', ['exec', 'next', 'build'], { cwd: site, env, stdio: ['ignore', 'ignore', 'inherit'] });
+const build = (site) => BUILD.make(site, execFileSync, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 
 /** Serves the built site in `site` on PORT, runs `measure`, stops the server. */
 async function served(site, measure) {
   // another checkout's server there would answer for this build, and be measured as it
   if (await up()) throw new Error(`something already serves ${URL}: wait for it to end, or set FRAMES_PORT`);
-  const server = spawn('pnpm', ['exec', 'next', 'start', '-p', String(PORT)], {
+  const server = spawn(...BUILD.serve(site, PORT), {
     cwd: site,
     env,
     stdio: 'ignore',
@@ -69,7 +71,7 @@ async function served(site, measure) {
     }
     return await measure();
   } finally {
-    if (server.exitCode === null) process.kill(-server.pid); // the whole group: pnpm and next
+    if (server.exitCode === null) process.kill(-server.pid); // the whole group: pnpm and next, or node
     for (let i = 0; i < 40 && (await up()); i++) await wait(250); // gone, before the next build is served there
   }
 }
@@ -406,8 +408,9 @@ async function main() {
   let before;
   let many;
   try {
-    console.log(`Building ${MANY ? '' : 'and measuring '}${BASE} (${base})…`);
     sh('git', ['worktree', 'add', '--detach', tree, BASE], SITE);
+    BUILD.check(baseSite, `${BASE} (${base})`);
+    console.log(`Building ${MANY ? '' : 'and measuring '}${BASE} (${base}), ${BUILD.name}…`);
     execFileSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
       cwd: tree,
       stdio: ['ignore', 'ignore', 'inherit'],
@@ -424,10 +427,10 @@ async function main() {
     sh('git', ['worktree', 'remove', '--force', tree], SITE);
     rmSync(tree, { recursive: true, force: true });
   }
-  if (many) return firstVisits(many.before, many.after, { base, head });
+  if (many) return firstVisits(many.before, many.after, { base, head, build: BUILD.name });
   console.log(`Building and measuring this checkout (${head})…`);
   build(SITE);
-  return report(before, await served(SITE, measure), { base, head });
+  return report(before, await served(SITE, measure), { base, head, build: BUILD.name });
 }
 
 try {
