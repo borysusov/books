@@ -41,7 +41,7 @@ These seven, no others; a new seam or test tool changes this ADR first.
   - an e2e test for what a unit test covers, or for something no Visitor or Owner would notice
   - motion frame by frame on CI
   - automated Safari or iPhone runs
-- **Budget:** CI e2e stays under 8 minutes; a slower run gets a warning. It was 5 until 2026-12-23, but the same tests take 4.4 to 7.2 minutes depending on the machine GitHub assigns, so 5 measured the machine, not the suite. A ticket that pushes it over cuts or merges tests to get back under.
+- **Budget:** CI e2e stays under 8 minutes; a slower run gets a warning. Since #380 (2026-12-25) CI runs the suite on the server build and on the release build, each split into six parts that run side by side, and the budget is for each part: whole, the server build's had grown to 19.6 minutes. More parts are not the answer to a suite that grows: cut or merge tests first. It was 5 until 2026-12-23, but the same tests take 4.4 to 7.2 minutes depending on the machine GitHub assigns, so 5 measured the machine, not the suite. A ticket that pushes it over cuts or merges tests to get back under.
 - **Seams per ticket:** a spec's grill settles its seams (its Testing Decisions). `/to-tickets` copies them, and each acceptance criterion ends with its seam: `[unit]`, `[e2e]`, `[e2e:real]`, `[frames:check]`, `[strip]` or `[by hand]` (the session's own look, or the Owner's hand). A ticket session takes those as confirmed by the Owner (that is `tdd`'s "confirm seams with the user"). It asks the Owner only when it needs a seam the ticket doesn't name, or a new script or tool.
 
 ## Considered Options

@@ -1,7 +1,7 @@
 // `pnpm release` (ADR-0010, #365): builds the Release, the public site as plain files in apps/site/out, from the
 // published Books in BOOKS_STORE, and deploys it as an assets-only Cloudflare Worker with `cf deploy` (#381), which
 // reads cloudflare.config.ts. `--build-only` stops after the build (e2e serves it with
-// scripts/static-serve.mjs). Never run on CI: the real Books stay here.
+// scripts/static-serve.mjs). CI runs only `--build-only`, on the placeholder store (#380): the real Books stay here.
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';

@@ -44,8 +44,23 @@ jobs:
       - run: sh .githooks/pre-push.test.sh
       - run: pnpm turbo run lint typecheck test build $AFFECTED
 
-  e2e:
+  # e2e on both builds: the server build (Edit mode) and the static release build Visitors get (#380, ADR-0010). Each is
+  # split into parts that run side by side, every one on a machine and a build of its own, to stay in ADR-0009's budget.
+  e2e-part:
+    name: e2e ${{ matrix.build }} ${{ matrix.part }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # a failure in one part doesn't hide those in the others
+      matrix:
+        build: [server, release]
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6] # the long tests sit together: with 5, one part takes 8 min
+        include:
+          # the tests that Publish change what every other test reads (#232), so they get a machine to themselves
+          - { build: server, part: publish }
+    env:
+      TASK: ${{ matrix.build == 'release' && 'e2e:release' || 'e2e' }}
+      TESTS: ${{ matrix.part == 'publish' && '--project=publish --no-deps' || format('--project=site --shard={0}', matrix.part) }}
+      CACHE: turbo-e2e-${{ matrix.build }}-${{ strategy.job-index }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -58,24 +73,24 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .turbo/cache
-          key: turbo-${{ github.job }}-${{ github.sha }}
-          restore-keys: turbo-${{ github.job }}-
+          key: ${{ env.CACHE }}-${{ github.sha }}
+          restore-keys: ${{ env.CACHE }}-
       - run: pnpm install --frozen-lockfile
       # Browsers are needed only if some e2e task will actually execute (affected and not cached).
       - name: Does this run need Playwright?
         id: need
         run: |
-          n=$(pnpm -s turbo run e2e $AFFECTED --dry=json | jq '[.tasks[] | select(.command != "<NONEXISTENT>" and .cache.status == "MISS")] | length')
+          n=$(pnpm -s turbo run "$TASK" $AFFECTED --dry=json -- $TESTS | jq '[.tasks[] | select(.command != "<NONEXISTENT>" and .cache.status == "MISS")] | length')
           echo "e2e tasks to execute: $n"
           echo "browsers=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.need.outputs.browsers == 'true'
         run: pnpm --filter @books/site exec playwright install --with-deps chromium
-      # builds the site with the pseudo-language on and runs it (see apps/site/playwright.config.ts)
+      # builds the site from the placeholder store, with the pseudo-language on, and runs it (see apps/site/playwright.config.ts)
       - name: e2e
         run: |
-          pnpm turbo run e2e $AFFECTED
+          pnpm turbo run "$TASK" $AFFECTED -- $TESTS
           # ADR-0009's budget, 8 minutes: a warning, not a failure (SECONDS: bash's own count since the step began)
-          if [ $SECONDS -gt 480 ]; then echo "::warning::e2e took $((SECONDS / 60)) min, over its 8-minute budget (ADR-0009)"; fi
+          if [ $SECONDS -gt 480 ]; then echo "::warning::e2e ${{ matrix.build }} ${{ matrix.part }} took $((SECONDS / 60)) min, over its 8-minute budget (ADR-0009)"; fi
       # a warning, not a failure: a test above half its timeout fails next on a slower runner
       - name: Tests above 50 % of their timeout
         if: always() && hashFiles('apps/site/playwright-report/results.json') != ''
@@ -88,8 +103,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.build }}-${{ strategy.job-index }}
           path: |
             apps/site/test-results/
             apps/site/screenshots/
           if-no-files-found: ignore
+
+  # the one check the merge rule asks for: green only when every part above is
+  e2e:
+    if: always()
+    needs: e2e-part
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.e2e-part.result }}" = success

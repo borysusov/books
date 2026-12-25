@@ -66,8 +66,10 @@ for (const [width, height] of [
         for (const key of ['ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowUp']) {
           await page.keyboard.press(key);
           await (key === 'ArrowRight' ? expect(counter(page)).toContainText('2 /') : landed(page));
+          // a Switch in the middle of a Turn keeps CI's software WebGL on both Books: its cube stayed over 20 s (#380)
+          await liesStill(page);
         }
-      await liesStill(page);
+      else await liesStill(page);
       // over a large closed Book they have faded by then
       const fades = () => document.getAnimations().filter((a) => a instanceof CSSTransition).length;
       await expect.poll(() => page.evaluate(fades)).toBe(0);
@@ -759,6 +761,7 @@ test.describe('by touch', () => {
   test('a vertical swipe beside the Book, on the bars, on the cube and on the Book info’s veil never pans the page (#391)', async ({
     page,
   }) => {
+    test.slow(); // 16–19 s of the default 30 s on CI, more on a slow machine (#380)
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, one);
     const taken = await page.evaluateHandle(() => {
