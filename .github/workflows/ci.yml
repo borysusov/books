@@ -106,7 +106,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      # the packages, the routes, the files of the Book screen that hold Edit mode's fields, their tests, and the
+      # the packages, the store's code, the routes, the files that show Edit mode's fields, their tests, and the
       # dependencies (a new version of the session library, say)
       - name: Did Edit mode or sign-in change?
         id: changed
@@ -114,15 +114,20 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
           CODE: |
             ^features/(auth|editor)/
+            ^features/books/src/
             ^apps/site/src/app/\[locale\]/(edit|sign-in)/
             ^apps/site/src/app/api/
             ^apps/site/src/proxy\.ts$
+            ^apps/site/src/books\.ts$
             ^apps/site/src/components/BookInfo\.tsx$
+            ^apps/site/src/widgets/(Home|Shelf)\.tsx$
+            ^apps/site/next\.config\.ts$
+            ^apps/site/playwright\.config\.ts$
             ^apps/site/src/app/\[locale\]/books/\[slug\]/Book(Screen|Viewer)\.tsx$
-            ^apps/site/e2e/(edit\.e2e|sign-in\.e2e|owner)\.ts$
+            ^apps/site/e2e/(arrows\.e2e|edit\.e2e|sign-in\.e2e|owner|test)\.ts$
             ^pnpm-lock\.yaml$
         run: |
-          changed=$(git diff --name-only "$BASE...HEAD") # on its own line, so that a failure stops the job
+          changed=$(git diff --name-only --no-renames "$BASE...HEAD") # on its own line, so that a failure stops the job
           files=$(grep -vE '\.md$' <<< "$changed" | grep -E "$(grep . <<< "$CODE" | paste -sd'|' -)" || true)
           echo "${files:-nothing of Edit mode or sign-in}"
           echo "run=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

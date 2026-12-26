@@ -29,7 +29,10 @@ const store = join(tmpdir(), `books-e2e-store-${port}`);
 // the store the server reads, for tests that read a Book's stored tone or size (on `pnpm e2e:real`, the real Books')
 process.env.E2E_STORE = store;
 const placeholders = '../../features/books/placeholder-store';
-const skipped = [...(process.env.CI || real ? [/@screenshots/] : []), ...(release ? [/@edit/] : [])];
+const skipped = [
+  ...(process.env.CI || real || process.env.E2E_EDIT ? [/@screenshots/] : []),
+  ...(release ? [/@edit/] : []),
+];
 
 export default defineConfig({
   testDir: 'e2e',
@@ -43,7 +46,8 @@ export default defineConfig({
   grepInvert: skipped,
   // `@publish`: Edit mode tests that change the published document, which every other test reads. They run last,
   // once every other test is done, so no worker sees a Publish half-way (#232). `--no-deps` runs them alone.
-  // `pnpm e2e:edit` (#488): only the tests of Edit mode and sign-in. Not by `--grep`, which a dependency ignores.
+  // `e2e:edit` (#488): only the tests of Edit mode and sign-in, without their screenshots. Not by `--grep`,
+  // which a dependency ignores.
   projects: [
     { name: 'site', grepInvert: [...skipped, /@publish/], ...(process.env.E2E_EDIT && { grep: /@edit/ }) },
     { name: 'publish', grep: /@publish/, dependencies: ['site'] },

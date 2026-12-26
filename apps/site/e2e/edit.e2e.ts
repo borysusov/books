@@ -266,7 +266,7 @@ test('an expired session shows "You’ve been signed out" with a sign-in link, a
 
 test(
   'edit screen screenshots with markers: every Site language and the pseudo-language, phone and desktop',
-  { tag: '@screenshots' },
+  { tag: ['@edit', '@screenshots'] },
   async ({ page }) => {
     // a Site language with no intro, so every screen has a marker and Polish shows its faded fallback
     await page.goto('/pl/edit');
@@ -564,7 +564,7 @@ test.describe('the edit Book screen', () => {
     await expect(dot).toHaveAccessibleName('Книга-заглушка');
   });
 
-  test('Book info screenshots on the edit Book screen', { tag: '@screenshots' }, async ({ page }) => {
+  test('Book info screenshots on the edit Book screen', { tag: ['@edit', '@screenshots'] }, async ({ page }) => {
     test.setTimeout(120_000); // ten Screens
     for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
       for (const [size, viewport] of [
@@ -884,7 +884,7 @@ test.describe('the edit bar’s account menu', () => {
 
   test(
     'screenshots of the open account menu: every Site language and the pseudo-language, phone and desktop',
-    { tag: '@screenshots' },
+    { tag: ['@edit', '@screenshots'] },
     async ({ page }) => {
       test.setTimeout(120_000); // 20 Screens
       const dictionaries = { ru, be, pl, en, 'en-XA': en };
@@ -1000,7 +1000,7 @@ for (const [size, viewport] of Object.entries({
   phone: { width: 390, height: 844 },
   desktop: { width: 1280, height: 800 },
 })) {
-  test(`after a Discard screenshot: ${size}`, { tag: '@screenshots' }, async ({ page }) => {
+  test(`after a Discard screenshot: ${size}`, { tag: ['@edit', '@screenshots'] }, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/en');
     const published = (await page.locator('main > p').textContent())!;

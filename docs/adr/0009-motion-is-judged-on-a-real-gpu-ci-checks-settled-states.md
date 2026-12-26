@@ -29,7 +29,7 @@ These seven, no others; a new seam or test tool changes this ADR first.
   | `@screenshots` | only saves pictures for a PR                                                     | by hand                          |
 
   - _On every change_ CI runs `pnpm e2e:keep`, on the release build Visitors get.
-  - _Edit mode and sign-in_ (`@edit`, beside the group) need the server build. CI runs them (`pnpm e2e:edit`) when their code changes (the list of paths is in `ci.yml`), and on every change again once Edit mode goes live.
+  - _Edit mode and sign-in_ (`@edit`, beside the group) need the server build. CI runs them (`pnpm --filter @books/site e2e:edit`) when their code changes (the list of paths is in `ci.yml`), and on every change again once Edit mode goes live.
   - _Before every Release_, accessibility included, `pnpm e2e:before-release` runs all the others, on the release build and then Edit mode's on the server build, and prints only the failures and the totals. An urgent hotfix may be released first and run it right afterwards.
   - _Find them_ by group with `pnpm --filter @books/site exec playwright test --list --grep @unit`, and by file with `grep -n @unit apps/site/e2e/shelf.e2e.ts`.
   - _A new browser test_ is added only after a real bug, and only where no unit test can catch it; it's `@release` unless the Owner puts it among the kept ones. A browser test that becomes a unit test is deleted only once the unit test is seen to fail on the same fault.
