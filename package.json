@@ -22,7 +22,9 @@
     "e2e:stop": "pnpm --filter @books/site e2e:stop",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "release": "pnpm --filter @books/site release",
-    "e2e:release": "pnpm --filter @books/site e2e:release"
+    "e2e:release": "pnpm --filter @books/site e2e:release",
+    "e2e:keep": "pnpm --filter @books/site e2e:keep",
+    "e2e:before-release": "pnpm --filter @books/site e2e:before-release"
   },
   "devDependencies": {
     "eslint": "10.15.0",

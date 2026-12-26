@@ -15,7 +15,7 @@ for (const [how, end] of [
   ['a key', (page: Page) => page.keyboard.press('Shift')],
   ['a wheel event', (page: Page) => page.mouse.wheel(0, 3)],
 ] as const)
-  test(`a drag held near the middle whose release is lost ends on ${how}, and the next Switch works (#426)`, async ({
+  test(`a drag held near the middle whose release is lost ends on ${how}, and the next Switch works (#426) @unit`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL

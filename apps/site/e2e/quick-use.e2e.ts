@@ -21,7 +21,7 @@ for (const [how, press] of [
     },
   ],
 ] as const)
-  test(`${how} while the cube turns opens the incoming Book, once (#426)`, async ({ page }) => {
+  test(`${how} while the cube turns opens the incoming Book, once (#426) @unit`, async ({ page }) => {
     test.slow(); // a Switch and a Turn in CI's software WebGL
     await start(page);
     await page.keyboard.press('ArrowDown');
@@ -34,7 +34,7 @@ for (const [how, press] of [
     await expect(counter(page)).toContainText(stepAt(2, path('two')));
   });
 
-test('a press during the cube is dropped by a Switch after it: no Book opens that nobody pressed (#426)', async ({
+test('a press during the cube is dropped by a Switch after it: no Book opens that nobody pressed (#426) @unit', async ({
   page,
 }) => {
   test.slow();
@@ -48,7 +48,7 @@ test('a press during the cube is dropped by a Switch after it: no Book opens tha
   await expect(counter(page)).toContainText(stepAt(1, path('three')));
 });
 
-test('four quick steps go four Books on, round the Shelf, and the Book there Turns (#426)', async ({ page }) => {
+test('four quick steps go four Books on, round the Shelf, and the Book there Turns (#426) @unit', async ({ page }) => {
   test.slow();
   await start(page);
   await page.evaluate(() => {

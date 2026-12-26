@@ -12,7 +12,7 @@ const shelf = [
 const phone = { width: 390, height: 844 };
 const desktop = { width: 1280, height: 800 };
 
-test('the Shelf shows the published Books in Shelf order, linking to their Book screens', async ({ page }) => {
+test('the Shelf shows the published Books in Shelf order, linking to their Book screens @keep', async ({ page }) => {
   await page.goto('/pl');
   const covers = page.getByRole('list', { name: 'Półka' }).getByRole('link');
   await expect(covers).toHaveCount(shelf.length);
@@ -34,7 +34,7 @@ test('the Shelf shows the published Books in Shelf order, linking to their Book 
   }
 });
 
-test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snaps to a Cover; the page does not scroll sideways', async ({
+test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snaps to a Cover; the page does not scroll sideways @release', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -62,7 +62,7 @@ test('on a phone one Cover is ~75% of the width, the next peeks in, a swipe snap
 });
 
 // #411: the scroller was 16 px short of the screen on both sides, so the peeking Cover was cut before the screen's edge
-test('on a phone only the screen cuts the peeking Cover, and the page does not scroll sideways, at 320 px too', async ({
+test('on a phone only the screen cuts the peeking Cover, and the page does not scroll sideways, at 320 px too @release', async ({
   page,
 }) => {
   for (const width of [390, 320]) {
@@ -97,7 +97,7 @@ for (const [size, viewport, left, widths] of [
   // where 60% of the window's height sets the Covers' size: at 1280×800 the room left does, which the font's lines change (#428)
   ['desktop', { width: 1440, height: 900 }, 49.8, [430.4, 427.4, 450.7]],
 ] as const)
-  test(`${size}: the first Cover's place and every Cover's size`, async ({ page }) => {
+  test(`${size}: the first Cover's place and every Cover's size @release`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/en');
     const list = page.getByRole('list', { name: 'Shelf' });
@@ -109,7 +109,7 @@ for (const [size, viewport, left, widths] of [
     boxes.forEach((b, i) => expect(b.width).toBeCloseTo(widths[i]!, 0));
   });
 
-test('on a phone every Cover snaps to the same place, and the last one rests in view with room beside it', async ({
+test('on a phone every Cover snaps to the same place, and the last one rests in view with room beside it @release', async ({
   page,
 }) => {
   await page.setViewportSize(phone);
@@ -140,7 +140,7 @@ for (const [name, viewport, dpr] of [
   ['desktop, DPR 2', { width: 1280, height: 800 }, 2],
   ['phone, DPR 2', { width: 390, height: 844 }, 2],
 ] as const)
-  test(`${name}: the loaded Cover copy matches its rendered size`, async ({ browser }) => {
+  test(`${name}: the loaded Cover copy matches its rendered size @release`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr });
     const page = await ctx.newPage();
     await page.goto('/en');
@@ -160,7 +160,7 @@ for (const [name, viewport, dpr] of [
     await ctx.close();
   });
 
-test('the Covers rise in once on the first load and lift on hover and press', async ({ page }) => {
+test('the Covers rise in once on the first load and lift on hover and press @film', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/en');
   // the entrance may be over by `load`, so this reads the animation the Covers were given, not a running one
@@ -192,7 +192,7 @@ test('the Covers rise in once on the first load and lift on hover and press', as
   expect(await rise()).toEqual(shelf.map(() => 'none'));
 });
 
-test('on a first visit every Cover rises, and the curl is set up only after (#384)', async ({ page }) => {
+test('on a first visit every Cover rises, and the curl is set up only after (#384) @unit', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   // the order of what happens: the rise's start and end, and each WebGL context
   await page.addInitScript(() => {
@@ -215,7 +215,7 @@ test('on a first visit every Cover rises, and the curl is set up only after (#38
 });
 
 for (const [size, viewport] of Object.entries({ desktop, phone }))
-  test(`the rehearsal of the Opening cannot be seen on the Shelf, ${size} (#384)`, async ({ page }) => {
+  test(`the rehearsal of the Opening cannot be seen on the Shelf, ${size} (#384) @film`, async ({ page }) => {
     await page.setViewportSize(viewport);
     // held as it is drawn: `steady` gets no frames, so it does not end, and its transition stands still
     await page.addInitScript(() => {
@@ -283,7 +283,7 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
     expect(far).toBeLessThanOrEqual(7);
   });
 
-test('the Covers wait in the page’s own HTML, and no Cover’s shadow fades in while it loads (#395)', async ({
+test('the Covers wait in the page’s own HTML, and no Cover’s shadow fades in while it loads (#395) @film', async ({
   page,
 }) => {
   expect(await (await page.request.get('/en')).text()).toMatch(/<ul[^>]* data-wait=""/);
@@ -312,7 +312,9 @@ test('the Covers wait in the page’s own HTML, and no Cover’s shadow fades in
   expect(await page.evaluate(() => (window as unknown as { faded: string[] }).faded)).toEqual([]);
 });
 
-test('the home screen’s text comes with the Covers, not before them, on a first visit (#384)', async ({ page }) => {
+test('the home screen’s text comes with the Covers, not before them, on a first visit (#384) @film', async ({
+  page,
+}) => {
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await page.route(/\/books\/.+\.(avif|webp)$/, async (route) => {
@@ -344,13 +346,13 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     await expect(first.locator('picture')).toBeVisible();
   };
 
-  test('Covers that never come: their placeholders show', async ({ page }) => {
+  test('Covers that never come: their placeholders show @release', async ({ page }) => {
     await page.route(/\/books\/.+\.(avif|webp)$/, () => {});
     await page.goto('/en', { waitUntil: 'domcontentloaded' });
     await shows(page);
   });
 
-  test('a browser that never says when a Cover is drawn', async ({ page }) => {
+  test('a browser that never says when a Cover is drawn @release', async ({ page }) => {
     await page.addInitScript(() => {
       const { observe } = PerformanceObserver.prototype;
       PerformanceObserver.prototype.observe = function (o) {
@@ -361,7 +363,7 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     await shows(page);
   });
 
-  test('a page cut off before its script (#395)', async ({ page }) => {
+  test('a page cut off before its script (#395) @release', async ({ page }) => {
     await page.route('**/en', async (route) => {
       const html = await (await route.fetch()).text();
       await route.fulfill({ contentType: 'text/html', body: html.slice(0, html.indexOf('<script>for ')) });
@@ -373,7 +375,7 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     await expect(list).toHaveAttribute('data-wait', '');
   });
 
-  test('no JavaScript', async ({ browser }) => {
+  test('no JavaScript @release', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto('/en');
@@ -381,7 +383,7 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     await context.close();
   });
 
-  test('reduced motion waits for nothing', async ({ page }) => {
+  test('reduced motion waits for nothing @release', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route(/\/books\/.+\.(avif|webp)$/, () => {});
     await page.goto('/en', { waitUntil: 'commit' });
@@ -391,7 +393,7 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
   });
 });
 
-test('a Cover has its final size before its image loads and keeps it (#153)', async ({ page }) => {
+test('a Cover has its final size before its image loads and keeps it (#153) @release', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // hold the Cover files, as a slow network would
   let release!: () => void;
@@ -411,7 +413,7 @@ test('a Cover has its final size before its image loads and keeps it (#153)', as
 });
 
 // #255: placeholder-three's landscape Cover is shorter than the others; at the bottom line (#245) it sat ~75 px lower
-test('a shorter Cover is centred vertically in the row with the taller ones', async ({ page }) => {
+test('a shorter Cover is centred vertically in the row with the taller ones @release', async ({ page }) => {
   await page.setViewportSize(desktop);
   await page.goto('/en');
   await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
@@ -426,7 +428,7 @@ test('a shorter Cover is centred vertically in the row with the taller ones', as
 });
 
 for (const [size, viewport] of Object.entries({ desktop, phone }))
-  test(`${size}: each Book's ⓘ opens that Book's info, and closing it leaves the home screen as it was`, async ({
+  test(`${size}: each Book's ⓘ opens that Book's info, and closing it leaves the home screen as it was @release`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -463,7 +465,7 @@ for (const [size, viewport] of Object.entries({ desktop, phone }))
 
 // #427: the window was 40rem round a 27rem column, 104 px empty on each side
 for (const locale of ['ru', 'be', 'pl', 'en'])
-  test(`${locale}: the Book info fits its text at every size, with equal sides and nothing cut or under the ✕`, async ({
+  test(`${locale}: the Book info fits its text at every size, with equal sides and nothing cut or under the ✕ @release`, async ({
     page,
   }) => {
     await page.goto(`/${locale}`);
@@ -512,7 +514,7 @@ for (const locale of ['ru', 'be', 'pl', 'en'])
 
 // #292: the Title and its ⓘ icon, together, centred under the Cover: from the Title's first letter to the icon's right edge
 for (const [size, viewport] of Object.entries({ desktop, phone }))
-  test(`${size}: each Title row is centred under its Cover`, async ({ page }) => {
+  test(`${size}: each Title row is centred under its Cover @release`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/en');
     for (const li of await page.getByRole('list', { name: 'Shelf' }).getByRole('listitem').all()) {
@@ -536,7 +538,7 @@ for (const [size, viewport] of Object.entries({ phone, desktop }))
 
 // #428: ⓘ's press area reached 4 px over the Cover, so a tap there opened the Book info, and 8 px over the Title's end
 for (const locale of ['ru', 'be', 'pl', 'en'])
-  test(`${locale}: at every size the Title and ⓘ stand clear of the Cover and of each other, and the home screen does not scroll`, async ({
+  test(`${locale}: at every size the Title and ⓘ stand clear of the Cover and of each other, and the home screen does not scroll @release`, async ({
     page,
   }) => {
     await page.goto(`/${locale}`);
@@ -626,15 +628,8 @@ for (const locale of ['ru', 'be', 'pl', 'en'])
     }
   });
 
-test('a click on a Title opens its Book screen', async ({ page }) => {
-  await page.goto('/en');
-  await hydrated(page);
-  await page.locator('.shelf-title a').nth(1).click();
-  await page.waitForURL(`/en/books/${shelf[1]!.slug}`);
-});
-
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
-  test(`${locale}: a long Title keeps its ellipsis and its ⓘ stays fully visible`, async ({ page }) => {
+  test(`${locale}: a long Title keeps its ellipsis and its ⓘ stays fully visible @release`, async ({ page }) => {
     for (const viewport of [desktop, phone]) {
       await page.setViewportSize(viewport);
       await page.goto(`/${locale}`);
@@ -674,7 +669,7 @@ for (const [width, height] of [
   [320, 256],
   [1024, 320],
 ] as const)
-  test(`${width}×${height}: every Cover is at least 120 px tall, and the page scrolls to its last link`, async ({
+  test(`${width}×${height}: every Cover is at least 120 px tall, and the page scrolls to its last link @release`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });

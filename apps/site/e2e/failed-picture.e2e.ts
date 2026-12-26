@@ -38,7 +38,7 @@ for (const [name, viewport] of [
   ['phone', { width: 390, height: 844 }],
   ['desktop', { width: 1280, height: 800 }],
 ] as const) {
-  test(`a Cover whose picture fails is never black or empty: its blur stands in until it comes, ${name} (#450)`, async ({
+  test(`a Cover whose picture fails is never black or empty: its blur stands in until it comes, ${name} (#450) @release`, async ({
     page,
   }) => {
     test.slow();
@@ -54,7 +54,7 @@ for (const [name, viewport] of [
   });
 }
 
-test('on a phone, a Page whose picture fails never shows the End card in its place, and comes in by itself (#450)', async ({
+test('on a phone, a Page whose picture fails never shows the End card in its place, and comes in by itself (#450) @unit', async ({
   page,
 }) => {
   test.slow();
@@ -75,7 +75,7 @@ test('on a phone, a Page whose picture fails never shows the End card in its pla
   await comesIn(page, blurred);
 });
 
-test('a Back cover whose picture fails is its blur until it comes, and the Book closes on it at once (#450)', async ({
+test('a Back cover whose picture fails is its blur until it comes, and the Book closes on it at once (#450) @unit', async ({
   page,
 }) => {
   test.slow();

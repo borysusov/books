@@ -102,7 +102,7 @@ for (const [name, path] of [
   ['a landscape Book', three],
 ] as const)
   for (const side of ['cover', 'backCover'] as const)
-    test(`${name}, closed on its ${side === 'cover' ? 'Cover' : 'Back cover'}, fills the height less the margin at every size, is not stretched, is cut only at the sides alike, and nothing scrolls`, async ({
+    test(`${name}, closed on its ${side === 'cover' ? 'Cover' : 'Back cover'}, fills the height less the margin at every size, is not stretched, is cut only at the sides alike, and nothing scrolls @unit`, async ({
       page,
     }) => {
       test.slow(); // eleven sizes, in CI's software WebGL
@@ -149,7 +149,7 @@ for (const [size, viewport, view] of [
   ['a phone on its side', phoneOnItsSide, 'page'],
   ['a desktop', desktop, 'spread'],
 ] as const) {
-  test(`no control lies under the closed Book or outside the screen on ${size}: one that fades shows on it under a keyboard's focus`, async ({
+  test(`no control lies under the closed Book or outside the screen on ${size}: one that fades shows on it under a keyboard's focus @release`, async ({
     page,
   }) => {
     test.slow(); // CI's software WebGL
@@ -186,7 +186,7 @@ for (const [size, viewport, view] of [
     }
   });
 
-  test(`every control works while the Book is closed and large, on ${size}`, async ({ page }) => {
+  test(`every control works while the Book is closed and large, on ${size} @release`, async ({ page }) => {
     await open(page, one, viewport);
     await page.getByRole('button', { name: en.Book.info }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -224,7 +224,7 @@ for (const [size, viewport, turned, view] of [
     ['a portrait Book', one],
     ['a landscape Book', three],
   ] as const)
-    test(`opening and closing end exactly where the open and the closed Book stand: ${name}, ${size}`, async ({
+    test(`opening and closing end exactly where the open and the closed Book stand: ${name}, ${size} @unit`, async ({
       page,
     }) => {
       test.slow(); // animated Turns in CI's software WebGL
@@ -267,7 +267,9 @@ for (const [size, viewport, view] of [
   ['a phone', phone, 'page'],
   ['a desktop', desktop, 'spread'],
 ] as const) {
-  test(`a drag let go before half-way brings the closed Book back to where it was, on ${size}`, async ({ page }) => {
+  test(`a drag let go before half-way brings the closed Book back to where it was, on ${size} @unit`, async ({
+    page,
+  }) => {
     test.slow(); // held drags in CI's software WebGL
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await plainPictures(page);
@@ -300,7 +302,7 @@ for (const [size, viewport, view] of [
   });
 
   for (const side of ['cover', 'backCover'] as const)
-    test(`a press anywhere catches the Book as it falls back to its ${side === 'cover' ? 'Cover' : 'Back cover'}, and a drag from there moves that Board only, on ${size} (#456)`, async ({
+    test(`a press anywhere catches the Book as it falls back to its ${side === 'cover' ? 'Cover' : 'Back cover'}, and a drag from there moves that Board only, on ${size} (#456) @unit`, async ({
       page,
     }) => {
       test.slow(); // held drags in CI's software WebGL
@@ -356,7 +358,7 @@ for (const [size, viewport, view] of [
       if (E2E_GPU) expect(caught, 'the Book was on its way each time').toBe(presses.length);
     });
 
-  test(`a second press while the Book closes does not make it jump, on ${size}`, async ({ page }) => {
+  test(`a second press while the Book closes does not make it jump, on ${size} @unit`, async ({ page }) => {
     test.slow(); // held drags in CI's software WebGL
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, one, viewport);
@@ -409,7 +411,8 @@ for (const [size, viewport, view] of [
     await expect(counter(page)).toContainText(stepAt(endStep(one, view), one, view));
   });
 
-  test(`reduced motion: the Book is open, or closed, at once, with no zoom, on ${size}`, async ({ page }) => {
+  // it also stands for "a Turn is instant under reduced motion" (#488): it stays until a unit test covers that
+  test(`reduced motion: the Book is open, or closed, at once, with no zoom, on ${size} @unit`, async ({ page }) => {
     await plainPictures(page);
     await open(page, one, viewport);
     // every size the Book has on any frame while it closes at the end
@@ -469,7 +472,7 @@ const toBackCover = async (page: Page, view: View) => {
   await atRest(page);
 };
 
-test('the Back cover opens under a drag though a Page near it came in only after the Visitor was there (#456)', async ({
+test('the Back cover opens under a drag though a Page near it came in only after the Visitor was there (#456) @unit', async ({
   page,
 }) => {
   test.slow(); // held drags in CI's software WebGL
@@ -489,7 +492,7 @@ test('the Back cover opens under a drag though a Page near it came in only after
   await backCoverFollows(page, 'spread');
 });
 
-test('the Back cover opens under a drag after reduced motion is switched off there (#456)', async ({ page }) => {
+test('the Back cover opens under a drag after reduced motion is switched off there (#456) @unit', async ({ page }) => {
   test.slow(); // held drags in CI's software WebGL
   await plainPictures(page);
   await open(page, one, desktop);
@@ -499,32 +502,3 @@ test('the Back cover opens under a drag after reduced motion is switched off the
   await atRest(page);
   await backCoverFollows(page, 'spread');
 });
-
-for (const from of ['no-preference', 'reduce'] as const)
-  test(`a Turn is animated${from === 'reduce' ? ' again once reduced motion is switched off on an open Book' : ''}`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ reducedMotion: from });
-    await open(page, one, desktop);
-    await page.keyboard.press('ArrowRight');
-    await expect(counter(page)).toContainText(stepAt(2, one));
-    await atRest(page);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await frames(page);
-    await page.evaluate(() => {
-      const w = window as unknown as { inFlight: number };
-      w.inFlight = 0;
-      const frame = () => {
-        if (!document.querySelector('.book-still')?.checkVisibility({ visibilityProperty: true })) w.inFlight++;
-        requestAnimationFrame(frame);
-      };
-      frame();
-    });
-    await page.keyboard.press('ArrowRight');
-    await expect(counter(page)).toContainText(stepAt(3, one));
-    await page.waitForTimeout(500);
-    await atRest(page);
-    const inFlight = await page.evaluate(() => (window as unknown as { inFlight: number }).inFlight);
-    // an instant Turn has 2; an animated one 3 on CI, which draws in software
-    expect(inFlight, 'frames with a Sheet in flight').toBeGreaterThan(E2E_GPU ? 8 : 2);
-  });

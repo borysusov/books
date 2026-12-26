@@ -16,7 +16,10 @@
     "frames": "playwright test -c playwright.frames.config.ts",
     "frames:check": "node scripts/frames-check.mjs",
     "release": "node scripts/release.mjs",
-    "e2e:release": "E2E_RELEASE=1 playwright test"
+    "e2e:release": "E2E_RELEASE=1 playwright test",
+    "e2e:keep": "E2E_RELEASE=1 playwright test --grep @keep",
+    "e2e:edit": "E2E_EDIT=1 playwright test",
+    "e2e:before-release": "node scripts/before-release.mjs"
   },
   "dependencies": {
     "@books/auth": "workspace:*",

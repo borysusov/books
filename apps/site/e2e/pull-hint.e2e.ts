@@ -79,7 +79,7 @@ const openPhone = async (page: Page, locale = 'en', slug = one) => {
 /** The open Spread's box on the screen: its Pages, without the Board. */
 const spreadBox = async (page: Page) => (await page.locator('.book-still .cube-page').first().boundingBox())!;
 
-test('after a Book opens from the Shelf a corner lifts with the words, both go by themselves, and nothing is Turned', async ({
+test('after a Book opens from the Shelf a corner lifts with the words, both go by themselves, and nothing is Turned @unit', async ({
   page,
 }) => {
   await record(page);
@@ -92,7 +92,7 @@ test('after a Book opens from the Shelf a corner lifts with the words, both go b
   await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`));
 });
 
-test('while the Visitor does nothing the corner lifts again, three times in all, with the words only at the first', async ({
+test('while the Visitor does nothing the corner lifts again, three times in all, with the words only at the first @unit', async ({
   page,
 }) => {
   test.slow(); // the hint waits for real
@@ -105,7 +105,9 @@ test('while the Visitor does nothing the corner lifts again, three times in all,
   await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`));
 });
 
-test('for who has pulled a Page before the corner lifts without the words, and a Turn ends it', async ({ page }) => {
+test('for who has pulled a Page before the corner lifts without the words, and a Turn ends it @unit', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     try {
       localStorage.setItem('pulled', '1');
@@ -126,7 +128,7 @@ for (const [how, act, step] of [
   ['an arrow key', (page: Page) => page.keyboard.press('ArrowRight'), 3],
   ['the other arrow key', (page: Page) => page.keyboard.press('ArrowLeft'), 1],
 ] as const)
-  test(`${how} during the lift Turns at once, the words go, and no lift comes again`, async ({ page }) => {
+  test(`${how} during the lift Turns at once, the words go, and no lift comes again @unit`, async ({ page }) => {
     await record(page);
     await openByAddress(page);
     await expect.poll(() => seen(page), slow).toContain('lifts');
@@ -137,7 +139,7 @@ for (const [how, act, step] of [
     expect((await seen(page)).filter((s) => s === 'words' || s === 'lifts')).toHaveLength(2);
   });
 
-test('a Switch during the lift works at once, the words go, and the Book it brings shows no hint; nor does the one it left, come back', async ({
+test('a Switch during the lift works at once, the words go, and the Book it brings shows no hint; nor does the one it left, come back @unit', async ({
   page,
 }) => {
   await record(page);
@@ -155,7 +157,7 @@ test('a Switch during the lift works at once, the words go, and the Book it brin
   expect((await seen(page)).filter((s) => s === 'words')).toHaveLength(1);
 });
 
-test('a press where the words stand reaches what lies under them', async ({ page }) => {
+test('a press where the words stand reaches what lies under them @release', async ({ page }) => {
   await openByAddress(page);
   await expect(words(page)).toBeVisible(slow);
   const through = await words(page).evaluate((el) => {
@@ -166,7 +168,7 @@ test('a press where the words stand reaches what lies under them', async ({ page
   expect(through).toBe(true);
 });
 
-test('a drag up that falls back is no Switch: the Book still shows its hint', async ({ page }) => {
+test('a drag up that falls back is no Switch: the Book still shows its hint @unit', async ({ page }) => {
   await openByAddress(page);
   await expect(hint(page)).toHaveAttribute('data-hint', 'soon', slow);
   await page.mouse.move(900, 300);
@@ -180,7 +182,7 @@ test('a drag up that falls back is no Switch: the Book still shows its hint', as
 });
 
 // what is remembered does not hang on motion: with it reduced a Turn is instant, so a slow machine has the time
-test('a click or a key does not stop the hint: the next opening shows it again', async ({ page }) => {
+test('a click or a key does not stop the hint: the next opening shows it again @unit', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openByAddress(page);
   await expect(words(page)).toBeVisible(slow);
@@ -191,7 +193,7 @@ test('a click or a key does not stop the hint: the next opening shows it again',
 });
 
 // Next keeps the Screen that was left, hidden, and shows the same one again
-test('with nothing pulled, a Book opened again from the Shelf shows the hint again', async ({ page }) => {
+test('with nothing pulled, a Book opened again from the Shelf shows the hint again @unit', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await record(page);
   await openFromShelf(page);
@@ -203,7 +205,9 @@ test('with nothing pulled, a Book opened again from the Shelf shows the hint aga
   await expect(words(page)).toHaveText(en.Book.pullHint);
 });
 
-test('after a pull, also one that falls back, no Book shows the words again, also after a reload', async ({ page }) => {
+test('after a pull, also one that falls back, no Book shows the words again, also after a reload @unit', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openByAddress(page);
   await expect(words(page)).toBeVisible(slow);
@@ -220,7 +224,7 @@ test('after a pull, also one that falls back, no Book shows the words again, als
   expect(await seen(page)).toEqual([]);
 });
 
-test('with storage refused the Book works, and a pull stops the words for the tab', async ({ page }) => {
+test('with storage refused the Book works, and a pull stops the words for the tab @unit', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() =>
     Object.defineProperty(window, 'localStorage', {
@@ -246,7 +250,7 @@ test('with storage refused the Book works, and a pull stops the words for the ta
   expect((await seen(page)).filter((s) => s === 'words')).toHaveLength(before);
 });
 
-test('no hint on the Cover, the End card or the Back cover', async ({ page }) => {
+test('no hint on the Cover, the End card or the Back cover @unit', async ({ page }) => {
   await record(page);
   await visit(page, `/en/books/${one}`);
   await expect(hint(page)).toHaveAttribute('data-hint', 'due'); // not `soon`: it waits for an open Page
@@ -287,7 +291,7 @@ const wordsFit = async (page: Page, control: string) => {
 };
 
 for (const [locale, { Book }] of Object.entries({ en, ru, be, pl })) {
-  test(`the words are right and clear of the controls on a desktop, reduced motion lifts no corner: ${locale}`, async ({
+  test(`the words are right and clear of the controls on a desktop, reduced motion lifts no corner: ${locale} @release`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -300,7 +304,7 @@ for (const [locale, { Book }] of Object.entries({ en, ru, be, pl })) {
   });
 }
 
-test('a screen reader finds no hint, and the axe check passes while it shows', async ({ page }) => {
+test('a screen reader finds no hint, and the axe check passes while it shows @release', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await wordsStay(page);
   await openByAddress(page);
@@ -317,7 +321,9 @@ test('a screen reader finds no hint, and the axe check passes while it shows', a
 test.describe('on a phone', () => {
   test.use(touch);
 
-  test('Page 1 lifts its corner with the words; a swipe that falls back is a pull, a tap is none', async ({ page }) => {
+  test('Page 1 lifts its corner with the words; a swipe that falls back is a pull, a tap is none @release', async ({
+    page,
+  }) => {
     await record(page);
     await openPhone(page);
     await expect(words(page)).toHaveText(en.Book.pullHint, slow);
@@ -339,7 +345,7 @@ test.describe('on a phone', () => {
     expect(await count(page, 'words')).toBe(0);
   });
 
-  test('a tap on the words Turns the Page under them', async ({ page }) => {
+  test('a tap on the words Turns the Page under them @release', async ({ page }) => {
     await wordsStay(page);
     await page.setViewportSize(sideways); // they stand on its right half
     await openPhone(page);
@@ -350,7 +356,7 @@ test.describe('on a phone', () => {
   });
 
   for (const viewport of [small, phone, sideways])
-    test(`the words are right and clear of the back button at ${viewport.width}×${viewport.height}`, async ({
+    test(`the words are right and clear of the back button at ${viewport.width}×${viewport.height} @release`, async ({
       page,
     }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -375,7 +381,7 @@ test.describe('with a mouse, also after the first pull', () => {
       return cursor.startsWith('grab') ? cursor : '';
     });
 
-  test('near a Page’s outer edge its corner lifts and stays up; it lies down when the mouse leaves the edge or the window', async ({
+  test('near a Page’s outer edge its corner lifts and stays up; it lies down when the mouse leaves the edge or the window @release', async ({
     page,
   }) => {
     await openByAddress(page);
@@ -395,7 +401,9 @@ test.describe('with a mouse, also after the first pull', () => {
     expect(await cursor(page)).toBe('');
   });
 
-  test('a click on a lifted corner Turns, a drag from it pulls the Page over with a closed hand', async ({ page }) => {
+  test('a click on a lifted corner Turns, a drag from it pulls the Page over with a closed hand @release', async ({
+    page,
+  }) => {
     await openByAddress(page);
     const p = await spreadBox(page);
     const corner = [p.x + p.width - 20, p.y + p.height - 40] as const;
@@ -415,7 +423,7 @@ test.describe('with a mouse, also after the first pull', () => {
     expect(await cursor(page)).toBe('grab');
   });
 
-  test('no corner lifts on the Cover, the End card or the Back cover, and the End card’s link and icon keep their pointer', async ({
+  test('no corner lifts on the Cover, the End card or the Back cover, and the End card’s link and icon keep their pointer @unit', async ({
     page,
   }) => {
     await record(page);
@@ -452,7 +460,7 @@ test.describe('with a mouse, also after the first pull', () => {
     expect(await seen(page)).toEqual([]);
   });
 
-  test('reduced motion: the open hand, but no lift', async ({ page }) => {
+  test('reduced motion: the open hand, but no lift @release', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await record(page);
     await openByAddress(page);
@@ -464,7 +472,7 @@ test.describe('with a mouse, also after the first pull', () => {
     expect(await seen(page)).toEqual([]);
   });
 
-  test('zoomed in, a lifted corner lies down and none lifts', async ({ page }) => {
+  test('zoomed in, a lifted corner lies down and none lifts @unit', async ({ page }) => {
     await openByAddress(page);
     const p = await spreadBox(page);
     await page.mouse.move(p.x + p.width - 20, p.y + 60);
@@ -477,7 +485,7 @@ test.describe('with a mouse, also after the first pull', () => {
     await expect(lifted(page)).toHaveCount(0);
   });
 
-  test('a Switch with the mouse at a lifted corner lets it down, and none lifts on the way', async ({ page }) => {
+  test('a Switch with the mouse at a lifted corner lets it down, and none lifts on the way @unit', async ({ page }) => {
     await openByAddress(page);
     const p = await spreadBox(page);
     await page.mouse.move(p.x + p.width - 20, p.y + p.height - 60);
@@ -500,7 +508,7 @@ test.describe('with a mouse, also after the first pull', () => {
 
   test.describe('by touch', () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 768, height: 1024 } });
-    test('a finger on a Page’s corner lifts nothing; its tap Turns', async ({ page }) => {
+    test('a finger on a Page’s corner lifts nothing; its tap Turns @release', async ({ page }) => {
       await record(page);
       await visit(page, `/en/books/${one}`);
       await page.keyboard.press('ArrowRight');

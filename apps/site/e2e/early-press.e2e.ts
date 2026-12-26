@@ -22,7 +22,7 @@ const beforeCode = async (page: Page) => {
   return release;
 };
 
-test('one press on ⓘ before the page’s script runs opens the Book info (#431)', async ({ page }) => {
+test('one press on ⓘ before the page’s script runs opens the Book info (#431) @unit', async ({ page }) => {
   const release = await beforeCode(page);
   await info(page).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -30,7 +30,7 @@ test('one press on ⓘ before the page’s script runs opens the Book info (#431
   await expect(page.getByRole('dialog').getByRole('heading', { name: one.title })).toBeVisible();
 });
 
-test('one press on the language menu before the page’s script runs opens it (#431)', async ({ page }) => {
+test('one press on the language menu before the page’s script runs opens it (#431) @unit', async ({ page }) => {
   const release = await beforeCode(page);
   await menuButton(page).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
@@ -38,7 +38,7 @@ test('one press on the language menu before the page’s script runs opens it (#
   await expect(page.getByRole('menu')).toBeVisible();
 });
 
-test('a press on ⓘ and then on a Cover, before the page’s script runs, opens only the Book (#431)', async ({
+test('a press on ⓘ and then on a Cover, before the page’s script runs, opens only the Book (#431) @unit', async ({
   page,
 }) => {
   const release = await beforeCode(page);

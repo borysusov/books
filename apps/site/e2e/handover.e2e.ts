@@ -93,7 +93,7 @@ async function expectSharp(page: Page, frames: string[], rests: string[], box: O
   expect(soft, `frames under ${limit.toFixed(2)}, of ${shown.length}`).toEqual([]);
 }
 
-test('a refresh never shows the Cover blurred (#425)', async ({ page }) => {
+test('a refresh never shows the Cover blurred (#425) @film', async ({ page }) => {
   await visitSlow(page);
   const cover = visible(page, await closedBook(page));
   // the middle of the Cover: the Titles and ‹ › fade away in its place until it is in
@@ -110,7 +110,9 @@ test('a refresh never shows the Cover blurred (#425)', async ({ page }) => {
   await expectSharp(page, frames, [before, await still(page)], box);
 });
 
-test('a Switch never shows a Book blurred that was sharp, as it leaves, turns and lands (#425)', async ({ page }) => {
+test('a Switch never shows a Book blurred that was sharp, as it leaves, turns and lands (#425) @film', async ({
+  page,
+}) => {
   await visitSlow(page);
   const box = visible(page, await closedBook(page));
   const before = await still(page);

@@ -4,7 +4,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 
-test('not-found follows the Site language; unprefixed 404s are English', async ({ page }) => {
+test('not-found follows the Site language; unprefixed 404s are English @release', async ({ page }) => {
   expect((await page.goto('/pl/missing'))?.status()).toBe(404);
   await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
   await expect(page.getByRole('heading')).toHaveText(pl.NotFound.title);
@@ -25,7 +25,7 @@ test('not-found follows the Site language; unprefixed 404s are English', async (
   );
 });
 
-test('the home screen and its tab title show the site title, intro, © line and Podcasts link from the published document in each Site language', async ({
+test('the home screen and its tab title show the site title, intro, © line and Podcasts link from the published document in each Site language @keep', async ({
   page,
 }) => {
   // what the seed fills an empty store with (features/books/src/seed.ts); the pseudo-language reads the English
@@ -72,7 +72,7 @@ const sizes = {
 
 for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA']) {
   for (const [size, viewport] of Object.entries(sizes)) {
-    test(`home screen screenshot: ${locale}, ${size}`, async ({ page }) => {
+    test(`home screen screenshot: ${locale}, ${size} @release`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto(`/${locale}`);
       // the site title is Owner text, which has no pseudo-language; the Shelf's label is a built-in one
@@ -111,7 +111,7 @@ for (const [browser, cookie, to] of [
   ['uk-UA', undefined, '/en'], // no neighbouring language: not ru
   ['ru-RU', 'be', '/be'], // the language cookie beats the browser's languages
 ] as const) {
-  test(`a first visit to / in a ${browser} browser${cookie ? ` with the ${cookie} cookie` : ''} lands on ${to}`, async ({
+  test(`a first visit to / in a ${browser} browser${cookie ? ` with the ${cookie} cookie` : ''} lands on ${to} ${browser === 'pl-PL' ? '@keep' : '@unit'}`, async ({
     browser: chromium,
     baseURL,
   }) => {

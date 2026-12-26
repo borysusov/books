@@ -17,21 +17,8 @@
     // `next build` rewrites .next/types, which the site's `next typegen && tsc` reads: run it after the build, never beside it (#184)
     "@books/site#typecheck": { "dependsOn": ["transit", "build"] },
     "test": { "dependsOn": ["transit"] },
-    "e2e": {
-      "dependsOn": ["^transit"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "!**/*.test.ts",
-        "!**/*.test.tsx",
-        "!src/app/icon.svg",
-        "!src/app/favicon.ico",
-        "!src/app/apple-icon.png"
-      ],
-      "outputs": ["test-results/**", "playwright-report/**", "screenshots/**"],
-      "passThroughEnv": ["CI", "E2E_PORT", "PLAYWRIGHT_BROWSERS_PATH"]
-    },
-    "e2e:release": {
+    // CI's browser tests of every change, the kept 20 (#488)
+    "e2e:keep": {
       "dependsOn": ["^transit"],
       "inputs": [
         "$TURBO_DEFAULT$",

@@ -56,7 +56,7 @@ for (const [how, go] of [
     },
   ],
 ] as const)
-  test(`round the Shelf and back by ${how}, a Book closed on its Cover, an open one and one closed on its Back cover each stay as they were left (#426)`, async ({
+  test(`round the Shelf and back by ${how}, a Book closed on its Cover, an open one and one closed on its Back cover each stay as they were left (#426) @release`, async ({
     page,
   }) => {
     test.slow(); // six animated Switches in CI's software WebGL

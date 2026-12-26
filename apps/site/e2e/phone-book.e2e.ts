@@ -72,7 +72,7 @@ const swipe = async (page: Page, from: [number, number], to: [number, number]) =
 };
 for (const slug of [one, three] as const)
   for (const viewport of [small, upright, sideways])
-    test(`the Page fills the screen with a back button and no other control, and nothing scrolls: ${slug}, ${viewport.width}×${viewport.height}`, async ({
+    test(`the Page fills the screen with a back button and no other control, and nothing scrolls: ${slug}, ${viewport.width}×${viewport.height} @release`, async ({
       page,
     }) => {
       await open(page, slug, viewport);
@@ -111,7 +111,7 @@ for (const [device, viewport, touch] of [
   ['a laptop zoomed to 200%', { width: 640, height: 400 }, false],
   ['a narrow window with a mouse', upright, false],
 ] as const)
-  test(`${device} keeps the Book screen it had`, async ({ browser, baseURL }) => {
+  test(`${device} keeps the Book screen it had @release`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL, viewport, hasTouch: touch, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto(`/en/books/${one}`);
@@ -124,7 +124,7 @@ for (const [device, viewport, touch] of [
   });
 
 for (const slug of [one, three] as const)
-  test(`a tap Turns one Page either way, two Turns for two Crops, and stops at Page 1 and the End card: ${slug}`, async ({
+  test(`a tap Turns one Page either way, two Turns for two Crops, and stops at Page 1 and the End card: ${slug} ${slug === one ? '@keep' : '@release'}`, async ({
     page,
   }) => {
     await open(page, slug);
@@ -148,7 +148,7 @@ for (const slug of [one, three] as const)
     }
   });
 
-test('a swipe Turns one Page either way; a vertical one does nothing, not a Switch', async ({ page }) => {
+test('a swipe Turns one Page either way; a vertical one does nothing, not a Switch @keep', async ({ page }) => {
   await open(page, one);
   const [first, second] = steps(one);
   await swipe(page, [0.8, 0.5], [0.2, 0.5]);
@@ -163,7 +163,7 @@ test('a swipe Turns one Page either way; a vertical one does nothing, not a Swit
   await expect(counter(page)).toHaveText(first!);
 });
 
-test('where the Page leaves the screen bare, a strip in the stored colour of its edge fills it, in the still image and in the curl', async ({
+test('where the Page leaves the screen bare, a strip in the stored colour of its edge fills it, in the still image and in the curl @film', async ({
   page,
 }) => {
   const [first] = stored(three).pages;
@@ -194,7 +194,7 @@ test('where the Page leaves the screen bare, a strip in the stored colour of its
   if (spare * (1 - spareAbove) > 20) await shows(upright.width - 10, upright.height - 5, first!.bars![0]![1]);
 });
 
-test('turning the phone, either way, keeps the printed Page', async ({ page }) => {
+test('turning the phone, either way, keeps the printed Page @unit', async ({ page }) => {
   await open(page, one);
   const spread = (n: number) => `Spread ${n} of ${Math.ceil(stored(one).pages.length / 2)}`;
   for (const text of steps(one).slice(1, 5)) {
@@ -216,7 +216,7 @@ test('turning the phone, either way, keeps the printed Page', async ({ page }) =
   await expect(counter(page)).toHaveText(seventh!);
 });
 
-test('turning the phone on the second part of a wide Page shows that Page whole, then its second part again', async ({
+test('turning the phone on the second part of a wide Page shows that Page whole, then its second part again @unit', async ({
   page,
 }) => {
   await open(page, three);
@@ -232,7 +232,7 @@ test('turning the phone on the second part of a wide Page shows that Page whole,
   await expect(counter(page)).toHaveText(all[at]!);
 });
 
-test('a direct visit shows Page 1, and the back button leads to the Shelf from Page 1, the End card and sideways', async ({
+test('a direct visit shows Page 1, and the back button leads to the Shelf from Page 1, the End card and sideways @keep', async ({
   page,
 }) => {
   for (const go of [async () => {}, () => toEnd(page, one), () => page.setViewportSize(sideways)]) {
@@ -245,7 +245,7 @@ test('a direct visit shows Page 1, and the back button leads to the Shelf from P
   }
 });
 
-test('the back button is 48×48 px, inside the safe area, and works while zoomed in', async ({ page }) => {
+test('the back button is 48×48 px, inside the safe area, and works while zoomed in @release', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, left: 47, right: 47, bottom: 34 } });
   await open(page, one);
@@ -265,7 +265,7 @@ test('the back button is 48×48 px, inside the safe area, and works while zoomed
   await expect(page).toHaveURL('/en');
 });
 
-test('two fingers zoom the Page; one finger then moves the view, and Turns nothing', async ({ page }) => {
+test('two fingers zoom the Page; one finger then moves the view, and Turns nothing @release', async ({ page }) => {
   await open(page, one);
   const cdp = await page.context().newCDPSession(page);
   const touches = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...xs: number[]) =>
@@ -297,7 +297,7 @@ test('two fingers zoom the Page; one finger then moves the view, and Turns nothi
 });
 
 for (const slug of [one, three] as const)
-  test(`at every stop a screen reader finds the text of the open Page, once for a Page with two Crops, and no other: ${slug}`, async ({
+  test(`at every stop a screen reader finds the text of the open Page, once for a Page with two Crops, and no other: ${slug} @release`, async ({
     page,
   }) => {
     await open(page, slug);
@@ -309,7 +309,7 @@ for (const slug of [one, three] as const)
     }
   });
 
-test('on its side a phone gives a screen reader both Pages of a Spread, the left first, and one wide Page', async ({
+test('on its side a phone gives a screen reader both Pages of a Spread, the left first, and one wide Page @release', async ({
   page,
 }) => {
   await open(page, one, sideways);
@@ -322,7 +322,7 @@ test('on its side a phone gives a screen reader both Pages of a Spread, the left
   await expectTexts(page, textsOf(three, [1]));
 });
 
-test('a screen reader finds the back button, both Turn buttons and the counter; a focused Turn button shows; axe finds no fault', async ({
+test('a screen reader finds the back button, both Turn buttons and the counter; a focused Turn button shows; axe finds no fault @release', async ({
   page,
 }) => {
   const axe = async (screen: string) => {
@@ -362,7 +362,7 @@ const toEndByKeys = (page: Page) =>
     await expect(card(page)).toHaveAttribute('aria-hidden', 'false', { timeout: 100 });
   }).toPass({ intervals: [0] });
 
-test('the End card: text of 18 px, the address 24 px in a row 56 px tall, the copy icon 56×56 px, 8 px between them; a press on either never Turns', async ({
+test('the End card: text of 18 px, the address 24 px in a row 56 px tall, the copy icon 56×56 px, 8 px between them; a press on either never Turns @release', async ({
   page,
 }) => {
   await open(page, one);
@@ -384,7 +384,7 @@ test('the End card: text of 18 px, the address 24 px in a row 56 px tall, the co
 });
 
 for (const viewport of [small, upright, sideways])
-  test(`the End card fits or scrolls in every Site language, at 200% text too: ${viewport.width}×${viewport.height}`, async ({
+  test(`the End card fits or scrolls in every Site language, at 200% text too: ${viewport.width}×${viewport.height} @release`, async ({
     page,
   }) => {
     test.slow(); // four languages
@@ -424,7 +424,7 @@ for (const viewport of [small, upright, sideways])
     }
   });
 
-test('a finger may pan the End card’s text only where it overflows, so none pulls the page down; a swipe over it Turns back', async ({
+test('a finger may pan the End card’s text only where it overflows, so none pulls the page down; a swipe over it Turns back @release', async ({
   page,
 }) => {
   await open(page, one);
@@ -441,7 +441,7 @@ test('a finger may pan the End card’s text only where it overflows, so none pu
   await expect(counter(page)).toHaveText(steps(one).at(-2)!);
 });
 
-test('a finger scrolls an End card too tall for the screen, and Turns nothing', async ({ page }) => {
+test('a finger scrolls an End card too tall for the screen, and Turns nothing @release', async ({ page }) => {
   await open(page, one, small);
   await toEndByKeys(page);
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
@@ -510,7 +510,7 @@ test.describe('with motion', () => {
   test.use({ reducedMotion: 'no-preference' });
 
   for (const slug of [one, three] as const)
-    test(`a tap grows the Cover once into the full-screen Page 1, with no Cover Turn after it: ${slug}`, async ({
+    test(`a tap grows the Cover once into the full-screen Page 1, with no Cover Turn after it: ${slug} @release`, async ({
       page,
     }) => {
       await record(page);
@@ -534,7 +534,7 @@ test.describe('with motion', () => {
     });
 
   for (const slug of [one, three] as const)
-    test(`the back button shrinks the Page into its Book's Cover on the Shelf, and the browser's Back returns there: ${slug}`, async ({
+    test(`the back button shrinks the Page into its Book's Cover on the Shelf, and the browser's Back returns there: ${slug} @release`, async ({
       page,
     }) => {
       await record(page);
@@ -552,7 +552,7 @@ test.describe('with motion', () => {
       }
     });
 
-  test("the bars take the Page's colours as the Book opens, with the back button in sight, and the site's as it closes", async ({
+  test("the bars take the Page's colours as the Book opens, with the back button in sight, and the site's as it closes @film", async ({
     page,
   }) => {
     const bars = () =>
@@ -583,7 +583,7 @@ test.describe('with motion', () => {
 
   // Safari misplaces the Opening's picture by what a positioned descendant has outside it (globals.css `.phone-page`)
   for (const slug of [one, three] as const)
-    test(`nothing positioned reaches out of the pictures the Opening grows: ${slug}`, async ({ page }) => {
+    test(`nothing positioned reaches out of the pictures the Opening grows: ${slug} @release`, async ({ page }) => {
       await shelf(page, slug);
       const outside = (selector: string) =>
         page
@@ -612,14 +612,14 @@ test.describe('with motion', () => {
       await expect(page.locator('.phone-still .phone-page').first()).toHaveCSS('overflow', 'hidden');
     });
 
-  test('from a direct visit too, the Shelf comes back at the Book just left', async ({ page }) => {
+  test('from a direct visit too, the Shelf comes back at the Book just left @release', async ({ page }) => {
     await open(page, three);
     await back(page).tap();
     await expect(page).toHaveURL('/en');
     await expect.poll(() => inSight(page, three)).toBe(true);
   });
 
-  test('on a direct visit the Cover it goes back to is loaded before the back button is pressed (#486)', async ({
+  test('on a direct visit the Cover it goes back to is loaded before the back button is pressed (#486) @release', async ({
     page,
   }) => {
     const loaded = new Set<string>();
@@ -635,7 +635,7 @@ test.describe('with motion', () => {
     await expect(cover(page, one).locator('img')).toHaveCount(1); // the one that stood in for it is gone again
   });
 
-  test("on a slow line Page 1's blur stands in until its picture is in", async ({ page }) => {
+  test("on a slow line Page 1's blur stands in until its picture is in @film", async ({ page }) => {
     await record(page);
     // no Page picture comes until it is let through; the Covers do
     const pages = stored(one).pages.map((p) => p.hash);
@@ -667,7 +667,7 @@ test.describe('with motion', () => {
   });
 });
 
-test('reduced motion: the Page and the Shelf crossfade, and nothing grows or shrinks', async ({ page }) => {
+test('reduced motion: the Page and the Shelf crossfade, and nothing grows or shrinks @release', async ({ page }) => {
   await record(page);
   await shelf(page, one);
   for (const act of [() => cover(page, one).tap(), () => back(page).tap()]) {

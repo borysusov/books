@@ -6,7 +6,6 @@ import ru from '../messages/ru.json' with { type: 'json' };
 import { E2E_CONTACT, E2E_GPU } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { contrast, hex } from '@books/books';
-import { DEFAULTS } from '@books/page-curl';
 import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
 import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
 import { counter, visit } from './book';
@@ -66,7 +65,9 @@ const drag = async (page: Page, from: number, to: number) => {
   await page.mouse.up();
 };
 
-test('the top bar, the Title rows and the Book; nothing scrolls, every control is at least 44×44', async ({ page }) => {
+test('the top bar, the Title rows and the Book; nothing scrolls, every control is at least 44×44 @release', async ({
+  page,
+}) => {
   await open(page, three);
   await expect(page).toHaveTitle('Ещё одна заглушка');
   await expect(page.getByRole('link', { name: en.Book.back })).toHaveAttribute('href', '/en');
@@ -99,7 +100,7 @@ for (const [width, height, rows] of [
   [640, 400, 1],
   [512, 320, 2],
 ] as const) {
-  test(`${width}×${height}: every control shows, is at least 44×44 and overlaps neither another nor the Book`, async ({
+  test(`${width}×${height}: every control shows, is at least 44×44 and overlaps neither another nor the Book @release`, async ({
     page,
   }) => {
     for (const path of [one, three]) {
@@ -134,7 +135,7 @@ for (const [width, height, rows] of [
 test.describe('tablet, by touch', () => {
   test.use({ hasTouch: true });
 
-  test('a tap Turns either way and changes the Book either way (#437)', async ({ page }) => {
+  test('a tap Turns either way and changes the Book either way (#437) @release', async ({ page }) => {
     await open(page, one, sizes.tablet);
     await openCover(page);
     await expect(counter(page)).toContainText('2 /');
@@ -150,14 +151,14 @@ test.describe('tablet, by touch', () => {
   });
 });
 
-test('one Page in a small window, a Spread on wide screens', async ({ page }) => {
+test('one Page in a small window, a Spread on wide screens @unit', async ({ page }) => {
   await open(page, two, sizes.phone);
   await expect(counter(page)).toHaveText(`${stepAt(1, two, 'page')}Page 1 of ${steps(two, 'page')}`);
   await open(page, two);
   await expect(counter(page)).toHaveText(`${stepAt(1, two)}Spread 1 of ${steps(two)}`);
 });
 
-test('the Turn buttons count Pages, the End card and the Back cover, announce them and stop at the Back cover', async ({
+test('the Turn buttons count Pages, the End card and the Back cover, announce them and stop at the Back cover @keep', async ({
   page,
 }) => {
   await open(page, one);
@@ -209,7 +210,7 @@ const toEndCard = async (page: Page, path: string, viewport = sizes.desktop, vie
 };
 const selected = (page: Page) => page.evaluate(() => getSelection()!.toString());
 
-test('the End card offers an e-mail naming the Book; its link and its copy icon are each ≥ 44×44, reachable by keyboard with a focus ring of their own', async ({
+test('the End card offers an e-mail naming the Book; its link and its copy icon are each ≥ 44×44, reachable by keyboard with a focus ring of their own @keep', async ({
   page,
 }) => {
   await open(page, one);
@@ -239,7 +240,7 @@ test('the End card offers an e-mail naming the Book; its link and its copy icon 
   await expect(mail).toHaveAttribute('data-clicked');
 });
 
-test('the copy icon copies the address and says so, by keyboard too (#407)', async ({ page, context }) => {
+test('the copy icon copies the address and says so, by keyboard too (#407) @release', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await toEndCard(page, one);
   const { address, copy, status } = contactOf(page);
@@ -267,7 +268,7 @@ test('the copy icon copies the address and says so, by keyboard too (#407)', asy
   expect(await clipboard()).toBe(E2E_CONTACT);
 });
 
-test('a refused clipboard: nothing says "Address copied", and the address is selected, to be copied by hand (#407)', async ({
+test('a refused clipboard: nothing says "Address copied", and the address is selected, to be copied by hand (#407) @release', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -289,7 +290,7 @@ for (const [name, viewport, view] of [
   ['a desktop', sizes.desktop, undefined],
   ['a phone', sizes.phone, 'page'],
 ] as const)
-  test(`a press on the End card's link or copy icon, or a drag from it, neither Turns nor Switches: ${name} (#407, #424)`, async ({
+  test(`a press on the End card's link or copy icon, or a drag from it, neither Turns nor Switches: ${name} (#407, #424) ${name === 'a desktop' ? '@keep' : '@release'}`, async ({
     page,
   }) => {
     await toEndCard(page, two, viewport, view);
@@ -325,7 +326,7 @@ for (const [name, viewport, view] of [
     await expect(page.locator('.cube')).toBeHidden();
   });
 
-test('without a contact address the End card has no contact row (#407)', async ({ page }) => {
+test('without a contact address the End card has no contact row (#407) @release', async ({ page }) => {
   // the address is baked into the static build, so the page is served as a build without one makes it
   let taken = 0;
   await page.route(`**${one}`, async (route) => {
@@ -352,7 +353,7 @@ for (const [name, path, viewport, view] of [
   ['a portrait Book on a desktop', one, sizes.desktop, 'spread'],
   ['a landscape Book on a desktop', three, sizes.desktop, 'spread'],
 ] as const)
-  test(`the End card's white card fits its Pastedown in every Site language, its text and icon stand off it, and the still image under it is the same picture: ${name} (#392, #458)`, async ({
+  test(`the End card's white card fits its Pastedown in every Site language, its text and icon stand off it, and the still image under it is the same picture: ${name} (#392, #458) @release`, async ({
     page,
   }) => {
     test.slow(); // CI's software WebGL
@@ -493,7 +494,7 @@ const shadeAtSpine = async (page: Page, { x, y, width, height }: Outline) => {
   );
 };
 
-test('the last Spread has no shade along its spine, as no other has: the live End card, its still image and its face on the cube (#458)', async ({
+test('the last Spread has no shade along its spine, as no other has: the live End card, its still image and its face on the cube (#458) @film', async ({
   page,
 }) => {
   test.slow(); // CI's software WebGL
@@ -533,7 +534,7 @@ test('the last Spread has no shade along its spine, as no other has: the live En
 
 // #439: a 1280×800 laptop zoomed to 400%; at the Page's own size the text would be ~4 px
 for (const path of [one, two, three])
-  test(`320×200, ${path}: the End card's text is readable and scrolls to its contact row, in every Site language, and scrolling neither Turns nor Switches`, async ({
+  test(`320×200, ${path}: the End card's text is readable and scrolls to its contact row, in every Site language, and scrolling neither Turns nor Switches @release`, async ({
     page,
   }) => {
     await toEndCard(page, path, { width: 320, height: 200 }, 'page');
@@ -577,7 +578,7 @@ for (const path of [one, two, three])
     await expect(page).toHaveURL(path);
   });
 
-test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392)', async ({
+test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392) @release', async ({
   page,
 }) => {
   let release = () => {};
@@ -601,7 +602,7 @@ for (const [name, path, slug, viewport, size] of [
   ['in a Spread, as the right Page', two, 'placeholder-two', sizes.desktop, 'spread'],
   ['on a phone, as the one Page', one, 'placeholder-one', sizes.phone, 'page'],
 ] as const) {
-  test(`the Board shows round every Page and the End card, left of the spine in the Cover's colour and right of it in the Back cover's (#468), none at the spine, ${name}`, async ({
+  test(`the Board shows round every Page and the End card, left of the spine in the Cover's colour and right of it in the Back cover's (#468), none at the spine, ${name} @film`, async ({
     page,
   }) => {
     await open(page, path, viewport);
@@ -775,7 +776,7 @@ for (const [size, path, slug] of [
   ['landscape', one, 'placeholder-one'],
   ['desktop', two, 'placeholder-two'],
 ] as const) {
-  test(`the Board's raised edge is lit from the top left on the Shelf, the closed Book and the open one, and the still image matches the live Book, ${size} (#422)`, async ({
+  test(`the Board's raised edge is lit from the top left on the Shelf, the closed Book and the open one, and the still image matches the live Book, ${size} (#422) @film`, async ({
     browser,
   }) => {
     test.slow(); // three positions, each read from many screenshots
@@ -883,7 +884,7 @@ for (const [size, path, slug] of [
   ['desktop', two, 'placeholder-two'],
   ['desktop', three, 'placeholder-three'],
 ] as const) {
-  test(`the spine band is linen and the Joint lies beside the spine, on the Shelf, the closed Book and the open one, and the still image matches the live Book, ${size}, ${slug} (#423)`, async ({
+  test(`the spine band is linen and the Joint lies beside the spine, on the Shelf, the closed Book and the open one, and the still image matches the live Book, ${size}, ${slug} (#423) @film`, async ({
     browser,
   }) => {
     test.slow(); // three positions, each read from screenshots
@@ -1027,7 +1028,7 @@ const spreadEdges = async (page: Page) => {
 
 // 1.25: a zoomed page or a scaled screen puts the spine across a device pixel, where the line showed (#207)
 for (const dpr of [1, 1.25, 2]) {
-  test(`a Spread's Board is as wide on the left as on the right, and nothing marks the spine, at rest and after a Turn, DPR ${dpr} (#207)`, async ({
+  test(`a Spread's Board is as wide on the left as on the right, and nothing marks the spine, at rest and after a Turn, DPR ${dpr} (#207) @film`, async ({
     browser,
   }) => {
     test.slow(); // up to 28 s of the default 30 s on CI (#380)
@@ -1081,7 +1082,7 @@ for (const dpr of [1, 1.25, 2]) {
 // #295: the landscape Book's Cover, in its own shape, is a few px narrower than the Board's outline under it: the Board showed past
 // the closed Cover, and the left Board widened when the Cover landed. Plain images, so the Board's colour shows only where it is.
 for (const dpr of [1, 2]) {
-  test(`the landscape Book shows no Board past the closed Cover, and its Spread's Board is as wide left as right, DPR ${dpr} (#295)`, async ({
+  test(`the landscape Book shows no Board past the closed Cover, and its Spread's Board is as wide left as right, DPR ${dpr} (#295) @film`, async ({
     browser,
   }) => {
     test.slow(); // up to 25 s of the default 30 s on CI (#380)
@@ -1164,20 +1165,14 @@ const turn = async (page: Page, n: number, m: number) => {
   await frames(page);
 };
 
-test('arrow keys Turn', async ({ page }) => {
-  await open(page, one);
-  await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText(stepAt(2, one));
-  await page.keyboard.press('ArrowLeft');
-  await expect(counter(page)).toContainText(stepAt(1, one));
-});
-
 // An animated Turn lands about 1.1 s after the click (its spring runs in real time, so a slow frame does not shorten it);
 // a committed Turn is reported at the click, not after a frame draws (#142: up to 1.6 s on a loaded machine), so 500 ms is
 // before the Sheet lands even on a loaded runner.
 const beforeLanding = { timeout: 500 };
 
-test('the counter follows the click on the Cover and each one on › and ‹, before the Sheet lands', async ({ page }) => {
+test('the counter follows the click on the Cover and each one on › and ‹, before the Sheet lands @unit', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, one);
   await openCover(page);
@@ -1190,7 +1185,7 @@ test('the counter follows the click on the Cover and each one on › and ‹, be
 
 // #195: the canvas is see-through where no Sheet lies yet (the left of a Spread while the Cover Turns), so the still
 // image under it must not show the Page the Turn is heading for
-test('while a Sheet is in flight the still image under the canvas is hidden, from the frame the Turn is counted', async ({
+test('while a Sheet is in flight the still image under the canvas is hidden, from the frame the Turn is counted @film', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1221,7 +1216,7 @@ for (const [kind, title, viewport] of [
   ['a Book on a phone', 'Книга-заглушка', sizes.phone],
   ['a Book on a desktop', 'Кніга-заглушка', sizes.desktop],
 ] as const) {
-  test(`opening ${kind} from the Shelf with slow Page images never shows the End card before the counter`, async ({
+  test(`opening ${kind} from the Shelf with slow Page images never shows the End card before the counter @release`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -1249,7 +1244,7 @@ for (const [kind, title, viewport] of [
   });
 }
 
-test('turning onto the End card shows it before the Sheet lands; closing the Book disables ›, turning back re-enables it', async ({
+test('turning onto the End card shows it before the Sheet lands; closing the Book disables ›, turning back re-enables it @unit', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1274,7 +1269,7 @@ for (const [name, path, viewport, past, size] of [
   ['phone', one, sizes.phone, 0.1, 'page'],
   ['desktop', two, sizes.desktop, -0.4, 'spread'], // past the spine, over the left Page
 ] as const) {
-  test(`${name}: a drag from the middle of the Page past the middle Turns, a short one springs back`, async ({
+  test(`${name}: a drag from the middle of the Page past the middle Turns, a short one springs back ${name === 'desktop' ? '@keep' : '@unit'}`, async ({
     page,
   }) => {
     test.slow(); // two animated drags in CI's software WebGL
@@ -1288,48 +1283,7 @@ for (const [name, path, viewport, past, size] of [
   });
 }
 
-// #70: the canvas covers the screen, so a lifted Sheet is drawn over the Title rows (and the ‹ › row), not cut off at
-// the Book's box.
-test('a corner dragged over the Title rows is drawn there', async ({ page }) => {
-  test.slow(); // an animated drag in CI's software WebGL: 22–27 s of the default 30 s
-  await open(page, one);
-  await openCover(page); // the Book open on a Spread: the right Page's corner Turns
-  await expect(counter(page)).toContainText(stepAt(2, one));
-  const box = await pageBox(page);
-  // the Title rows above the Spread
-  const rows = (await page.locator('.book-titles:visible').boundingBox())!;
-  const over = { ...rows, x: box.x - box.width, width: 2 * box.width };
-  const before = await grid(page, over);
-  const y = box.y + box.height * 0.05;
-  await page.mouse.move(box.x + box.width * 0.95, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 3 }); // a Turn, not a Switch: the axis locks horizontal
-  await page.mouse.move(box.x + box.width * 0.1, over.y + over.height / 2, { steps: 3 });
-  // in CI's software WebGL one screenshot can take seconds: 5 s left the poll a single look (#190)
-  await expect.poll(async () => meanDiff(await grid(page, over), before), { timeout: 15_000 }).toBeGreaterThan(0.02);
-  await page.mouse.up();
-});
-
-test('a click on the back link, over the canvas that covers the screen (#70), returns to the home screen', async ({
-  page,
-}) => {
-  await open(page, one, sizes.phone);
-  await page.getByRole('link', { name: en.Book.back }).click();
-  await expect(page).toHaveURL(/\/en$/);
-});
-
-test('reduced motion: a Turn is an instant change', async ({ page }) => {
-  await open(page, one);
-  await openCover(page);
-  await page.waitForTimeout(100);
-  const clip = await pageBox(page); // the canvas covers the screen, the ‹ › row and its transitions too (#70)
-  const a = await page.screenshot({ clip });
-  await page.waitForTimeout(100);
-  expect((await page.screenshot({ clip })).equals(a)).toBe(true); // nothing moves any more
-  await expect(counter(page)).toContainText(stepAt(2, one));
-});
-
-test('the language switcher changes only the text: the Book, its canvas and its Page or End card stay as they are', async ({
+test('the language switcher changes only the text: the Book, its canvas and its Page or End card stay as they are @release', async ({
   page,
 }) => {
   await open(page, one);
@@ -1365,7 +1319,7 @@ test('the language switcher changes only the text: the Book, its canvas and its 
 });
 
 // every real Book has a description in every Site language, so none falls back here (`localizeElement`'s unit test does)
-test('ⓘ opens the Book info in the Site language; keys do not Turn while it is open', async ({ page }) => {
+test('ⓘ opens the Book info in the Site language; keys do not Turn while it is open @release', async ({ page }) => {
   await open(page, '/pl/books/placeholder-three');
   const steps = await counter(page).textContent();
   await page.getByRole('button', { name: pl.Book.info }).click();
@@ -1390,7 +1344,7 @@ test('ⓘ opens the Book info in the Site language; keys do not Turn while it is
   await expect(info).toBeHidden();
 });
 
-test('the Book info is a box in the middle of the Screen over a veil: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ', async ({
+test('the Book info is a box in the middle of the Screen over a veil: the printed Title, Translated title, Book language and description in that order, in a column no wider than the intro; ✕ and Esc close it and focus returns to ⓘ @release', async ({
   page,
 }) => {
   await page.setViewportSize(sizes.desktop);
@@ -1420,40 +1374,7 @@ test('the Book info is a box in the middle of the Screen over a veil: the printe
   await expect(infoButton).toBeFocused();
 });
 
-for (const locale of ['ru', 'be', 'pl', 'en'])
-  test(`${locale}: the Book info opens with its font in, and splits no word (#389)`, async ({ page }) => {
-    await page.setViewportSize(sizes.phone);
-    await page.goto(`/${locale}`);
-    await hydrated(page);
-    // the frame the box is first there: its font is in, so nothing changes in sight
-    await page.evaluate(() => {
-      new MutationObserver((_, seen) => {
-        const info = document.querySelector('.book-info');
-        if (!info) return;
-        seen.disconnect();
-        const { fontFamily } = getComputedStyle(info);
-        document.body.dataset.info = `${fontFamily} ${document.fonts.check(`16px ${fontFamily}`, info.textContent)}`;
-      }).observe(document.body, { childList: true, subtree: true });
-    });
-    await page.locator('.shelf li button').first().click();
-    await expect(page.locator('body')).toHaveAttribute('data-info', /Literata.* true$/);
-    // a word on two lines has two boxes at different heights; a hyphen that is printed may end a line
-    const split = await page.locator('.book-description').evaluate((el) => {
-      const words: string[] = [];
-      const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      for (let node = nodes.nextNode(); node; node = nodes.nextNode())
-        for (const word of node.textContent!.matchAll(/[^\s-]+/g)) {
-          const range = document.createRange();
-          range.setStart(node, word.index);
-          range.setEnd(node, word.index + word[0].length);
-          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) words.push(word[0]);
-        }
-      return words;
-    });
-    expect(split).toEqual([]);
-  });
-
-test('the Book info follows the Site language with no reload', async ({ page }) => {
+test('the Book info follows the Site language with no reload @release', async ({ page }) => {
   await open(page, three);
   const info = page.getByRole('dialog', { name: 'Ещё одна заглушка' });
   await page.getByRole('button', { name: en.Book.info }).click();
@@ -1599,38 +1520,7 @@ const mirror = (g: number[], n = 24) =>
  */
 const meanDiff = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]!), 0) / a.length;
 
-test('the last Sheet of a Spread Book has no back Page: its left half shows the last Page see-through, at rest and pressed', async ({
-  page,
-}) => {
-  test.skip(hasEndpaper(two), 'the endpaper lies there');
-  await open(page, two); // the Cover and an even number of Pages: the last Sheet has a front only
-  const lastSpread = endStep(two) - 1;
-  await openCover(page);
-  for (let n = 3; n <= lastSpread; n++) await next(page).click();
-  await expect(counter(page)).toContainText(stepAt(lastSpread, two));
-  const right = await pageBox(page);
-  const last = await grid(page, right); // the last Page, flat on the right
-  await next(page).click();
-  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
-  const left = { ...right, x: right.x - right.width };
-  // the Sheet's back in flight: the front mirrored, mixed with white, a little darker (DEFAULTS backWhite, backShade)
-  const seeThrough = mirror(last).map((v) => (1 - DEFAULTS.backShade) * (v + (1 - v) * DEFAULTS.backWhite));
-  await expect.poll(async () => meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.0045);
-  // a press on the left half hands the Sheet to the mesh (held, in flight), which draws its back the same way
-  await page.mouse.move(left.x + left.width * 0.5, left.y + left.height * 0.5);
-  await page.mouse.down();
-  await frames(page); // the frame that draws the press
-  expect(meanDiff(await grid(page, left), seeThrough)).toBeLessThan(0.0045);
-  await page.mouse.up();
-  // the Book's still image under the curl, what a language switch shows until the new curl draws, matches it: no blink
-  // (#188; the old sRGB opacity stand-in was 0.0045 off on these light placeholder Pages, more on darker ones)
-  const curl = await grid(page, left);
-  await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
-  await frames(page);
-  expect(meanDiff(await grid(page, left), curl)).toBeLessThan(0.001);
-});
-
-test('the endpaper lies across the last Spread as across the first: beside the End card its left half, at rest, in the still image and pressed (#459)', async ({
+test('the endpaper lies across the last Spread as across the first: beside the End card its left half, at rest, in the still image and pressed (#459) @film', async ({
   page,
 }) => {
   expect(hasEndpaper(three)).toBe(true);
@@ -1661,7 +1551,7 @@ test('the endpaper lies across the last Spread as across the first: beside the E
   await page.mouse.up();
 });
 
-test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover keeps its own unless that falls short of the Board (#154, #198, #295)', async ({
+test('a Cover of another shape than its Pages (placeholder-three, #67): the Book takes the Pages’ shape, the Cover keeps its own unless that falls short of the Board (#154, #198, #295) @release', async ({
   page,
 }) => {
   test.slow(); // held and animated Switches in CI's software WebGL
@@ -1744,7 +1634,7 @@ const leftShadow = async (page: Page, cover: Outline) => {
 
 // #206: the Cover held at points of a drag, for the PR's before/after of its shadow; on a desktop also the shadow's check
 for (const size of ['phone', 'desktop'] as const) {
-  test(`Cover Turn frames: ${size}`, { tag: size === 'phone' ? '@screenshots' : [] }, async ({ page }) => {
+  test(`Cover Turn frames: ${size}`, { tag: size === 'phone' ? '@screenshots' : '@film' }, async ({ page }) => {
     test.slow(); // a held drag in CI's software WebGL
     await open(page, size === 'phone' ? one : two, sizes[size]);
     // a desktop's closed Cover lies in the middle (#426); a phone's runs off the screen, so its drag goes by the Page
@@ -1774,7 +1664,7 @@ for (const size of ['phone', 'desktop'] as const) {
 }
 
 // #206: closing the Cover by drag ends on the closed Book, as a fresh visit shows it: no Page beside it
-test('a drag on the back of the Cover closes the Book as a fresh visit shows it: nothing beside it', async ({
+test('a drag on the back of the Cover closes the Book as a fresh visit shows it: nothing beside it @film', async ({
   page,
 }) => {
   test.slow(); // an animated drag in CI's software WebGL
@@ -1831,7 +1721,7 @@ for (const [name, path, viewport, view] of [
   ['a portrait Book on a phone', one, sizes.phone, 'page'],
   ['a landscape Book on a phone', three, sizes.phone, 'page'],
 ] as const) {
-  test(`the closed Book shows its Back cover whole and unmirrored, and nothing beside it, as its still image does: ${name} (#425)`, async ({
+  test(`the closed Book shows its Back cover whole and unmirrored, and nothing beside it, as its still image does: ${name} (#425) @release`, async ({
     page,
   }) => {
     await open(page, path, viewport);
@@ -1869,7 +1759,7 @@ for (const [name, path, viewport, view] of [
     expect(meanDiff(await grid(page, box), live)).toBeLessThan(0.006);
   });
 
-  test(`buttons, keys, a tap, a drag and a swipe close the Book and open it again: ${name} (#425)`, async ({
+  test(`buttons, keys, a tap, a drag and a swipe close the Book and open it again: ${name} (#425) ${name === 'a landscape Book on a desktop' ? '@keep' : '@release'}`, async ({
     page,
   }) => {
     await open(page, path, viewport);
@@ -1938,7 +1828,7 @@ for (const [name, path, viewport, view] of [
   });
 }
 
-test("the End card's contact row works on the open Book, and no key or press reaches it once the Book is closed (#425)", async ({
+test("the End card's contact row works on the open Book, and no key or press reaches it once the Book is closed (#425) @release", async ({
   page,
 }) => {
   await toEndCard(page, two);
@@ -1963,7 +1853,9 @@ test("the End card's contact row works on the open Book, and no key or press rea
 });
 
 for (const [locale, { Book: texts }] of Object.entries({ ru, be, pl, en }))
-  test(`${locale}: the counter counts the Back cover, and screen readers hear its name (#425)`, async ({ page }) => {
+  test(`${locale}: the counter counts the Back cover, and screen readers hear its name (#425) @unit`, async ({
+    page,
+  }) => {
     await open(page, two.replace('/en/', `/${locale}/`));
     for (let n = 2; n <= steps(two); n++) {
       await page.keyboard.press('ArrowRight');
@@ -1998,7 +1890,7 @@ test.describe('pinch zoom, by touch', () => {
     await send('touchEnd');
   };
 
-  test('two fingers on the Book zoom the page; one finger then moves the view, and ‹ › still Turn', async ({
+  test('two fingers on the Book zoom the page; one finger then moves the view, and ‹ › still Turn @release', async ({
     page,
   }) => {
     await open(page, one, sizes.tablet);
@@ -2018,7 +1910,7 @@ test.describe('pinch zoom, by touch', () => {
     await expect(counter(page)).toContainText('2 /');
   });
 
-  test('a second finger during a Turn lets the Page fall back', async ({ page }) => {
+  test('a second finger during a Turn lets the Page fall back @release', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, one, sizes.tablet);
     const p = await pageBox(page);
