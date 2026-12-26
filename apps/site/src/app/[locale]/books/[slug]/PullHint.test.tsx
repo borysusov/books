@@ -152,6 +152,42 @@ describe('during the lift', () => {
   });
 });
 
+describe('with reduced motion (#499)', () => {
+  test('nothing lifts; the words show once and go by themselves', async () => {
+    const s = await openByAddress(reduced);
+    const r = record(s);
+    await r.until(() => words(s) !== undefined);
+    await r.pass(3500);
+    expect(r.seen).toEqual(['words']);
+    await r.pass(4 * LONG);
+    expect(r.seen).toEqual(['words', 'fading', 'gone']);
+    expect([hint(s), s.counter()]).toEqual(['over', step(2)]);
+  });
+
+  test.each([
+    ['a click', (s: Screen) => s.tap(900, 300)],
+    ['an arrow key', (s: Screen) => s.key('ArrowRight')],
+    [
+      'a pull, still held,',
+      async (s: Screen) => {
+        await s.pointer('down', 900, 300);
+        await s.pointer('move', 870, 300);
+      },
+    ],
+  ] as const)('%s sends the words away at once, and they never come again', async (_, act) => {
+    const s = await openByAddress(reduced);
+    const r = record(s);
+    await r.until(() => words(s) !== undefined);
+    await act(s);
+    await r.pass(50);
+    expect(r.seen).toEqual(['words', 'fading']);
+    await r.pass(500);
+    expect(r.seen).toEqual(['words', 'fading', 'gone']);
+    await r.pass(LONG);
+    expect([hint(s), r.count('words')]).toEqual(['over', 1]);
+  });
+});
+
 test('a drag up that falls back is no Switch: the Book still shows its hint', async () => {
   const s = await openByAddress();
   await s.until(() => hint(s) === 'soon');

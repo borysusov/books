@@ -22,6 +22,7 @@ export const fade = (hint: Hint): Hint =>
 
 /** A Page Turns, or is pulled: the last of the hint, but before the first lift, which only waits for the next still Page. */
 export const turned = (hint: Hint): Hint => {
-  if (hint.phase === 'due' || !hint.left) return hint;
+  if (hint.phase === 'due') return hint;
+  if (hint.phase !== 'words' && !hint.left) return hint; // over, or already on its way out
   return hint.phase === 'again' ? over : { phase: 'leaving', left: 0 };
 };
