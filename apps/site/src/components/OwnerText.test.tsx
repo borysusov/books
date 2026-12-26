@@ -13,7 +13,7 @@ const title = (logo?: string) =>
 describe('the site title (#408)', () => {
   it('is the logo when there is one, with the title in the Site language as its text alternative', () => {
     const logo = 'data:image/svg+xml,%3Csvg/%3E';
-    expect(title(logo)).toBe(`<h1><img src="${logo}" alt="Wydawnictwo"/></h1>`);
+    expect(title(logo)).toBe(`<h1><img src="${logo}" alt="Wydawnictwo" decoding="sync"/></h1>`);
   });
 
   it('is text without a logo', () => {
