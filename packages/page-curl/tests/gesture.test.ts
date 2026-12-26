@@ -831,7 +831,10 @@ describe('TurnController: a closed Book changes its size and place as its Board 
   it.each([
     ['phone', 3, 370, 230],
     ['phone', 0, 380, 300],
+    ['phone', 4, 60, 140],
     ['desktop', 3, 1090, 800],
+    ['desktop', 0, 900, 750],
+    ['desktop', 4, 380, 530],
   ] as const)(
     'a press anywhere catches a Board that falls back, and a drag from it moves that Board only: %s, %i turned (#456)',
     (screen, turned, from, to) => {
@@ -853,7 +856,7 @@ describe('TurnController: a closed Book changes its size and place as its Board 
           c.move(2, width * at + 5 * i, 420, 600 + i * 10);
           c.tick(1 / 60);
         }
-        expect(c.turns.map((t) => t.sheet)).toEqual([turned]);
+        expect(c.turns.map((t) => t.sheet)).toEqual([Math.min(turned, 3)]); // the back Board is the last of the four
         c.up(2, width * at + 50, 420, 1200);
         settle(c);
         expect(c.index).toBe(turned);
@@ -933,19 +936,25 @@ describe('TurnController: a closed Book changes its size and place as its Board 
     }
   });
 
-  it.each(['desktop', 'phone'] as const)('let go half way, all go back to where they began: %s', (screen) => {
-    const { c } = make(screen, 0);
-    const x = screen === 'desktop' ? 900 : 380;
+  it.each([
+    ['desktop, the Cover', 'desktop', 0, 900, -1],
+    ['desktop, the Back cover', 'desktop', 4, 380, 1],
+    ['phone, the Cover', 'phone', 0, 380, -1],
+    ['phone, the Back cover', 'phone', 4, 60, 1],
+  ] as const)('let go half way, all go back to where they began: %s', (_, screen, turned, x, dir) => {
+    const { c } = make(screen, turned);
+    const closed = c.closed();
     c.down(1, x, 420, 0);
     for (let i = 1; i <= 10; i++) {
-      c.move(1, x - 6 * i, 420, i * 20);
+      c.move(1, x + dir * 6 * i, 420, i * 20);
       c.tick(1 / 60);
     }
-    c.move(1, x - 60, 420, 900); // held still: no flick
-    expect(c.closed().front).toBeLessThan(1);
-    c.up(1, x - 60, 420, 910);
+    c.move(1, x + dir * 60, 420, 900); // held still: no flick
+    expect(total(c.closed()), 'it moves with the finger').toBeLessThan(1);
+    c.up(1, x + dir * 60, 420, 910);
     settle(c);
-    expect(c.closed()).toEqual({ front: 1, back: 0 });
+    expect(c.closed()).toEqual(closed);
+    expect(c.index).toBe(turned);
   });
 
   it.each([
