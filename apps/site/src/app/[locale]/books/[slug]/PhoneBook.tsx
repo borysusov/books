@@ -8,10 +8,10 @@ import { Button, buttonVariants, ChevronLeftIcon } from '@books/ui';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import {
-  Fragment,
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -62,29 +62,50 @@ function PhonePage({ place, copy, blur, strips }: { place: Rect; copy?: string; 
   return (
     <span className="phone-page" style={{ backgroundImage: `url(${blur})` }}>
       {copy && (
-        <span style={at(place)}>
+        <span
+          className="phone-copy"
+          style={{ marginLeft: place.x, marginTop: place.y, width: place.w, height: place.h }}
+        >
           <Picture key={copy} source={copy} blur={blur} />
         </span>
       )}
       {strips.map((strip) => (
-        <span key={strip.to} style={{ ...at(strip.r), background: gradient(strip) }} />
+        <span key={strip.to} className="phone-strip" style={{ ...at(strip.r), background: gradient(strip) }} />
       ))}
     </span>
   );
 }
 
+/** Longer than the bars' way back to the site's colour (globals.css `[data-bars]`). */
+const BARS_MS = 600;
+let leaving: ReturnType<typeof setTimeout> | undefined;
+
 /**
- * Safari on an iPhone paints its bars like what is fixed at the screen's top and bottom. Under a strip that shows nothing
- * it reads what CSS paints there, but no image and no canvas: so the Page's colours lie in two lines under the curl's
- * canvas, which hides them. It looks again only for new strips (`key`). Seen in Safari 26; a strip of 4 px is too thin.
+ * Safari's bars take the open Page's colours (globals.css `[data-bars]`), from the first frame of the Opening on, and go
+ * back to the site's with the Page. With nothing `position: fixed` on the screen, Safari paints its top bar in the
+ * root's background colour, on every frame of a transition too, and shows what the page paints below the window under its
+ * bottom bar. A fixed element would give both bars its own colour, looked up once. Seen in Safari 27.0.
  */
-const BarColours = ({ colours }: { colours: [string, string] | undefined }) =>
-  colours?.map((background, i) => (
-    <Fragment key={`${i} ${background}`}>
-      <span aria-hidden className="phone-bar" data-colour style={{ background, [i ? 'bottom' : 'top']: 0 }} />
-      <span aria-hidden className="phone-bar" style={{ [i ? 'bottom' : 'top']: 0 }} />
-    </Fragment>
-  ));
+function useBarColours([top, bottom]: [string, string] | [] = []) {
+  useLayoutEffect(() => {
+    if (!top || !bottom) return; // the last ones stay
+    const { style } = document.documentElement;
+    style.setProperty('--bar-top', top);
+    style.setProperty('--bar-bottom', bottom);
+  }, [top, bottom]);
+  // Next keeps a Screen it hides, and runs its effects again when it shows it
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    clearTimeout(leaving);
+    root.dataset.bars = '';
+    window.scrollTo({ top: 0, behavior: 'instant' }); // the home screen may have been scrolled
+    return () => {
+      root.style.removeProperty('--bar-top');
+      root.style.removeProperty('--bar-bottom');
+      leaving = setTimeout(() => delete root.dataset.bars, BARS_MS);
+    };
+  }, []);
+}
 
 /** Where the Visitor is: a printed Page and which of its Crops, or past the last one the End card (`page` the count). */
 type Position = { page: number; part: number };
@@ -249,6 +270,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   // a Page with two Crops is read once, on its first
   const texts = stops.map(({ page, part }) => (part ? undefined : book.pageTexts[page]));
   const seen = open.end ? undefined : stops[open.right];
+  useBarColours(seen ? book.bars[seen.page]?.[seen.part] : pastedown?.bars?.[0]);
   const left = open.seeThrough && book.lastBack !== undefined ? book.lastBack : open.left;
   /** The counter: the printed Page, with its part where it has two; sideways the Spread. */
   const where = () => {
@@ -290,11 +312,9 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             end={endCard(false)}
           />
         )}
-        {ready && <BarColours colours={seen ? book.bars[seen.page]?.[seen.part] : pastedown?.bars?.[0]} />}
         <Link
           href={`/${routeLocale}`}
           className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'phone-back' })}
-          data-in={afterTransition || undefined}
           aria-label={t('back')}
         >
           <ChevronLeftIcon aria-hidden className="size-6" />

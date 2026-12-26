@@ -82,13 +82,13 @@ for (const slug of [one, three] as const)
             (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[inert]'),
           )
           .map((e) => e.getAttribute('aria-label') ?? e.textContent),
-        scrolls: [document.documentElement, document.body].map((e) => [
-          e.scrollWidth - innerWidth,
-          e.scrollHeight - innerHeight,
-        ]),
+        wide: [document.documentElement, document.body].map((e) => e.scrollWidth - innerWidth),
+        // the page paints below the window, for Safari's bottom bar (globals.css `[data-bars]`)
+        scrolls: getComputedStyle(document.documentElement).overflow,
       }));
       expect(seen.controls).toEqual([en.Book.back]);
-      expect(seen.scrolls.flat().every((past) => past <= 0)).toBe(true);
+      expect(seen.wide.every((past) => past <= 0)).toBe(true);
+      expect(seen.scrolls).toMatch(/^(clip|hidden)$/);
       for (const layer of ['.phone-screen', '.phone-still', '.phone-view canvas']) {
         const box = (await page.locator(layer).first().boundingBox())!;
         // the canvas may reach a px past the screen, which clips it
@@ -100,6 +100,7 @@ for (const slug of [one, three] as const)
       // no Board, no slim row, no other Book
       await expect(page.locator('.book-screen, .book-dots, .book-counter, .book-closed')).toHaveCount(0);
       await page.mouse.wheel(0, 300);
+      await swipe(page, [0.5, 0.8], [0.5, 0.2]);
       await frames(page);
       expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0]);
     });
@@ -469,7 +470,7 @@ const record = (page: Page) =>
       const run: Seen = { names: [], sizes: [], done: false };
       all.push(run);
       void t.ready.then(() => {
-        const group = /^::view-transition-group\((.+)\)$/;
+        const group = /^::view-transition-(?:group|new)\((.+)\)$/; // one that only comes has no group of its own to move
         run.names = document
           .getAnimations()
           .flatMap((a) => (a.effect as KeyframeEffect).pseudoElement?.match(group)?.[1] ?? []);
@@ -549,6 +550,66 @@ test.describe('with motion', () => {
         await expect(page).toHaveURL('/en');
         await expect.poll(() => inSight(page, slug)).toBe(true);
       }
+    });
+
+  test("the bars take the Page's colours as the Book opens, with the back button in sight, and the site's as it closes", async ({
+    page,
+  }) => {
+    const bars = () =>
+      page.evaluate(() => {
+        const root = getComputedStyle(document.documentElement);
+        return {
+          top: root.backgroundColor,
+          bottom: root.getPropertyValue('--bar-bottom'),
+          // Safari takes these before the root's colour
+          body: getComputedStyle(document.body).backgroundColor,
+          fixed: [...document.querySelectorAll('body *')].filter(
+            (e) => getComputedStyle(e).position === 'fixed' && e.checkVisibility(),
+          ).length,
+        };
+      });
+    const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+    await record(page);
+    await shelf(page, one);
+    const site = (await bars()).body;
+    const opening = await during(page, () => cover(page, one).tap());
+    expect(opening.names).toContain('phone-back');
+    const [top, bottom] = stored(one).pages[0]!.bars![0]!;
+    await expect.poll(bars).toEqual({ top: rgb(top), bottom: rgb(bottom), body: 'rgba(0, 0, 0, 0)', fixed: 0 });
+    await during(page, () => back(page).tap());
+    await expect(page.locator('html')).not.toHaveAttribute('data-bars');
+    expect(await bars()).toMatchObject({ top: site, bottom: site, body: site });
+  });
+
+  // Safari misplaces the Opening's picture by what a positioned descendant has outside it (globals.css `.phone-page`)
+  for (const slug of [one, three] as const)
+    test(`nothing positioned reaches out of the pictures the Opening grows: ${slug}`, async ({ page }) => {
+      await shelf(page, slug);
+      const outside = (selector: string) =>
+        page
+          .locator(selector)
+          .first()
+          .evaluate((host) => {
+            const { left, top, right, bottom } = host.getBoundingClientRect();
+            return [...host.querySelectorAll('*')].filter((e) => {
+              if (getComputedStyle(e).position === 'static') return false;
+              const r = e.getBoundingClientRect();
+              return r.left < left - 1 || r.top < top - 1 || r.right > right + 1 || r.bottom > bottom + 1;
+            }).length;
+          });
+      expect(await outside('.shelf picture')).toBe(0);
+      await expect
+        .poll(() =>
+          page
+            .locator('.shelf picture')
+            .first()
+            .evaluate((e) => getComputedStyle(e, '::before').scale),
+        )
+        .toBe('none');
+      await cover(page, slug).tap();
+      await expect(next(page)).toBeEnabled({ timeout: 15_000 });
+      expect(await outside('.phone-still')).toBe(0);
+      await expect(page.locator('.phone-still .phone-page').first()).toHaveCSS('overflow', 'hidden');
     });
 
   test('from a direct visit too, the Shelf comes back at the Book just left', async ({ page }) => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { PHONE } from './Opening';
 
 // Once a sharp picture of a Page or a Cover has been on the screen, nothing softer may take its place, in any hand-over:
 // the still image, the cube's faces, a resize (#425). A new `<img>` cannot promise that: Safari asks for its picture
@@ -43,19 +44,36 @@ export function loadPicture(source: Source): Promise<void> {
 /** Whether a picture's spare element is loaded and decoded. */
 export const pictureIn = (source: Source) => !!entries.get(keyOf(source))?.spare;
 
+/**
+ * On a phone the next spare is made a second later: while it decodes, Safari paints the placeholder of the one just put in
+ * the page, for ~0.2 s of the Opening. Only one element there shows a Page's picture at a time.
+ */
+const later = new Map<string, ReturnType<typeof setTimeout>>();
+
 /** The picture's spare element, and another in its place; none while it loads. */
 function take(source: Source): HTMLImageElement | undefined {
   const key = keyOf(source);
   const img = entries.get(key)?.spare;
   if (!img) return;
   entries.delete(key);
-  void loadPicture(source);
+  if (matchMedia(PHONE).matches)
+    later.set(
+      key,
+      setTimeout(() => (later.delete(key), void loadPicture(source)), 1000),
+    );
+  else void loadPicture(source);
   return img;
 }
 
 /** An element no longer in the page is the spare one, until its picture has another. */
 function giveBack(source: Source, img: HTMLImageElement) {
-  const entry = entries.get(keyOf(source));
+  const key = keyOf(source);
+  if (later.has(key)) {
+    clearTimeout(later.get(key));
+    later.delete(key);
+    entries.set(key, { done: Promise.resolve() });
+  }
+  const entry = entries.get(key);
   if (entry && img.complete && img.naturalWidth) entry.spare ??= img;
 }
 

@@ -30,8 +30,9 @@ export function OwnerText<T extends 'h1' | 'p' | 'a' | 'footer' | 'span'>({
   }, [documentTitle, shown?.text]); // eslint-disable-line react-hooks/exhaustive-deps -- only the text matters
   if (!shown) return null;
   const Tag = as as 'p';
+  // `sync`: back from a Book, Safari would paint the home screen first and the logo some frames later
   // eslint-disable-next-line @next/next/no-img-element -- a data URL: nothing to load or resize
-  const image = logo && <img src={logo} alt={shown.text} />;
+  const image = logo && <img src={logo} alt={shown.text} decoding="sync" />;
   const newTab = 'target' in props && props.target === '_blank';
   const content = image || (newTab ? <NewTabLabel text={shown.text} /> : shown.text);
   return (
