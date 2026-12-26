@@ -281,6 +281,7 @@ async function cold(paths, { runs = RUNS, sizes = Object.keys(SIZES), taps = TAP
           clearMetalCache(chromium.executablePath());
           const browser = await chromium.launch({ headless: false, args: GPU });
           try {
+            await fadeATitle(browser);
             const context = await browser.newContext(SIZES[size]);
             await context.addInitScript(recordOpening, FRAMES);
             const page = await context.newPage();
@@ -364,12 +365,25 @@ async function openingGaps(page) {
   throw new Error('the Opening did not finish in 20 s');
 }
 
+/**
+ * Has `browser` fade out a tab's long title once. The first one since the browser started stops every page for 0.2 s,
+ * as its GPU program is built, and the Opening changes the title: a Visitor's browser has long shown one (#486).
+ */
+async function fadeATitle(browser) {
+  const page = await browser.newPage();
+  await page.goto(`data:text/html,<title>${'A title too long for its tab '.repeat(4)}</title>`);
+  await page.bringToFront();
+  await wait(700); // the tab strip is drawn, and the program built
+  await page.close();
+}
+
 async function measure() {
   // headed, as the owner's trusted runs were: rAF timing in a headless window is not what the owner sees
   const browser = await chromium.launch({ headless: false, args: GPU });
   let paths;
   let warm;
   try {
+    await fadeATitle(browser);
     const page = await browser.newPage();
     paths = await books(page);
     await page.close();
