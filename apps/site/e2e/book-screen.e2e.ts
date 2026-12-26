@@ -151,13 +151,6 @@ test.describe('tablet, by touch', () => {
   });
 });
 
-test('one Page in a small window, a Spread on wide screens @unit', async ({ page }) => {
-  await open(page, two, sizes.phone);
-  await expect(counter(page)).toHaveText(`${stepAt(1, two, 'page')}Page 1 of ${steps(two, 'page')}`);
-  await open(page, two);
-  await expect(counter(page)).toHaveText(`${stepAt(1, two)}Spread 1 of ${steps(two)}`);
-});
-
 test('the Turn buttons count Pages, the End card and the Back cover, announce them and stop at the Back cover @keep', async ({
   page,
 }) => {
@@ -1165,24 +1158,6 @@ const turn = async (page: Page, n: number, m: number) => {
   await frames(page);
 };
 
-// An animated Turn lands about 1.1 s after the click (its spring runs in real time, so a slow frame does not shorten it);
-// a committed Turn is reported at the click, not after a frame draws (#142: up to 1.6 s on a loaded machine), so 500 ms is
-// before the Sheet lands even on a loaded runner.
-const beforeLanding = { timeout: 500 };
-
-test('the counter follows the click on the Cover and each one on › and ‹, before the Sheet lands @unit', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, one);
-  await openCover(page);
-  await expect(counter(page)).toContainText(stepAt(2, one), beforeLanding);
-  await next(page).click();
-  await expect(counter(page)).toContainText(stepAt(3, one), beforeLanding);
-  await prev(page).click();
-  await expect(counter(page)).toContainText(stepAt(2, one), beforeLanding);
-});
-
 // #195: the canvas is see-through where no Sheet lies yet (the left of a Spread while the Cover Turns), so the still
 // image under it must not show the Page the Turn is heading for
 test('while a Sheet is in flight the still image under the canvas is hidden, from the frame the Turn is counted @film', async ({
@@ -1244,44 +1219,20 @@ for (const [kind, title, viewport] of [
   });
 }
 
-test('turning onto the End card shows it before the Sheet lands; closing the Book disables ›, turning back re-enables it @unit', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, one);
-  const last = endStep(one) - 1; // the last Spread
-  await openCover(page);
-  for (let n = 3; n <= last; n++) await next(page).click();
-  await expect(counter(page)).toContainText(stepAt(last, one));
-  await next(page).click();
-  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false', beforeLanding);
-  await next(page).click();
-  await expect(next(page)).toBeDisabled(beforeLanding);
-  await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true', beforeLanding);
-  await expect(page.locator('.book-still')).toBeVisible({ timeout: 20_000 }); // landed
-  await openBackCover(page);
-  await expect(next(page)).toBeEnabled(beforeLanding);
-});
-
 // #69: from the middle the Page's outer edge eases to the finger; the release rule is unchanged.
 // A Turn counts at release, so the counter shows each decision without waiting for the Sheet to land.
-for (const [name, path, viewport, past, size] of [
-  ['phone', one, sizes.phone, 0.1, 'page'],
-  ['desktop', two, sizes.desktop, -0.4, 'spread'], // past the spine, over the left Page
-] as const) {
-  test(`${name}: a drag from the middle of the Page past the middle Turns, a short one springs back ${name === 'desktop' ? '@keep' : '@unit'}`, async ({
-    page,
-  }) => {
-    test.slow(); // two animated drags in CI's software WebGL
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await open(page, path, viewport);
-    const second = stepAt(2, path, size);
-    await drag(page, 0.6, past);
-    await expect(counter(page)).toContainText(second, { timeout: 20_000 });
-    await drag(page, 0.6, 0.55);
-    await expect(counter(page)).toContainText(second);
-  });
-}
+test('desktop: a drag from the middle of the Page past the middle Turns, a short one springs back @keep', async ({
+  page,
+}) => {
+  test.slow(); // two animated drags in CI's software WebGL
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, two);
+  const second = stepAt(2, two);
+  await drag(page, 0.6, -0.4); // past the spine, over the left Page
+  await expect(counter(page)).toContainText(second, { timeout: 20_000 });
+  await drag(page, 0.6, 0.55);
+  await expect(counter(page)).toContainText(second);
+});
 
 test('the language switcher changes only the text: the Book, its canvas and its Page or End card stay as they are @release', async ({
   page,
@@ -1851,22 +1802,6 @@ test("the End card's contact row works on the open Book, and no key or press rea
   await copy.click({ trial: true }); // open again, it works again
   await expect(mail).toBeVisible();
 });
-
-for (const [locale, { Book: texts }] of Object.entries({ ru, be, pl, en }))
-  test(`${locale}: the counter counts the Back cover, and screen readers hear its name (#425) @unit`, async ({
-    page,
-  }) => {
-    await open(page, two.replace('/en/', `/${locale}/`));
-    for (let n = 2; n <= steps(two); n++) {
-      await page.keyboard.press('ArrowRight');
-      await expect(counter(page)).toContainText(stepAt(n, two));
-    }
-    await expect(counter(page)).toHaveText(`${stepAt(steps(two), two)}${texts.backCover}`);
-    await expect(page.getByRole('button', { name: texts.next })).toBeDisabled();
-    await page.keyboard.press('ArrowRight'); // nothing comes after it
-    await frames(page);
-    await expect(counter(page)).toContainText(stepAt(steps(two), two));
-  });
 
 // #440: two fingers zoom the page, as anywhere; zoomed in, one finger moves the view
 test.describe('pinch zoom, by touch', () => {

@@ -1,0 +1,227 @@
+// The real Book screen, with the real curl and a renderer that draws nothing, in the fake browser: what a test presses
+// goes in as the browser's own events, and what it reads is what the screen shows. Import it before anything of the site.
+import type { Book, PageImage } from '@books/books';
+import type { ReactNode } from 'react';
+import { afterEach, vi } from 'vitest';
+import be from '../../messages/be.json' with { type: 'json' };
+import en from '../../messages/en.json' with { type: 'json' };
+import pl from '../../messages/pl.json' with { type: 'json' };
+import ru from '../../messages/ru.json' with { type: 'json' };
+import { FakeElement, held, installBrowser, layout, page, send, setScreen } from './fake-browser';
+
+vi.mock('three', async (actual) =>
+  (await import('./fake-browser')).threeWithoutGpu(await actual<Record<string, unknown>>()),
+);
+vi.mock('next/font/google', () => {
+  const font = () => ({ className: 'font', style: { fontFamily: 'Font' } });
+  return { PT_Sans: font, Literata: font };
+});
+vi.mock('next/link', () => ({ default: (props: object) => <a {...props} /> }));
+vi.mock('../i18n/LocaleProvider', () => ({ useLocaleSwitch: () => ({ routeLocale: 'en' }) }));
+vi.mock('@books/editor', () => ({ useLatestText: () => (_: unknown, text: string) => text }));
+vi.mock('../components/BookInfo', () => ({ BookInfo: () => null }));
+vi.mock('../components/LanguageSwitcher', () => ({ LanguageSwitcher: () => null }));
+vi.mock('@books/ui', () => {
+  const Icon = () => null;
+  type Props = { disabled?: boolean; onClick?: () => void; children?: ReactNode } & Record<string, unknown>;
+  const Button = ({ disabled, onClick, children, ...rest }: Props) => {
+    for (const own of ['variant', 'size', 'focusableWhenDisabled']) delete rest[own]; // the design's, not the browser's
+    return (
+      <button {...rest} aria-disabled={disabled} onClick={disabled ? undefined : onClick}>
+        {children}
+      </button>
+    );
+  };
+  const icons = { CheckIcon: Icon, ChevronLeftIcon: Icon, ChevronRightIcon: Icon, CopyIcon: Icon };
+  return { Button, buttonVariants: () => '', ...icons };
+});
+
+installBrowser();
+vi.useFakeTimers({
+  toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'],
+});
+const { act } = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { NextIntlClientProvider } = await import('next-intl');
+const { loadCurl } = await import('../opening/Opening');
+const { BookScreen } = await import('../app/[locale]/books/[slug]/BookScreen');
+const { screenBooks } = await import('../app/[locale]/books/[slug]/screen-books');
+await loadCurl();
+
+const messages = { ru, be, pl, en };
+export type SiteLanguage = keyof typeof messages;
+
+const picture = (slug: string, name: string, [w, h]: readonly [number, number]): PageImage => {
+  const copy = (long: number) => {
+    const k = long / Math.max(w, h);
+    const url = `/books/${slug}/${name}-${long}`;
+    return { w: Math.round(w * k), h: Math.round(h * k), avif: `${url}.avif`, webp: `${url}.webp` };
+  };
+  const variants = [copy(1024), copy(2048)];
+  return { id: name, hash: name, w, h, variants, thumbs: [copy(256)], blurDataURL: 'data:image/webp;base64,AA' };
+};
+/** Pages in each Book: with the Cover, the End card and the Back cover a Spread Book has 8 steps, one Page at a time 13. */
+export const PAGES = 10;
+const SHAPES = [
+  { page: [4488, 5669], cover: [4630, 5811] },
+  { page: [4488, 5669], cover: [4488, 5669] },
+  { page: [6189, 4819], cover: [6723, 5504] },
+] as const;
+/** The three Books of a test, their names its own: the site remembers each Book's Page by its name, for the whole tab. */
+export const shelfOf = (test: string, change: (book: Book, i: number) => Partial<Book> = () => ({})): Book[] =>
+  SHAPES.map((shape, i) => {
+    const slug = `${test}-${i + 1}`;
+    const book: Book = {
+      id: slug,
+      slug,
+      status: 'published',
+      language: 'ru',
+      title: `Title ${i + 1}`,
+      titleTranslation: { en: `Placeholder ${i + 1}` },
+      description: {},
+      cover: picture(slug, 'cover', shape.cover),
+      pages: Array.from({ length: PAGES }, (_, n) => picture(slug, `page${n + 1}`, shape.page)),
+      pastedown: picture(slug, 'pastedown', shape.page),
+      backCover: picture(slug, 'back', shape.cover),
+      previewCount: PAGES,
+      shelfOrder: i,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    return { ...book, ...change(book, i) };
+  });
+
+/** The Book's box on the screen, as globals.css leaves it: between the bars, or all of a phone's. */
+export const bookBox = ({ w, h }: { w: number; h: number }) =>
+  h < 500
+    ? { x: 48, y: 0, w: w - 96, h: h - 44 }
+    : w < 640
+      ? { x: 4, y: 44, w: w - 8, h: h - 88 }
+      : { x: 4, y: 121.6, w: w - 52, h: h - 169.6 };
+layout((el, screen) => (el.closest('.book-stage, .cube-stage') ? bookBox(screen) : undefined));
+
+export const DESKTOP = { w: 1280, h: 800, coarse: false, reduce: false };
+let close: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  held.clear();
+  await close?.();
+  close = undefined;
+});
+
+let test = 0;
+/** Opens Book `start` of the Shelf by its address and waits until it can be Turned. */
+export async function openBook({
+  start = 0,
+  screen = {},
+  language = 'en',
+  change,
+}: {
+  start?: number;
+  screen?: Partial<typeof DESKTOP>;
+  language?: SiteLanguage;
+  change?: Parameters<typeof shelfOf>[1];
+} = {}) {
+  setScreen({ ...DESKTOP, ...screen });
+  const shelf = shelfOf(`book${++test}`, change);
+  const books = screenBooks(shelf);
+  const host = new FakeElement('div');
+  page().appendChild(host);
+  const root = createRoot(host as unknown as HTMLElement);
+  close = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    await vi.advanceTimersByTimeAsync(2000); // a swipe of the next test is a new one
+  };
+  await act(async () =>
+    root.render(
+      <NextIntlClientProvider locale={language} messages={messages[language]} timeZone="UTC">
+        <BookScreen books={books} start={start} />
+      </NextIntlClientProvider>,
+    ),
+  );
+  const s = {
+    host,
+    shelf,
+    texts: messages[language].Book,
+    find: (selector: string) => host.querySelector(selector),
+    /** Lets `ms` pass, frame by frame. */
+    run: (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
+    /** Lets time pass until `done`, a frame at a time; fails after 10 s. */
+    async until(done: () => boolean, each: () => void = () => {}) {
+      for (let i = 0; !done(); i++) {
+        if (i > 600) throw new Error('never got there');
+        await s.run(16);
+        each();
+      }
+    },
+    /** One event, as the browser sends it. */
+    send: (target: FakeElement | null, type: string, init?: Record<string, unknown>) =>
+      act(async () => void send(target, type, init)),
+    key: (key: string) => s.send(null, 'keydown', { key }),
+    click: (el: FakeElement | null) => s.send(el, 'click', { button: 0 }),
+    /** The Book's own element: the curl's, or the cube's while it stands in, which hides the curl. */
+    book: () => s.find(s.switching() ? '.cube' : '.book-view, .phone-view')!,
+    pointer: (type: 'down' | 'move' | 'up', x: number, y: number, more: Record<string, unknown> = {}) =>
+      s.send(s.book(), `pointer${type}`, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        buttons: type === 'up' ? 0 : 1,
+        clientX: x,
+        clientY: y,
+        ...more,
+      }),
+    /** A press and its release at one place. */
+    async tap(x: number, y: number) {
+      await s.pointer('down', x, y);
+      await s.pointer('up', x, y);
+    },
+    /** A slow drag through `points`, held still at the last one; `release` false keeps it held. */
+    async drag(points: [number, number][], release = true) {
+      const [first, ...rest] = points as [[number, number], ...[number, number][]];
+      await s.pointer('down', ...first);
+      let at = first;
+      for (const to of rest) {
+        for (const k of [0.25, 0.5, 0.75, 1]) {
+          await s.pointer('move', at[0] + (to[0] - at[0]) * k, at[1] + (to[1] - at[1]) * k);
+          await s.run(16);
+        }
+        at = to;
+      }
+      await s.run(300); // no flick
+      await s.pointer('move', ...at);
+      if (release) await s.pointer('up', ...at);
+    },
+    /** Wheel events [deltaX, deltaY], 16 ms apart, as a trackpad sends them. */
+    async wheel(events: (readonly [number, number])[]) {
+      for (const [deltaX, deltaY] of events) {
+        await s.send(s.book(), 'wheel', { deltaX, deltaY, deltaMode: 0, timeStamp: performance.now() });
+        await s.run(16);
+      }
+    },
+    /** The counter's "n / m", and what a screen reader hears. */
+    counter: () => s.find('.book-counter [aria-hidden]')?.textContent ?? '',
+    /** What a phone tells a screen reader of the Page shown: it has no other counter. */
+    phoneCounter: () => s.find('.phone-turns p')?.textContent ?? '',
+    spoken: () => s.find('.book-counter .sr-only')?.textContent ?? '',
+    title: () => s.find('.book-titles h1')!.textContent,
+    /** Which Book the dots mark, 0 the first. */
+    dot: () => s.host.querySelectorAll('.book-dots button').findIndex((b) => b.getAttribute('aria-current') === 'true'),
+    dots: () => s.host.querySelectorAll('.book-dots button'),
+    turnButton: (way: 'prev' | 'next') => s.host.querySelectorAll('.book-turns button')[way === 'prev' ? 0 : 1]!,
+    /** The cube stands in for the Book. */
+    switching: () => !!s.find('.cube'),
+    /** A Sheet moves: the still image under the curl is hidden. */
+    turning: () => s.find('.book-still, .book-closed, .phone-still')?.style.visibility === 'hidden',
+    /** Nothing moves: no cube, no Sheet. */
+    settle: async (each?: () => void) => {
+      await s.until(() => !s.switching() && !s.turning(), each);
+      await s.run(200);
+      await s.until(() => !s.switching() && !s.turning(), each);
+    },
+    screen: (to: Parameters<typeof setScreen>[0]) => act(async () => setScreen(to)),
+  };
+  await s.until(() => (s.counter() || s.phoneCounter()) !== '');
+  await s.run(200);
+  return s;
+}

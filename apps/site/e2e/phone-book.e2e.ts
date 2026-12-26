@@ -194,44 +194,6 @@ test('where the Page leaves the screen bare, a strip in the stored colour of its
   if (spare * (1 - spareAbove) > 20) await shows(upright.width - 10, upright.height - 5, first!.bars![0]![1]);
 });
 
-test('turning the phone, either way, keeps the printed Page @unit', async ({ page }) => {
-  await open(page, one);
-  const spread = (n: number) => `Spread ${n} of ${Math.ceil(stored(one).pages.length / 2)}`;
-  for (const text of steps(one).slice(1, 5)) {
-    await tap(page, 'right');
-    await expect(counter(page)).toHaveText(text);
-  }
-  const [fifth, , seventh] = steps(one).slice(4);
-  await page.setViewportSize(sideways);
-  await expect(counter(page)).toHaveText(spread(3)); // Pages 5 and 6
-  await page.setViewportSize(upright);
-  await expect(counter(page)).toHaveText(fifth!);
-  // a Turn held sideways is kept too: the left Page of the Spread it shows
-  await page.setViewportSize(sideways);
-  await expect(counter(page)).toHaveText(spread(3));
-  await expect(next(page)).toBeEnabled();
-  await tap(page, 'right');
-  await expect(counter(page)).toHaveText(spread(4));
-  await page.setViewportSize(upright);
-  await expect(counter(page)).toHaveText(seventh!);
-});
-
-test('turning the phone on the second part of a wide Page shows that Page whole, then its second part again @unit', async ({
-  page,
-}) => {
-  await open(page, three);
-  const all = steps(three);
-  const at = all.findIndex((text) => text.includes('part 2'));
-  for (const text of all.slice(1, at + 1)) {
-    await tap(page, 'right');
-    await expect(counter(page)).toHaveText(text);
-  }
-  await page.setViewportSize(sideways);
-  await expect(counter(page)).toHaveText(all[at]!.split(',')[0]!);
-  await page.setViewportSize(upright);
-  await expect(counter(page)).toHaveText(all[at]!);
-});
-
 test('a direct visit shows Page 1, and the back button leads to the Shelf from Page 1, the End card and sideways @keep', async ({
   page,
 }) => {

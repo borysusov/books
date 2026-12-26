@@ -64,7 +64,9 @@ vi.mock('three', async (actual) => ({
 
 const { Viewer, warmUp } = await import('../src/core/viewer');
 const { DEFAULTS } = await import('../src/core/config');
-const { WebGLRenderer } = (await import('three')) as unknown as { WebGLRenderer: { made: number } };
+const { bookPlaces } = await import('../src/core/frame');
+const { Vector3, ...three } = await import('three');
+const { WebGLRenderer } = three as unknown as { WebGLRenderer: { made: number } };
 
 const noop = () => {};
 const container = () =>
@@ -749,6 +751,110 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
     reduced.v.setStill(false);
     expect(reduced.v.grown).toBe(1);
     close(reduced.v);
+  });
+});
+
+describe('Viewer: opening and closing end exactly where the open and the closed Book stand (#426)', () => {
+  afterEach(() => void vi.useRealTimers());
+  // each screen, then the same turned or made smaller, with the Book's box in it as the site lays it out
+  const PHONE = { w: 390, h: 844, box: [4, 44, 382, 756] } as const;
+  const ON_ITS_SIDE = { w: 844, h: 390, box: [48, 0, 748, 346] } as const;
+  const DESKTOP = { w: 1280, h: 800, box: [4, 122, 1228, 630] } as const;
+  const SMALLER = { w: 1024, h: 768, box: [4, 122, 972, 598] } as const;
+  const shapes = {
+    portrait: { aspect: 0.7917, coverAspect: 0.797, backAspect: 0.81 },
+    landscape: { aspect: 1.284, coverAspect: 1.222, backAspect: 1.3 },
+  };
+
+  it.each([
+    ['a phone, then on its side', 'portrait', 'single', PHONE, ON_ITS_SIDE],
+    ['a phone, then on its side', 'landscape', 'single', PHONE, ON_ITS_SIDE],
+    ['a desktop, then a smaller window', 'portrait', 'spread', DESKTOP, SMALLER],
+    ['a desktop, then a smaller window', 'landscape', 'spread', DESKTOP, SMALLER],
+  ] as const)('%s, a %s Book', async (_, name, layout, screen, other) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let now: typeof PHONE | typeof ON_ITS_SIDE | typeof DESKTOP | typeof SMALLER = screen;
+    let resized!: () => void;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(f: () => void) {
+          resized = f;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => setTimeout(() => f(performance.now()), 16));
+    const el = container();
+    el.getBoundingClientRect = () => {
+      const [left, top, width, height] = now.box;
+      return { left, top, width, height } as DOMRect;
+    };
+    const resize = (to: typeof now) => {
+      now = to;
+      Object.assign(window, { innerWidth: to.w, innerHeight: to.h });
+    };
+    resize(screen);
+    const room = () => ({ x: -now.box[0], y: -now.box[1], w: now.w, h: now.h });
+    const v = new Viewer({ container: el, room, params: { ...DEFAULTS, layout } });
+    const shape = shapes[name];
+    v.setAspect(shape.aspect, shape.coverAspect, shape.backAspect);
+    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
+      v.textures.urls = pages.map(String);
+    });
+    vi.spyOn(v.textures, 'has').mockReturnValue(true);
+    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
+    vi.spyOn(v.textures, 'get').mockReturnValue(null);
+    await Promise.all([v.setPages(['p0', 'p1', 'p2', 'p3', 'p4'], 0, 'back'), vi.advanceTimersByTimeAsync(1000)]);
+
+    /** Where the camera shows the Board or the Page from `x0` to `x1` (in Pages from the spine), `rim` past the Page above and below. */
+    const seen = (x0: number, x1: number, rim: number) => {
+      const { pageH } = v['view'];
+      const { w, h, left, top } = v['window'];
+      v.camera.updateMatrixWorld(); // the renderer would
+      const at = (x: number, y: number) => {
+        const p = new Vector3(x, y, 0).project(v.camera);
+        return [((p.x + 1) / 2) * w - left, ((1 - p.y) / 2) * h - top] as const;
+      };
+      const [[x, y], [right, bottom]] = [at(x0, pageH + rim), at(x1, -rim)];
+      return { x, y, w: right - x, h: bottom - y };
+    };
+    const lies = (where: string, side: 'open' | 'front' | 'back') => {
+      for (const to of [screen, other, screen]) {
+        resize(to);
+        resized();
+        const [, , w, h] = to.box;
+        const places = bookPlaces(shape, { w, h, room: room() }, layout === 'spread');
+        const { board, coverW, backW } = v['view'];
+        const { fit } = places;
+        const left = layout === 'spread' ? fit.x + fit.pageW : fit.x;
+        const [is, want] = {
+          open: [seen(0, 1, 0), { x: left, y: fit.y, w: fit.pageW, h: fit.h }],
+          front: [seen(0, coverW, board), places.front.large],
+          back: [seen(-backW, 0, board), places.back.large],
+        }[side];
+        for (const k of ['x', 'y', 'w', 'h'] as const)
+          expect(is[k], `${where}, ${to.w}×${to.h}: ${k}`).toBeCloseTo(want[k], 3);
+      }
+    };
+    /** Turns with the motion to its end. */
+    const turn = async (step: 'next' | 'prev') => {
+      v[step]();
+      expect(v['ctrl'].turns).not.toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(v['ctrl'].turns).toHaveLength(0);
+    };
+    await turn('next');
+    lies('opened', 'open');
+    await turn('prev');
+    lies('closed on the Cover', 'front');
+    for (let i = 0; i < v.sheetCount; i++) await turn('next');
+    lies('closed on the Back cover', 'back');
+    await turn('prev');
+    lies('open at the End card', 'open');
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    v.dispose();
   });
 });
 
