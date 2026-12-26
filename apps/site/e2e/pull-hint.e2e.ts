@@ -4,14 +4,15 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 import { counter, visit } from './book';
-import { landed, liesStill } from './cube';
+import { liesStill } from './cube';
 import { hydrated } from './hydrated';
 import { frames } from './pixels';
-import { endStep, stepAt, stored } from './stored';
+import { stepAt } from './stored';
 import { expect, test, type Page } from './test';
 
 // The hint that a Page can be pulled (docs/plan.md "Pull hint", #475): a corner that lifts by itself with a few words when
-// a Book opens (#477), and the corner under a mouse (#478). In every other spec no corner lifts by itself, and there are no words (test.ts).
+// a Book opens (#477), and the corner under a mouse (#478). When it comes and what stops it are unit tests (PullHint.test.tsx).
+// In every other spec no corner lifts by itself, and there are no words (test.ts).
 const one = 'placeholder-one';
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 390, height: 844 };
@@ -43,8 +44,6 @@ const record = (page: Page) =>
   });
 const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: Seen[] }).seen);
 const words = (page: Page) => page.locator('.pull-hint');
-/** Where the hint of the Screen on show stands (PullHint.tsx): `due`, `soon`, `words`, `leaving`, `again` or `over`. */
-const hint = (page: Page) => page.locator('[data-hint]').filter({ visible: true });
 const lifted = (page: Page) => page.locator('[data-lifted]');
 const slow = { timeout: 20_000 }; // CI draws in software
 const count = async (page: Page, what: Seen) => (await seen(page)).filter((s) => s === what).length;
@@ -57,13 +56,6 @@ const wordsStay = (page: Page) =>
     window.setTimeout = ((f: () => void, ms?: number) => (ms === WORDS_MS ? 0 : later(f, ms))) as typeof setTimeout;
   });
 
-/** From the Shelf, by its Cover, which Turns by itself. */
-const openFromShelf = async (page: Page) => {
-  await page.goto('/en');
-  await hydrated(page);
-  await page.getByRole('link', { name: 'Книга-заглушка' }).click();
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`), slow);
-};
 /** By its address, on the Cover, then Turned to the first open Page. */
 const openByAddress = async (page: Page, locale = 'en') => {
   await visit(page, `/${locale}/books/${one}`);
@@ -79,84 +71,6 @@ const openPhone = async (page: Page, locale = 'en', slug = one) => {
 /** The open Spread's box on the screen: its Pages, without the Board. */
 const spreadBox = async (page: Page) => (await page.locator('.book-still .cube-page').first().boundingBox())!;
 
-test('after a Book opens from the Shelf a corner lifts with the words, both go by themselves, and nothing is Turned @unit', async ({
-  page,
-}) => {
-  await record(page);
-  await openFromShelf(page);
-  await expect(words(page)).toHaveText(en.Book.pullHint, slow);
-  await expect.poll(() => seen(page), slow).toContain('gone');
-  expect((await seen(page)).slice(0, 5).toSorted()).toEqual(
-    (['lifts', 'words', 'lies flat', 'fading', 'gone'] as const).toSorted(),
-  );
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`));
-});
-
-test('while the Visitor does nothing the corner lifts again, three times in all, with the words only at the first @unit', async ({
-  page,
-}) => {
-  test.slow(); // the hint waits for real
-  await record(page);
-  await openByAddress(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'over', { timeout: 60_000 });
-  await expect(lifted(page)).toHaveCount(0, slow);
-  expect(await count(page, 'lifts')).toBe(3);
-  expect(await count(page, 'words')).toBe(1);
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`));
-});
-
-test('for who has pulled a Page before the corner lifts without the words, and a Turn ends it @unit', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('pulled', '1');
-    } catch {} // about:blank has none
-  });
-  await record(page);
-  await openByAddress(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'again', slow);
-  await expect.poll(() => seen(page), slow).toContain('lifts');
-  await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(3, one)}`), slow);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'over', slow);
-  expect(await count(page, 'words')).toBe(0);
-});
-
-for (const [how, act, step] of [
-  ['a click', (page: Page) => page.mouse.click(900, 300), 3],
-  ['an arrow key', (page: Page) => page.keyboard.press('ArrowRight'), 3],
-  ['the other arrow key', (page: Page) => page.keyboard.press('ArrowLeft'), 1],
-] as const)
-  test(`${how} during the lift Turns at once, the words go, and no lift comes again @unit`, async ({ page }) => {
-    await record(page);
-    await openByAddress(page);
-    await expect.poll(() => seen(page), slow).toContain('lifts');
-    await act(page);
-    await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(step, one)}`), slow);
-    await expect(hint(page)).toHaveAttribute('data-hint', 'over', slow);
-    await expect(words(page)).toHaveCount(0);
-    expect((await seen(page)).filter((s) => s === 'words' || s === 'lifts')).toHaveLength(2);
-  });
-
-test('a Switch during the lift works at once, the words go, and the Book it brings shows no hint; nor does the one it left, come back @unit', async ({
-  page,
-}) => {
-  await record(page);
-  await openByAddress(page);
-  await expect.poll(() => seen(page), slow).toContain('lifts');
-  await page.keyboard.press('ArrowDown');
-  await expect(page).toHaveURL(/placeholder-two$/);
-  await expect(words(page)).toHaveCount(0, slow);
-  await landed(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'over');
-  await page.keyboard.press('ArrowUp');
-  await expect(page).toHaveURL(/placeholder-one$/);
-  await landed(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'over');
-  expect((await seen(page)).filter((s) => s === 'words')).toHaveLength(1);
-});
-
 test('a press where the words stand reaches what lies under them @release', async ({ page }) => {
   await openByAddress(page);
   await expect(words(page)).toBeVisible(slow);
@@ -166,104 +80,6 @@ test('a press where the words stand reaches what lies under them @release', asyn
     return !!at && !at.closest('.pull-hint, .book-hint');
   });
   expect(through).toBe(true);
-});
-
-test('a drag up that falls back is no Switch: the Book still shows its hint @unit', async ({ page }) => {
-  await openByAddress(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'soon', slow);
-  await page.mouse.move(900, 300);
-  await page.mouse.down();
-  await page.mouse.move(900, 280, { steps: 3 });
-  await expect(page.locator('[data-switching]')).toHaveCount(1, slow);
-  await page.mouse.move(900, 298, { steps: 3 });
-  await page.mouse.up();
-  await expect(words(page)).toBeVisible(slow);
-  await expect(page).toHaveURL(/placeholder-one$/);
-});
-
-// what is remembered does not hang on motion: with it reduced a Turn is instant, so a slow machine has the time
-test('a click or a key does not stop the hint: the next opening shows it again @unit', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openByAddress(page);
-  await expect(words(page)).toBeVisible(slow);
-  await page.mouse.click(900, 300);
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(3, one)}`), slow);
-  await openByAddress(page);
-  await expect(words(page)).toBeVisible(slow);
-});
-
-// Next keeps the Screen that was left, hidden, and shows the same one again
-test('with nothing pulled, a Book opened again from the Shelf shows the hint again @unit', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await record(page);
-  await openFromShelf(page);
-  await expect(words(page)).toBeVisible(slow);
-  await page.getByRole('link', { name: en.Book.back }).filter({ visible: true }).click();
-  await expect(page).toHaveURL(/\/en$/);
-  await page.getByRole('link', { name: 'Книга-заглушка' }).click();
-  await expect.poll(async () => (await seen(page)).filter((s) => s === 'words'), slow).toHaveLength(2);
-  await expect(words(page)).toHaveText(en.Book.pullHint);
-});
-
-test('after a pull, also one that falls back, no Book shows the words again, also after a reload @unit', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openByAddress(page);
-  await expect(words(page)).toBeVisible(slow);
-  await page.mouse.move(900, 300);
-  await page.mouse.down();
-  await page.mouse.move(870, 300, { steps: 3 });
-  await page.mouse.move(890, 300, { steps: 3 });
-  await page.mouse.up();
-  await expect(words(page)).toHaveCount(0, slow);
-  await expect.poll(() => page.evaluate(() => localStorage.length)).toBe(1);
-  await record(page);
-  await openByAddress(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'over', slow);
-  expect(await seen(page)).toEqual([]);
-});
-
-test('with storage refused the Book works, and a pull stops the words for the tab @unit', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() =>
-    Object.defineProperty(window, 'localStorage', {
-      get() {
-        throw new DOMException('refused', 'SecurityError');
-      },
-    }),
-  );
-  await record(page);
-  await openFromShelf(page);
-  await expect(words(page)).toBeVisible(slow);
-  await page.mouse.move(900, 300);
-  await page.mouse.down();
-  await page.mouse.move(500, 300, { steps: 3 });
-  await page.mouse.up();
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(3, one)}`), slow);
-  const before = (await seen(page)).filter((s) => s === 'words').length;
-  await page.getByRole('link', { name: en.Book.back }).filter({ visible: true }).click();
-  await hydrated(page);
-  await page.getByRole('link', { name: 'Книга-заглушка' }).click();
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(2, one)}`), slow);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'over', slow);
-  expect((await seen(page)).filter((s) => s === 'words')).toHaveLength(before);
-});
-
-test('no hint on the Cover, the End card or the Back cover @unit', async ({ page }) => {
-  await record(page);
-  await visit(page, `/en/books/${one}`);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'due'); // not `soon`: it waits for an open Page
-  // on to the End card with no stop, then to the Back cover
-  for (let n = 2; n <= endStep(one); n++) await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(endStep(one), one)}`), slow);
-  await liesStill(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'due');
-  await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(endStep(one) + 1, one)}`), slow);
-  await liesStill(page);
-  await expect(hint(page)).toHaveAttribute('data-hint', 'due');
-  expect(await seen(page)).toEqual([]);
 });
 
 /** The words lie whole inside the screen, clear of every control. */
@@ -423,43 +239,6 @@ test.describe('with a mouse, also after the first pull', () => {
     expect(await cursor(page)).toBe('grab');
   });
 
-  test('no corner lifts on the Cover, the End card or the Back cover, and the End card’s link and icon keep their pointer @unit', async ({
-    page,
-  }) => {
-    await record(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' }); // quickly there
-    await visit(page, `/en/books/${one}`);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const cover = (await page.locator('.book-still .face-cover').boundingBox())!;
-    await page.mouse.move(cover.x + cover.width - 15, 400);
-    expect(await cursor(page)).toBe('grab');
-    for (let n = 2; n <= endStep(one); n++) {
-      await page.keyboard.press('ArrowRight');
-      await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(n, one)}`), slow);
-    }
-    await liesStill(page);
-    const p = await spreadBox(page);
-    await page.mouse.move(p.x + p.width - 10, p.y + p.height - 20);
-    await page.mouse.move(p.x + p.width - 12, p.y + p.height - 22);
-    expect(await cursor(page)).toBe('grab');
-    await frames(page);
-    for (const control of ['.end-write', '.end-copy']) {
-      await page.locator(`.book-view ${control}`).hover();
-      expect(await cursor(page)).toBe('');
-    }
-    if (stored(one).backCover) {
-      await page.keyboard.press('ArrowRight');
-      await expect(counter(page)).toHaveText(new RegExp(`^${stepAt(endStep(one) + 1, one)}`), slow);
-      await liesStill(page);
-      const back = (await page.locator('.book-still .face-cover').boundingBox())!;
-      await page.mouse.move(back.x + 15, 400);
-      await page.mouse.move(back.x + 17, 402);
-      expect(await cursor(page)).toBe('grab');
-      await frames(page);
-    }
-    expect(await seen(page)).toEqual([]);
-  });
-
   test('reduced motion: the open hand, but no lift @release', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await record(page);
@@ -470,40 +249,6 @@ test.describe('with a mouse, also after the first pull', () => {
     expect(await cursor(page)).toBe('grab');
     await frames(page);
     expect(await seen(page)).toEqual([]);
-  });
-
-  test('zoomed in, a lifted corner lies down and none lifts @unit', async ({ page }) => {
-    await openByAddress(page);
-    const p = await spreadBox(page);
-    await page.mouse.move(p.x + p.width - 20, p.y + 60);
-    await expect(lifted(page)).toHaveCount(1, slow);
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.05 });
-    await expect(lifted(page)).toHaveCount(0, slow);
-    await page.mouse.move(p.x + p.width - 22, p.y + 62);
-    await frames(page);
-    await expect(lifted(page)).toHaveCount(0);
-  });
-
-  test('a Switch with the mouse at a lifted corner lets it down, and none lifts on the way @unit', async ({ page }) => {
-    await openByAddress(page);
-    const p = await spreadBox(page);
-    await page.mouse.move(p.x + p.width - 20, p.y + p.height - 60);
-    await expect(lifted(page)).toHaveCount(1, slow);
-    await page.evaluate(() => {
-      const w = window as unknown as { both: number };
-      w.both = 0;
-      const look = () => {
-        if (document.querySelector('[data-switching]') && document.querySelector('[data-lifted]')) w.both++;
-        requestAnimationFrame(look);
-      };
-      look();
-    });
-    await page.keyboard.press('ArrowDown');
-    await expect(page.locator('[data-switching]')).toHaveCount(1, slow);
-    await page.mouse.move(p.x + p.width - 22, p.y + p.height - 62);
-    await landed(page);
-    expect(await page.evaluate(() => (window as unknown as { both: number }).both)).toBe(0);
   });
 
   test.describe('by touch', () => {

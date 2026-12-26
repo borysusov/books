@@ -1,13 +1,24 @@
-// The real Book screen, with the real curl and a renderer that draws nothing, in the fake browser: what a test presses
+// The real Book screen and home screen, with the real curl and a renderer that draws nothing, in the fake browser: what a test presses
 // goes in as the browser's own events, and what it reads is what the screen shows. Import it before anything of the site.
 import type { Book, PageImage } from '@books/books';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { afterEach, vi } from 'vitest';
 import be from '../../messages/be.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import pl from '../../messages/pl.json' with { type: 'json' };
 import ru from '../../messages/ru.json' with { type: 'json' };
-import { FakeElement, held, installBrowser, layout, page, send, setScreen } from './fake-browser';
+import {
+  setAnimations,
+  FakeElement,
+  held,
+  installBrowser,
+  layout,
+  page,
+  renderers,
+  send,
+  setScreen,
+  setZoom,
+} from './fake-browser';
 
 vi.mock('three', async (actual) =>
   (await import('./fake-browser')).threeWithoutGpu(await actual<Record<string, unknown>>()),
@@ -16,7 +27,15 @@ vi.mock('next/font/google', () => {
   const font = () => ({ className: 'font', style: { fontFamily: 'Font' } });
   return { PT_Sans: font, Literata: font };
 });
-vi.mock('next/link', () => ({ default: (props: object) => <a {...props} /> }));
+vi.mock('next/link', () => ({
+  // as Next's own, it leaves a click alone that something has prevented
+  default: ({ href, ...props }: { prefetch?: boolean; href: string }) => {
+    delete props.prefetch;
+    return <a {...props} href={href} onClick={(e: MouseEvent) => e.defaultPrevented || follow(href)} />;
+  },
+}));
+/** What a followed link does: the test's site goes there. */
+let follow: (href: string) => void = () => {};
 vi.mock('../i18n/LocaleProvider', () => ({ useLocaleSwitch: () => ({ routeLocale: 'en' }) }));
 vi.mock('@books/editor', () => ({ useLatestText: () => (_: unknown, text: string) => text }));
 vi.mock('../components/BookInfo', () => ({ BookInfo: () => null }));
@@ -40,12 +59,14 @@ installBrowser();
 vi.useFakeTimers({
   toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'],
 });
-const { act } = await import('react');
+const { act, Activity, useLayoutEffect } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { NextIntlClientProvider } = await import('next-intl');
 const { loadCurl } = await import('../opening/Opening');
 const { BookScreen } = await import('../app/[locale]/books/[slug]/BookScreen');
 const { screenBooks } = await import('../app/[locale]/books/[slug]/screen-books');
+const { Shelf } = await import('../widgets/Shelf');
+const { holdEarlyTaps, holdRise } = await import('../widgets/shelf-early');
 await loadCurl();
 
 const messages = { ru, be, pl, en };
@@ -58,7 +79,7 @@ const picture = (slug: string, name: string, [w, h]: readonly [number, number]):
     return { w: Math.round(w * k), h: Math.round(h * k), avif: `${url}.avif`, webp: `${url}.webp` };
   };
   const variants = [copy(1024), copy(2048)];
-  return { id: name, hash: name, w, h, variants, thumbs: [copy(256)], blurDataURL: 'data:image/webp;base64,AA' };
+  return { id: name, hash: name, w, h, variants, thumbs: [copy(256)], blurDataURL: `data:${slug}/${name}` };
 };
 /** Pages in each Book: with the Cover, the End card and the Back cover a Spread Book has 8 steps, one Page at a time 13. */
 export const PAGES = 10;
@@ -105,26 +126,59 @@ afterEach(async () => {
   held.clear();
   await close?.();
   close = undefined;
+  setZoom(1);
+  for (const r of renderers.splice(0)) r.forceContextLoss(); // one made ahead is not the next test's
 });
 
-let test = 0;
-/** Opens Book `start` of the Shelf by its address and waits until it can be Turned. */
-export async function openBook({
-  start = 0,
-  screen = {},
-  language = 'en',
-  change,
-}: {
-  start?: number;
+/** The Covers' rise as globals.css gives it: from when nothing holds the list (`data-wait`), a little longer for each Cover. */
+const RISE_MS = 600;
+const rising = (list: FakeElement) =>
+  list.children.map((_, i) => ({
+    animationName: 'shelf-rise',
+    finished: new Promise<void>((done) => {
+      const wait = () => (list.hasAttribute('data-wait') ? setTimeout(wait, 16) : setTimeout(done, RISE_MS + 90 * i));
+      wait();
+    }),
+  }));
+/** The home screen on a page load: its early script runs before the rest of the site's code. */
+function FirstShelf({ books, language }: { books: Book[]; language: SiteLanguage }) {
+  useLayoutEffect(() => {
+    if (window.__shelf) return; // shown again
+    const list = page().querySelector('.shelf') as unknown as Element;
+    holdRise(list);
+    holdEarlyTaps(list);
+  }, []);
+  return <Shelf locale={language} books={books} />;
+}
+
+type Visit = {
   screen?: Partial<typeof DESKTOP>;
   language?: SiteLanguage;
   change?: Parameters<typeof shelfOf>[1];
-} = {}) {
+};
+let test = 0;
+/** Opens Book `start` of the Shelf by its address and waits until it can be Turned. */
+export async function openBook({ start = 0, ...options }: Visit & { start?: number } = {}) {
+  const s = await openSite(start, options);
+  await s.until(() => (s.counter() || s.phoneCounter()) !== '');
+  await s.run(200);
+  return s;
+}
+/** Opens the home screen, on a first visit, and waits for nothing. */
+export const openShelf = (options: Visit = {}) => openSite(null, options);
+
+/** Opens the site by the address of Book `start`, or of the home screen (null). Its links work. */
+async function openSite(start: number | null, { screen = {}, language = 'en', change }: Visit) {
+  await close?.(); // a page load: the page before it is gone
   setScreen({ ...DESKTOP, ...screen });
   const shelf = shelfOf(`book${++test}`, change);
   const books = screenBooks(shelf);
-  history.replaceState(null, '', `/${language}/books/${shelf[start]!.slug}`);
-  document.title = shelf[start]!.title; // both come with the server's page
+  if (start !== null) {
+    history.replaceState(null, '', `/${language}/books/${shelf[start]!.slug}`);
+    document.title = shelf[start]!.title; // both come with the server's page
+  }
+  vi.stubGlobal('__shelf', undefined);
+  setAnimations((el) => (el.className === 'shelf' && !window.__shelf?.live ? rising(el) : []));
   const host = new FakeElement('div');
   page().appendChild(host);
   const root = createRoot(host as unknown as HTMLElement);
@@ -133,18 +187,35 @@ export async function openBook({
     host.remove();
     await vi.advanceTimersByTimeAsync(2000); // a swipe of the next test is a new one
   };
-  await act(async () =>
+  /** The Screen shown, and those Next keeps, hidden, once they were: a Book's place on the Shelf, or null, the home screen. */
+  let shown = start;
+  const kept = new Set<number | null>();
+  const draw = () => {
+    kept.add(shown);
     root.render(
       <NextIntlClientProvider locale={language} messages={messages[language]} timeZone="UTC">
-        <BookScreen books={books} start={start} />
+        {[...kept].map((one) => (
+          <Activity key={String(one)} mode={one === shown ? 'visible' : 'hidden'}>
+            {one === null ? <FirstShelf books={shelf} language={language} /> : <BookScreen books={books} start={one} />}
+          </Activity>
+        ))}
       </NextIntlClientProvider>,
-    ),
-  );
+    );
+  };
+  follow = (href) => {
+    const i = shelf.findIndex((b) => href.endsWith(`/books/${b.slug}`));
+    shown = i < 0 ? null : i;
+    history.replaceState(null, '', href);
+    draw();
+  };
+  await act(async () => draw());
+  const hidden = (el: FakeElement | null): boolean => !!el && (el.style.display === 'none' || hidden(el.parentElement));
+  const all = (selector: string) => host.querySelectorAll(selector).filter((el) => !hidden(el));
   const s = {
     host,
     shelf,
     texts: messages[language].Book,
-    find: (selector: string) => host.querySelector(selector),
+    find: (selector: string) => all(selector)[0] ?? null,
     /** Lets `ms` pass, frame by frame. */
     run: (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
     /** Lets time pass until `done`, a frame at a time; fails after 10 s. */
@@ -160,6 +231,10 @@ export async function openBook({
       act(async () => void send(target, type, init)),
     key: (key: string) => s.send(null, 'keydown', { key }),
     click: (el: FakeElement | null) => s.send(el, 'click', { button: 0 }),
+    /** A press on Book `i`'s Cover on the Shelf. */
+    press: (i: number) => s.click(all('.shelf li')[i]!.querySelector('a')),
+    /** A press on the arrow back to the Shelf. */
+    back: () => s.click(s.find('.book-bar a')),
     /** The Book's own element: the curl's, or the cube's while it stands in, which hides the curl. */
     book: () => s.find(s.switching() ? '.cube' : '.book-view, .phone-view')!,
     pointer: (type: 'down' | 'move' | 'up', x: number, y: number, more: Record<string, unknown> = {}) =>
@@ -212,8 +287,8 @@ export async function openBook({
       const marked = s.dots().flatMap((b, i) => (b.getAttribute('aria-current') === 'true' ? [i] : []));
       return marked.length === 1 ? marked[0] : marked;
     },
-    dots: () => s.host.querySelectorAll('.book-dots button'),
-    turnButton: (way: 'prev' | 'next') => s.host.querySelectorAll('.book-turns button')[way === 'prev' ? 0 : 1]!,
+    dots: () => all('.book-dots button'),
+    turnButton: (way: 'prev' | 'next') => all('.book-turns button')[way === 'prev' ? 0 : 1]!,
     /** The cube stands in for the Book. */
     switching: () => !!s.find('.cube'),
     /** A Sheet moves: the still image under the curl is hidden. */
@@ -226,7 +301,5 @@ export async function openBook({
     },
     screen: (to: Parameters<typeof setScreen>[0]) => act(async () => setScreen(to)),
   };
-  await s.until(() => (s.counter() || s.phoneCounter()) !== '');
-  await s.run(200);
   return s;
 }

@@ -192,28 +192,6 @@ test('the Covers rise in once on the first load and lift on hover and press @fil
   expect(await rise()).toEqual(shelf.map(() => 'none'));
 });
 
-test('on a first visit every Cover rises, and the curl is set up only after (#384) @unit', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  // the order of what happens: the rise's start and end, and each WebGL context
-  await page.addInitScript(() => {
-    const order: string[] = ((window as unknown as { order: string[] }).order = []);
-    for (const type of ['animationstart', 'animationend'])
-      addEventListener(type, (e) => (e as AnimationEvent).animationName === 'shelf-rise' && order.push(type), true);
-    const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
-      if (String(a[0]).startsWith('webgl')) order.push('webgl');
-      return get.apply(this, a);
-    } as typeof get;
-  });
-  const order = () => page.evaluate(() => (window as unknown as { order: string[] }).order);
-  await page.goto('/en');
-  await expect.poll(order, { timeout: 15_000 }).toContain('webgl');
-  const all = await order();
-  expect(all.filter((s) => s === 'animationstart')).toHaveLength(shelf.length);
-  expect(all.lastIndexOf('animationend')).toBeLessThan(all.indexOf('webgl'));
-  expect(all.filter((s) => s === 'animationend')).toHaveLength(shelf.length);
-});
-
 for (const [size, viewport] of Object.entries({ desktop, phone }))
   test(`the rehearsal of the Opening cannot be seen on the Shelf, ${size} (#384) @film`, async ({ page }) => {
     await page.setViewportSize(viewport);

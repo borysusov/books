@@ -16,9 +16,9 @@ function firstVisit(languages: string[] | undefined, cookie = '', language = lan
 
 test.each([
   [['uk', 'pl'], '', '/pl'],
-  [['uk'], '', '/en'], // no neighbouring language
+  [['uk-UA'], '', '/en'], // no neighbouring language: not ru
   [['en-GB', 'ru'], '', '/en'], // primary subtag only
-  [['ru'], 'NEXT_LOCALE=be', '/be'], // the language cookie beats the browser's languages
+  [['ru-RU'], 'NEXT_LOCALE=be', '/be'], // the language cookie beats the browser's languages
   [['ru'], 'other=1; NEXT_LOCALE=pl; more=2', '/pl'],
   [['ru'], 'NEXT_LOCALE=xx', '/ru'], // a cookie that is no Site language is ignored
   [['be-BY'], 'MY_NEXT_LOCALE=pl', '/be'], // only that exact cookie

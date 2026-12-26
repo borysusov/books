@@ -111,14 +111,6 @@ test('a tap before the Shelf has hydrated is held, then plays the Opening, never
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('a direct visit to a Book URL has no Opening @unit', async ({ page }) => {
-  await recordTransitions(page);
-  await page.goto(`/en/books/${one.slug}`);
-  await expect(counter(page)).toContainText(stepAt(1, one.slug));
-  expect(await runs(page)).toEqual([]);
-  await expect(page.locator('.book-closed')).toHaveCount(0); // and no Cover copy but the curl's
-});
-
 const back = (page: Page) =>
   transition(page, () => page.getByRole('link', { name: en.Book.back }).locator('visible=true').click());
 
@@ -372,63 +364,3 @@ test('on a phone, a tap on each Cover opens its Book, also after the Shelf is sc
   await expect(page).toHaveURL(`/en/books/${two.slug}`);
   await expect(heading(page, two.title)).toBeVisible();
 });
-
-for (const size of [
-  { width: 1280, height: 800 },
-  { width: 390, height: 844 },
-]) {
-  test(`at ${size.width}×${size.height} the Shelf preloads, after its own images, the Pages each Cover Turn shows, as the copies the viewer loads (#241) @unit`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(size);
-    const asked: { url: string; onShelf: boolean }[] = [];
-    let onShelf = true;
-    page.on(
-      'request',
-      (r) =>
-        /\/books\/placeholder-[a-z]+\/[0-9a-f]+-\d+\.(webp|avif)$/.test(r.url()) &&
-        asked.push({ url: new URL(r.url()).pathname, onShelf }),
-    );
-    await page.goto('/en');
-    await hydrated(page);
-    // the Covers and the first Pages: the Shelf shows only Covers, so a Page image is the preload
-    const pageImages = (slug: string) => asked.filter((a) => a.onShelf && a.url.startsWith(`/books/${slug}/`));
-    await expect.poll(() => pageImages(one.slug).length).toBeGreaterThanOrEqual(3);
-    await expect.poll(() => pageImages(two.slug).length).toBeGreaterThanOrEqual(3);
-
-    // the Shelf's own Cover images were in before the first preload started
-    const order = await page.evaluate(() => {
-      const shelf = new Set(
-        [...document.querySelectorAll<HTMLImageElement>('.shelf img')].map((i) => new URL(i.currentSrc).pathname),
-      );
-      const entries = performance
-        .getEntriesByType('resource')
-        .filter((e) => /\/books\//.test(e.name)) as PerformanceResourceTiming[];
-      const own = entries.filter((e) => shelf.has(new URL(e.name).pathname));
-      const preload = entries.filter((e) => !shelf.has(new URL(e.name).pathname));
-      return {
-        ownEnd: Math.max(...own.map((e) => e.responseEnd)),
-        preloadStart: Math.min(...preload.map((e) => e.startTime)),
-        own: own.length,
-      };
-    });
-    expect(order.own).toBeGreaterThanOrEqual(2);
-    expect(order.preloadStart).toBeGreaterThanOrEqual(order.ownEnd);
-
-    // opening a Book asks for no Page image the Shelf did not already load
-    onShelf = false;
-    await page.getByRole('link', { name: one.title }).click();
-    await expect(counter(page)).toHaveText(/^2 \//, { timeout: 15_000 });
-    // the Pages past those load once the Book is open; a preloaded Page is never asked for again at another size
-    const preloaded = new Set(pageImages(one.slug).map((a) => a.url));
-    const hash = (url: string) => url.split('/').pop()!.split('-')[0];
-    const hashes = new Set([...preloaded].map(hash));
-    expect(
-      // its own only: the Books beside it load for the cube, and placeholder Books share pictures
-      asked
-        .filter((a) => !a.onShelf && a.url.startsWith(`/books/${one.slug}/`))
-        .filter((a) => hashes.has(hash(a.url)) && !preloaded.has(a.url))
-        .map((a) => a.url),
-    ).toEqual([]);
-  });
-}

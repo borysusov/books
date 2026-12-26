@@ -22,7 +22,7 @@ The owner's Mac has 16 GB: run one production server at a time, and stop it when
 
 ## Browser tests
 
-Each has one group in its title (ADR-0009, "What runs when"): `@keep` (20, on every change, on CI), `@release`, `@unit` or `@film` (before a Release), `@screenshots` (by hand). Add a new one only after a real bug that no unit test can catch, and mark it `@release`.
+Each has one group in its title (ADR-0009, "What runs when"): `@keep` (20, on every change, on CI), `@release` or `@film` (before a Release), `@screenshots` (by hand). Add a new one only after a real bug that no unit test can catch, and mark it `@release`.
 
 - `pnpm e2e:keep`: the 20, on the release build.
 - `pnpm --filter @books/site e2e:edit`: Edit mode and sign-in, on the server build. CI runs it when their code changes.
