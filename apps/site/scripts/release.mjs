@@ -10,7 +10,7 @@ import { booksStore } from './books-store.mjs';
 
 export const SITE = resolve(import.meta.dirname, '..');
 export const OUT = join(SITE, 'out');
-const SITE_URL = 'https://gotopole.by'; // docs/plan.md, "Deploy": the bare domain
+export const SITE_URL = 'https://gotopole.by'; // docs/plan.md, "Deploy": the bare domain
 
 /** `/`: a page in the site's background (`--background` in packages/ui) whose first script goes to the Site language `negotiate` picks; nothing shows first. */
 export const firstVisitPage = () =>
