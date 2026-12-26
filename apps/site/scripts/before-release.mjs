@@ -11,9 +11,9 @@ const run = (env, ...args) =>
     env: { ...process.env, ...env },
   }).status === 0;
 
-// both always run, so one failure doesn't hide another
+// the second runs even when the first fails
 const passed = [
   run({ E2E_RELEASE: '1' }, '--grep-invert', '@keep|@screenshots'),
-  run({ E2E_RELEASE: '', E2E_EDIT: '1' }, '--grep-invert', '@screenshots'),
+  run({ E2E_RELEASE: '', E2E_EDIT: '1' }),
 ];
 if (passed.includes(false)) process.exitCode = 1;

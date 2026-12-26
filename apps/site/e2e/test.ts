@@ -8,6 +8,7 @@ export * from '@playwright/test';
  * Every test carries one group (#488, ADR-0009), which says when it runs: `@keep` on every change; the others before a
  * Release, where `@unit` waits to become a unit test and `@film` for the film check. `@screenshots` only saves pictures
  * for a PR. Beside its group, `@edit` marks Edit mode and sign-in, which need the server build.
+ * `e2e:keep` also picks a test without a group, so CI fails on one that was forgotten.
  */
 const GROUPS = ['@keep', '@unit', '@release', '@film', '@screenshots'];
 
