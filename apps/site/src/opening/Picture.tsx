@@ -41,6 +41,19 @@ export function loadPicture(source: Source): Promise<void> {
   return entry.done;
 }
 
+/**
+ * Lays the spare element of a Cover's picture over `img`, which shows the same one, until `img` has had time to paint it
+ * itself: a new element's picture can come a few frames late in Safari, also when it is loaded (#486).
+ */
+export function coverFor(img: HTMLImageElement, source: Source) {
+  const spare = entries.get(keyOf(source))?.spare;
+  if (!spare) return;
+  Object.assign(spare.style, { position: 'absolute', inset: '0' });
+  img.after(spare); // under the linen
+  const lift = () => setTimeout(() => spare.remove(), 1000);
+  void img.decode().then(lift, lift);
+}
+
 /** Whether a picture's spare element is loaded and decoded. */
 export const pictureIn = (source: Source) => !!entries.get(keyOf(source))?.spare;
 

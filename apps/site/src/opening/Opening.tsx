@@ -42,6 +42,12 @@ const sizes = (aspect: number) => {
   return `(max-width: 40rem) min(75vw, ${tall}), min(${tall}, (100vw - 5.5rem) / 3)`;
 };
 
+/** The copies of a Book's Cover the Shelf shows it in, for `loadPicture`. */
+export const shelfCover = (cover: PageImage) => ({
+  srcSet: srcSet(cover, 'avif'),
+  sizes: sizes(cover.w / cover.h),
+});
+
 /** The linen on a Cover's spine band (globals.css, #423): the first child of whatever draws the band after its picture. */
 export const Linen = ({ spine }: { spine: Book['spine'] }) =>
   spine ? <span className="linen" style={{ width: `${spine.width * 100}%` }} /> : null;
