@@ -13,13 +13,19 @@ export const release = process.env.RELEASE === '1';
 const config: NextConfig = release
   ? {
       output: 'export',
-      // its own folder, so a release build never overwrites a server build's `.next` (e2e, `next start`)
+      // where the plain files go; Next still builds in `.next`, over a server build's
       distDir: 'out',
       pageExtensions: ['release.tsx', 'tsx', 'ts'],
       // the server build's typecheck (`pnpm check`) covers the code; here the route types lack the server routes
       typescript: { ignoreBuildErrors: true },
       env: { NEXT_PUBLIC_RELEASE: '1' }, // `releaseBuild` (src/release.ts)
-      experimental: { globalNotFound: true, useCache: true },
+      experimental: {
+        globalNotFound: true,
+        useCache: true,
+        // Turbopack's saved work is in `.next` too, for both builds. One that starts from the other's first runs PostCSS
+        // with no file name, so it logs "Can't resolve './board.css'", then runs it again rightly (#500)
+        turbopackFileSystemCacheForBuild: false,
+      },
     }
   : {
       cacheComponents: true,
