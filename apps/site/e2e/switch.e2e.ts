@@ -305,6 +305,26 @@ for (const [how, from, to, key, dir] of [
   });
 }
 
+// #253: in Belarusian placeholder-two has no Translated title row, placeholder-three one, as the real Books. The cube's faces are fitted in the Book's box
+// from the start of the Switch, so a box that changed by then makes the Book jump once the cube is gone. Heights come from
+// the real layout, so no unit test has this (#489).
+test("between Books with different Title rows the Book's box stays the same after a Switch, both ways @release", async ({
+  page,
+}) => {
+  const box = () =>
+    page.locator('.book-view').evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+  await visit(page, '/be/books/placeholder-two');
+  const before = await box();
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    await page.keyboard.press(key);
+    await landed(page);
+    expect(await box()).toEqual(before);
+  }
+});
+
 test('reduced motion: a Switch is an instant change @release', async ({ page }) => {
   await visit(page, one);
   const turns = sampleTurn(page, 1000);

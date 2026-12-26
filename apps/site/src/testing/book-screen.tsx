@@ -49,7 +49,7 @@ const { screenBooks } = await import('../app/[locale]/books/[slug]/screen-books'
 await loadCurl();
 
 const messages = { ru, be, pl, en };
-export type SiteLanguage = keyof typeof messages;
+type SiteLanguage = keyof typeof messages;
 
 const picture = (slug: string, name: string, [w, h]: readonly [number, number]): PageImage => {
   const copy = (long: number) => {
@@ -68,7 +68,7 @@ const SHAPES = [
   { page: [6189, 4819], cover: [6723, 5504] },
 ] as const;
 /** The three Books of a test, their names its own: the site remembers each Book's Page by its name, for the whole tab. */
-export const shelfOf = (test: string, change: (book: Book, i: number) => Partial<Book> = () => ({})): Book[] =>
+const shelfOf = (test: string, change: (book: Book, i: number) => Partial<Book> = () => ({})): Book[] =>
   SHAPES.map((shape, i) => {
     const slug = `${test}-${i + 1}`;
     const book: Book = {
@@ -123,6 +123,8 @@ export async function openBook({
   setScreen({ ...DESKTOP, ...screen });
   const shelf = shelfOf(`book${++test}`, change);
   const books = screenBooks(shelf);
+  history.replaceState(null, '', `/${language}/books/${shelf[start]!.slug}`);
+  document.title = shelf[start]!.title; // both come with the server's page
   const host = new FakeElement('div');
   page().appendChild(host);
   const root = createRoot(host as unknown as HTMLElement);
@@ -199,14 +201,17 @@ export async function openBook({
         await s.run(16);
       }
     },
-    /** The counter's "n / m", and what a screen reader hears. */
+    /** The counter's "n / m"; `spoken` is what a screen reader hears of it. */
     counter: () => s.find('.book-counter [aria-hidden]')?.textContent ?? '',
     /** What a phone tells a screen reader of the Page shown: it has no other counter. */
     phoneCounter: () => s.find('.phone-turns p')?.textContent ?? '',
     spoken: () => s.find('.book-counter .sr-only')?.textContent ?? '',
     title: () => s.find('.book-titles h1')!.textContent,
-    /** Which Book the dots mark, 0 the first. */
-    dot: () => s.host.querySelectorAll('.book-dots button').findIndex((b) => b.getAttribute('aria-current') === 'true'),
+    /** Which Book the dots mark, 0 the first; all of them if not exactly one. */
+    dot: () => {
+      const marked = s.dots().flatMap((b, i) => (b.getAttribute('aria-current') === 'true' ? [i] : []));
+      return marked.length === 1 ? marked[0] : marked;
+    },
     dots: () => s.host.querySelectorAll('.book-dots button'),
     turnButton: (way: 'prev' | 'next') => s.host.querySelectorAll('.book-turns button')[way === 'prev' ? 0 : 1]!,
     /** The cube stands in for the Book. */

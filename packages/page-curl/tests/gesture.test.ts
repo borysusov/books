@@ -857,6 +857,8 @@ describe('TurnController: a closed Book changes its size and place as its Board 
           c.tick(1 / 60);
         }
         expect(c.turns.map((t) => t.sheet)).toEqual([Math.min(turned, 3)]); // the back Board is the last of the four
+        // it follows the finger, to the right: the Cover closes, the back Board opens
+        expect((total(c.closed()) - before) * (turned === 0 ? 1 : -1), `follows from ${at}`).toBeGreaterThan(0.01);
         c.up(2, width * at + 50, 420, 1200);
         settle(c);
         expect(c.index).toBe(turned);
