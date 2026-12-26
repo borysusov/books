@@ -1459,9 +1459,22 @@
     visibility: hidden;
   }
 
-  /* in its picture under the growing Cover, to darken with it */
-  .home {
-    background: var(--background);
+  /* on the link, not in the picture taken of the Cover: it comes and goes with the home screen */
+  .shelf li > a {
+    box-shadow:
+      0 0.125rem 0.25rem rgb(0 0 0 / 0.12),
+      0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+  }
+
+  .shelf li picture {
+    box-shadow: none !important;
+  }
+
+  /* the placeholder no larger than its Cover: Safari misplaces a live picture in a View Transition by what a positioned or
+     transformed descendant has outside it, clipped or not, and the other picture then showed at the frame's edge */
+  .shelf .cover-picture::before {
+    filter: none;
+    scale: none;
   }
 }
 
@@ -1470,12 +1483,60 @@
   overscroll-behavior: none;
 }
 
+/* the open Page's colours at its top and bottom, for Safari's bars (PhoneBook.tsx `useBarColours`); registered, so they can change smoothly */
+@property --bar-top {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --bar-bottom {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+:root {
+  --bar-top: var(--background);
+  --bar-bottom: var(--background);
+}
+
+/* while a Book is open on a phone, and as it closes. The top bar takes the root's colour; the bottom one shows what lies below the window */
+:root[data-bars] {
+  overflow: clip;
+  background-color: var(--bar-top);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      background-color 0.42s cubic-bezier(0.32, 0.72, 0, 1),
+      --bar-top 0.42s cubic-bezier(0.32, 0.72, 0, 1),
+      --bar-bottom 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  /* Safari would take this one before the root's */
+  body {
+    background: transparent;
+  }
+
+  /* also behind the home screen as it fades, so the bars and what is next to them have one colour on every frame */
+  body::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: calc(100dvh + 12rem);
+    background: linear-gradient(var(--bar-top), var(--bar-bottom) 100dvh);
+    pointer-events: none;
+  }
+}
+
+/* not `fixed`: Safari would take its bars' colour from it, once */
 .phone-screen {
-  position: fixed;
-  inset: 0;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100dvh;
   overflow: clip;
   touch-action: pinch-zoom;
-  background: var(--background);
 
   /* one finger moves the view then, also from the End card */
   &[data-zoomed],
@@ -1502,13 +1563,19 @@
 
 .phone-page {
   position: relative;
-  display: block;
+  display: flow-root;
   width: 100%;
   height: 100%;
-  overflow: clip;
   background: center / cover;
 
-  > span {
+  /* its picture reaches past it: `hidden`, not `clip`, and not positioned, or Safari misplaces the Opening's picture (above) */
+  overflow: hidden;
+
+  > .phone-copy {
+    display: block;
+  }
+
+  > .phone-strip {
     position: absolute;
   }
 
@@ -1524,30 +1591,6 @@
 .end-page > .phone-page {
   position: absolute;
   inset: 0;
-}
-
-/* shows nothing; Safari colours its bars by what CSS paints under it (BarColours) */
-.phone-bar {
-  position: fixed;
-  z-index: 2;
-  left: 0;
-  right: 0;
-  height: 8px;
-  mask-image: linear-gradient(transparent, transparent);
-  background: var(--background);
-  pointer-events: none;
-
-  /* the colour it reads: over the still image, under the curl's canvas */
-  &[data-colour] {
-    position: absolute;
-    z-index: 0;
-    mask-image: none;
-  }
-
-  /* the End card is no canvas: the line would show on it */
-  .phone-screen[data-end] &[data-colour] {
-    clip-path: inset(100%);
-  }
 }
 
 .phone-back {
@@ -1574,11 +1617,9 @@
     translate: -1px 0;
   }
 
-  transition: opacity 0.2s;
-
-  /* it comes once the Cover has grown */
-  &:not([data-in]) {
-    opacity: 0;
+  /* a picture of its own over the growing Cover, so it is there from the start (below) */
+  @media (prefers-reduced-motion: no-preference) {
+    view-transition-name: phone-back;
   }
 
   &:focus-visible {
@@ -1728,8 +1769,9 @@
 }
 
 /*
- * The Opening on a phone: the Cover grows once to the whole screen and fades into Page 1 on the way, over the home screen,
- * which darkens; going back is the same in reverse. Both pictures fill the growing frame, cut, never stretched.
+ * The Opening on a phone: the Cover grows once to the whole screen and fades into Page 1 on the way, while the home screen
+ * fades into the Page's own colours, which the bars take too (`[data-bars]`): a gap left beside the frame has the Page's
+ * colour. Going back is the same in reverse. Both pictures fill the growing frame, cut, never stretched.
  * Its corners are square: rounded ones stopped Chrome for 0.2 s in the middle of it, to build a GPU program for them (#467).
  */
 ::view-transition-group(.phone-opening) {
@@ -1747,30 +1789,41 @@
   animation-duration: 0.42s;
 }
 
+::view-transition-group(phone-back) {
+  z-index: 2;
+}
+
+::view-transition-old(phone-back),
+::view-transition-new(phone-back) {
+  animation-duration: 0.15s;
+}
+
 ::view-transition-group(.phone-under),
 ::view-transition-old(.phone-under),
 ::view-transition-new(.phone-under) {
   animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 ::view-transition-old(.phone-under) {
-  animation-name: phone-under;
+  animation-name: phone-under-out;
   mix-blend-mode: normal;
 }
 
 ::view-transition-new(.phone-under) {
-  animation-name: phone-under;
-  animation-direction: reverse;
+  animation-name: phone-under-in;
   mix-blend-mode: normal;
 }
 
-@keyframes phone-under {
-  from {
-    filter: none;
-  }
-
+@keyframes phone-under-out {
   to {
-    filter: brightness(0.75);
+    opacity: 0;
+  }
+}
+
+@keyframes phone-under-in {
+  from {
+    opacity: 0;
   }
 }
 

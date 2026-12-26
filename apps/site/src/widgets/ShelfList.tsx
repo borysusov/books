@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
-import { loadCurl, REDUCE } from '../opening/Opening';
+import { loadCurl, PHONE, REDUCE } from '../opening/Opening';
 import { cameFrom } from '../opening/position-memory';
 import { endRehearsal, popupOpen, popupsClosed, rehearse } from '../opening/rehearsal';
 import { holdEarlyTaps, playHeldTap } from './shelf-early';
@@ -29,6 +29,9 @@ export function ShelfList({
   // back from a Book whose Cover lay further along the row: there again before the Opening's reverse looks for it
   const comeBack = useEffectEvent(() => {
     const from = cameFrom();
+    // or Safari paints the Covers' placeholders first, in the picture the Page shrinks into
+    if (from && matchMedia(PHONE).matches)
+      for (const img of ul.current?.querySelectorAll('img') ?? []) img.decoding = 'sync';
     const cover = from && (ul.current?.children[slugs.indexOf(from)] as HTMLElement | undefined);
     if (cover && ul.current!.scrollWidth > ul.current!.clientWidth)
       cover.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'start' });
