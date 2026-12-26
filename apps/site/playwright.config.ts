@@ -17,7 +17,7 @@ export const E2E_GPU = process.platform === 'darwin' && !process.env.CI;
 // other's server; no `@screenshots` tests, and test output (traces, failure screenshots) outside the repo.
 const real = process.env.E2E_REAL ? (booksStore() as string) : undefined;
 // `pnpm e2e:release` (#365): the specs on the release build (`pnpm release`), plain files served by Workers static assets'
-// rules (`scripts/static-serve.mjs`), so without Edit mode and sign-in, whose specs are left out. With E2E_REAL
+// rules (`scripts/static-serve.mjs`), so without Edit mode and sign-in, whose tests (`@edit`) are left out. With E2E_REAL
 // too, on the real Books. Never a reused server: one on the port is a server build.
 const release = !!process.env.E2E_RELEASE;
 // E2E_PORT, else 3100 (3200 for e2e:real) in the main checkout and a port from its path in a linked worktree (#310)
@@ -29,22 +29,23 @@ const store = join(tmpdir(), `books-e2e-store-${port}`);
 // the store the server reads, for tests that read a Book's stored tone or size (on `pnpm e2e:real`, the real Books')
 process.env.E2E_STORE = store;
 const placeholders = '../../features/books/placeholder-store';
-const screenshots = process.env.CI || real ? /@screenshots/ : undefined;
+const skipped = [...(process.env.CI || real ? [/@screenshots/] : []), ...(release ? [/@edit/] : [])];
 
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
-  testIgnore: release ? ['edit.e2e.ts', 'sign-in.e2e.ts'] : undefined,
   // tests of one file spread over the workers, so the long files are not one worker's queue; edit.e2e.ts opts out
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   ...(real && { outputDir: join(tmpdir(), 'books-e2e-real-results') }),
-  // `@screenshots`: tests that only save screenshots for a PR's before/after (AGENTS.md); they run locally, not on CI
-  grepInvert: screenshots,
+  // `@screenshots`: tests that only save screenshots for a PR's before/after (AGENTS.md); they run locally, not on CI.
+  // Every test's group, by which the scripts in package.json pick (`--grep`), is explained in e2e/test.ts (#488).
+  grepInvert: skipped,
   // `@publish`: Edit mode tests that change the published document, which every other test reads. They run last,
   // once every other test is done, so no worker sees a Publish half-way (#232). `--no-deps` runs them alone.
+  // `pnpm e2e:edit` (#488): only the tests of Edit mode and sign-in. Not by `--grep`, which a dependency ignores.
   projects: [
-    { name: 'site', grepInvert: screenshots ? [screenshots, /@publish/] : /@publish/ },
+    { name: 'site', grepInvert: [...skipped, /@publish/], ...(process.env.E2E_EDIT && { grep: /@edit/ }) },
     { name: 'publish', grep: /@publish/, dependencies: ['site'] },
   ],
   // CI also writes JSON, for the slow-test report in .github/workflows/ci.yml

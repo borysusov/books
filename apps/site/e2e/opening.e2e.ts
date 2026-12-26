@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from './test';
+import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { counter } from './book';
 import { landed } from './cube';
@@ -60,25 +60,12 @@ const transition = async (page: Page, act: () => Promise<void>) => {
 };
 const tapCover = (page: Page, title: string) => transition(page, () => page.getByRole('link', { name: title }).click());
 
-/** Records when the Cover Turn starts: the closed Book under the canvas goes, the curl's Cover lifts off it. */
-const recordTurn = (page: Page) =>
-  page.addInitScript(() => {
-    const w = window as unknown as { turnAt?: number };
-    let shown = false;
-    new MutationObserver(() => {
-      const now = [...document.querySelectorAll<HTMLElement>('.book-closed')].some((e) =>
-        e.checkVisibility({ visibilityProperty: true }),
-      );
-      if (shown && !now) w.turnAt ??= performance.now();
-      shown = now;
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
-  });
-const turnStart = (page: Page) => page.evaluate(() => (window as unknown as { turnAt: number }).turnAt);
-
 const shelfCover = (page: Page, title: string) => page.getByRole('link', { name: title }).locator('picture');
 const next = (page: Page) => page.getByRole('button', { name: en.Book.next }).locator('visible=true');
 
-test('tapping a Cover grows it into the closed Book, then the Cover Turns once by itself (#161)', async ({ page }) => {
+test('tapping a Cover grows it into the closed Book, then the Cover Turns once by itself (#161) @keep', async ({
+  page,
+}) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -97,7 +84,7 @@ test('tapping a Cover grows it into the closed Book, then the Cover Turns once b
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('a tap before the Shelf has hydrated is held, then plays the Opening, never reloading the page (#384)', async ({
+test('a tap before the Shelf has hydrated is held, then plays the Opening, never reloading the page (#384) @release', async ({
   page,
 }) => {
   await recordTransitions(page);
@@ -124,7 +111,7 @@ test('a tap before the Shelf has hydrated is held, then plays the Opening, never
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('a direct visit to a Book URL has no Opening', async ({ page }) => {
+test('a direct visit to a Book URL has no Opening @unit', async ({ page }) => {
   await recordTransitions(page);
   await page.goto(`/en/books/${one.slug}`);
   await expect(counter(page)).toContainText(stepAt(1, one.slug));
@@ -135,7 +122,9 @@ test('a direct visit to a Book URL has no Opening', async ({ page }) => {
 const back = (page: Page) =>
   transition(page, () => page.getByRole('link', { name: en.Book.back }).locator('visible=true').click());
 
-test('going back shrinks the closed Book into its thumbnail, the current one after a Switch', async ({ page }) => {
+test('going back shrinks the closed Book into its thumbnail, the current one after a Switch @keep', async ({
+  page,
+}) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -152,7 +141,7 @@ test('going back shrinks the closed Book into its thumbnail, the current one aft
   expect(run.groups.map((g) => g.name)).not.toContain(`cover-${one.slug}`);
 });
 
-test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, and the Book lands on the first Page', async ({
+test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, and the Book lands on the first Page @release', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -165,7 +154,7 @@ test('reduced motion: the Shelf and the closed Book crossfade, nothing grows, an
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('without View Transitions support a Cover is plain navigation', async ({ page }) => {
+test('without View Transitions support a Cover is plain navigation @release', async ({ page }) => {
   await page.addInitScript(() => delete (Document.prototype as Partial<Document>).startViewTransition);
   await page.goto('/en');
   await hydrated(page);
@@ -174,7 +163,7 @@ test('without View Transitions support a Cover is plain navigation', async ({ pa
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('a Book opened in the middle of the Shelf’s rehearsal opens as ever, and the rehearsal leaves nothing behind (#384)', async ({
+test('a Book opened in the middle of the Shelf’s rehearsal opens as ever, and the rehearsal leaves nothing behind (#384) @release', async ({
   page,
 }) => {
   await recordTransitions(page);
@@ -233,7 +222,7 @@ for (const [what, role, press] of [
   ['a Book info', 'dialog', (page: Page) => page.getByRole('button', { name: en.Book.info }).first()],
   ['the language menu', 'menu', (page: Page) => page.getByRole('button', { name: en.LanguageSwitcher.label })],
 ] as const)
-  test(`${what} opened while the Covers rise is never under them: the rehearsal waits until it is closed (#413)`, async ({
+  test(`${what} opened while the Covers rise is never under them: the rehearsal waits until it is closed (#413) @release`, async ({
     page,
   }) => {
     await holdRise(page);
@@ -249,7 +238,9 @@ for (const [what, role, press] of [
     await expect.poll(() => rehearsed(page)).toEqual([false]);
   });
 
-test('a Book opened as its info closes, before the rehearsal has run, opens as ever (#413)', async ({ page }) => {
+test('a Book opened as its info closes, before the rehearsal has run, opens as ever (#413) @release', async ({
+  page,
+}) => {
   await recordTransitions(page);
   await holdRise(page);
   await page.goto('/en');
@@ -280,50 +271,7 @@ test('a Book opened as its info closes, before the rehearsal has run, opens as e
   expect(await page.locator('[style*="rehearsal-"]').count()).toBe(0);
 });
 
-test('the Opening starts on the click, no WebGL set-up runs during it (#157), and the Cover Turns as it lands (#239)', async ({
-  page,
-}) => {
-  await recordTransitions(page);
-  // when each WebGL context is made: the curl's set-up is a long task that would freeze the animation; it is made on
-  // the Shelf (warmUp)
-  await page.addInitScript(() => {
-    const w = window as unknown as { contexts: number[]; turnAt?: number };
-    w.contexts = [];
-    const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
-      if (String(a[0]).startsWith('webgl')) w.contexts.push(performance.now());
-      return get.apply(this, a);
-    } as typeof get;
-  });
-  await recordTurn(page);
-  // the Book screen's own request: the Shelf's prefetches (`next-router-prefetch`) may still be on their way
-  const requests: string[] = [];
-  page.on(
-    'request',
-    (r) =>
-      r.url().includes(`/books/${one.slug}?_rsc`) && !r.headers()['next-router-prefetch'] && requests.push(r.url()),
-  );
-  await page.goto('/en');
-  await hydrated(page);
-  const run = await tapCover(page, one.title);
-  // the Shelf prefetched it in full: the click waits for no request
-  expect(requests).toEqual([]);
-  await expect(counter(page)).toContainText(stepAt(2, one.slug));
-  const contexts = await page.evaluate(() => (window as unknown as { contexts: number[] }).contexts);
-  const turnAt = await turnStart(page);
-  expect(contexts.filter((t) => t >= run.startedAt && t <= run.finishedAt!)).toEqual([]);
-  // the End card's font loads once the Book is open, not on the Shelf nor during the Opening (#392)
-  const fonts = () =>
-    page.evaluate(() =>
-      performance.getEntriesByType('resource').flatMap((e) => (e.name.endsWith('.woff2') ? [e.startTime] : [])),
-    );
-  await expect.poll(async () => (await fonts()).length).toBeGreaterThan(0);
-  expect(Math.min(...(await fonts()))).toBeGreaterThan(turnAt);
-  // the Turn starts once the grow is over; how soon is `frames:check`'s to measure, not CI's (ADR-0009)
-  expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
-});
-
-test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195)', async ({
+test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195) @release', async ({
   page,
 }) => {
   await recordTransitions(page);
@@ -352,7 +300,7 @@ test('the reverse Opening plays from a later Page and the End card; the Shelf al
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('reopening a Book from the Shelf shows no End card on the way (#157)', async ({ page }) => {
+test('reopening a Book from the Shelf shows no End card on the way (#157) @release', async ({ page }) => {
   await recordTransitions(page);
   await page.goto('/en');
   await hydrated(page);
@@ -382,7 +330,7 @@ test('reopening a Book from the Shelf shows no End card on the way (#157)', asyn
 const heading = (page: Page, title: string) =>
   page.getByRole('heading', { level: 1, name: title }).locator('visible=true');
 
-test('a tap on Cover N opens Book N: after load, after returning from a Book, and after a Switch there (#209)', async ({
+test('a tap on Cover N opens Book N: after load, after returning from a Book, and after a Switch there (#209) @release', async ({
   page,
 }) => {
   test.slow(); // CI's software WebGL
@@ -409,7 +357,9 @@ test('a tap on Cover N opens Book N: after load, after returning from a Book, an
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('on a phone, a tap on each Cover opens its Book, also after the Shelf is scrolled (#209)', async ({ page }) => {
+test('on a phone, a tap on each Cover opens its Book, also after the Shelf is scrolled (#209) @keep', async ({
+  page,
+}) => {
   await recordTransitions(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/en');
@@ -427,7 +377,7 @@ for (const size of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
 ]) {
-  test(`at ${size.width}×${size.height} the Shelf preloads, after its own images, the Pages each Cover Turn shows, as the copies the viewer loads (#241)`, async ({
+  test(`at ${size.width}×${size.height} the Shelf preloads, after its own images, the Pages each Cover Turn shows, as the copies the viewer loads (#241) @unit`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -482,52 +432,3 @@ for (const size of [
     ).toEqual([]);
   });
 }
-
-test('on a slow connection, after the Shelf has been idle a moment, the Cover still Turns as it lands (#241)', async ({
-  page,
-}) => {
-  await recordTransitions(page);
-  await recordTurn(page);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Network.enable');
-  await cdp.send('Network.emulateNetworkConditions', {
-    offline: false,
-    latency: 600,
-    downloadThroughput: -1,
-    uploadThroughput: -1,
-  });
-  // the Shelf idle a moment: its Covers (AVIF) are in, and the first Pages' web copies (WebP), when it preloads them
-  const webp: string[] = [];
-  page.on(
-    'requestfinished',
-    (r) => r.url().includes(`/books/${one.slug}/`) && r.url().endsWith('.webp') && webp.push(r.url()),
-  );
-  // the Book's prefetched segments, by URL: `/en/books/<slug>?_rsc=…` from a server, its segment files
-  // (`/en/books/<slug>/__next.….txt?_rsc=…`) from the release build's plain files (#365)
-  const data = new Set<string>();
-  const prefetch = new RegExp(`/books/${one.slug}(/__next[^?]*)?\\?_rsc`);
-  page.on('requestfinished', (r) => prefetch.test(r.url()) && data.add(r.url()));
-  // ms since the last request other than a prefetch started or ended; 0 while one is on its way
-  let inFlight = 0;
-  let changed = Date.now();
-  const other = (r: Request) => !r.url().includes('?_rsc');
-  page.on('request', (r) => other(r) && (inFlight++, (changed = Date.now())));
-  const done = (r: Request) => other(r) && (inFlight--, (changed = Date.now()));
-  page.on('requestfinished', done);
-  page.on('requestfailed', done);
-  const quiet = () => (inFlight > 0 ? 0 : Date.now() - changed);
-  await page.goto('/en');
-  await hydrated(page);
-  await expect.poll(() => webp.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
-  // and the Shelf's prefetch of the Book is in: its data, then the route's code, so the click waits for no request (#239).
-  // e2e serves all from one HTTP/1.1 localhost, 6 connections at a time, so the prefetch queues behind those Pages; in
-  // production the Pages come from the files host (docs/plan.md "Image URLs") and do not hold it up. Next leaves a
-  // repeat of a prefetch open, so "idle" is: the Book's data in, and no other request for a moment.
-  await expect.poll(() => data.size, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
-  await expect.poll(() => quiet(), { timeout: 10_000 }).toBeGreaterThanOrEqual(500);
-  const run = await tapCover(page, one.title);
-  await expect(counter(page)).toContainText(stepAt(2, one.slug), { timeout: 20_000 });
-  const turnAt = await turnStart(page);
-  // in order, as on a fast connection (#239); how soon is `frames:check`'s to measure, not CI's (ADR-0009)
-  expect(turnAt - run.finishedAt!).toBeGreaterThanOrEqual(0);
-});

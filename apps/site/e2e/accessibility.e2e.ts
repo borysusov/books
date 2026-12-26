@@ -37,7 +37,7 @@ for (const [screen, open] of [
   ['the home screen', openHome],
   ['the Book screen', openBook],
 ] as const)
-  test(`a language chosen with Enter on ${screen} leaves focus on the menu's button`, async ({ page }) => {
+  test(`a language chosen with Enter on ${screen} leaves focus on the menu's button @release`, async ({ page }) => {
     await open(page);
     await language(page).focus();
     await page.keyboard.press('Enter');
@@ -53,7 +53,9 @@ for (const [screen, open] of [
     await expect(page.getByRole('button', { name: `${pl.LanguageSwitcher.label}: ${endonyms.pl}` })).toBeFocused();
   });
 
-test('every control on the home screen, Book info and the language menu shows the one focus ring', async ({ page }) => {
+test('every control on the home screen, Book info and the language menu shows the one focus ring @release', async ({
+  page,
+}) => {
   await openHome(page);
   /** The outline of the focused element, or of the icon in it that carries the ring. */
   const ring = () =>
@@ -81,7 +83,7 @@ test('every control on the home screen, Book info and the language menu shows th
   await expect.poll(ring, '✕').toEqual(blue);
 });
 
-test('the back arrow’s focus ring is whole on a phone, upright and on its side', async ({ page }) => {
+test('the back arrow’s focus ring is whole on a phone, upright and on its side @release', async ({ page }) => {
   for (const viewport of [sizes.phone, { width: 844, height: 390 }]) {
     await page.setViewportSize(viewport);
     await openBook(page);
@@ -98,7 +100,7 @@ test('the back arrow’s focus ring is whole on a phone, upright and on its side
   }
 });
 
-test('the End card’s link and copy icon each have the one focus ring, whole and at least 3:1 on the white card', async ({
+test('the End card’s link and copy icon each have the one focus ring, whole and at least 3:1 on the white card @release', async ({
   page,
 }) => {
   await openEndCard(page);
@@ -139,7 +141,7 @@ test('the End card’s link and copy icon each have the one focus ring, whole an
   }
 });
 
-test('each ⓘ on the Shelf is named after its Book, the Title in its own language', async ({ page }) => {
+test('each ⓘ on the Shelf is named after its Book, the Title in its own language @release', async ({ page }) => {
   await openHome(page);
   const buttons = page.getByRole('list').getByRole('button');
   await expect(buttons).toHaveCount(shelf.length);
@@ -149,7 +151,7 @@ test('each ⓘ on the Shelf is named after its Book, the Title in its own langua
   }
 });
 
-test('with forced colours on, the current Book dot is full and the others are rings', async ({ page }) => {
+test('with forced colours on, the current Book dot is full and the others are rings @release', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await openBook(page);
   const dots = await page.locator('.book-dots .dot').evaluateAll((els) =>
@@ -170,7 +172,7 @@ for (const [slug, viewport, locale] of [
   ['placeholder-three', sizes.desktop, 'be'],
   ['placeholder-two', sizes.phone, 'pl'], // one Page at a time
 ] as const)
-  test(`after every Turn a screen reader finds the texts of the open Pages after the › button, and no other: ${slug}, ${viewport.width}×${viewport.height}, ${locale}`, async ({
+  test(`after every Turn a screen reader finds the texts of the open Pages after the › button, and no other: ${slug}, ${viewport.width}×${viewport.height}, ${locale} @release`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -199,7 +201,7 @@ for (const [slug, viewport, locale] of [
     await turnTo(steps.length - 2);
   });
 
-test('after an Opening and after a Switch a screen reader finds the texts of the Book on the screen, and no other', async ({
+test('after an Opening and after a Switch a screen reader finds the texts of the Book on the screen, and no other @release', async ({
   page,
 }) => {
   await openHome(page);
@@ -237,7 +239,7 @@ const screens: Record<string, (page: Page) => Promise<void>> = {
 };
 for (const [name, open] of Object.entries(screens))
   for (const [size, viewport] of Object.entries(sizes))
-    test(`axe finds no WCAG 2.2 AA fault on ${name}, ${size}`, async ({ page }) => {
+    test(`axe finds no WCAG 2.2 AA fault on ${name}, ${size} @release`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await open(page);
       const { violations } = await new AxeBuilder({ page })

@@ -8,7 +8,7 @@ const choose = async (page: Page, locale: (typeof siteLocales)[number]) => {
   await page.getByRole('menuitem', { name: endonyms[locale], exact: true }).click();
 };
 
-test('switching en → pl keeps the Screen and is remembered on the next bare /', async ({ page, context }) => {
+test('switching en → pl keeps the Screen and is remembered on the next bare / @keep', async ({ page, context }) => {
   await page.goto('/en');
   await hydrated(page);
   // in-memory state (the Book screen's current Page) must survive: no full reload
@@ -23,7 +23,7 @@ test('switching en → pl keeps the Screen and is remembered on the next bare /'
   await expect(page).toHaveURL('/pl');
 });
 
-test('in every Site language and the pseudo-language, at 390 and 1280 px, the button and every language fit on screen', async ({
+test('in every Site language and the pseudo-language, at 390 and 1280 px, the button and every language fit on screen @release', async ({
   page,
 }) => {
   for (const locale of [...siteLocales, 'en-XA']) {
@@ -45,7 +45,7 @@ test('in every Site language and the pseudo-language, at 390 and 1280 px, the bu
 });
 
 for (const screen of ['', '/books/placeholder-one']) {
-  test(`switching en → pl → en on ${screen || 'the home screen'} closes the menu at once and never shows it again`, async ({
+  test(`switching en → pl → en on ${screen || 'the home screen'} closes the menu at once and never shows it again @release`, async ({
     page,
   }) => {
     await page.goto(`/en${screen}`);

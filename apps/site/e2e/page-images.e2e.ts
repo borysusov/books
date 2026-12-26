@@ -15,7 +15,7 @@ const copiesLoaded = (page: Page) => {
   return sizes;
 };
 
-test('resizing to a larger Page loads a larger copy, shrinking back loads no smaller one', async ({ page }) => {
+test('resizing to a larger Page loads a larger copy, shrinking back loads no smaller one @unit', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   const sizes = copiesLoaded(page);
   await visit(page, one);

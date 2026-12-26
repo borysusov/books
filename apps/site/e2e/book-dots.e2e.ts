@@ -7,7 +7,7 @@ const one = '/en/books/placeholder-one';
 const two = '/en/books/placeholder-two';
 const titles = ['Книга-заглушка', 'Кніга-заглушка', 'Ещё одна заглушка'];
 
-test('two quick ↓, then a press on the dot of the Book the cube turns to: it ends on that Book (#432)', async ({
+test('two quick ↓, then a press on the dot of the Book the cube turns to: it ends on that Book (#432) @unit', async ({
   page,
 }) => {
   test.slow(); // an animated Switch in CI's software WebGL

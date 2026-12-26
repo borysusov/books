@@ -16,7 +16,7 @@ test.describe.configure({ mode: 'default' });
 
 test.beforeEach(({ page }) => signInAsOwner(page));
 
-test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept on reload, not on the public home screen', async ({
+test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept on reload, not on the public home screen @release @edit', async ({
   page,
 }) => {
   await page.goto('/en');
@@ -46,7 +46,7 @@ test('the intro is edited in place: no layout shift, "Saved" on leaving it, kept
   await expect(page.locator('main > p')).toHaveText(published!);
 });
 
-test('the language switcher changes the edited language in place: the text typed next is saved in that language (#188)', async ({
+test('the language switcher changes the edited language in place: the text typed next is saved in that language (#188) @release @edit', async ({
   page,
 }) => {
   await page.goto('/en/edit');
@@ -72,7 +72,7 @@ test('the language switcher changes the edited language in place: the text typed
   await expect(intro).toHaveText(english!);
 });
 
-test('on a phone the edit home screen’s Shelf reaches both screen edges, as the public one does (#411)', async ({
+test('on a phone the edit home screen’s Shelf reaches both screen edges, as the public one does (#411) @release @edit', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -82,7 +82,7 @@ test('on a phone the edit home screen’s Shelf reaches both screen edges, as th
   expect(await list.evaluate((el) => [el.getBoundingClientRect().left, el.clientWidth])).toEqual([0, 390]);
 });
 
-test('pasting formatted text inserts plain text', async ({ page, context }) => {
+test('pasting formatted text inserts plain text @release @edit', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/en/edit');
   const intro = page.locator('p.editable');
@@ -149,7 +149,7 @@ async function expectOneRow(bar: Locator) {
   for (const r of items) expect(Math.abs(middle(r) - middle(items[0]!)), 'one row').toBeLessThan(4);
 }
 
-test('markers list the Site languages with no text and update as one gets text', async ({ page }) => {
+test('markers list the Site languages with no text and update as one gets text @release @edit', async ({ page }) => {
   await page.goto('/pl/edit');
   const intro = page.locator('p.editable');
   await clear(page, intro, pl);
@@ -174,7 +174,7 @@ test('markers list the Site languages with no text and update as one gets text',
   await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
 });
 
-test('a cleared field shows the fallback faded and keeps a line’s height', async ({ page }) => {
+test('a cleared field shows the fallback faded and keeps a line’s height @release @edit', async ({ page }) => {
   await page.goto('/en/edit');
   const fallback = await page.locator('p.editable').textContent();
   await page.goto('/pl/edit');
@@ -201,7 +201,7 @@ test('a cleared field shows the fallback faded and keeps a line’s height', asy
   await expect(page.getByRole('status')).toHaveText(pl.Edit.saved);
 });
 
-test('a save after another Owner’s write shows the conflict message and keeps the typed text', async ({
+test('a save after another Owner’s write shows the conflict message and keeps the typed text @release @edit', async ({
   page,
   browser,
   baseURL,
@@ -223,7 +223,7 @@ test('a save after another Owner’s write shows the conflict message and keeps 
   await expect(intro).toHaveText(text);
 });
 
-test('a failed save shows "Try again", and trying again saves', async ({ page }) => {
+test('a failed save shows "Try again", and trying again saves @release @edit', async ({ page }) => {
   await page.goto('/en/edit');
   await hydrated(page);
   // the Server Action posts to the Screen's own URL
@@ -246,7 +246,7 @@ test('a failed save shows "Try again", and trying again saves', async ({ page })
   await expect(intro).toHaveText(text);
 });
 
-test('an expired session shows "You’ve been signed out" with a sign-in link, and keeps the typed text', async ({
+test('an expired session shows "You’ve been signed out" with a sign-in link, and keeps the typed text @release @edit', async ({
   page,
 }) => {
   await page.goto('/en/edit');
@@ -300,7 +300,7 @@ test(
   },
 );
 
-test('the Podcasts field spans the row like the © line’s, with no padding, clear of the © line; the public link keeps its touch target (#244)', async ({
+test('the Podcasts field spans the row like the © line’s, with no padding, clear of the © line; the public link keeps its touch target (#244) @release @edit', async ({
   page,
 }) => {
   const podcasts = page.locator('.podcasts .editable');
@@ -325,7 +325,7 @@ test('the Podcasts field spans the row like the © line’s, with no padding, cl
   }
 });
 
-test('public Screens stay static: prerendered, never reading the session', async ({ request }) => {
+test('public Screens stay static: prerendered, never reading the session @release @edit', async ({ request }) => {
   for (const path of ['/en', '/en/books/placeholder-one']) {
     const res = await request.get(path);
     expect(res.headers()['x-nextjs-prerender'], path).toMatch(/^1\b/);
@@ -334,7 +334,7 @@ test('public Screens stay static: prerendered, never reading the session', async
 
 test(
   'Discard changes, after the confirm, brings back the published text in place, with no reload',
-  { tag: '@publish' },
+  { tag: ['@release', '@edit', '@publish'] },
   async ({ page }) => {
     await page.goto('/en');
     const published = (await page.locator('main > p').textContent())!;
@@ -378,7 +378,7 @@ test(
 // after the Discard test, which leaves the Draft equal to the published document (tests in a file run in order).
 test(
   'Publish: inactive with nothing to publish, active after an edit; the public home screen shows the new text',
-  { tag: '@publish' },
+  { tag: ['@release', '@edit', '@publish'] },
   async ({ page }) => {
     await page.goto('/en');
     const published = (await page.locator('main > p').textContent())!;
@@ -410,7 +410,7 @@ test(
 // An empty language falls back to another one, as the © line does, so only no text in any Site language hides the link.
 test(
   'the Podcasts link text is edited in place, and with no text in any Site language the link is hidden',
-  { tag: '@publish' },
+  { tag: ['@release', '@edit', '@publish'] },
   async ({ page }) => {
     const publish = page.getByRole('button', { name: en.Edit.publish });
     const field = page.locator('.podcasts .editable');
@@ -447,7 +447,7 @@ test.describe('the edit Book screen', () => {
 
   const one = '/en/edit/books/placeholder-one';
 
-  test('has no hint that a Page can be pulled (#477)', async ({ page }) => {
+  test('has no hint that a Page can be pulled (#477) @release @edit', async ({ page }) => {
     await visit(page, '/en/edit/books/placeholder-one');
     await expect(page.locator('.book-stage')).toBeVisible();
     await expect(page.locator('[data-hint]')).toHaveCount(0);
@@ -462,7 +462,7 @@ test.describe('the edit Book screen', () => {
     await page.keyboard.press('Escape');
   };
 
-  test('the Shelf on the edit home screen opens the edit Book screen', async ({ page }) => {
+  test('the Shelf on the edit home screen opens the edit Book screen @release @edit', async ({ page }) => {
     await page.goto('/en/edit');
     await page.getByRole('link', { name: 'Книга-заглушка' }).click();
     await page.waitForURL(one);
@@ -470,7 +470,9 @@ test.describe('the edit Book screen', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
-  test('the description is edited from the Shelf’s ⓘ: "Saved", and kept after a reload', async ({ page }) => {
+  test('the description is edited from the Shelf’s ⓘ: "Saved", and kept after a reload @release @edit', async ({
+    page,
+  }) => {
     await page.goto('/en/edit');
     await hydrated(page);
     const info = page
@@ -494,7 +496,7 @@ test.describe('the edit Book screen', () => {
     await expect(description).toHaveText(text);
   });
 
-  test('the description is edited in the Book info: "Saved", no language marked missing, and it is there after a reload', async ({
+  test('the description is edited in the Book info: "Saved", no language marked missing, and it is there after a reload @release @edit', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -539,7 +541,7 @@ test.describe('the edit Book screen', () => {
     await expect(page.getByRole('dialog').getByText(en.Edit.missing.replace('{languages} ', ''))).toHaveCount(0);
   });
 
-  test('a printed Title edited on the Book screen shows in the Book info and on its Book dot with no reload', async ({
+  test('a printed Title edited on the Book screen shows in the Book info and on its Book dot with no reload @release @edit', async ({
     page,
   }) => {
     await page.goto(one);
@@ -580,7 +582,7 @@ test.describe('the edit Book screen', () => {
     }
   });
 
-  test('the Translated title is edited in place without layout shift; arrow keys in it do not Switch', async ({
+  test('the Translated title is edited in place without layout shift; arrow keys in it do not Switch @release @edit', async ({
     page,
   }) => {
     await page.goto(one);
@@ -603,7 +605,7 @@ test.describe('the edit Book screen', () => {
     await expect(translated).toHaveText(text);
   });
 
-  test('the End card note is edited in place on the End card: "Saved", kept on reload; cleared, it shows the fallback and "en missing"', async ({
+  test('the End card note is edited in place on the End card: "Saved", kept on reload; cleared, it shows the fallback and "en missing" @release @edit', async ({
     page,
   }) => {
     const toEnd = async () => {
@@ -638,7 +640,7 @@ test.describe('the edit Book screen', () => {
     await saved(page);
   });
 
-  test("Switching stays in Edit mode: the next Book's edit screen, and an edit survives a Switch back", async ({
+  test("Switching stays in Edit mode: the next Book's edit screen, and an edit survives a Switch back @release @edit", async ({
     page,
   }) => {
     await page.goto(one);
@@ -669,61 +671,70 @@ test.describe('the edit Book screen', () => {
 
   // Publish copies the whole Draft, so it starts with Discard: the tests above leave edits in it. It changes
   // placeholder-three's English description, which no other test reads, and publishes the seed text back at the end.
-  test('after Publish the public Book screen shows the new description', { tag: '@publish' }, async ({ page }) => {
-    const three = '/en/edit/books/placeholder-three';
-    const description = page.getByRole('dialog').locator('[contenteditable]');
-    const publish = page.getByRole('button', { name: en.Edit.publish });
+  test(
+    'after Publish the public Book screen shows the new description',
+    { tag: ['@release', '@edit', '@publish'] },
+    async ({ page }) => {
+      const three = '/en/edit/books/placeholder-three';
+      const description = page.getByRole('dialog').locator('[contenteditable]');
+      const publish = page.getByRole('button', { name: en.Edit.publish });
 
-    await page.goto(three);
-    await hydrated(page);
-    if (await publish.isEnabled()) {
-      await page.getByRole('button', { name: en.Edit.discard }).click();
-      await page.getByRole('alertdialog').getByRole('button', { name: en.Edit.discard }).click();
-      await expect(publish).toBeDisabled();
-    }
-
-    /** Publishes `lines` as the description, typed one per line; on the public Book info each is a paragraph (#297). */
-    const publishDescription = async (lines: string[]) => {
       await page.goto(three);
       await hydrated(page);
-      await page.getByRole('button', { name: en.Book.info }).click();
-      await description.click();
-      await type(page, lines.join('\n'));
-      await saved(page);
-      await page.keyboard.press('Escape'); // closes the Book info
-      await publish.click();
-      await expect(publish).toBeDisabled();
-      await page.goto('/en/books/placeholder-three');
-      await hydrated(page);
-      await page.getByRole('button', { name: en.Book.info }).click();
-      const paragraphs = lines.map((line) => page.getByRole('dialog').getByRole('paragraph').filter({ hasText: line }));
-      for (const [i, p] of paragraphs.entries()) await expect(p).toHaveText(lines[i]!);
-      return paragraphs;
-    };
+      if (await publish.isEnabled()) {
+        await page.getByRole('button', { name: en.Edit.discard }).click();
+        await page.getByRole('alertdialog').getByRole('button', { name: en.Edit.discard }).click();
+        await expect(publish).toBeDisabled();
+      }
 
-    // set like a printed page: no indent on the first paragraph, an indent on the next
-    const [first, second] = await publishDescription([`Published placeholder ${Date.now()}.`, 'Its second paragraph.']);
-    await expect(first!).toHaveCSS('text-indent', '0px');
-    expect(parseFloat(await second!.evaluate((p) => getComputedStyle(p).textIndent))).toBeGreaterThan(0);
-    // the seed text back (features/books/scripts/placeholders.ts)
-    await publishDescription([
-      'A placeholder Book for development.',
-      'Its description runs over several paragraphs, so the Book info can be checked the way a printed page is set: a straight left edge, no split words and an indent at the start of every paragraph but the first.',
-      'None of this text belongs to a real Book; the real descriptions are written by the Owners in Edit mode.',
-    ]);
-  });
+      /** Publishes `lines` as the description, typed one per line; on the public Book info each is a paragraph (#297). */
+      const publishDescription = async (lines: string[]) => {
+        await page.goto(three);
+        await hydrated(page);
+        await page.getByRole('button', { name: en.Book.info }).click();
+        await description.click();
+        await type(page, lines.join('\n'));
+        await saved(page);
+        await page.keyboard.press('Escape'); // closes the Book info
+        await publish.click();
+        await expect(publish).toBeDisabled();
+        await page.goto('/en/books/placeholder-three');
+        await hydrated(page);
+        await page.getByRole('button', { name: en.Book.info }).click();
+        const paragraphs = lines.map((line) =>
+          page.getByRole('dialog').getByRole('paragraph').filter({ hasText: line }),
+        );
+        for (const [i, p] of paragraphs.entries()) await expect(p).toHaveText(lines[i]!);
+        return paragraphs;
+      };
+
+      // set like a printed page: no indent on the first paragraph, an indent on the next
+      const [first, second] = await publishDescription([
+        `Published placeholder ${Date.now()}.`,
+        'Its second paragraph.',
+      ]);
+      await expect(first!).toHaveCSS('text-indent', '0px');
+      expect(parseFloat(await second!.evaluate((p) => getComputedStyle(p).textIndent))).toBeGreaterThan(0);
+      // the seed text back (features/books/scripts/placeholders.ts)
+      await publishDescription([
+        'A placeholder Book for development.',
+        'Its description runs over several paragraphs, so the Book info can be checked the way a printed page is set: a straight left edge, no split words and an indent at the start of every paragraph but the first.',
+        'None of this text belongs to a real Book; the real descriptions are written by the Owners in Edit mode.',
+      ]);
+    },
+  );
 });
 
 test.describe('the edit bar’s account menu', () => {
   const account = (page: Page) => page.getByRole('button', { name: en.Edit.account });
 
-  test('shows the signed-in email', async ({ page }) => {
+  test('shows the signed-in email @release @edit', async ({ page }) => {
     await page.goto('/en/edit');
     await account(page).click();
     await expect(page.getByRole('menu')).toContainText(E2E_OWNER);
   });
 
-  test('"View site" from an edit Book screen opens the same public Book screen, after a Switch too', async ({
+  test('"View site" from an edit Book screen opens the same public Book screen, after a Switch too @release @edit', async ({
     page,
   }) => {
     await page.goto('/en/edit/books/placeholder-one');
@@ -742,7 +753,7 @@ test.describe('the edit bar’s account menu', () => {
     await expect(page).toHaveURL(new RegExp(`${next}$`));
   });
 
-  test('"Sign out" lands on the public home screen in the Site language, and the edit route then goes to sign-in', async ({
+  test('"Sign out" lands on the public home screen in the Site language, and the edit route then goes to sign-in @release @edit', async ({
     page,
   }) => {
     await page.goto('/be/edit');
@@ -755,7 +766,7 @@ test.describe('the edit bar’s account menu', () => {
     expect([res.status(), res.headers().location]).toEqual([307, '/be/sign-in']);
   });
 
-  test('at 1280×800 the strip spans the window in one row, and nothing on its right moves while saving', async ({
+  test('at 1280×800 the strip spans the window in one row, and nothing on its right moves while saving @release @edit', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -808,7 +819,9 @@ test.describe('the edit bar’s account menu', () => {
     }
   });
 
-  test('at 390×844 the strip is one row, the status is a dot and Discard is in the account menu', async ({ page }) => {
+  test('at 390×844 the strip is one row, the status is a dot and Discard is in the account menu @release @edit', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ['/en/edit', '/en/edit/books/placeholder-one']) {
       await page.goto(path);
@@ -851,7 +864,7 @@ test.describe('the edit bar’s account menu', () => {
     }
   });
 
-  test('at 390×844 in Russian the strip is still one row: the language switcher shows the short code', async ({
+  test('at 390×844 in Russian the strip is still one row: the language switcher shows the short code @release @edit', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -937,7 +950,7 @@ test.describe('neighbouring fields (#260)', () => {
     phone: { width: 390, height: 844 },
     desktop: { width: 1280, height: 800 },
   })) {
-    test(`at ${size} size no two neighbouring fields are closer than 8 px, in every edit form, and focus moves nothing`, async ({
+    test(`at ${size} size no two neighbouring fields are closer than 8 px, in every edit form, and focus moves nothing @release @edit`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport);

@@ -10,13 +10,13 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('a forged session cookie gets past the proxy but not the Edit mode screen', async ({ page }) => {
+test('a forged session cookie gets past the proxy but not the Edit mode screen @release @edit', async ({ page }) => {
   await page.setExtraHTTPHeaders({ cookie: '__Host-owner=forged' });
   await page.goto('/en/edit');
   await expect(page).toHaveURL(/\/en\/sign-in$/);
 });
 
-test('a failed sign-in without a known Site language gets the message in the negotiated one', async ({
+test('a failed sign-in without a known Site language gets the message in the negotiated one @release @edit', async ({
   page,
   request,
 }) => {
@@ -27,7 +27,7 @@ test('a failed sign-in without a known Site language gets the message in the neg
   await expect(page.getByRole('link', { name: be.SignIn.retry })).toHaveAttribute('href', '/be/sign-in');
 });
 
-test('the failed sign-in screen starts no sign-in until "Try again" is clicked', async ({ page }) => {
+test('the failed sign-in screen starts no sign-in until "Try again" is clicked @release @edit', async ({ page }) => {
   // the sign-in route starts a Google sign-in, and e2e has no Google client: count the requests, answer them here
   const signIns: string[] = [];
   await page.route('**/en/sign-in*', (route) => {
@@ -41,14 +41,14 @@ test('the failed sign-in screen starts no sign-in until "Try again" is clicked',
   await expect.poll(() => signIns.length).toBe(1);
 });
 
-test('not on the Allow-list: message in the Site language, noindex, link home', async ({ page }) => {
+test('not on the Allow-list: message in the Site language, noindex, link home @release @edit', async ({ page }) => {
   await page.goto('/be/sign-in/denied');
   await expect(page.getByRole('heading')).toHaveText(be.SignIn.denied);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   await expect(page.getByRole('link', { name: be.SignIn.home })).toHaveAttribute('href', '/be');
 });
 
-test('a production build ignores ?edit=1: no session, no Edit mode (#150)', async ({ page }) => {
+test('a production build ignores ?edit=1: no session, no Edit mode (#150) @release @edit', async ({ page }) => {
   await page.goto('/en?edit=1');
   await expect(page).toHaveURL(/\/en\?edit=1$/);
   await expect(page.getByText(en.Edit.title)).toHaveCount(0);

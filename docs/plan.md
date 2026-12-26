@@ -126,7 +126,7 @@ Rule: when notes disagree, the more specific finding from a primary source wins.
 - [ ] React Strict Mode mounts effects twice: cleanup must call `renderer.dispose()` and release geometry, material, textures, observers and listeners.
 - [ ] Railway's filesystem is ephemeral: write nothing to disk in production.
 - [ ] R2: presigned URLs work only on the S3 endpoint, not on a custom domain; no POST forms; `r2.dev` is for development only ([R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)).
-- [ ] CI e2e (#168, #193): every PR and `main` run the whole suite once on the server build and once on the release build Visitors get (`e2e:release`, #380), each in six parts side by side, all from the placeholder store; no re-runs. The check `e2e` is green only when every part is. Turbo skips e2e when only Markdown, unit tests or the site icons changed (`inputs` in `turbo.json`, read by `--affected` through `futureFlags.affectedUsingTaskInputs`); a file the browser can see never goes into those exclusions. An e2e test checks something a Visitor or the Owner would notice that no unit test can (#193); a test that only saves screenshots for a PR is tagged `@screenshots` and skipped on CI. It asserts no duration, only order and settled states, and each part stays under 8 minutes on CI, as the same tests take 4.4 to 7.2 depending on the machine GitHub assigns (ADR-0009).
+- [ ] CI e2e (#168, #193, #488): every PR and `main` run the 20 kept tests (`@keep`) on the release build Visitors get (`e2e:keep`), from the placeholder store; no re-runs. Edit mode's and sign-in's tests (`e2e:edit`, on the server build) join them when that code changes. All the others run before every Release: `pnpm e2e:before-release` (ADR-0009, "What runs when"). The check `e2e` is green only when both are. Turbo skips e2e when only Markdown, unit tests or the site icons changed (`inputs` in `turbo.json`, read by `--affected` through `futureFlags.affectedUsingTaskInputs`); a file the browser can see never goes into those exclusions. An e2e test checks something a Visitor or the Owner would notice that no unit test can (#193), and a new one is added only after a real bug (#485); a test that only saves screenshots for a PR is tagged `@screenshots` and skipped on CI. It asserts no duration, only order and settled states, and the kept tests stay under 8 minutes on CI (ADR-0009).
 
 ## Architecture
 
@@ -393,6 +393,8 @@ Done: `packages/page-curl` (framework-free `Viewer` + `PageCurl` React client co
 1. **#449, the Owners' texts are never overwritten.** `copy-store` refuses a target that already holds a `draft.json` or `published.json`; the seed reads both again just before it writes, merges the text (ADR-0008) and writes with `putIfMatch`; Publish and Discard write conditionally too. It comes before any Owner edits a store that is also seeded or copied to.
 2. **#27, Google sign-in set up.** The Owner's own steps: the Google Cloud project and consent screen, a development and a production OAuth client, and the server's secrets.
 3. **#171, the development-only `?edit=1` goes**, once Google sign-in works.
+
+Then CI also runs Edit mode's and sign-in's browser tests on every change again: the condition in `ci.yml`'s `e2e-edit` job goes (#485, #488).
 
 ### 5. Switch, Opening and polish (provisional)
 

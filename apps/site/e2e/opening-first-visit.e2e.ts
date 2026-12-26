@@ -52,7 +52,7 @@ async function shelf(page: Page) {
 }
 const press = (page: Page) => page.getByRole('link', { name: one.title }).click({ noWaitAfter: true });
 
-test('a press before a Book’s first Pages are in lifts its Cover, and the zoom starts once they are (#425)', async ({
+test('a press before a Book’s first Pages are in lifts its Cover, and the zoom starts once they are (#425) @unit', async ({
   page,
 }) => {
   await shelf(page); // they come as the Cover lifts
@@ -78,7 +78,7 @@ test('a press before a Book’s first Pages are in lifts its Cover, and the zoom
   expect(again).toEqual([]);
 });
 
-test('a press opens the Book all the same when its Pages do not come (#425)', async ({ page }) => {
+test('a press opens the Book all the same when its Pages do not come (#425) @unit', async ({ page }) => {
   await shelf(page);
   await page.evaluate(() => ((window as unknown as { coverLifted(): void }).coverLifted = () => {}));
   await press(page);

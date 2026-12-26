@@ -49,7 +49,7 @@ for (const [width, height] of [
   [1440, 860],
 ] as const)
   for (const opened of [false, true])
-    test(`at ${width}×${height} the Titles, ‹ n / m › and the dots never blink in a Switch between ${opened ? 'open' : 'closed'} Books`, async ({
+    test(`at ${width}×${height} the Titles, ‹ n / m › and the dots never blink in a Switch between ${opened ? 'open' : 'closed'} Books @film`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -93,7 +93,7 @@ for (const [width, height] of [
       expect(await seen).toHaveLength(1); // one look from the first frame to half a second after the last
     });
 
-test("after a Turn the Book's side of the cube is drawn again before a Switch, not in the middle of it", async ({
+test("after a Turn the Book's side of the cube is drawn again before a Switch, not in the middle of it @film", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -113,7 +113,7 @@ test("after a Turn the Book's side of the cube is drawn again before a Switch, n
   expect(await pictures()).toEqual(ready);
 });
 
-test('Book dots: one button per Book in Shelf order, named with its Title, at least 44×44; a tap Switches to it', async ({
+test('Book dots: one button per Book in Shelf order, named with its Title, at least 44×44; a tap Switches to it @release', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -146,7 +146,7 @@ const onBook = async (page: Page, i: number) => {
   await landed(page);
 };
 
-test('↓/↑ Switch endlessly: down through the Books and from the last to the first, up from the first to the last (#406)', async ({
+test('↓/↑ Switch endlessly: down through the Books and from the last to the first, up from the first to the last (#406) @keep', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -165,7 +165,7 @@ for (const [how, up, down] of [
   ['wheel', (page: Page) => newSwipe(page, -30), (page: Page) => newSwipe(page, 30)],
   ['vertical swipe', (page: Page) => swipe(page, 0.3, 0.8), (page: Page) => swipe(page, 0.8, 0.3)],
 ] as const) {
-  test(`${how}: up from the first Book Switches to the last, down from the last to the first (#406)`, async ({
+  test(`${how}: up from the first Book Switches to the last, down from the last to the first (#406) @unit`, async ({
     page,
   }) => {
     test.slow(); // a swipe in CI's software WebGL takes ~6 s on a slow machine
@@ -178,7 +178,7 @@ for (const [how, up, down] of [
   });
 }
 
-test('the new Title is announced', async ({ page }) => {
+test('the new Title is announced @release', async ({ page }) => {
   await visit(page, one);
   await page.keyboard.press('ArrowDown');
   const titleRows = page.locator('.book-titles');
@@ -189,7 +189,7 @@ test('the new Title is announced', async ({ page }) => {
   await expect(titleRows).toContainText('In Belarusian');
 });
 
-test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book, and replaces the entry too', async ({
+test('a Switch replaces the history entry: Back returns to the home screen; the language switcher keeps the new Book, and replaces the entry too @release', async ({
   page,
 }) => {
   await page.goto('/en');
@@ -207,7 +207,7 @@ test('a Switch replaces the history entry: Back returns to the home screen; the 
   await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
 });
 
-test('each Book reopens on its Page for this tab; a fresh visit starts at the Cover', async ({ page }) => {
+test('each Book reopens on its Page for this tab; a fresh visit starts at the Cover @keep', async ({ page }) => {
   await visit(page, one);
   await page.keyboard.press('ArrowRight');
   await expect(counter(page)).toContainText(stepAt(2, one));
@@ -237,7 +237,7 @@ const fromShelf = async (page: Page, turns: number) => {
   for (let i = 0; i < turns; i++) await page.keyboard.press('ArrowRight');
 };
 
-test('End card → Switch → Switch back shows the End card', async ({ page }) => {
+test('End card → Switch → Switch back shows the End card @unit', async ({ page }) => {
   await fromShelf(page, endStep(one) - 2);
   await expect(endCard(page)).toHaveAttribute('aria-hidden', 'false');
   await page.keyboard.press('ArrowDown');
@@ -263,7 +263,7 @@ const imagesOf = (urls: Iterable<string>, book: string) =>
     .flatMap((v, i, all) => (i % 2 === 0 && v === book.split('/').at(-1) ? [all[i + 1]!] : []))
     .sort();
 
-test('the Cover, first Spread, Back cover and Pastedown of the neighbouring Books prefetch, in one copy each; the rest of a Book loads after the Switch', async ({
+test('the Cover, first Spread, Back cover and Pastedown of the neighbouring Books prefetch, in one copy each; the rest of a Book loads after the Switch @unit', async ({
   page,
 }) => {
   const urls = new Set<string>();
@@ -282,7 +282,7 @@ test('the Cover, first Spread, Back cover and Pastedown of the neighbouring Book
   expect(imagesOf(urls, three)).toEqual(ahead(three)); // still a neighbour
 });
 
-test('the Switch is a cube of static faces: the canvas hides, the faces show blur placeholders, the incoming face is the remembered Page', async ({
+test('the Switch is a cube of static faces: the canvas hides, the faces show blur placeholders, the incoming face is the remembered Page @release', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -312,7 +312,7 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   await expect(counter(page)).toContainText(stepAt(2, one), { timeout: 20_000 });
 });
 
-test('during a Switch the counter shows the new Book from the key press on, and never blanks (#220)', async ({
+test('during a Switch the counter shows the new Book from the key press on, and never blanks (#220) @unit', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -371,7 +371,7 @@ for (const [how, from, to, key, dir] of [
   ['down from the last Book', three, one, 'ArrowDown', 1],
   ['up from the first Book', one, three, 'ArrowUp', -1],
 ] as const) {
-  test(`${how} the cube turns on the same way, the prefetched Book on it from its first frame with no blur (#406)`, async ({
+  test(`${how} the cube turns on the same way, the prefetched Book on it from its first frame with no blur (#406) @release`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -393,7 +393,7 @@ for (const [how, from, to, key, dir] of [
 
 // #253: in Belarusian placeholder-two has no Translated title row, placeholder-three one, as the real Books. The cube's faces are fitted in the Book's box
 // from the start of the Switch, so a box that changed by then makes the Book jump once the cube is gone.
-test("between Books with different Title rows the Book's box stays the same after a Switch, both ways", async ({
+test("between Books with different Title rows the Book's box stays the same after a Switch, both ways @unit", async ({
   page,
 }) => {
   const box = () =>
@@ -410,7 +410,7 @@ test("between Books with different Title rows the Book's box stays the same afte
   }
 });
 
-test('reduced motion: a Switch is an instant change', async ({ page }) => {
+test('reduced motion: a Switch is an instant change @release', async ({ page }) => {
   await visit(page, one);
   const turns = sampleTurn(page, 1000);
   await page.keyboard.press('ArrowDown');
@@ -418,7 +418,7 @@ test('reduced motion: a Switch is an instant change', async ({ page }) => {
   await expect(page).toHaveURL('/en/books/placeholder-two');
 });
 
-test('during a Switch a Turn is for the incoming Book: the one it leaves does not Turn', async ({ page }) => {
+test('during a Switch a Turn is for the incoming Book: the one it leaves does not Turn @unit', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await visit(page, one);
   await page.keyboard.press('ArrowDown');
@@ -432,7 +432,7 @@ test('during a Switch a Turn is for the incoming Book: the one it leaves does no
   await expect(counter(page)).toContainText(stepAt(1, one));
 });
 
-test('after a Switch the End card e-mail names the new Book', async ({ page }) => {
+test('after a Switch the End card e-mail names the new Book @release', async ({ page }) => {
   await visit(page, one);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -467,7 +467,7 @@ const endControlsDuringSwitch = (page: Page) =>
       }),
   );
 
-test('no End card control shows while the cube turns, either way (#226); on the End card its link and copy icon show', async ({
+test('no End card control shows while the cube turns, either way (#226); on the End card its link and copy icon show @release', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -527,7 +527,7 @@ const swipe = async (page: Page, from: number, to: number) => {
   await page.mouse.up();
 };
 
-test('a vertical drag Switches: the cube follows the finger, a short drag springs back, past the threshold the next Book comes up', async ({
+test('a vertical drag Switches: the cube follows the finger, a short drag springs back, past the threshold the next Book comes up @keep', async ({
   page,
 }) => {
   test.slow(); // animated Switches in CI's software WebGL
@@ -586,7 +586,7 @@ const recordEdges = (page: Page, down: boolean) =>
 
 for (const side of ['Cover', 'Back cover'] as const)
   for (const way of ['up', 'down'] as const)
-    test(`a slow drag ${way} from a Book closed on its ${side}: the two Books' edges stay as far apart as the cube has them, in every frame, springing back too (#455)`, async ({
+    test(`a slow drag ${way} from a Book closed on its ${side}: the two Books' edges stay as far apart as the cube has them, in every frame, springing back too (#455) @unit`, async ({
       page,
     }) => {
       test.slow(); // held drags in CI's software WebGL
@@ -622,7 +622,7 @@ for (const side of ['Cover', 'Back cover'] as const)
       expect(await closedBook(page)).toEqual(lying);
     });
 
-test('a diagonal drag keeps the axis it started with until release', async ({ page }) => {
+test('a diagonal drag keeps the axis it started with until release @unit', async ({ page }) => {
   test.slow(); // four drags in CI's software WebGL: ~18 s alone, past 30 s when the file runs in parallel
   await visit(page, one);
   // starts horizontal: a Turn gesture, the vertical part does not Switch
@@ -654,7 +654,7 @@ const trackpad = (page: Page, dy: number, n = 12, t0?: number) =>
 /** A trackpad gesture that is a new one. */
 const newSwipe = (page: Page, dy: number) => trackpad(page, dy, 12, afterPause());
 
-test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns', async ({
+test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns @keep', async ({
   page,
 }) => {
   await visit(page, one);
@@ -675,7 +675,7 @@ for (const [when, tail] of [
   ['while the cube turns', 2],
   ['during the momentum of the swipe down', 20],
 ] as const)
-  test(`after closing a Book and a wheel swipe down to a closed one, the first swipe left opens it, once, ${when}`, async ({
+  test(`after closing a Book and a wheel swipe down to a closed one, the first swipe left opens it, once, ${when} @unit`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL
@@ -745,7 +745,7 @@ for (const [how, acts] of [
   ['↓ and wheel', [(page: Page) => page.keyboard.press('ArrowDown'), (page: Page) => newSwipe(page, 30)]],
   ['swipe and Book dot', [(page: Page) => swipe(page, 0.8, 0.3), (page: Page) => dots(page).nth(2).click()]],
 ] as const) {
-  test(`a Switch never opens or closes a Book, by ${how}: from an open Book one never opened arrives on its Cover, one left open arrives open, and no Sheet Turns after it (#426)`, async ({
+  test(`a Switch never opens or closes a Book, by ${how}: from an open Book one never opened arrives on its Cover, one left open arrives open, and no Sheet Turns after it (#426) @unit`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL
@@ -776,7 +776,7 @@ for (const [how, acts] of [
   });
 }
 
-test('a drag from an open Book shows the other Book on its Cover, springs back, and leaves both as they were (#426)', async ({
+test('a drag from an open Book shows the other Book on its Cover, springs back, and leaves both as they were (#426) @unit', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -807,7 +807,9 @@ const middle = async (page: Page, selector: string) => {
 };
 
 // #391: cancelled, so the browser does not pull the page too
-test('a vertical wheel gesture anywhere on the Book screen is cancelled and Switches one Book', async ({ page }) => {
+test('a vertical wheel gesture anywhere on the Book screen is cancelled and Switches one Book @release', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await visit(page, one);
   const cancelled = await page.evaluateHandle(() => {
@@ -827,7 +829,9 @@ test('a vertical wheel gesture anywhere on the Book screen is cancelled and Swit
   expect(await cancelled.jsonValue()).toEqual(Array(6).fill(true));
 });
 
-test('a long description scrolls inside the Book info by wheel, and nothing Switches (#391)', async ({ page }) => {
+test('a long description scrolls inside the Book info by wheel, and nothing Switches (#391) @release', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await visit(page, one);
   await page.getByRole('button', { name: en.Book.info }).click();
@@ -847,7 +851,7 @@ test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 1366 } });
 
   // the browser sends `pointercancel` when it takes a finger for a pan of the page
-  test('a vertical swipe beside the Book, on the bars, on the cube and on the Book info’s veil never pans the page (#391)', async ({
+  test('a vertical swipe beside the Book, on the bars, on the cube and on the Book info’s veil never pans the page (#391) @release', async ({
     page,
   }) => {
     test.slow(); // 16–19 s of the default 30 s on CI, more on a slow machine (#380)
@@ -910,7 +914,7 @@ for (const [how, twice] of [
     },
   ],
 ] as const) {
-  test(`two Switches back to back by ${how} never blank the Book; the last Book asked for shows (#291)`, async ({
+  test(`two Switches back to back by ${how} never blank the Book; the last Book asked for shows (#291) @film`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -949,7 +953,7 @@ for (const [how, twice] of [
   });
 }
 
-test('a Switch also works from the End card, by drag and by wheel', async ({ page }) => {
+test('a Switch also works from the End card, by drag and by wheel @release', async ({ page }) => {
   await visit(page, one);
   for (let n = 2; n <= endStep(one); n++) await page.keyboard.press('ArrowRight');
   await expect(page.locator('.end-card:visible')).toBeVisible();
@@ -961,7 +965,7 @@ test('a Switch also works from the End card, by drag and by wheel', async ({ pag
   await expect(page).toHaveURL('/en/books/placeholder-two');
 });
 
-test('reduced motion: a swipe is an instant change, the cube never follows the finger', async ({ page }) => {
+test('reduced motion: a swipe is an instant change, the cube never follows the finger @release', async ({ page }) => {
   await visit(page, one);
   const turns = sampleTurn(page, 1500);
   await swipe(page, 0.8, 0.3);
@@ -1062,7 +1066,7 @@ for (const [width, height] of [
   [390, 844],
   [1280, 800],
 ] as const) {
-  test(`at ${width}×${height} the cube's last frame lays out the Book exactly as the viewer's first: Page, Spread, End card; wheel, swipe and dots`, async ({
+  test(`at ${width}×${height} the cube's last frame lays out the Book exactly as the viewer's first: Page, Spread, End card; wheel, swipe and dots @release`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL
@@ -1117,7 +1121,7 @@ for (const [width, height] of [
   [390, 844],
   [1280, 800],
 ] as const)
-  test(`at ${width}×${height} a closed Book is as large on the cube as it lies, on its Cover and on its Back cover, and comes back as it was left (#425, #426)`, async ({
+  test(`at ${width}×${height} a closed Book is as large on the cube as it lies, on its Cover and on its Back cover, and comes back as it was left (#425, #426) @unit`, async ({
     page,
   }) => {
     test.slow(); // animated Switches in CI's software WebGL

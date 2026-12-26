@@ -29,9 +29,10 @@ for (const { screen, path, viewport, arrows } of [
   { screen: 'edit, desktop', path: '/en/edit/books/placeholder-one', viewport: desktop, arrows: [back, prev, next] },
   { screen: 'edit, small window', path: '/en/edit/books/placeholder-one', viewport: small, arrows: [back, prev, next] },
 ]) {
-  test(`each drawn arrow is centred in its button within 0.5 px: ${screen}`, async ({ page }) => {
+  test(`each drawn arrow is centred in its button within 0.5 px: ${screen} ${path.includes('/edit/') ? '@film @edit' : '@film'}`, async ({
+    page,
+  }) => {
     const edit = path.includes('/edit/');
-    test.skip(edit && !!process.env.E2E_RELEASE, 'the release build has no Edit mode');
     if (edit) await signInAsOwner(page);
     await open(page, path, viewport);
     for (const arrow of arrows) {
@@ -50,7 +51,7 @@ test.describe('by hand', () => {
     ['tap', (page: Page, arrow: typeof back) => arrow(page).tap()],
     ['keyboard', (page: Page, arrow: typeof back) => arrow(page).press('Enter')],
   ] as const) {
-    test(`‹, › and the back arrow keep their names and work by ${how}`, async ({ page }) => {
+    test(`‹, › and the back arrow keep their names and work by ${how} @release`, async ({ page }) => {
       await open(page, one);
       await openCover(page); // the closed Book covers ‹ and › on a desktop (#426; closed-book.e2e.ts)
       await expect(counter(page)).toContainText(stepAt(2, one));
