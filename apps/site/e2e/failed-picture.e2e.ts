@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './test';
-import { counter, visit } from './book';
+import { visit } from './book';
 import { pixels } from './pixels';
-import { stepAt, steps, stored } from './stored';
+import { stored } from './stored';
 
 // A picture that fails to load (#450): its blur stands in, and it is asked for again until it comes.
 const one = '/en/books/placeholder-one';
@@ -53,43 +53,3 @@ for (const [name, viewport] of [
     for (const ch of [0, 1, 2]) expect(Math.abs(soft[ch]! - sharp[ch]!), `${soft} ~ ${sharp}`).toBeLessThan(0.12); // twice 0.06, the most on CI and the Mac's GPU (ADR-0009)
   });
 }
-
-test('on a phone, a Page whose picture fails never shows the End card in its place, and comes in by itself (#450) @unit', async ({
-  page,
-}) => {
-  test.slow();
-  await page.setViewportSize({ width: 390, height: 844 });
-  const comes = await failing(page, book().pages[0]!.hash);
-  await visit(page, one);
-  await page.keyboard.press('ArrowRight');
-  await expect(counter(page)).toContainText(stepAt(2, one, 'page'));
-  await page.waitForTimeout(1500); // the Turn has landed
-
-  // what the curl draws covers all that lies under it: hiding the End card changes nothing
-  const blurred = await drawn(page);
-  const hide = await page.addStyleTag({ content: '.end-card { visibility: hidden !important }' });
-  expect(differs(await drawn(page), blurred)).toBeLessThan(0.01); // both measured 0: about one step of a light colour
-  await hide.evaluate((style) => (style as Element).remove());
-
-  comes();
-  await comesIn(page, blurred);
-});
-
-test('a Back cover whose picture fails is its blur until it comes, and the Book closes on it at once (#450) @unit', async ({
-  page,
-}) => {
-  test.slow();
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const comes = await failing(page, book().backCover!.hash);
-  await visit(page, one);
-  for (let n = 2; n <= steps(one); n++) {
-    await page.keyboard.press('ArrowRight');
-    await expect(counter(page)).toContainText(stepAt(n, one), { timeout: 15_000 });
-    await page.waitForTimeout(1500); // the Turn has landed
-  }
-  const blurred = await drawn(page);
-  comes();
-  await comesIn(page, blurred);
-  const [soft, sharp] = [mean(blurred), mean(await drawn(page))];
-  for (const ch of [0, 1, 2]) expect(Math.abs(soft[ch]! - sharp[ch]!), `${soft} ~ ${sharp}`).toBeLessThan(0.12); // twice 0.06, the most on CI and the Mac's GPU (ADR-0009)
-});

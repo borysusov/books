@@ -1,9 +1,9 @@
 // What a Visitor presses on the Book screen and what it then shows (#489): the real screen, curl and Switch, in a fake
 // browser that draws nothing. Each rule was a browser test until its unit test had caught the same fault.
 import { bookPlaces } from '@books/page-curl/frame';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { bookBox, DESKTOP, openBook, PAGES } from '../../../../testing/book-screen';
-import { held, pictures, url, type FakeElement } from '../../../../testing/fake-browser';
+import { held, onCanvas, pictures, url, type FakeElement } from '../../../../testing/fake-browser';
 
 type Screen = Awaited<ReturnType<typeof openBook>>;
 const SMALL = { w: 390, h: 844 }; // with a mouse, so no phone: one Page at a time
@@ -589,4 +589,85 @@ describe('turning the phone (#460)', () => {
     await turnPhone(s, upright);
     expect(s.phoneCounter()).toBe(`Page 2 of ${PAGES}, part 2 of 2`);
   });
+});
+
+test('a visit by a Book’s address has no Opening: no View Transition, no Shelf Cover, and the Cover does not Turn by itself (#161)', async () => {
+  const start = vi.fn();
+  Object.assign(document, { startViewTransition: start });
+  onTestFinished(() => void Object.assign(document, { startViewTransition: undefined }));
+  const s = await openBook();
+  await s.run(3000);
+  onBook(s, 0);
+  expect(s.find('.book-closed')).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+});
+
+describe('a picture that fails to load (#450)', () => {
+  /** Makes the pictures with `part` in their address fail until `comes` is called. */
+  const failing = (part: string) => {
+    const no = Promise.reject(new Error('404'));
+    no.catch(() => {});
+    held.set(part, no);
+    return () => held.delete(part);
+  };
+  /** Which of the Book's own pictures the curl draws, by name; a blur's starts with `data:`. */
+  const drawn = (s: Screen) => {
+    const own = (address: string) => address.replace(`${s.shelf[0]!.slug}/`, '').replace('/books/', '');
+    return [...new Set(onCanvas().map(own))];
+  };
+
+  test('one Page shown: its blur lies over the End card in its place, and it comes in by itself', async () => {
+    const comes = failing('/page1-');
+    const s = await openBook({ screen: SMALL });
+    await turnTo(s, 2, PAGES + 3);
+    expect(drawn(s)).toContain('data:page1');
+    await s.run(1500);
+    expect(drawn(s)).toContain('data:page1');
+    comes();
+    await s.run(40_000);
+    expect(drawn(s)).toContain('page1-1024.webp');
+    expect(drawn(s)).not.toContain('data:page1');
+  });
+
+  test('the Book closes on the Back cover’s blur at once, and the picture comes in by itself', async () => {
+    const comes = failing('/back-');
+    const s = await openBook();
+    await turnTo(s, END);
+    await s.key('ArrowRight');
+    expect([s.counter(), s.turning()]).toEqual([`${LAST} / ${LAST}`, true]); // it waits for nothing
+    await s.settle();
+    expect(drawn(s)).toContain('data:back');
+    comes();
+    await s.run(40_000);
+    expect(drawn(s)).toContain('back-1024.webp');
+    expect(drawn(s)).not.toContain('data:back');
+  });
+});
+
+test('a window made larger loads larger copies of the Pages; made small again, it shows them still', async () => {
+  const small = { w: 800, h: 600, reduce: true };
+  const s = await openBook({ screen: small });
+  await s.run(3000);
+  const had = new Set<string>();
+  const sizeOf = (address: string) => /-(\d+)\.webp$/.exec(address)![1];
+  /**
+   * The sizes of this Book's copies asked for since the last time and never before: the browser keeps those it had, and the
+   * still image under the canvas goes back to them. Of the Pastedown's copies the browser picks one itself.
+   */
+  const sizes = () => {
+    const own = pictures.filter((a) => a.startsWith(`/books/${s.shelf[0]!.slug}/`) && !a.includes('/pastedown-'));
+    const since = own.filter((address) => !had.has(address));
+    for (const address of since) had.add(address);
+    return new Set(since.map(sizeOf));
+  };
+  const shown = () => new Set(onCanvas().map(sizeOf));
+  await turnTo(s, 2);
+  await s.run(3000);
+  expect([sizes(), shown()]).toEqual([new Set(['1024']), new Set(['1024'])]);
+  await s.screen({ w: 2560, h: 1440 });
+  await s.run(3000);
+  expect([sizes(), shown()]).toEqual([new Set(['2048']), new Set(['2048'])]);
+  await s.screen(small);
+  await s.run(3000);
+  expect([sizes(), shown()]).toEqual([new Set(), new Set(['2048'])]);
 });

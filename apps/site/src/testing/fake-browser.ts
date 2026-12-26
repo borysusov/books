@@ -172,6 +172,8 @@ export class FakeElement extends FakeNode {
   clientHeight = 0;
   width = 0;
   height = 0;
+  /** On a canvas: the address of the picture drawn on it. */
+  picture = '';
   /** What moves on it now, as `animate` was asked. */
   animations: { frames: Keyframe[]; duration: number; startTime: number }[] = [];
   constructor(tag: string) {
@@ -232,7 +234,15 @@ export class FakeElement extends FakeNode {
     return { startTime: run.startTime, cancel: () => (this.animations = this.animations.filter((a) => a !== run)) };
   }
   getContext() {
-    return { fillRect: noop, drawImage: noop, clearRect: noop, scale: noop };
+    const drawImage = (img: { src: string }) => (this.picture = img.src);
+    return { fillRect: noop, drawImage, clearRect: noop, scale: noop };
+  }
+  /** The CSS animations on it and in it, once `setAnimations` has said which; before, a browser that cannot tell. */
+  declare getAnimations?: () => CssAnimation[];
+  /** React makes a `<script>` this way; its code never runs. */
+  set innerHTML(html: string) {
+    this.replaceChildren();
+    if (this.nodeName !== 'SCRIPT') fromHtml(this, html);
   }
   click() {
     send(this, 'click', { button: 0 });
@@ -241,13 +251,24 @@ export class FakeElement extends FakeNode {
   setPointerCapture() {}
   releasePointerCapture() {}
 }
+type CssAnimation = { animationName: string; finished: Promise<unknown> };
+/** There is no CSS here: `f` says which of its animations run on an element. */
+export const setAnimations = (f: (el: FakeElement) => CssAnimation[]) =>
+  (FakeElement.prototype.getAnimations = function (this: FakeElement) {
+    return f(this);
+  });
+
 const dataName = (k: string | symbol) => `data-${String(k).replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
 const doc = new FakeNode(9, '#document', null) as FakeNode & Record<string, unknown>;
 const text = (t: string) => Object.assign(new FakeNode(3, '#text', doc), { nodeValue: t });
 
-/** The pictures asked for so far, by their address; `held` ones come in only once their promise resolves. */
+/**
+ * The pictures asked for so far, by their address; `held` ones come in only once their promise resolves, and fail if it
+ * rejects. `fetched`: those asked for with `fetch`, whose Blob has the address `blob:…`.
+ */
 export const pictures: string[] = [];
+export const fetched: string[] = [];
 export const held = new Map<string, Promise<void>>();
 class FakeImage extends FakeElement {
   complete = true;
@@ -269,10 +290,18 @@ class FakeImage extends FakeElement {
   set srcset(copies: string) {
     this.src = copies.split(', ').at(-1)!.split(' ')[0]!;
   }
-  async decode() {
-    for (const [part, come] of held) if (this.address.includes(part)) await come;
+  decode() {
+    return arrival(this.address);
   }
 }
+const arrival = async (address: string) => {
+  for (const [part, come] of held) if (address.includes(part)) await come;
+};
+const fetchPicture = async (url: string) => {
+  fetched.push(url);
+  await arrival(url);
+  return { ok: true, blob: async () => ({ url }) };
+};
 
 const screenSize = { w: 1280, h: 800 };
 let coarse = false;
@@ -282,6 +311,13 @@ let place: (el: FakeElement) => Rect = () => ({ x: 0, y: 0, ...screenSize });
 export const layout = (f: (el: FakeElement, window: { w: number; h: number }) => Rect | undefined) => {
   place = (el) => f(el, screenSize) ?? { x: 0, y: 0, ...screenSize };
 };
+
+/** The browser's own zoom, by a pinch; what listens hears of it. */
+export function setZoom(scale: number) {
+  viewport.scale = scale;
+  viewport.hear(new FakeEvent('resize'), false);
+}
+const viewport = Object.assign(new Target(), { scale: 1 });
 
 /** The media queries the site asks: each feature against the window. */
 const FEATURES: Record<string, (value: string) => boolean> = {
@@ -294,7 +330,10 @@ const FEATURES: Record<string, (value: string) => boolean> = {
 };
 const matches = (query: string) =>
   query.split(',').some((all) =>
-    [...all.matchAll(/\(([\w-]+): ([^)]+)\)/g)].every(([, name, value]) => {
+    [...all.matchAll(/\(([^)]+)\)/g)].every(([, one]) => {
+      const range = /^(width|height) (<|>=) ([\d.]+)rem$/.exec(one!);
+      if (range) return screenSize[range[1] === 'width' ? 'w' : 'h'] < 16 * Number(range[3]) === (range[2] === '<');
+      const [name, value] = one!.split(': ');
       const feature = FEATURES[name!];
       if (!feature) throw new Error(`fake browser: unknown media feature ${name}`);
       return feature(value!);
@@ -369,6 +408,9 @@ export function installBrowser() {
     HTMLElement: FakeElement,
     Node: FakeNode,
     Image: FakeImage,
+    visualViewport: viewport,
+    localStorage: makeStorage(),
+    fetch: fetchPicture,
     CSS: { escape: (s: string) => s },
     getSelection: () => null,
     scrollTo: noop,
@@ -395,12 +437,40 @@ export function installBrowser() {
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
+  URL.createObjectURL = (blob) => `blob:${(blob as unknown as { url: string }).url}`;
   setScreen({});
 }
+
+/** A new, empty `localStorage`. */
+export const makeStorage = () => {
+  const kept = new Map<string, string>();
+  return {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, String(v)),
+    get length() {
+      return kept.size;
+    },
+  };
+};
 
 let address = '';
 /** The address the page last put in the bar. */
 export const url = () => address;
+
+type Uniforms = Record<string, { value: unknown }>;
+type Drawn = { visible: boolean; children: Drawn[]; material?: { uniforms: Uniforms } };
+/** Every renderer made, and what the last drawing of any of them had in it. */
+export const renderers: { forceContextLoss(): void }[] = [];
+let drawing: Drawn[] = [];
+/** The addresses of the Pages' pictures in the curl's last drawing. Where it has none, what lies under the canvas shows. */
+export const onCanvas = () =>
+  drawing
+    .flatMap((d) => (d.material ? [d] : d.children.filter((c) => c.visible)))
+    .flatMap(({ material }) => {
+      const { uTex, uHasTex, uFront, uBack, uHasBack } = material!.uniforms;
+      return [uHasTex!.value ? uTex : null, uFront, uHasBack!.value ? uBack : null];
+    })
+    .flatMap((u) => (u?.value as { image: FakeElement } | null)?.image.picture ?? []);
 
 /** `three` with a renderer that draws nothing, for `vi.mock('three', …)`. */
 export const threeWithoutGpu = (three: Record<string, unknown>) => ({
@@ -411,6 +481,9 @@ export const threeWithoutGpu = (three: Record<string, unknown>) => ({
     capabilities = { maxTextureSize: 4096, getMaxAnisotropy: () => 16 };
     private ratio = 1;
     private size = [0, 0];
+    constructor() {
+      renderers.push(this);
+    }
     getContext() {
       return { isContextLost: () => this.lost, fenceSync: () => null }; // null: nothing to wait for (#384)
     }
@@ -434,8 +507,12 @@ export const threeWithoutGpu = (three: Record<string, unknown>) => ({
     setClearColor() {}
     initTexture() {}
     clearDepth() {}
-    render() {}
-    clear() {}
+    render(what: Drawn) {
+      drawing.push(what);
+    }
+    clear() {
+      drawing = [];
+    }
     dispose() {}
     forceContextLoss() {
       this.lost = true;

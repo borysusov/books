@@ -5,13 +5,8 @@ import { counter } from './book';
 import { hydrated } from './hydrated';
 import { expect, test } from './test';
 
-// On the release build only (#365): what the release build leaves out, and every public Screen from its plain files
+// On the release build only (#365): every public Screen from its plain files
 test.skip(!process.env.E2E_RELEASE, 'the release build only');
-
-test('the release build has no Edit mode, sign-in or api route @unit', async ({ page }) => {
-  for (const path of ['/en/edit', '/en/edit/books/placeholder-one', '/en/sign-in', '/api/auth/callback'])
-    expect((await page.goto(path))?.status(), path).toBe(404);
-});
 
 test('the home screen and every Book load from plain files, with their images, in each Site language @keep', async ({
   page,

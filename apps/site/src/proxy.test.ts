@@ -22,8 +22,8 @@ test('with a session cookie, Edit mode goes through (the screen itself calls get
 
 test.each([
   ['uk,pl;q=0.8', undefined, '/pl'],
-  ['uk', undefined, '/en'],
-  ['ru', 'NEXT_LOCALE=be', '/be'], // the language cookie beats Accept-Language
+  ['uk-UA', undefined, '/en'], // no neighbouring language: not ru
+  ['ru-RU', 'NEXT_LOCALE=be', '/be'], // the language cookie beats Accept-Language
 ])('bare / with Accept-Language %s, cookie %s → 307 to %s', async (acceptLanguage, cookie, to) => {
   const res = await get('/', cookie, acceptLanguage);
   expect([res.status, res.headers.get('location')]).toEqual([307, `http://localhost${to}`]);
