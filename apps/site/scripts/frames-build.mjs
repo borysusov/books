@@ -1,8 +1,11 @@
 // The build `pnpm frames:check` measures (#467): the release build, the plain files Visitors get (ADR-0010), or with
 // `--server` the server build, for when Edit mode brings a server back. The two are not equally smooth, so both sides
 // are always made and served by the one build this returns.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { booksStore } from './books-store.mjs';
+import { withoutSlugs } from './frames-options.mjs';
 
 const RELEASE = {
   name: 'the release build, the plain files Visitors get',
@@ -38,3 +41,24 @@ const SERVER = {
  * made that way, `make(site, run, options)`, where `run` is `execFileSync`, and `serve(site, port)`, the command that serves it.
  */
 export const framesBuild = (server) => (server ? SERVER : RELEASE);
+
+/** What a build of the real Books (BOOKS_STORE) for a check is made with. */
+export const buildEnv = () => ({
+  ...process.env,
+  BOOKS_STORE: booksStore(),
+  SESSION_SECRET: 'frames-check-only-secret-frames-check-only',
+  OWNER_EMAILS: 'owner@example.com',
+  NEXT_TELEMETRY_DISABLED: '1',
+});
+
+/** Makes `build` (`framesBuild`) of `site`. What a failed build says is printed without the real Books' slugs, which its paths carry. */
+export function buildQuietly(build, site, env) {
+  try {
+    build.make(site, execFileSync, { env, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 26 });
+  } catch (e) {
+    const books = resolve(site, env.BOOKS_STORE, 'public/books');
+    if (!existsSync(books)) throw new Error('the build failed: BOOKS_STORE is not a local store with public/books');
+    console.error(withoutSlugs(e.stderr || String(e), readdirSync(books)));
+    throw new Error('the build failed: see above');
+  }
+}

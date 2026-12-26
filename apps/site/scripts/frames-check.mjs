@@ -7,15 +7,14 @@
 // build, the two builds taking turns run by run: enough to tell a rare freeze from chance.
 // `BASE_BOOKS_STORE`: the base's own store, for a base from before a new field in the store, which it refuses to read.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bookMoved } from './book-moved.mjs';
-import { booksStore } from './books-store.mjs';
-import { framesBuild } from './frames-build.mjs';
+import { buildEnv, buildQuietly, framesBuild } from './frames-build.mjs';
 import { clearMetalCache } from './metal-cache.mjs';
-import { nameless, options, SIZES, SWITCH_SIZES, TAPS, turns, withoutSlugs } from './frames-options.mjs';
+import { nameless, options, SIZES, SWITCH_SIZES, TAPS, turns } from './frames-options.mjs';
 import { COLD_NET, FRAMES, firstVisits, reloaded, report, RUNS } from './frames-report.mjs';
 import { STALL, summary } from './regression.mjs';
 import { shelfWalk } from './shelf-walk.mjs';
@@ -36,13 +35,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (cmd, args, cwd) =>
   execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }).trim();
 
-const env = {
-  ...process.env,
-  BOOKS_STORE: booksStore(),
-  SESSION_SECRET: 'frames-check-only-secret-frames-check-only',
-  OWNER_EMAILS: 'owner@example.com',
-  NEXT_TELEMETRY_DISABLED: '1',
-};
+const env = buildEnv();
 
 /** The base's environment: this one's, with a store of its own where it needs one. */
 const baseEnv = { ...env, BOOKS_STORE: process.env.BASE_BOOKS_STORE || env.BOOKS_STORE };
@@ -54,17 +47,8 @@ const up = () =>
     () => false,
   );
 
-/** Builds `site`. What a failed build says is printed without the real Books' slugs, which its paths carry. */
-function build(site, env) {
-  try {
-    BUILD.make(site, execFileSync, { env, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 26 });
-  } catch (e) {
-    const books = resolve(SITE, env.BOOKS_STORE, 'public/books');
-    if (!existsSync(books)) throw new Error('the build failed: BOOKS_STORE is not a local store with public/books');
-    console.error(withoutSlugs(e.stderr || String(e), readdirSync(books)));
-    throw new Error('the build failed: see above');
-  }
-}
+/** Builds `site`, silently. */
+const build = (site, env) => buildQuietly(BUILD, site, env);
 
 /** Serves the built site in `site` on PORT, runs `measure`, stops the server. */
 async function served(site, env, measure) {

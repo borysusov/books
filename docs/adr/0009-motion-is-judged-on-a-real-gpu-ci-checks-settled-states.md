@@ -1,10 +1,10 @@
 # Motion is judged on a real GPU; CI checks settled states and order
 
-Most bugs found by hand are motion or visual bugs (27 of the first 29). Yet the CI timing checks caught none of them, and they caused most red runs: CI's software WebGL draws a frame or two a second, so a duration measured there says nothing about what a Visitor sees, even with a 25× allowance. So each kind of check runs where it can tell something. The e2e tests check what a Visitor or Owner does and sees in settled states, and the order of a motion, but never a duration; CI runs the 20 that guard what must never break, and the rest run before a Release (#485). Smoothness is measured on the Owner's Mac GPU, on the real Books, against `main`. How a motion looks is judged by the Owner's eye on a frame strip. Test runs stay short: this is a three-Book site.
+Most bugs found by hand are motion or visual bugs (27 of the first 29). Yet the CI timing checks caught none of them, and they caused most red runs: CI's software WebGL draws a frame or two a second, so a duration measured there says nothing about what a Visitor sees, even with a 25× allowance. So each kind of check runs where it can tell something. The e2e tests check what a Visitor or Owner does and sees in settled states, and the order of a motion, but never a duration; CI runs the 20 that guard what must never break, and the rest run before a Release (#485). Smoothness is measured on the Owner's Mac GPU, on the real Books, against `main`. How a motion looks is judged by the Owner's eye on a frame strip. Flashes on a phone are looked for in Safari's own frames, by `pnpm film:check` (#491). Test runs stay short: this is a three-Book site.
 
 ## The seams
 
-These seven, no others; a new seam or test tool changes this ADR first.
+These eight, no others; a new seam or test tool changes this ADR first.
 
 | Seam                                                                            | Where                           | Catches                                                                                                            | Misses                                     |
 | ------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
@@ -13,6 +13,7 @@ These seven, no others; a new seam or test tool changes this ADR first.
 | `pnpm e2e:real`: the same specs on the real Books                               | the Owner's Mac                 | the real Books' shapes and sizes                                                                                   | smoothness                                 |
 | `pnpm frames:check`: this branch against `main`                                 | the Owner's Mac GPU, real Books | dropped frames; a Book that moves after a Switch settles                                                           | how a motion looks                         |
 | `pnpm frames` strip, before and after                                           | the PR, the Owner's eye         | how a motion looks                                                                                                 | what nobody looks at                       |
+| `pnpm film:check`: films of Safari in the iOS Simulator (#491)                  | the Owner's Mac, real Books     | on a phone, as a Book opens and closes: an area that blinks, shades or pops in; the site's pink beside an open Page | see "What the film check finds"             |
 | The session's own look at the real Books, on a production build                 | the Owner's Mac, before the PR  | a flaw on the screen that no test asks about: a line at a Page's edge, a Cover cut short (#410, #411)              | motion, Safari, iPhone                     |
 | The Owner's hand-test waves                                                     | a real Mac and iPhone           | feel, Safari, iPhone                                                                                               | nothing it covers; it is the last word     |
 
@@ -25,12 +26,12 @@ These seven, no others; a new seam or test tool changes this ADR first.
   | `@keep`        | the 20 tests that guard what must never break                                    | CI, on every change to the site  |
   | `@release`     | rare paths, sizes, languages, accessibility, Edit mode, sign-in                  | before a Release                 |
   | `@unit`        | a rule that a unit test can check; goes once one catches the same fault          | before a Release, until then     |
-  | `@film`        | shades, edges, blinks and blur; goes once the film check finds them              | before a Release, until then     |
+  | `@film`        | shades, edges, blinks and blur; goes only if `film:check` finds the same fault   | before a Release, until then     |
   | `@screenshots` | only saves pictures for a PR                                                     | by hand                          |
 
   - _On every change_ CI runs `pnpm e2e:keep`, on the release build Visitors get.
   - _Edit mode and sign-in_ (`@edit`, beside the group) need the server build. CI runs them (`pnpm --filter @books/site e2e:edit`) when their code changes (the list of paths is in `ci.yml`), and on every change again once Edit mode goes live.
-  - _Before every Release_, accessibility included, `pnpm e2e:before-release` runs all the others, on the release build and then Edit mode's on the server build, and prints only the failures and the totals. An urgent hotfix may be released first and run it right afterwards.
+  - _Before every Release_, accessibility included, `pnpm e2e:before-release` runs all the others, on the release build and then Edit mode's on the server build, and prints only the failures and the totals. `pnpm film:check` runs too (#491). An urgent hotfix may be released first and run it right afterwards.
   - _Find them_ by group with `pnpm --filter @books/site exec playwright test --list --grep @unit`, and by file with `grep -n @unit apps/site/e2e/shelf.e2e.ts`.
   - _A new browser test_ is added only after a real bug, and only where no unit test can catch it; it's `@release` unless the Owner puts it among the kept ones. A browser test that becomes a unit test is deleted only once the unit test is seen to fail on the same fault.
 
@@ -48,7 +49,24 @@ These seven, no others; a new seam or test tool changes this ADR first.
 
   12 ms is above the 8 ms two builds of the same code differ by, and below the 16 ms a 50 ms task in the grow adds (#273). A run doesn't count when `main` itself has most frames over 25 ms: the Mac was throttled or busy, so run it again with nothing else building. A regression goes to the Owner with the numbers before the PR (never ship a motion that got less smooth).
 
-- **When the local checks run:** `frames:check` only for a change to what runs during a motion (`packages/page-curl`, the Book viewer, the Switch and its cube, the Opening, anything loaded during one). `e2e:real` only for a change to a motion or the layout. Text, Edit mode and seed changes run neither. While building, only the tests of what changed run; `pnpm e2e:keep`, and these two where they apply, run once before the PR, and again only after a change that can affect their result (#434).
+- **What the film check finds (#491):** `pnpm film:check` builds the release build, opens and closes every Book once in Safari, in a Simulator of its own (iPhone 18 Pro, upright), films the screen and compares every frame with the ones around it, in areas of 25 px. The site's motions and timers run at a quarter of their speed on the film: at full speed the Cover's edge crosses several areas in a frame, which looks like a blink. It prints the largest flash of each kind in each motion, with its frame, and saves only those frames, in `films` in `BOOKS_STORE`, never in the repo. Whether it looks good stays a judgement by eye.
+  - _It catches_, from 1.2% of the screen (8 × 8 areas) in patches at least 3 areas wide:
+    - a **blink**: a jump of 20 levels of 255 or more that goes back within 0.5 s of film;
+    - a **shade**: an area that gradually turns darker or lighter than it starts and ends, such as a home screen that darkens around the Cover;
+    - a **pop**: what jumps into view once the motion is all but over, such as a home screen missing until then;
+    - **pink**: the site's background over half of the screen's top or bottom row, in the last frame before the Book is closed, where Safari's bars should have the Page's colours.
+  - _It misses:_
+    - everything but the Opening and the way back on an upright phone: a Turn, the End card, the Switch, the cube, the pull hint, zoom, a phone on its side, tablets and desktops;
+    - a picture that is blurred and then sharp while it fades in: the version before #484 did that too, and the check does not report it;
+    - what is small or thin: an edge, a crease, a strip under 75 px of the film (25 CSS px), a square under about 200 px (70 CSS px); and a faint change, under 20 levels;
+    - a flash with one soft side (it jumps in and fades out, or the reverse), unless it leaves a shade, and a jump that goes back later than 0.5 s of film;
+    - a blink in the very frame in which the Mac lost others: it can't be told from the jump the lost frames make;
+    - a shade no darker than the Page under it, or on what the moving picture covers;
+    - a blink that only the full speed or a slow line brings, how smooth the motion is (`frames:check`), a first visit, a finger (a script taps), a real iPhone;
+    - pink on a Page whose own edge has the site's pink: it is reported, wrongly.
+  - _How the bounds were set:_ on the real Books, before #484 (`1dc27b9`) and after it (`0d86b19`), 2026-12-26. On the version before, shades covered 2.4 to 5.9% as each Book opened and 34% as Book 1 closed, and 6.3 to 7.8% popped in as Books 2 and 3 closed; pink lay above and below every Page. On the one after, over 4 films of each Book, nothing covered more than 0.6%. Neither version has a blink the check finds, so one was put in on purpose, for three frames: over a third of the screen, both ways. A film that lost too many frames to a busy Mac is made again, three times at most.
+  - _A `@film` browser test_ goes only when the check is seen to find the same fault, on the same screen. Of the 42, that can be at most the phone's bars (`phone-book.e2e.ts`, "the bars take the Page's colours…"), and not its back button.
+- **When the local checks run:** `film:check` before a PR that changes what a phone shows as a Book opens or closes (the Opening, the phone's Book screen, the Shelf's Covers, the page's background or anything `position: fixed`), and before every Release, with nothing else building. `frames:check` only for a change to what runs during a motion (`packages/page-curl`, the Book viewer, the Switch and its cube, the Opening, anything loaded during one). `e2e:real` only for a change to a motion or the layout. Text, Edit mode and seed changes run none of them. While building, only the tests of what changed run; `pnpm e2e:keep`, and these three where they apply, run once before the PR, and again only after a change that can affect their result (#434).
 - **The session looks at the real Books (#410):** before a PR with a visible change opens, the session itself looks at the real Books on a production build, at 390×844 and 1280×800 or larger, on the Pages the change touches, with their edges enlarged, and says in Evidence what it looked at. It judges whether the screen looks good, not only that nothing is broken, and names whatever looks wrong, also outside the ticket. A change of look starts with pictures the Owner approves, before any code (#434; `AGENTS.md`, "Pull requests" step 2). Pictures of the real Books stay in a private folder, never in the repo, `pr-assets`, an issue or a PR.
 - **A pixel tolerance** is set when the test is written: measure the difference on CI's software WebGL and on the Mac's GPU, take the larger, double it, and show both measurements in the PR. If it fails later with no code change, raise it by the same rule and say so in the PR. No retries, no quarantine lane.
 - **Not tested:**
@@ -57,11 +75,14 @@ These seven, no others; a new seam or test tool changes this ADR first.
   - every Site language × size on CI (they run before a Release; the `@screenshots` tests locally, for PR pictures only)
   - an e2e test for what a unit test covers, or for something no Visitor or Owner would notice
   - motion frame by frame on CI
-  - automated Safari or iPhone runs
+  - Safari and the iPhone by themselves, but for `film:check` on the Owner's Mac; never on CI
 - **Budget:** CI e2e stays under 8 minutes on one machine, build included; a slower run gets a warning. Until #488 (2026-12-26) CI ran the whole suite, 409 tests, on the server build and on the release build, in 13 parts side by side: 7 to 12 minutes of waiting, with 97 of 611 runs red because of a browser test, only 28 of them for a real fault. More parts are not the answer to a suite that grows: a kept test that joins the 20 replaces one.
-- **Seams per ticket:** a spec's grill settles its seams (its Testing Decisions). `/to-tickets` copies them, and each acceptance criterion ends with its seam: `[unit]`, `[e2e]`, `[e2e:real]`, `[frames:check]`, `[strip]` or `[by hand]` (the session's own look, or the Owner's hand). A ticket session takes those as confirmed by the Owner (that is `tdd`'s "confirm seams with the user"). It asks the Owner only when it needs a seam the ticket doesn't name, or a new script or tool.
+- **Seams per ticket:** a spec's grill settles its seams (its Testing Decisions). `/to-tickets` copies them, and each acceptance criterion ends with its seam: `[unit]`, `[e2e]`, `[e2e:real]`, `[frames:check]`, `[film:check]`, `[strip]` or `[by hand]` (the session's own look, or the Owner's hand). A ticket session takes those as confirmed by the Owner (that is `tdd`'s "confirm seams with the user"). It asks the Owner only when it needs a seam the ticket doesn't name, or a new script or tool.
 
 ## Considered Options
+
+- **The film check at full speed** (#491): rejected; between two frames the Cover moves over areas that then look as if they blinked: up to 44% of the screen on a version without a flash, as much as on the one with them.
+- **Taps through `safaridriver` or Appium** (#491): rejected; the first needs remote automation turned on, the second is a tool more. A script in the served page taps instead.
 
 - **The whole suite on every change** (until #488): rejected on the evidence in #485: it found 8 faults in a month, cost more red runs than that at random, and still missed what a Visitor sees. The price of the change: a fault in accessibility, an unusual size or a rare path is noticed before a Release, not on the change that made it.
 - **Timing bounds on CI, scaled for software WebGL** (#271's `frameBudget`): rejected; they still failed at 25×, and they could not catch a dropped frame anyway.
