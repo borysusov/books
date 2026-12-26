@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, PHONE, REDUCE } from '../opening/Opening';
+import { coverFor } from '../opening/Picture';
 import { cameFrom } from '../opening/position-memory';
 import { endRehearsal, popupOpen, popupsClosed, rehearse } from '../opening/rehearsal';
 import { holdEarlyTaps, playHeldTap } from './shelf-early';
@@ -33,6 +34,9 @@ export function ShelfList({
     if (from && matchMedia(PHONE).matches)
       for (const img of ul.current?.querySelectorAll('img') ?? []) img.decoding = 'sync';
     const cover = from && (ul.current?.children[slugs.indexOf(from)] as HTMLElement | undefined);
+    const own = cover && cover.querySelector('img');
+    // the Book screen on a phone has loaded this very Cover (`shelfCover`); on a wider one there is none
+    if (own) coverFor(own, { srcSet: own.parentElement!.querySelector('source')!.srcset, sizes: '' });
     if (cover && ul.current!.scrollWidth > ul.current!.clientWidth)
       cover.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'start' });
   });

@@ -619,6 +619,22 @@ test.describe('with motion', () => {
     await expect.poll(() => inSight(page, three)).toBe(true);
   });
 
+  test('on a direct visit the Cover it goes back to is loaded before the back button is pressed (#486)', async ({
+    page,
+  }) => {
+    const loaded = new Set<string>();
+    page.on('requestfinished', (r) => loaded.add(r.url()));
+    await open(page, one);
+    await expect(next(page)).toBeEnabled({ timeout: 15_000 });
+    await expect.poll(() => [...loaded].some((url) => url.includes(stored(one).cover.hash))).toBe(true);
+    const before = new Set(loaded);
+    await back(page).tap();
+    await expect(page).toHaveURL('/en');
+    const copy = await cover(page, one).evaluate((el) => el.querySelector('img')!.currentSrc);
+    expect(before).toContain(copy); // the very copy the Shelf shows
+    await expect(cover(page, one).locator('img')).toHaveCount(1); // the one that stood in for it is gone again
+  });
+
   test("on a slow line Page 1's blur stands in until its picture is in", async ({ page }) => {
     await record(page);
     // no Page picture comes until it is let through; the Covers do

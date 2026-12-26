@@ -20,9 +20,9 @@ import {
 } from 'react';
 import { loadEndCardFont, showEndCardFont } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
-import { Opening, REDUCE, ScreenFade, useMedia } from '../../../../opening/Opening';
+import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
 import { stopPlace, phoneCopy, phoneView, type Size } from '../../../../opening/phone';
-import { Picture } from '../../../../opening/Picture';
+import { loadPicture, Picture } from '../../../../opening/Picture';
 import { registerViewer, rememberOpened, rememberPage } from '../../../../opening/position-memory';
 import { rememberPulled } from '../../../../opening/pulled';
 import type { ScreenBook } from './BookScreen';
@@ -230,6 +230,10 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
       still = false;
     };
   }, [lying, open.end]);
+  // and the Cover the Page shrinks into: after a direct visit no Shelf has loaded it, and Safari would show its blur (#486)
+  useEffect(() => {
+    if (lying) void loadPicture(shelfCover(book.cover));
+  }, [lying, book.cover]);
   const [endPictures, setEndPictures] = useState(false);
   if (lying && !endPictures) setEndPictures(true);
 
