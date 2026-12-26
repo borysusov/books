@@ -29,7 +29,7 @@ let close: () => void;
 afterEach(() => act(async () => close()));
 
 /** The home screen's HTML, its ⓘ, language menu and Cover to press, and `run`: the site's code arrives. */
-const beforeCode = () => {
+const serverPage = () => {
   const home = (
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <LanguageSwitcher />
@@ -61,7 +61,7 @@ const beforeCode = () => {
 const shown = (role: string) => page().querySelector(`[role=${role}]`);
 
 test('one press on ⓘ before the page’s script runs opens the Book info', async () => {
-  const { info, run } = beforeCode();
+  const { info, run } = serverPage();
   info.click();
   expect(shown('dialog')).toBeNull();
   await run();
@@ -70,7 +70,7 @@ test('one press on ⓘ before the page’s script runs opens the Book info', asy
 });
 
 test('one press on the language menu before the page’s script runs opens it', async () => {
-  const { menu, run } = beforeCode();
+  const { menu, run } = serverPage();
   menu.click();
   expect(shown('menu')).toBeNull();
   await run();
@@ -79,7 +79,7 @@ test('one press on the language menu before the page’s script runs opens it', 
 });
 
 test('a press on ⓘ and then on a Cover, before the page’s script runs, opens only the Book', async () => {
-  const { info, cover, run } = beforeCode();
+  const { info, cover, run } = serverPage();
   info.click();
   cover.click();
   expect(opened).not.toHaveBeenCalled();

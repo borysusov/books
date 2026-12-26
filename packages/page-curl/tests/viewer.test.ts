@@ -65,7 +65,8 @@ vi.mock('three', async (actual) => ({
 const { Viewer, warmUp } = await import('../src/core/viewer');
 const { DEFAULTS } = await import('../src/core/config');
 const { bookPlaces } = await import('../src/core/frame');
-const { Vector3, ...three } = await import('three');
+const three = await import('three');
+const { Vector3 } = three;
 const { WebGLRenderer } = three as unknown as { WebGLRenderer: { made: number } };
 
 const noop = () => {};
@@ -829,11 +830,9 @@ describe('Viewer: opening and closing end exactly where the open and the closed 
         const { board, coverW, backW } = v['view'];
         const { fit } = places;
         const left = layout === 'spread' ? fit.x + fit.pageW : fit.x;
-        const [is, want] = {
-          open: [seen(0, 1, 0), { x: left, y: fit.y, w: fit.pageW, h: fit.h }],
-          front: [seen(0, coverW, board), places.front.large],
-          back: [seen(-backW, 0, board), places.back.large],
-        }[side];
+        const is = { open: seen(0, 1, 0), front: seen(0, coverW, board), back: seen(-backW, 0, board) }[side];
+        const open = { x: left, y: fit.y, w: fit.pageW, h: fit.h };
+        const want = { open, front: places.front.large, back: places.back.large }[side];
         for (const k of ['x', 'y', 'w', 'h'] as const)
           expect(is[k], `${where}, ${to.w}×${to.h}: ${k}`).toBeCloseTo(want[k], 3);
       }

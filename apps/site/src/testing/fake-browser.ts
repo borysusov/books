@@ -26,9 +26,6 @@ export class FakeEvent {
   stopPropagation() {
     this.cancelBubble = true;
   }
-  stopImmediatePropagation() {
-    this.cancelBubble = true;
-  }
 }
 class FakeKeyboardEvent extends FakeEvent {}
 
@@ -409,15 +406,11 @@ export const url = () => address;
 export const threeWithoutGpu = (three: Record<string, unknown>) => ({
   ...three,
   WebGLRenderer: class {
-    static made = 0;
     lost = false;
     domElement = new FakeElement('canvas');
     capabilities = { maxTextureSize: 4096, getMaxAnisotropy: () => 16 };
     private ratio = 1;
     private size = [0, 0];
-    constructor() {
-      (this.constructor as unknown as { made: number }).made++;
-    }
     getContext() {
       return { isContextLost: () => this.lost, fenceSync: () => null }; // null: nothing to wait for (#384)
     }

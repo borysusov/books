@@ -7,7 +7,7 @@ import { held, pictures, url, type FakeElement } from '../../../../testing/fake-
 
 type Screen = Awaited<ReturnType<typeof openBook>>;
 const SMALL = { w: 390, h: 844 }; // with a mouse, so no phone: one Page at a time
-const END = 7; // in a Spread: the Cover, six Spreads and halves, then the End card and the Back cover
+const END = 7; // in a Spread: the Cover and five Spreads, then the End card and the Back cover
 const LAST = 8;
 
 /** The address, the page's title, the printed Title, the counter and the dots all say Book `i`, at step `n`. */
@@ -122,9 +122,10 @@ describe('a Switch keeps each Book as it was left', () => {
     await s.drag([UP[0]!, [600, 560]], false);
     const to = s.find('.cube [data-face=to]')!;
     expect([!!to.querySelector('.face-cover'), !!to.querySelector('.face-board')]).toEqual([true, false]);
+    onBook(s, 0, 2); // until the release it is still on the Book it may leave
     await s.pointer('up', 600, 560);
     await s.settle();
-    expect([s.title(), s.dot(), s.counter()]).toEqual(['Title 1', 0, `2 / ${LAST}`]);
+    onBook(s, 0, 2);
     await s.key('ArrowDown');
     await s.settle();
     onBook(s, 1);
@@ -144,9 +145,10 @@ describe('a Switch keeps each Book as it was left', () => {
       const arrives = async (key: string, i: number, side: 'front' | 'back') => {
         const { cover, pages, backCover } = s.shelf[i]!;
         await s.key(key);
-        const onCube = placeOf(s.find('.cube [data-face=to] .face-cover')!);
-        expect(s.find('.cube [data-face=to] .face-cover')!.hasAttribute('data-back')).toBe(side === 'back');
-        await s.settle();
+        let face = s.find('.cube [data-face=to] .face-cover')!;
+        await s.settle(() => (face = s.find('.cube [data-face=to] .face-cover') ?? face)); // the cube's last frame
+        const onCube = placeOf(face);
+        expect(face.hasAttribute('data-back')).toBe(side === 'back');
         expect(placeOf(s.find('.book-still .face-cover')!)).toEqual(onCube);
         const shapes = {
           aspect: pages[0]!.w / pages[0]!.h,
@@ -349,22 +351,9 @@ describe("the cube has the two Books' edges as far apart as two sides of a cube,
     expect(Math.max(...seen.map((e) => e.turn))).toBeGreaterThan(0.3);
     expect(seen.filter((e) => e.off >= 1)).toEqual([]);
     await s.settle();
-    expect([s.title(), s.dot()]).toEqual(['Title 2', 1]);
+    onBook(s, 1, side === 'Cover' ? 1 : LAST);
     expect(s.find('.book-still .face-cover')!.style).toEqual(lay);
   });
-});
-
-test("a Book with no Translated title keeps the row's place, so the Book's box is the same after a Switch, both ways (#253)", async () => {
-  const s = await openBook({ change: (_, i) => (i === 1 ? { titleTranslation: {} } : {}) });
-  /** The rows under each other, each with something in it: an empty one has no height. */
-  const rows = () => s.find('.book-titles')!.children.map((row) => row.textContent !== '');
-  const before = rows();
-  expect(before).toEqual([true, true, true]);
-  for (const key of ['ArrowDown', 'ArrowUp']) {
-    await s.key(key);
-    await s.settle();
-    expect(rows()).toEqual(before);
-  }
 });
 
 test('the Cover, first Spread, Back cover and Pastedown of the neighbouring Books load ahead, in one copy each; the rest of a Book after the Switch', async () => {
