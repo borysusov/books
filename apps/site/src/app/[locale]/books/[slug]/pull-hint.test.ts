@@ -31,4 +31,11 @@ describe('the hint that a Page can be pulled', () => {
     expect(turned(lifted(opened, false))).toEqual(over);
     expect(turned(over)).toBe(over);
   });
+
+  it('a Turn also sends away words with no lift after them, as with reduced motion (#499)', () => {
+    const words = turned(lifted({ phase: 'due', left: 1 }, true));
+    expect(words).toEqual({ phase: 'leaving', left: 0 });
+    expect(turned(words)).toBe(words);
+    expect(fade(words)).toEqual(over);
+  });
 });
