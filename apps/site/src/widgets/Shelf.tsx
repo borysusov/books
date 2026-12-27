@@ -30,6 +30,9 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
             aspect: pageAspect(b),
             pages: [b.cover, ...pages].map(viewerCopies),
             crops: [undefined, ...pages.map((p) => p.crops)],
+            blurs: [undefined, ...pages.map((p) => p.blurDataURL)],
+            bars: [undefined, ...pages.map((p) => p.bars)],
+            sides: [undefined, ...pages.map((p) => p.sides)],
           };
         })}
       >
@@ -46,7 +49,7 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
                   build has none, where `prefetch` asks the page's own URL, which a static host answers with HTML and
                   the tap then hangs. There the default reads the screen's static files, and they are all of it. */}
               <Link prefetch={releaseBuild ? undefined : true} href={href} aria-label={title} lang={language}>
-                <Opening slug={slug}>
+                <Opening slug={slug} layered={!edit}>
                   {/* above the fold on the home screen */}
                   <CoverPicture cover={cover} spine={spine} fetchPriority="high" />
                 </Opening>

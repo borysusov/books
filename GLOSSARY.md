@@ -113,7 +113,7 @@ The row of Book thumbnails on the home screen, used to jump to a Book.
 _Avoid_: carousel, gallery, book list
 
 **Opening**:
-The animation that grows a Cover from the Shelf into the closed Book on its Book screen. On a phone the Cover grows straight into the first Page, over the whole screen.
+The animation that grows a Cover from the Shelf into the closed Book on its Book screen. On a phone the Cover swings open on its spine, and the first Page inside grows over the whole screen.
 _Avoid_: intro, zoom
 
 **Switch**:

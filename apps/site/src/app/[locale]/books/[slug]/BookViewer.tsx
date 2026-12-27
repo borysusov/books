@@ -26,6 +26,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ownerLocale } from '../../../../i18n/routing';
+import { bookMoving } from '../../../../opening/book-opens';
 import { CoverPicture, loadCurl, loadedCurl, Opening, REDUCE, useMedia, WIDE } from '../../../../opening/Opening';
 import {
   hasPage,
@@ -262,6 +263,7 @@ type Props = {
 
 /** A View Transition (the Opening or its reverse) is running: by its pseudo-class, or its animations where that is missing. */
 const transitioning = () => {
+  if (bookMoving()) return true;
   try {
     if (document.documentElement.matches(':active-view-transition')) return true;
   } catch {} // an older Safari: the animations tell

@@ -1,8 +1,10 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, PHONE, REDUCE } from '../opening/Opening';
+import { letGo, neverMind, openBook, readyToOpen, shelfShown } from '../opening/book-opens';
 import { glass } from '../opening/phone';
 import { coverFor } from '../opening/Picture';
 import { cameFrom } from '../opening/position-memory';
@@ -25,13 +27,13 @@ export function ShelfList({
   ...props
 }: ComponentProps<'ul'> & { preload: Preload[]; slugs: string[] }) {
   const t = useTranslations('Home');
-  const [rise, setRise] = useState(!risen);
+  const [rise, setRise] = useState(!risen && !cameFrom()); // a Book closes onto Covers that lie still
   const ul = useRef<HTMLUListElement>(null);
   const books = useEffectEvent(() => preload);
-  // back from a Book whose Cover lay further along the row: there again before the Opening's reverse looks for it
+  // back from a Book whose Cover lay further along the row: there again before the Book closes onto it
   const comeBack = useEffectEvent(() => {
     const from = cameFrom();
-    // or Safari paints the Covers' placeholders first, in the picture the Page shrinks into
+    // or Safari paints the Covers' placeholders first, as the Book closes
     if (from && matchMedia(PHONE).matches)
       for (const img of ul.current?.querySelectorAll('img') ?? []) img.decoding = 'sync';
     const cover = from && (ul.current?.children[slugs.indexOf(from)] as HTMLElement | undefined);
@@ -40,9 +42,49 @@ export function ShelfList({
     if (own) coverFor(own, { srcSet: own.parentElement!.querySelector('source')!.srcset, sizes: '' });
     if (cover && ul.current!.scrollWidth > ul.current!.clientWidth)
       cover.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'start' });
+    if (cover) shelfShown(cover.querySelector('a')!);
   });
   useLayoutEffect(() => {
     comeBack();
+  }, []);
+  // on a phone the Book opens in a layer of its own (book-opens.ts), which changes the Screens itself
+  const router = useRouter();
+  const bookAt = useEffectEvent((e: Event) => {
+    if (!matchMedia(PHONE).matches || matchMedia(REDUCE).matches) return;
+    const a = e.target instanceof Element ? e.target.closest('a') : null;
+    const li = a?.closest('li');
+    const href = a?.getAttribute('href');
+    if (!li || !href?.includes('/books/') || href.includes('/edit/')) return;
+    const i = Array.from(ul.current!.children).indexOf(li);
+    return { slug: slugs[i]!, look: preload[i]!, link: li.querySelector('a')!, href };
+  });
+  const onPress = useEffectEvent((e: Event) => {
+    const book = window.__shelf?.live ? bookAt(e) : undefined;
+    if (book) readyToOpen(book.slug, book.link, book.look);
+  });
+  const onOpen = useEffectEvent((e: MouseEvent) => {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const book = bookAt(e);
+    if (!book) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void openBook(book.slug, book.link, book.look, () => router.push(book.href));
+  });
+  useEffect(() => {
+    const list = ul.current!;
+    const press = (e: Event) => onPress(e);
+    const open = (e: MouseEvent) => onOpen(e);
+    list.addEventListener('pointerdown', press, { passive: true });
+    list.addEventListener('pointerup', letGo);
+    list.addEventListener('pointercancel', neverMind);
+    list.addEventListener('click', open, true);
+    return () => {
+      list.removeEventListener('pointerdown', press);
+      list.removeEventListener('pointerup', letGo);
+      list.removeEventListener('pointercancel', neverMind);
+      list.removeEventListener('click', open, true);
+      neverMind();
+    };
   }, []);
   useEffect(() => {
     risen = true;
@@ -82,7 +124,7 @@ export function ShelfList({
         risen: up,
         // one after the other: side by side, making the WebGL context stops the page until the rehearsal's programs are done
         graphics: async () => {
-          if (again || matchMedia(REDUCE).matches) return graphics(); // drawn before, or nothing grows
+          if (again || matchMedia(REDUCE).matches || matchMedia(PHONE).matches) return graphics(); // drawn before, or none of it is
           void loadCurl().catch(() => {}); // its code meanwhile
           // under a Book info or a menu, opened as the Covers rose, the rehearsal would show over it (#413): it waits, and
           // the curl does not, so a Book opened right after it closes has that ready

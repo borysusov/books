@@ -6,6 +6,7 @@ import type { Full, PageCurlHandle } from '@books/page-curl/react';
 import { onZoom, zoomed } from '@books/page-curl/zoom';
 import { Button, buttonVariants, ChevronLeftIcon } from '@books/ui';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   useCallback,
@@ -21,6 +22,8 @@ import {
 import { loadEndCardFont, showEndCardFont } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
+import { holdBars, leaveBars, showBars } from '../../../../opening/bars';
+import { bookShown, closeBook, letGo, neverMind, readyToClose } from '../../../../opening/book-opens';
 import { glass, glassBars, stopPlace, phoneCopy, phoneView, type Size } from '../../../../opening/phone';
 import { loadPicture, Picture } from '../../../../opening/Picture';
 import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
@@ -83,10 +86,6 @@ function PhonePage({ place, copy, blur, strips }: { place: Rect; copy?: string; 
   );
 }
 
-/** Longer than the bars' way back to the site's colour (globals.css `[data-bars]`). */
-const BARS_MS = 600;
-let leaving: ReturnType<typeof setTimeout> | undefined;
-
 /**
  * Safari's bars take the open Page's colours (globals.css `[data-bars]`), from the first frame of the Opening on, and go
  * back to the site's with the Page. With nothing `position: fixed` on the screen, Safari paints its top bar in the
@@ -95,16 +94,12 @@ let leaving: ReturnType<typeof setTimeout> | undefined;
  */
 function useBarColours([top, bottom]: [string, string] | [] = []) {
   useLayoutEffect(() => {
-    if (!top || !bottom) return; // the last ones stay
-    const { style } = document.documentElement;
-    style.setProperty('--bar-top', top);
-    style.setProperty('--bar-bottom', bottom);
+    if (top && bottom) showBars([top, bottom]); // or the last ones stay
   }, [top, bottom]);
   // Next keeps a Screen it hides, and runs its effects again when it shows it
   useLayoutEffect(() => {
     const root = document.documentElement;
-    clearTimeout(leaving);
-    root.dataset.bars = '';
+    holdBars();
     // scrolled down by the status bar's height, the Page itself lies under it: above the page's top Safari shows only a colour
     const hold = () => {
       if (zoomed()) return;
@@ -122,9 +117,7 @@ function useBarColours([top, bottom]: [string, string] | [] = []) {
       stop();
       window.scrollTo({ top: 0, behavior: 'instant' }); // while `data-glass` still lets it
       delete root.dataset.glass;
-      root.style.removeProperty('--bar-top');
-      root.style.removeProperty('--bar-bottom');
-      leaving = setTimeout(() => delete root.dataset.bars, BARS_MS);
+      leaveBars();
     };
   }, []);
 }
@@ -248,6 +241,17 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
     };
   }, []);
 
+  // the Book opens and closes in a layer over the Screens (book-opens.ts)
+  const router = useRouter();
+  const still = () => main.current!.querySelector<HTMLElement>('.phone-still')!;
+  const goBack = () => {
+    void closeBook(book.slug, still(), () => router.push(`/${routeLocale}`));
+  };
+  const leave = useEffectEvent(goBack);
+  useLayoutEffect(() => {
+    if (!matchMedia(REDUCE).matches) bookShown(main.current!, () => leave());
+  }, []);
+
   // the End card's font and pictures, once the Page lies still (#392, #424)
   const { pastedown } = book.end;
   const lying = ready && afterTransition && !turning;
@@ -325,7 +329,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         <h1 className="sr-only" lang={book.language}>
           {book.title}
         </h1>
-        <Opening slug={book.slug}>
+        <Opening slug={book.slug} layered>
           <div className="phone-still" aria-hidden inert style={turning ? { visibility: 'hidden' } : undefined}>
             {spread && left !== null && page(left)}
             {open.end ? endCard(true) : page(open.right)}
@@ -352,11 +356,17 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             end={endCard(false)}
           />
         )}
-        {veiled && covered.bottom > 0 && (
-          <div className="phone-veil" data-over={afterTransition || undefined} aria-hidden />
-        )}
+        {veiled && reduce && !afterTransition && covered.bottom > 0 && <div className="phone-veil" aria-hidden />}
         <Link
           href={`/${routeLocale}`}
+          onPointerDown={() => !reduce && readyToClose(book.slug, still())}
+          onPointerUp={letGo}
+          onPointerCancel={neverMind}
+          onClick={(e) => {
+            if (reduce || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            goBack();
+          }}
           className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'phone-back' })}
           aria-label={t('back')}
         >

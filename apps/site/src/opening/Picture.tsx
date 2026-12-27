@@ -64,7 +64,7 @@ export const pictureIn = (source: Source) => !!entries.get(keyOf(source))?.spare
 const later = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** The picture's spare element, and another in its place; none while it loads. */
-function take(source: Source): HTMLImageElement | undefined {
+export function takePicture(source: Source): HTMLImageElement | undefined {
   const key = keyOf(source);
   const img = entries.get(key)?.spare;
   if (!img) return;
@@ -122,14 +122,14 @@ export function Picture({
       if (was) giveBack(was.source, was.img);
     };
     if (!shown.current || keyOf(shown.current.source) !== key) {
-      const img = take(source);
+      const img = takePicture(source);
       if (img) show(img);
       else {
         // nothing sharp to keep: this one shows as it comes
         if (!shown.current) show(newImage(source));
         void loadPicture(source).then(() => {
           if (!on || !shown.current || keyOf(shown.current.source) === key) return;
-          const late = take(source);
+          const late = takePicture(source);
           if (late) dress(late);
           if (late) show(late);
         });

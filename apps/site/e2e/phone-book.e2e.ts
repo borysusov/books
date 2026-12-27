@@ -419,43 +419,51 @@ test('a finger scrolls an End card too tall for the screen, and Turns nothing @r
   await expect(counter(page)).toHaveText(en.Book.endTitle);
 });
 
-// ---------- the Opening (#472) ----------
+// ---------- the Opening (#472, #511) ----------
 
-type Seen = { names: string[]; sizes: [number, number][]; done: boolean };
-/** Each View Transition a Visitor sees: its groups, and the size of a Cover's on every frame. */
+type Seen = { names: string[]; done: boolean };
+type Recorded = { seen: Seen[]; layers: number };
+/** Each View Transition a Visitor sees, by its groups, and how many times a Book has opened or closed in its layer. */
 const record = (page: Page) =>
   page.addInitScript(() => {
-    const all: Seen[] = ((window as unknown as { seen: Seen[] }).seen = []);
+    const w = window as unknown as Recorded;
+    Object.assign(w, { seen: [], layers: 0 });
+    new MutationObserver((changes) => {
+      for (const { removedNodes } of changes)
+        for (const e of removedNodes) if (e instanceof HTMLElement && e.matches('.book-opens[data-seen]')) w.layers++;
+    }).observe(document, { childList: true, subtree: true });
     const start = Document.prototype.startViewTransition;
     Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
       const t = start.call(this, arg);
-      if ('rehearsal' in document.documentElement.dataset) return t; // the Shelf's own, unseen (rehearsal.ts)
-      const run: Seen = { names: [], sizes: [], done: false };
-      all.push(run);
+      const run: Seen = { names: [], done: false };
+      w.seen.push(run);
       void t.ready.then(() => {
         const group = /^::view-transition-(?:group|new)\((.+)\)$/; // one that only comes has no group of its own to move
         run.names = document
           .getAnimations()
           .flatMap((a) => (a.effect as KeyframeEffect).pseudoElement?.match(group)?.[1] ?? []);
-        const cover = run.names.find((n) => n.startsWith('cover-'));
-        const frame = () => {
-          if (run.done || !cover) return;
-          const { width, height } = getComputedStyle(document.documentElement, `::view-transition-group(${cover})`);
-          if (width.endsWith('px')) run.sizes.push([parseFloat(width), parseFloat(height)]);
-          requestAnimationFrame(frame);
-        };
-        frame();
       });
       void t.finished.finally(() => (run.done = true));
       return t;
     };
   });
+const recorded = (page: Page) =>
+  page.evaluate(() => {
+    const { seen, layers } = window as unknown as Recorded;
+    return { seen, layers };
+  });
+/** The View Transition that `act` starts, once it is over. */
 const during = async (page: Page, act: () => Promise<unknown>) => {
-  const seen = () => page.evaluate(() => (window as unknown as { seen: Seen[] }).seen);
-  const n = (await seen()).length;
+  const n = (await recorded(page)).seen.length;
   await act();
-  await expect.poll(async () => (await seen())[n]?.done, { timeout: 20_000 }).toBe(true);
-  return (await seen())[n]!;
+  await expect.poll(async () => (await recorded(page)).seen[n]?.done, { timeout: 20_000 }).toBe(true);
+  return (await recorded(page)).seen[n]!;
+};
+/** `act` opens or closes the Book in its layer, which is gone again. */
+const moves = async (page: Page, act: () => Promise<unknown>) => {
+  const { layers } = await recorded(page);
+  await act();
+  await expect.poll(async () => (await recorded(page)).layers, { timeout: 20_000 }).toBe(layers + 1);
 };
 const cover = (page: Page, slug: keyof typeof title) => page.getByRole('link', { name: title[slug] });
 /** The Shelf, ready for a tap on this Book's Cover. */
@@ -473,21 +481,13 @@ test.describe('with motion', () => {
   test.use({ reducedMotion: 'no-preference' });
 
   for (const slug of [one, three] as const)
-    test(`a tap grows the Cover once into the full-screen Page 1, with no Cover Turn after it: ${slug} @release`, async ({
+    test(`a tap opens the Book on the full-screen Page 1, with no Cover Turn after it: ${slug} @release`, async ({
       page,
     }) => {
       await record(page);
       await shelf(page, slug);
-      const from = (await cover(page, slug).locator('picture').boundingBox())!;
-      const run = await during(page, () => cover(page, slug).tap());
+      await moves(page, () => cover(page, slug).tap());
       await expect(page).toHaveURL(`/en/books/${slug}`);
-      expect(run.names).toContain(`cover-${slug}`);
-      expect(run.sizes[0]![0]).toBeGreaterThanOrEqual(from.width - 1);
-      expect(run.sizes.length).toBeGreaterThan(0);
-      for (const [i, [w, h]] of run.sizes.entries()) {
-        const [w0, h0] = run.sizes[i - 1] ?? [0, 0];
-        expect(w >= w0 - 0.5 && h >= h0 - 0.5, `frame ${i}: ${w}×${h} after ${w0}×${h0}`).toBe(true);
-      }
       expect(await page.locator('.phone-still').boundingBox()).toEqual({ x: 0, y: 0, ...upright });
       // Page 1 stays: no Turn runs by itself
       await expect(next(page)).toBeEnabled({ timeout: 15_000 });
@@ -497,21 +497,22 @@ test.describe('with motion', () => {
     });
 
   for (const slug of [one, three] as const)
-    test(`the back button shrinks the Page into its Book's Cover on the Shelf, and the browser's Back returns there: ${slug} @release`, async ({
+    test(`the back button closes the Book onto its Cover on the Shelf, and the browser's Back returns there: ${slug} @release`, async ({
       page,
     }) => {
       await record(page);
       const tapBack = () => back(page).tap();
       for (const leave of [tapBack, () => page.goBack()]) {
         await shelf(page, slug);
-        await during(page, () => cover(page, slug).tap());
+        await moves(page, () => cover(page, slug).tap());
         await expect(next(page)).toBeEnabled({ timeout: 15_000 });
         await tap(page, 'right');
         await expect(counter(page)).toHaveText(steps(slug)[1]!);
-        if (leave === tapBack) expect((await during(page, leave)).names).toContain(`cover-${slug}`);
-        else await leave(); // React plays no View Transition for the browser's own Back, as on a desktop
+        if (leave === tapBack) await moves(page, leave);
+        else await leave(); // the browser's own Back shows the Shelf at once, as on a desktop
         await expect(page).toHaveURL('/en');
         await expect.poll(() => inSight(page, slug)).toBe(true);
+        await expect(cover(page, slug)).toBeVisible(); // in its place again
       }
     });
 
@@ -535,18 +536,17 @@ test.describe('with motion', () => {
     await record(page);
     await shelf(page, one);
     const site = (await bars()).body;
-    const opening = await during(page, () => cover(page, one).tap());
-    expect(opening.names).toContain('phone-back');
+    await moves(page, () => cover(page, one).tap());
     const [top, bottom] = stored(one).pages[phonePages(one)[0]!.page - 1]!.bars![0]!;
     await expect.poll(bars).toEqual({ top: rgb(top), bottom: rgb(bottom), body: 'rgba(0, 0, 0, 0)', fixed: 0 });
-    await during(page, () => back(page).tap());
+    await moves(page, () => back(page).tap());
     await expect(page.locator('html')).not.toHaveAttribute('data-bars');
     expect(await bars()).toMatchObject({ top: site, bottom: site, body: site });
   });
 
-  // Safari misplaces the Opening's picture by what a positioned descendant has outside it (globals.css `.phone-page`)
+  // Safari misplaces a View Transition's picture by what a positioned descendant has outside it (globals.css `.phone-page`)
   for (const slug of [one, three] as const)
-    test(`nothing positioned reaches out of the pictures the Opening grows: ${slug} @release`, async ({ page }) => {
+    test(`nothing positioned reaches out of the Cover or the open Page: ${slug} @release`, async ({ page }) => {
       await shelf(page, slug);
       const outside = (selector: string) =>
         page
@@ -575,9 +575,10 @@ test.describe('with motion', () => {
       await expect(page.locator('.phone-still .phone-page').first()).toHaveCSS('overflow', 'hidden');
     });
 
-  test('from a direct visit too, the Shelf comes back at the Book just left @release', async ({ page }) => {
+  test('from a direct visit too, the Book closes, and the Shelf comes back at it @release', async ({ page }) => {
+    await record(page);
     await open(page, three);
-    await back(page).tap();
+    await moves(page, () => back(page).tap());
     await expect(page).toHaveURL('/en');
     await expect.poll(() => inSight(page, three)).toBe(true);
   });
@@ -612,7 +613,7 @@ test.describe('with motion', () => {
       },
     );
     await shelf(page, one);
-    await during(page, () => cover(page, one).tap());
+    await moves(page, () => cover(page, one).tap());
     const first = page.locator('.phone-still .phone-page').first();
     await expect(first).toBeVisible();
     await expect(first).toHaveCSS('background-image', /^url\("data:image\/webp/);

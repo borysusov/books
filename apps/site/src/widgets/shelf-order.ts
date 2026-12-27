@@ -3,10 +3,11 @@ import { keepPicture } from '@books/page-curl/pictures';
 import { copyUrl } from '../opening/face';
 import { loadPicture } from '../opening/Picture';
 import { PHONE, WIDE } from '../opening/Opening';
-import { glass, phoneOpening, type PhonePages } from '../opening/phone';
+import type { Look } from '../opening/book-opens';
+import { glass, phoneOpening } from '../opening/phone';
 
 /** What the Shelf loads ahead of a Book: the Cover and the first Pages, to the first Spread a phone shows (`openingPages`). */
-export type Preload = PhonePages;
+export type Preload = Look;
 
 /** A tap never waits longer than this for its Opening to be ready, ms from the end of the rise: on a laptop that is ~1550. */
 export const HOLD = 1800;
