@@ -93,8 +93,6 @@ export type ViewerOptions = {
   onPull?(): void;
 };
 
-const WHITE: [number, number, number] = [1, 1, 1];
-
 const uniforms = () => ({
   uP0: { value: new Vector2(1e4, 0) },
   uN: { value: new Vector2(1, 0) },
@@ -1383,7 +1381,10 @@ export class Viewer {
     ul.uSeeThrough.value = seeThrough ? 1 : 0;
     ul.uFrame.value = !this.full && under >= 0 ? 1 : 0; // the Cover's back, once it is turned
     ul.uPageX.value = -1;
-    ul.uBackWhite.value = p.backWhite;
+    // the same paper as while it Turned (#509); the Cover (Sheet 0) is a Board
+    const { paper, backWhite } = !spread && under > 0 ? ONE_PAGE : p;
+    ul.uPaper.value.set(...paper);
+    ul.uBackWhite.value = backWhite;
     ul.uBackShade.value = p.backShade;
 
     const r = this.renderer;
@@ -1412,9 +1413,9 @@ export class Viewer {
       u.uBack.value = bp >= 0 ? this.tex(bp) : null;
       u.uHasBack.value = bp >= 0 ? 1 : 0;
       // a paper Page where one Page is shown is warm paper (#509); a Board (`uStiff`) and a Spread's Pages keep the params
-      const warm = !spread && u.uStiff.value < 0;
-      const { backWhite, selfShadow, highlight } = warm ? ONE_PAGE : p;
-      u.uPaper.value.set(...(warm ? ONE_PAGE.paper : WHITE));
+      const onePage = !spread && u.uStiff.value < 0;
+      const { paper, backWhite, selfShadow, highlight } = onePage ? ONE_PAGE : p;
+      u.uPaper.value.set(...paper);
       u.uBackWhite.value = backWhite;
       u.uBackShade.value = p.backShade;
       u.uSelfShadow.value = selfShadow;

@@ -63,7 +63,7 @@ vi.mock('three', async (actual) => ({
 }));
 
 const { Viewer, warmUp } = await import('../src/core/viewer');
-const { DEFAULTS, ONE_PAGE } = await import('../src/core/config');
+const { DEFAULTS } = await import('../src/core/config');
 const { bookPlaces } = await import('../src/core/frame');
 const three = await import('three');
 const { Vector3 } = three;
@@ -652,8 +652,13 @@ describe('fingers on the Book (#440)', () => {
 });
 
 describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
-  /** What the Sheet that Turns on from `index` is drawn with, on its first frame. */
-  const turning = async (index: number, layout: 'single' | 'spread') => {
+  type Uniforms = Record<string, { value: unknown }>;
+  const backOf = (u: Uniforms) => ({
+    paper: (u.uPaper!.value as InstanceType<typeof Vector3>).toArray(),
+    backWhite: u.uBackWhite!.value,
+  });
+  /** A Book open at `index` that Turns `step`, on the first frame of that Turn. */
+  const turned = async (index: number, layout: 'single' | 'spread', step: 'next' | 'prev' = 'next') => {
     const v = new Viewer({ container: container(), params: { ...DEFAULTS, layout } });
     v.setAspect(0.75, 0.75, 0.8);
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
@@ -665,15 +670,18 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
     vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => (setTimeout(() => f(performance.now()), 0), 1));
     await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4'], index, 'back');
     vi.stubGlobal('requestAnimationFrame', () => 1);
-    v.next();
+    v[step]();
     const render = vi.spyOn(v.renderer, 'render');
     v.draw();
-    type Uniforms = Record<string, { value: unknown }>;
+    return { v, render };
+  };
+  /** What the Sheet that Turns on from `index` is drawn with. */
+  const turning = async (index: number, layout: 'single' | 'spread') => {
+    const { v, render } = await turned(index, layout);
     const drawn = render.mock.lastCall![0] as unknown as { material: { uniforms: Uniforms } };
     const u = drawn.material.uniforms;
     const look = {
-      paper: (u.uPaper!.value as InstanceType<typeof Vector3>).toArray(),
-      backWhite: u.uBackWhite!.value,
+      ...backOf(u),
       selfShadow: u.uSelfShadow!.value,
       highlight: u.uHighlight!.value,
     };
@@ -687,7 +695,6 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
     const { look, seen } = await turning(1, 'single');
     expect(seen).toEqual({ board: false, printed: false });
     expect(look).toEqual({ paper: [0.955, 0.905, 0.82], backWhite: 0.93, selfShadow: 0.32, highlight: 0.13 });
-    expect(look.paper).toEqual(ONE_PAGE.paper);
   });
 
   it.each([
@@ -700,6 +707,19 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
     const { look, seen } = await turning(index, layout);
     expect(seen).toEqual(kind);
     expect(look).toEqual(before);
+  });
+
+  // the closed Book opens again: the last Page's back lies on the left, and jumped from white to warm as it Turned
+  it.each([
+    ['is the same warm paper where one Page is shown', 6, 'single', { paper: [0.955, 0.905, 0.82], backWhite: 0.93 }],
+    ["stays white in a Spread, the last Sheet's", 4, 'spread', { paper: [1, 1, 1], backWhite: 0.8 }],
+  ] as const)('the back that lies on the left %s', async (_, index, layout, back) => {
+    const { v } = await turned(index, layout, 'prev');
+    const left = v['underLeft'];
+    const u = left.material.uniforms as Uniforms;
+    expect([left.visible, u.uSeeThrough!.value]).toEqual([true, 1]);
+    expect(backOf(u)).toEqual(back);
+    v.dispose();
   });
 });
 
