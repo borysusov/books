@@ -63,7 +63,7 @@ vi.mock('three', async (actual) => ({
 }));
 
 const { Viewer, warmUp } = await import('../src/core/viewer');
-const { DEFAULTS } = await import('../src/core/config');
+const { DEFAULTS, ONE_PAGE } = await import('../src/core/config');
 const { bookPlaces } = await import('../src/core/frame');
 const three = await import('three');
 const { Vector3 } = three;
@@ -648,6 +648,58 @@ describe('fingers on the Book (#440)', () => {
     down({ clientX: 280, pointerType: 'mouse' });
     expect(ctrl.pointer?.id).toBe(1);
     v.dispose();
+  });
+});
+
+describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
+  /** What the Sheet that Turns on from `index` is drawn with, on its first frame. */
+  const turning = async (index: number, layout: 'single' | 'spread') => {
+    const v = new Viewer({ container: container(), params: { ...DEFAULTS, layout } });
+    v.setAspect(0.75, 0.75, 0.8);
+    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
+      v.textures.urls = pages.map(String);
+    });
+    vi.spyOn(v.textures, 'has').mockReturnValue(true);
+    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
+    vi.spyOn(v.textures, 'get').mockReturnValue(null);
+    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => (setTimeout(() => f(performance.now()), 0), 1));
+    await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4'], index, 'back');
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    v.next();
+    const render = vi.spyOn(v.renderer, 'render');
+    v.draw();
+    type Uniforms = Record<string, { value: unknown }>;
+    const drawn = render.mock.lastCall![0] as unknown as { material: { uniforms: Uniforms } };
+    const u = drawn.material.uniforms;
+    const look = {
+      paper: (u.uPaper!.value as InstanceType<typeof Vector3>).toArray(),
+      backWhite: u.uBackWhite!.value,
+      selfShadow: u.uSelfShadow!.value,
+      highlight: u.uHighlight!.value,
+    };
+    const seen = { board: (u.uStiff!.value as number) >= 0, printed: u.uHasBack!.value === 1 };
+    v.dispose();
+    return { look, seen };
+  };
+  const before = { paper: [1, 1, 1], backWhite: 0.8, selfShadow: 0.2, highlight: 0.1 };
+
+  it('where one Page is shown, are warm paper with a deeper shade and a clearer light', async () => {
+    const { look, seen } = await turning(1, 'single');
+    expect(seen).toEqual({ board: false, printed: false });
+    expect(look).toEqual({ paper: [0.955, 0.905, 0.82], backWhite: 0.93, selfShadow: 0.32, highlight: 0.13 });
+    expect(look.paper).toEqual(ONE_PAGE.paper);
+  });
+
+  it.each([
+    ['a printed back in a Spread', 1, 'spread', { board: false, printed: true }],
+    ["a Spread's last Sheet, its back see-through", 2, 'spread', { board: false, printed: false }],
+    ["a Spread's Cover", 0, 'spread', { board: true, printed: true }],
+    ['the Cover where one Page is shown', 0, 'single', { board: true, printed: false }],
+    ['the back Board where one Page is shown', 5, 'single', { board: true, printed: true }],
+  ] as const)('%s is drawn as before', async (_, index, layout, kind) => {
+    const { look, seen } = await turning(index, layout);
+    expect(seen).toEqual(kind);
+    expect(look).toEqual(before);
   });
 });
 
