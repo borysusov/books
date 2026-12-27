@@ -292,6 +292,8 @@ export async function openBook(slug: string, link: HTMLElement, book: Look, go: 
     leaveBars();
     void shut(l);
   };
+  l.back.addEventListener('touchstart', watchPinch, { passive: true });
+  l.back.addEventListener('touchmove', watchPinch, { passive: true });
   l.back.addEventListener('touchend', liftBack);
   l.back.addEventListener('click', () => {
     if (l.closing) return;
@@ -376,6 +378,12 @@ export function pressBack(slug: string, still: HTMLElement) {
   neverMind();
   lifted = setTimeout(() => readyToClose(slug, still), PRESSED_MS);
 }
+/** Two fingers are on the glass, one of them on the back button: a zoom, not a press. */
+let pinched = false;
+/** For the button's `touchstart` and `touchmove`. */
+export function watchPinch(e: { type: string; touches: ArrayLike<unknown> }) {
+  pinched = e.touches.length > 1 || (e.type === 'touchmove' && pinched);
+}
 /**
  * A finger lifts from a back button: it clicks here, on it or a little beside it. Safari sends no click after a long press
  * or a slide, nor where the button under the finger was another one's when it came down (the layer's, then the Book screen's).
@@ -386,6 +394,7 @@ export function liftBack(e: {
   preventDefault: () => void;
 }) {
   e.preventDefault(); // or the browser's own click comes too, by then maybe on a Cover
+  if (pinched) return neverMind();
   const button = e.currentTarget as HTMLElement;
   const { clientX, clientY } = e.changedTouches[0]!;
   const { x, y, width } = button.getBoundingClientRect();

@@ -23,7 +23,15 @@ import { loadEndCardFont, showEndCardFont } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
 import { holdBars, leaveBars, showBars } from '../../../../opening/bars';
-import { bookShown, closeBook, letGo, liftBack, neverMind, pressBack } from '../../../../opening/book-opens';
+import {
+  bookShown,
+  closeBook,
+  letGo,
+  liftBack,
+  watchPinch,
+  neverMind,
+  pressBack,
+} from '../../../../opening/book-opens';
 import { glass, glassBars, stopPlace, phoneCopy, phoneView, type Size } from '../../../../opening/phone';
 import { loadPicture, Picture } from '../../../../opening/Picture';
 import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
@@ -364,6 +372,8 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
           onPointerDown={() => !reduce && pressBack(book.slug, still())}
           onPointerUp={letGo}
           onPointerCancel={neverMind}
+          onTouchStart={watchPinch}
+          onTouchMove={watchPinch}
           onTouchEnd={liftBack}
           onContextMenu={(e) => e.preventDefault()} // a long press goes back too
           onClick={(e) => {
