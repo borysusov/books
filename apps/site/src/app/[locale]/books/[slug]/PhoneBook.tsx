@@ -23,7 +23,7 @@ import { loadEndCardFont, showEndCardFont } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
 import { holdBars, leaveBars, showBars } from '../../../../opening/bars';
-import { bookShown, closeBook, letGo, neverMind, readyToClose } from '../../../../opening/book-opens';
+import { bookShown, closeBook, letGo, liftBack, neverMind, pressBack } from '../../../../opening/book-opens';
 import { glass, glassBars, stopPlace, phoneCopy, phoneView, type Size } from '../../../../opening/phone';
 import { loadPicture, Picture } from '../../../../opening/Picture';
 import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
@@ -249,7 +249,11 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   };
   const leave = useEffectEvent(goBack);
   useLayoutEffect(() => {
-    if (!matchMedia(REDUCE).matches) bookShown(main.current!, () => leave());
+    const el = main.current!;
+    if (!matchMedia(REDUCE).matches) bookShown(el, () => leave());
+    return () => {
+      delete el.querySelector<HTMLElement>('.phone-back')?.dataset.pressed; // Next keeps the Screen
+    };
   }, []);
 
   // the End card's font and pictures, once the Page lies still (#392, #424)
@@ -359,18 +363,23 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         {veiled && reduce && !afterTransition && covered.bottom > 0 && <div className="phone-veil" aria-hidden />}
         <Link
           href={`/${routeLocale}`}
-          onPointerDown={() => !reduce && readyToClose(book.slug, still())}
+          draggable={false}
+          onPointerDown={() => !reduce && pressBack(book.slug, still())}
           onPointerUp={letGo}
           onPointerCancel={neverMind}
+          onTouchEnd={liftBack}
+          onContextMenu={(e) => e.preventDefault()} // a long press goes back too
           onClick={(e) => {
-            if (reduce || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.currentTarget.dataset.pressed = ''; // until the Shelf is there
+            if (reduce) return;
             e.preventDefault();
             goBack();
           }}
           className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'phone-back' })}
           aria-label={t('back')}
         >
-          <ChevronLeftIcon aria-hidden className="size-6" />
+          <ChevronLeftIcon aria-hidden />
         </Link>
         <PullHint
           lying={lying && !open.end}

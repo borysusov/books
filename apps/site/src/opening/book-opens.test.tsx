@@ -198,6 +198,7 @@ test('the back button closes the Book from the Page it is on, onto its Cover', a
   await s.settle();
   const shown = s.find('.phone-still .phone-page img')!.getAttribute('src') ?? '';
   await s.send(back(s), 'pointerdown');
+  await s.run(50); // the button shows the press first
   expect(layer()!.hasAttribute('data-seen')).toBe(false);
   await s.click(back(s));
   await s.until(() => url() === '/en');
