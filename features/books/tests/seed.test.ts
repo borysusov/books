@@ -309,6 +309,11 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     it.each([
       ['empty', [{ from: 0.5, to: 0.5 - 0.1 }], /book-one, Page 1.*empty/],
       ['past the Page', [{ from: 0.5, to: 1.06 }], /book-one, Page 1.*past the Page/],
+      [
+        'with its words upside down',
+        [{ from: 0, to: 1, wordsAt: [0.8, 0.2] }],
+        /book-one, Page 1.*end before they start/,
+      ],
     ])('a Crop that is %s stops the seed', async (_, own, message) => {
       await bookFolder('book-one', crops(own), await pages());
       await expect(seed(originals, store)).rejects.toThrow(message);

@@ -3,7 +3,13 @@
 import type { Rect } from './frame';
 
 /** The part of a Page to show: shares of its width, and what happens to spare room (the store's `cropSchema`). */
-export type Crop = { from: number; to: number; spareAbove?: number; keep?: 'left' | 'right' };
+export type Crop = {
+  from: number;
+  to: number;
+  spareAbove?: number;
+  keep?: 'left' | 'right';
+  wordsAt?: [number, number];
+};
 
 /** The whole Page. */
 export const WHOLE: Crop = { from: 0, to: 1 };
