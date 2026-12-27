@@ -1,4 +1,4 @@
-// Every tunable of the viewer. Lengths are in page widths (W = 1) unless noted. Defaults are
+// The tunables of the viewer. Lengths are in page widths (W = 1) unless noted. Defaults are
 // final: the owner settled on them on 2026-12-02.
 
 export const DEFAULTS = {
@@ -35,3 +35,20 @@ export const DEFAULTS = {
 };
 
 export type Params = typeof DEFAULTS;
+
+/**
+ * One Page shown (a phone, a narrow window): how a paper Page follows the finger and lands. The owner picked them on a
+ * phone on 2026-12-27 (#506), after values measured on Apple's own page curl (`UIPageViewController`, iOS 27.0).
+ */
+export const ONE_PAGE = {
+  k: 0.5, // the radius, as above: a larger, softer roll
+  rMax: 0.3,
+  omega: 21, // a Turn's spring; reduced motion's own is faster
+  maxTilt: 42.6, // degrees
+  shortPull: 0.3, // up or down, the finger tilts the fold as if it had pulled at least about this far
+  tiltEase: 0.04, // s: the tilt follows the finger with this delay
+  tipAcross: 0.4, // a pull from this near a corner, across and along the edge, takes the Page's tip
+  tipAlong: 0.42,
+  tipOutside: 0.15, // the tip's fold is measured from this far outside the corner
+  tipMaxTilt: 62, // degrees
+};

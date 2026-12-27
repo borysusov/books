@@ -1,7 +1,7 @@
 // Gesture state machine and active turns: idle → pressed → dragging → settling → idle.
 // Several turns can be in flight at once (a flick while the previous page is still settling).
 
-import type { Params } from './config';
+import { ONE_PAGE, type Params } from './config';
 import type { Closed } from './frame';
 import {
   anchorAtEdge,
@@ -13,6 +13,7 @@ import {
   type Spine,
   type Vec2,
 } from './math';
+import { edgeTilt, tipFold } from './pull';
 import { isSettled, stepSpring, type Spring } from './spring';
 import { wheelGesture, wheelStep } from './wheel';
 
@@ -37,9 +38,6 @@ export type Turn = {
   corrected: boolean;
   anchorP: Vec2;
   anchorF: Vec2;
-  scale: number;
-  /** curl mode: the edge-tracking correction at the anchor (keeps a caught page from jumping) */
-  anchorC: Vec2;
   /** a held Board (`isBoard`): the finger's px across and how far over the Board was when grabbed, and how far the finger is then from its grab point; `caught` in flight (`caughtOff`) */
   board: { cx: number; part: number; off: number; caught: boolean };
   /** radius cap set when the turn is re-anchored at the page edge (keeps that frame identical) */
@@ -47,6 +45,12 @@ export type Turn = {
   /** A corner that only lifts and lies down again (`lift`, `hover`): no Turn to anybody, until something takes the Sheet over. */
   peek: Peek | null;
 };
+
+/**
+ * How a finger holds a Page where one Page is shown (#506): its height when it took the Page, how far right of it the Page
+ * then was, the tilt the Page had, its tilt now, and for a Page held by its tip, where the tip was.
+ */
+type Held = { y: number; off: number; lean: number; tilt: number | null; tipFrom: Vec2 | null };
 
 /** A corner of the open Book: the right (1) or the left (-1) Page's, the upper or the lower one. */
 export type Corner = { dir: 1 | -1; top: boolean };
@@ -83,7 +87,11 @@ type Pointer = {
   was: { target: Target | null; v: Vec2 } | null;
   /** the Page's outer edge was grabbed and eases to the finger once the drag starts (#69) */
   catchUp: boolean;
-  /** what is left of the catch-up: an offset from the held pose, decaying on a spring, and its time left */
+  /** pressed by a corner whose tip a drag takes (one Page shown) */
+  tip: boolean;
+  /** one Page shown: set once the finger has the Page (`take`) */
+  held: Held | null;
+  /** what is left of the catch-up: an offset from the held pose (for a tip, the share of its way), decaying on a spring, and its time left */
   lag: { s: Spring; left: number } | null;
   /** pressed on a Sheet that may not Turn yet (`mayTurn`): a click, or a drag that would Turn it, asks for it */
   waits: boolean;
@@ -204,11 +212,6 @@ export class TurnController {
     return { front: last < 0 ? 0 : 1 - over(0), back: this.isBack(last) ? over(last) : 0 };
   }
 
-  /** How far a held Page's image moves for the finger's way: one Page shown, a Page coming back is off the screen, so the finger leads its fold, half way between. */
-  private scaleFor(dir: 1 | -1): number {
-    return this.stage.layout === 'spread' || dir === 1 ? 1 : 2;
-  }
-
   private side(j: number): 'L' | 'R' {
     const t = this.turns.find((x) => x.sheet === j);
     if (!t) return this.turned[j] ? 'L' : 'R';
@@ -266,8 +269,6 @@ export class TurnController {
       corrected: false,
       anchorP: { ...start },
       anchorF: { x: 0, y: 0 },
-      scale: 1,
-      anchorC: { x: 0, y: 0 },
       board: { cx: 0, part: 0, off: 0, caught: false },
       rCap: Infinity,
       peek: null,
@@ -359,7 +360,7 @@ export class TurnController {
   }
 
   /** Hold a Turn under the pointer; returns its target and velocity before. */
-  private grab(t: Turn, f: Vec2, scale: number, cx: number, cy: number): { target: Target | null; v: Vec2 } {
+  private grab(t: Turn, f: Vec2, cx: number, cy: number): { target: Target | null; v: Vec2 } {
     const was = { target: t.target, v: { ...t.s.v } };
     t.target = null;
     if (this.isBoard(t.sheet)) {
@@ -377,8 +378,6 @@ export class TurnController {
     t.corrected = false;
     t.anchorP = { ...t.s.x };
     t.anchorF = f;
-    t.scale = scale;
-    t.anchorC = this.rolls(t) ? this.edgeCorrection(t, t.s.x) : { x: 0, y: 0 };
     t.s.v = { x: 0, y: 0 };
     return was;
   }
@@ -396,7 +395,7 @@ export class TurnController {
 
   /** Held by its roll's edge: a paper Page coming back where one Page is shown. A board has no roll. */
   private rolls(t: Turn): boolean {
-    return t.scale === 2 && !this.isBoard(t.sheet);
+    return this.onePage(t) && t.dir === -1;
   }
 
   /**
@@ -513,7 +512,7 @@ export class TurnController {
       // leave the left screen edge to the system back swipe
     } else if (existing) {
       turn = existing;
-      was = this.grab(turn, lifted ? raw : f, this.scaleFor(turn.dir), cx, cy); // from the margin too, with no jump
+      was = this.grab(turn, lifted ? raw : f, cx, cy); // from the margin too, with no jump
       // away from its edge a Page whose corner is up comes to the finger as a flat one does
       if (lifted && catchUp) turn.anchorF = { x: turn.anchorP.x, y: f.y };
     } else if (j < this.least || j >= this.stage.nSheets) {
@@ -527,35 +526,23 @@ export class TurnController {
       const exact = this.followsEdge(turn);
       if (!exact) catchUp = false;
       // held as it lies; grabbed on the Book, its edge comes under the finger
-      this.grab(turn, f, 1, cx, cy);
+      this.grab(turn, f, cx, cy);
       if (exact && !outside) turn.board.off = 0;
     } else if (forward) {
       // a drag can start anywhere: right half (right page) turns forward, left half back
       const g = catchUp ? { x: 1, y: f.y } : f;
       turn = this.newTurn(j, 1, g, { x: -g.x, y: g.y }, g);
       turn.corrected = true;
-    } else if (spread) {
-      // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine.
-      const g = catchUp ? { x: 1, y: f.y } : { x: -f.x, y: f.y };
+    } else {
+      // The finger lands on the turned sheet's back: that sheet point is f mirrored across the spine. One Page shown, it
+      // lies off the screen, and the finger leads its roll (`pose`).
+      const g = { x: catchUp || !spread ? 1 : -f.x, y: f.y };
       const gEnd = { x: -g.x, y: g.y };
       turn = this.newTurn(j, -1, g, gEnd, gEnd);
       turn.corrected = true;
-    } else {
-      // Single page: the turned page is off-screen. The finger drives the curl itself:
-      // P = gEnd + 2·(F − F0) puts the fold (the bisector of G and P) under the finger.
-      const g = { x: 1, y: f.y };
-      const gEnd = { x: -1, y: f.y };
-      turn = this.newTurn(j, -1, g, gEnd, gEnd);
-      this.grab(turn, f, 2, cx, cy);
-      if (catchUp) {
-        // the roll's edge follows the finger 1:1 from where it lies; anchor it so it sits under the finger
-        this.computeAxis(turn);
-        const a = turn.axis;
-        turn.anchorF = { x: a ? a.p0.x + a.r * a.n.x : 0, y: f.y };
-      }
     }
     // from the margin the grabbed page point follows the finger's displacement (no jump to the finger)
-    if (turn && outside && !was) this.grab(turn, raw, turn.corrected ? 1 : turn.scale, cx, cy);
+    if (turn && outside && !was) this.grab(turn, raw, cx, cy);
     const fresh = !!turn && !was;
     this.pointer = {
       id,
@@ -571,10 +558,14 @@ export class TurnController {
       forward,
       was,
       catchUp: catchUp && (fresh || lifted),
+      tip: forward && !outside && (fresh || lifted || waits) && this.takesTip(f, j, fresh ? null : turn),
+      held: null,
       lag: null,
       waits,
       samples: [{ t: time, cx, cy }],
     };
+    // a Page held by its edge follows from the first px; one that comes to the finger waits for the drag
+    if (turn && this.onePage(turn) && !this.pointer.catchUp && !this.pointer.tip) this.take(this.pointer, turn, cx, cy);
   }
 
   move(id: number, cx: number, cy: number, time: number): void {
@@ -589,10 +580,15 @@ export class TurnController {
       const dy = cy - ptr.downY;
       // the axis is decided once, here, and stays locked until release
       if (Math.hypot(dx, dy) > this.params.dragThreshold) {
-        if (Math.abs(dx) >= Math.abs(dy)) {
+        // a tip is pulled up or down as much as across, where a vertical drag means nothing else
+        ptr.tip &&= dx < 0;
+        const steep = ptr.tip && !this.onVertical ? 3 : 1;
+        if (steep * Math.abs(dx) >= Math.abs(dy)) {
           ptr.state = 'dragging';
           if ((ptr.turn || ptr.waits) && (ptr.was || dx < 0 === ptr.forward)) this.onPull?.();
-          if (ptr.catchUp && ptr.turn) {
+          if (ptr.turn && this.onePage(ptr.turn)) {
+            if (!ptr.held) this.take(ptr, ptr.turn, cx, cy);
+          } else if (ptr.catchUp && ptr.turn) {
             const t = ptr.turn;
             const from = t.s.x;
             this.setHeld(t, cx, cy);
@@ -668,18 +664,17 @@ export class TurnController {
   }
 
   /** Release rule: a flick wins; otherwise the progress of the pose decides. */
-  decide(t: Turn, vf: Vec2): Target {
+  decide(t: Turn, vf: Vec2, x = t.s.x.x): Target {
     const p = this.params;
     if (vf.x < -p.flickVelocity) return 'turned';
     if (vf.x > p.flickVelocity) return 'flat';
-    const P = t.s.x;
     if (t.dir === 1) {
       const stageLeft = this.isBack(t.sheet) || this.stage.layout === 'spread' ? -1 : 0;
       const span = t.g.x - Math.max(t.gEnd.x, stageLeft);
-      return span > 0 && (t.g.x - P.x) / span > p.completeAt ? 'turned' : 'flat';
+      return span > 0 && (t.g.x - x) / span > p.completeAt ? 'turned' : 'flat';
     }
     const span = t.g.x - t.gEnd.x;
-    return span > 0 && (P.x - t.gEnd.x) / span > p.completeAt ? 'flat' : 'turned';
+    return span > 0 && (x - t.gEnd.x) / span > p.completeAt ? 'flat' : 'turned';
   }
 
   up(id: number, cx: number, cy: number, time: number): void {
@@ -702,9 +697,13 @@ export class TurnController {
       if (!this.goOn(t, ptr.was) && ptr.outside) this.settleBack(t);
       if (!ptr.outside) this.ask(ptr);
     } else {
-      t.s.v = this.isBoard(t.sheet) ? this.boardVelocity(ptr, t) : { x: vf.x * t.scale, y: vf.y * t.scale };
+      t.s.v = this.isBoard(t.sheet)
+        ? this.boardVelocity(ptr, t)
+        : { x: vf.x * (this.rolls(t) ? 2 : 1), y: this.onePage(t) ? 0 : vf.y };
       // a closed Book is larger: the same swipe closes it and opens it again, measured on the open one
-      this.settleTo(t, this.decide(t, this.isBoard(t.sheet) ? this.velocity(ptr, { front: 0, back: 0 }) : vf));
+      // a tip is pulled along the edge too: only the finger's way across counts
+      const x = ptr.held?.tipFrom ? this.fingerOn(t, cx, cy).x : t.s.x.x;
+      this.settleTo(t, this.decide(t, this.isBoard(t.sheet) ? this.velocity(ptr, { front: 0, back: 0 }) : vf, x));
     }
   }
 
@@ -821,7 +820,8 @@ export class TurnController {
 
   private rp() {
     const p = this.params;
-    return { k: p.k, rMin: p.rMin, rMax: p.rMax, rSoft: p.rSoft };
+    const { k, rMax } = this.stage.layout === 'single' ? ONE_PAGE : p;
+    return { k, rMin: p.rMin, rMax, rSoft: p.rSoft };
   }
 
   computeAxis(t: Turn): void {
@@ -836,15 +836,15 @@ export class TurnController {
   tick(dt: number): void {
     const p = this.params;
     const ptr = this.pointer;
-    // a caught-up grab keeps the Page flat until the drag starts
-    if (ptr?.turn && !(ptr.catchUp && ptr.state === 'pressed')) {
+    // a Page that comes to the finger stays flat until the drag starts
+    if (ptr?.turn && !(ptr.state === 'pressed' && (ptr.catchUp || ptr.tip))) {
       if (ptr.lag) {
         ptr.lag.left -= dt;
         if (ptr.lag.left <= 1e-6)
           ptr.lag = null; // 1e-6: frame times summing to catchUp end it
         else stepSpring(ptr.lag.s, ORIGIN, CATCH_UP_OMEGA_T / p.catchUp, 1, dt);
       }
-      this.hold(ptr, ptr.turn, ptr.x, ptr.y);
+      this.hold(ptr, ptr.turn, ptr.x, ptr.y, dt);
     }
     for (const t of [...this.turns]) {
       if (t.peek) {
@@ -854,7 +854,7 @@ export class TurnController {
       }
       if (t.target) {
         const goal = t.target === 'turned' ? t.gEnd : t.g;
-        stepSpring(t.s, goal, p.omega, p.zeta, dt);
+        stepSpring(t.s, goal, this.onePage(t) ? Math.max(p.omega, ONE_PAGE.omega) : p.omega, p.zeta, dt);
         if (isSettled(t.s, goal)) {
           this.turns.splice(this.turns.indexOf(t), 1);
           this.turned[t.sheet] = t.target === 'turned';
@@ -881,24 +881,105 @@ export class TurnController {
     return up || !there;
   }
 
+  /** A paper Page where one Page is shown: the finger holds it by `take` and `pose`, not as a Spread's (#506). */
+  private onePage({ sheet }: Pick<Turn, 'sheet'>): boolean {
+    return this.stage.layout === 'single' && !this.isBoard(sheet);
+  }
+
+  /** Whether a press at `f` takes Sheet `sheet` by its tip: of one whose corner is up (`up`), only by that corner. */
+  private takesTip(f: Vec2, sheet: number, up: Turn | null): boolean {
+    const H = this.stage.pageH;
+    const along = Math.min(ONE_PAGE.tipAlong, H / 4); // a low Page keeps a middle
+    if (!this.onePage({ sheet }) || f.x < 1 - ONE_PAGE.tipAcross || Math.min(f.y, H - f.y) > along) return false;
+    return !up || up.g.y === (f.y > H / 2 ? H : 0);
+  }
+
   /**
-   * Curl mode (single-page back turn): the visible edge of the roll, P0 + R·n, follows the finger 1:1.
-   * For L ≥ πR that edge sits (π/2 − 1)·R before the bisector of G and P, so P gets 2·(π/2 − 1)·R·n.
+   * What the finger leads across the screen: the grabbed point's image; coming back, when that lies off the screen, the
+   * roll's visible edge at the finger's height `y`.
    */
-  private edgeCorrection(t: Turn, P: Vec2): Vec2 {
-    const a = axisFromPointer(t.g, P, this.rp(), this.spine, MIN_R, t.rCap);
-    if (!a) return { x: 0, y: 0 };
-    const k = 2 * (Math.PI / 2 - 1) * a.r;
-    return { x: k * a.n.x, y: k * a.n.y };
+  private lead(t: Turn, y: number): number {
+    if (!this.rolls(t)) return t.s.x.x;
+    this.computeAxis(t);
+    if (!t.axis) return 1;
+    const { p0, n, r } = t.axis;
+    return p0.x + (r - (y - p0.y) * n.y) / n.x;
+  }
+
+  /** One Page shown: the finger, now at (cx, cy), takes the Page as it lies. */
+  private take(ptr: Pointer, t: Turn, cx: number, cy: number): void {
+    const { tip } = ptr;
+    if (tip && ptr.fresh) {
+      // still flat, so its corner can become the point that is held
+      t.g = { x: 1, y: t.g.y > this.stage.pageH / 2 ? this.stage.pageH : 0 };
+      t.gEnd = { x: -1, y: t.g.y };
+      t.s.x = { ...t.g };
+    }
+    this.computeAxis(t);
+    const tilt = t.axis && Math.atan2(t.axis.n.y, t.axis.n.x);
+    const from = this.fingerOn(t, ptr.downX, ptr.downY);
+    const at = this.fingerOn(t, cx, cy);
+    const lead = this.lead(t, from.y);
+    // by its edge zone it keeps its place under the finger; from elsewhere its edge comes to the finger (#69)
+    const off = ptr.catchUp ? 0 : lead - from.x;
+    ptr.held = { y: from.y, off, lean: tilt ?? 0, tilt, tipFrom: tip ? { ...t.s.x } : null };
+    // the way it is behind eases away
+    const behind = tip ? 1 : lead - at.x - off;
+    ptr.lag = { s: { x: { x: behind, y: 0 }, v: { x: 0, y: 0 } }, left: this.params.catchUp };
+  }
+
+  /** Where the finger is, at the height above the Book of the point it holds. */
+  private fingerOn(t: Turn, cx: number, cy: number): Vec2 {
+    return this.stage.project(cx, cy, t.axis && !this.rolls(t) ? deformPoint(t.g, t.axis).z : 0);
+  }
+
+  /** One Page shown: the finger's way across moves the fold 1:1, its way up and down tilts it; a tip comes to the finger. */
+  private pose(ptr: Pointer, t: Turn, held: Held, cx: number, cy: number, dt: number): void {
+    const H = this.stage.pageH;
+    const at = this.fingerOn(t, cx, cy);
+    const lag = ptr.lag?.s.x.x ?? 0;
+    const tiltTo = (goal: number): Vec2 => {
+      const from = held.tilt ?? goal;
+      const tilt = (held.tilt = from + (goal - from) * (1 - Math.exp(-dt / ONE_PAGE.tiltEase)));
+      return { x: Math.cos(tilt), y: Math.sin(tilt) };
+    };
+    const pulled = (n: Vec2, l: number): Vec2 => ({ x: t.g.x - l * n.x, y: t.g.y - l * n.y });
+    if (held.tipFrom) {
+      const upper = t.g.y > H / 2;
+      const { tilt, pull } = tipFold(1 - at.x, upper ? H - at.y : at.y);
+      const to = pulled(tiltTo(upper ? tilt : -tilt), pull);
+      const from = held.tipFrom;
+      t.s.x = { x: to.x + (from.x - to.x) * lag, y: to.y + (from.y - to.y) * lag };
+      return;
+    }
+    const y = Math.min(H, Math.max(0, at.y));
+    const x = at.x + held.off + lag;
+    const back = this.rolls(t);
+    const pull = Math.max(0, (back ? 1 : t.g.x) - x);
+    const fold = back ? x : (t.g.x + x) / 2;
+    const n = tiltTo(edgeTilt({ pull, up: at.y - held.y, above: H - y, below: y, fold, lean: held.lean }));
+    if (!back) {
+      t.s.x = pulled(n, pull / n.x);
+      return;
+    }
+    // the further it is pulled, the further left its roll's edge lies: halve towards the finger
+    let [lo, hi] = [0, 2 * t.g.x];
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      t.s.x = pulled(n, mid);
+      if (this.lead(t, y) > x) lo = mid;
+      else hi = mid;
+    }
   }
 
   /** Held pose plus what is left of the catch-up. */
-  private hold(ptr: Pointer, t: Turn, cx: number, cy: number): void {
+  private hold(ptr: Pointer, t: Turn, cx: number, cy: number, dt = 0): void {
+    if (ptr.held) return this.pose(ptr, t, ptr.held, cx, cy, dt);
     this.setHeld(t, cx, cy);
     if (ptr.lag) t.s.x = { x: t.s.x.x + ptr.lag.s.x.x, y: t.s.x.y + ptr.lag.s.x.y };
   }
 
-  /** Held pose from the finger (client px). */
+  /** Held pose from the finger (client px): a Board's, and a Spread's Page's. */
   private setHeld(t: Turn, cx: number, cy: number): void {
     if (this.isBoard(t.sheet)) {
       t.s.x = { x: t.g.x * (1 - 2 * this.boardUnder(t, cx, cy)), y: t.g.y };
@@ -907,16 +988,10 @@ export class TurnController {
     if (!t.corrected) {
       const f = this.stage.project(cx, cy, 0);
       const base = {
-        x: t.anchorP.x - t.anchorC.x + t.scale * (f.x - t.anchorF.x),
-        y: t.anchorP.y - t.anchorC.y + t.scale * (f.y - t.anchorF.y),
+        x: t.anchorP.x + f.x - t.anchorF.x,
+        y: t.anchorP.y + f.y - t.anchorF.y,
       };
       t.s.x = this.steady(t, base);
-      if (this.rolls(t)) {
-        for (let i = 0; i < 5; i++) {
-          const c = this.edgeCorrection(t, t.s.x);
-          t.s.x = this.steady(t, { x: base.x + c.x, y: base.y + c.y });
-        }
-      }
       return;
     }
     // Perspective: the image of G is lifted, so put it on the finger's ray at its own height.

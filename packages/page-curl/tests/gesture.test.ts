@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS } from '../src/core/config';
+import { DEFAULTS, ONE_PAGE } from '../src/core/config';
 import { TurnController, type VerticalDrag } from '../src/core/gesture';
 import { bookPlaces, zoomAt } from '../src/core/frame';
 import { boardAngle, deformPoint } from '../src/core/math';
@@ -466,10 +466,10 @@ describe('TurnController drag catch-up (#69)', () => {
     expect(xs.at(-1)).toBeCloseTo(-0.5, 6);
   });
 
-  it('once caught up, the edge follows the finger exactly up and down too (#159 left it so)', () => {
-    const c = make();
-    hold(c, 160, 150); // grabbed at 0.6, finger now at 0.5
-    c.move(1, 140, 120, 400); // up 0.3 and further across
+  it('Spread: once caught up, the edge follows the finger exactly up and down too (#159 left it so)', () => {
+    const c = spread();
+    hold(c, 260, 250); // grabbed at 0.6, finger now at 0.5
+    c.move(1, 240, 120, 400); // up 0.3 and further across
     c.tick(1 / 60);
     expect(c.turns[0]!.s.x.x).toBeCloseTo(0.4, 6);
     expect(c.turns[0]!.s.x.y).toBeCloseTo(0.2, 6);
@@ -622,8 +622,8 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
   };
   const expectClean = (off: number[]) => {
     expect(off.length).toBeGreaterThan(5);
-    // the last half second of the spring: nothing of the Board stays folded while the rest lies flat
-    for (const d of off.slice(-30)) expect(d).toBeLessThan(0.5);
+    // the spring's tail (8 / ω seconds): nothing of the Board stays folded while the rest lies flat
+    for (const d of off.slice(-Math.round((8 / ONE_PAGE.omega) * 60))) expect(d).toBeLessThan(0.5);
     expect(off.at(-1)!).toBeLessThan(0.01); // the last drawn frame is flat: the hand-over to the still Page changes nothing
   };
 
@@ -1266,5 +1266,188 @@ describe('TurnController: a lifted corner is no Turn (#477, #478)', () => {
     expect(pulls(290, 0, 0)[0]).toBe(0);
     expect(pulls(290, 0, 60)[0]).toBe(0);
     expect(pulls(290, 30, 0)[0]).toBe(0);
+  });
+});
+
+describe('One Page shown: a held Page follows the finger calmly, and its tip peels (#506)', () => {
+  // a phone's Page, 390×844 CSS px, y going down, seen by the viewer's camera
+  const [W, H] = [390, 844];
+  const far = H / 2 / Math.tan((12.5 * Math.PI) / 180);
+  const phone = () => {
+    const project = (cx: number, cy: number, h: number) => {
+      const k = 1 - (h * W) / far;
+      return { x: 0.5 + ((cx - W / 2) * k) / W, y: (H / 2 + (H / 2 - cy) * k) / W };
+    };
+    const c = new TurnController({ ...DEFAULTS }, { layout: 'single', pageH: H / W, nSheets: 6, first: 1, project });
+    c.reset(6, 2);
+    return c;
+  };
+  /** Where the fold meets the Page's upper and lower end, CSS px; its tilt in degrees; the held point's image on the screen. */
+  const fold = (c: TurnController) => {
+    const { axis, g } = c.turns[0]!;
+    const { p0, n } = axis!;
+    const at = (y: number) => W * (p0.x - ((y - p0.y) * n.y) / n.x);
+    const image = deformPoint(g, axis!);
+    const k = 1 / (1 - (image.z * W) / far);
+    const tip = { x: W / 2 + (image.x - 0.5) * W * k, y: H / 2 - (image.y * W - H / 2) * k };
+    return { ends: [at(H / W), at(0)] as const, tilt: (Math.atan2(n.y, n.x) * 180) / Math.PI, tip };
+  };
+  /** A finger's shake, up to 3 px either way, the same in every run. */
+  const shake = (i: number) =>
+    (3 * (Math.sin(i * 0.9) + 0.7 * Math.sin(i * 0.37 + 1) + 0.5 * Math.sin(i * 1.7 + 2))) / 1.6;
+  /** Pulls from (x, y) by (dx, dy) px a frame; `each` sees every frame with a fold, and where the finger is. */
+  const pull = (
+    c: TurnController,
+    [x, y]: [number, number],
+    [dx, dy]: [number, number],
+    frames: number,
+    shaky = false,
+    each: (at: { x: number; y: number }) => void = () => {},
+  ) => {
+    c.down(1, x, y, 0);
+    const at = { x, y };
+    for (let i = 1; i <= frames; i++) {
+      Object.assign(at, { x: x + dx * i, y: y + dy * i + (shaky ? shake(i) : 0) });
+      c.move(1, at.x, at.y, i * 16);
+      c.tick(1 / 60);
+      if (c.turns[0]?.axis) each(at);
+    }
+    return at;
+  };
+
+  it.each([30, 110, 250, 420, 600, 740, 820])('a shaky finger never makes the fold jump, from %i px down', (y) => {
+    // each end's way per frame, no further than the Page's edge, as past it there is no paper
+    const ways = (shaky: boolean) => {
+      const c = phone();
+      const ends: number[][] = [];
+      pull(c, [375, y], [-1.5, 0], 180, shaky, () => ends.push(fold(c).ends.map((x) => Math.min(x, W))));
+      return ends.slice(1).map((now, i) => now.map((x, end) => x - ends[i]![end]!));
+    };
+    // only what the shake adds: a tip moves fast by itself while it comes to the finger
+    const [shaky, steady] = [ways(true), ways(false)];
+    expect(shaky).toHaveLength(steady.length);
+    const added = shaky.flatMap((frame, i) => frame.map((way, end) => Math.abs(way - steady[i]![end]!)));
+    expect(Math.max(...added)).toBeLessThan(12);
+  });
+
+  it('pulled straight across from the middle of the edge the fold stays upright, with the edge under the finger', () => {
+    const c = phone();
+    const at = pull(c, [385, 420], [-3, 0], 80);
+    expect(Math.abs(fold(c).tilt)).toBeLessThan(0.1);
+    expect(Math.abs(fold(c).tip.x - at.x)).toBeLessThan(2);
+  });
+
+  it('pulled up or down it tilts that way, never past the largest tilt or the spine', () => {
+    for (const way of [1, -1]) {
+      const c = phone();
+      let most = 0;
+      pull(c, [375, 420], [-3, 2.9 * way], 110, false, () => {
+        const { tilt, ends } = fold(c);
+        most = Math.max(most, tilt * way);
+        expect(Math.min(...ends)).toBeGreaterThan(-1e-6);
+      });
+      expect(most).toBeGreaterThan(15);
+      expect(most).toBeLessThanOrEqual(ONE_PAGE.maxTilt);
+    }
+  });
+
+  it.each([
+    ['upper', 110, 1],
+    ['lower', 750, -1],
+  ])('taken near the %s corner its tip peels and stays by the finger, also in a steep pull', (_, y, way) => {
+    const c = phone();
+    const at = pull(c, [360, y], [-1.4, 2 * way], 90);
+    const { tilt, tip } = fold(c);
+    expect(tilt * way).toBeGreaterThan(35);
+    expect(Math.hypot(tip.x - at.x, tip.y - at.y)).toBeLessThan(44); // a finger's width
+    c.up(1, at.x - 60, at.y, 1500);
+    settle(c);
+    expect(c.index).toBe(3);
+  });
+
+  it('a steep drag from the middle of the edge still Turns nothing, nor one at a corner where it means a Switch', () => {
+    const c = phone();
+    pull(c, [360, 420], [-1.4, 2], 90);
+    settle(c);
+    expect(c.index).toBe(2);
+    const switches = phone();
+    let heard = 0;
+    switches.onVertical = () => heard++;
+    pull(switches, [360, 110], [-1.4, 2], 20);
+    expect(heard).toBeGreaterThan(0);
+  });
+
+  it('the corner the pull hint has lifted peels from where it is, with no jump', () => {
+    const c = phone();
+    c.lift({ dir: 1, top: false }, { dx: 0.2, dy: 0.2, up: 8, down: 8 }, 2);
+    for (let i = 0; i < 40; i++) c.tick(1 / 60);
+    const before = { ...c.turns[0]!.s.x };
+    c.down(1, 340, 780, 0);
+    c.tick(1 / 60);
+    c.move(1, 330, 772, 16);
+    c.tick(1 / 60);
+    const { x, y } = c.turns[0]!.s.x;
+    expect(Math.hypot(x - before.x, y - before.y) * W).toBeLessThan(20);
+    for (let i = 1; i <= 60; i++) {
+      c.move(1, 330 - 2 * i, 772 - 2 * i, 16 + 16 * i);
+      c.tick(1 / 60);
+    }
+    expect(fold(c).tilt).toBeLessThan(-35);
+  });
+
+  it('a tilted Page caught as it falls back keeps its tilt and its place', () => {
+    const c = phone();
+    const at = pull(c, [375, 420], [-3, 3], 45);
+    c.move(1, at.x, at.y, 2000); // held still, no flick
+    c.up(1, at.x, at.y, 2300);
+    expect(c.turns[0]!.target).toBe('flat');
+    for (let i = 0; i < 4; i++) c.tick(1 / 60);
+    const before = fold(c);
+    expect(Math.abs(before.tilt)).toBeGreaterThan(10);
+    c.down(2, 320, 420, 2400);
+    for (let i = 1; i <= 20; i++) {
+      const last = fold(c);
+      c.move(2, 320 - 2 * i, 420, 2400 + 16 * i);
+      c.tick(1 / 60);
+      const now = fold(c);
+      expect(Math.max(...now.ends.map((x, end) => Math.abs(x - last.ends[end]!)))).toBeLessThan(12);
+    }
+    expect(Math.abs(fold(c).tilt - before.tilt)).toBeLessThan(2);
+  });
+
+  it('a tip pulled far along the edge but little across lies back when let go', () => {
+    const c = phone();
+    pull(c, [370, 800], [-2, -1], 20);
+    for (let i = 1; i <= 95; i++) {
+      c.move(1, 330, 780 - 4 * i, 320 + 16 * i);
+      c.tick(1 / 60);
+    }
+    c.up(1, 330, 400, 2300);
+    settle(c);
+    expect(c.index).toBe(2);
+  });
+
+  it('a steep pull at a corner of a Sheet that may not Turn yet asks for it', () => {
+    const c = phone();
+    let asked = 0;
+    // a press only looks (`press`); a pull asks
+    c.mayTurn = (_sheet, _dir, press) => {
+      if (!press) asked++;
+      return false;
+    };
+    pull(c, [360, 110], [-1.4, 2], 20);
+    expect(asked).toBeGreaterThan(0);
+  });
+
+  it('coming back from the middle, the roll’s edge comes under the finger and stays there', () => {
+    const c = phone();
+    c.down(1, 150, 420, 0);
+    for (let i = 1; i <= 60; i++) {
+      c.move(1, 150 + 3 * i, 420, i * 16);
+      c.tick(1 / 60);
+      if (i < 30) continue;
+      const { p0, n, r } = c.turns[0]!.axis!;
+      expect(Math.abs(W * (p0.x + r * n.x) - (150 + 3 * i))).toBeLessThan(2);
+    }
   });
 });
