@@ -29,7 +29,7 @@ import { loadPicture, Picture } from '../../../../opening/Picture';
 import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
 import { rememberPulled } from '../../../../opening/pulled';
 import type { ScreenBook } from './BookScreen';
-import { EndCard, forBook, PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './BookViewer';
+import { EndCard, forBook, PageCurl, REDUCED, useAfterTransition, useCurlLoaded } from './BookViewer';
 import { PullHint } from './PullHint';
 import { PageTexts } from './PageTexts';
 
@@ -163,7 +163,6 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const curl = useRef<PageCurlHandle>(null);
   const curlLoaded = useCurlLoaded();
   const afterTransition = useAfterTransition();
-  const started = useNextFrame();
   const [turning, setTurning] = useState(false);
   /** The curl made for the screen as it is held now has drawn: another one is made when the phone is turned. */
   const [drawn, setDrawn] = useState<boolean>();
@@ -339,7 +338,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             {open.end ? endCard(true) : page(open.right)}
           </div>
         </Opening>
-        {started && curlLoaded && (
+        {afterTransition && curlLoaded && (
           <PageCurl
             key={sideways ? 'sideways' : 'upright'}
             ref={curl}
@@ -355,8 +354,6 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             onTurning={setTurning}
             onPull={rememberPulled}
             aspect={book.aspect}
-            paused={!afterTransition}
-            style={!afterTransition ? { visibility: 'hidden' } : undefined}
             end={endCard(false)}
           />
         )}
