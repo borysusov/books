@@ -96,6 +96,10 @@ class FakeNode extends Target {
     for (const c of [...this.childNodes]) c.remove();
     this.append(...cs);
   }
+  replaceWith(c: FakeNode) {
+    this.parentNode?.insertBefore(c, this);
+    this.remove();
+  }
   removeChild(c: FakeNode) {
     this.childNodes = this.childNodes.filter((x) => x !== c);
     c.parentNode = null;
@@ -164,6 +168,26 @@ const makeStyle = () => {
   return style as Record<string, string | undefined>;
 };
 
+/** An animation of `animate`: it runs by the clock, and stays on its last frame (`fill`) until it is cancelled. */
+class Run {
+  startTime = performance.now();
+  playbackRate = 1;
+  finished: Promise<void>;
+  constructor(
+    readonly frames: Keyframe[],
+    readonly duration: number,
+    readonly cancel: () => void,
+  ) {
+    this.finished = new Promise((done) => setTimeout(done, duration));
+  }
+  get currentTime() {
+    return Math.min(this.duration, (performance.now() - this.startTime) * this.playbackRate);
+  }
+  get playState() {
+    return this.currentTime < this.duration ? 'running' : 'finished';
+  }
+}
+
 export class FakeElement extends FakeNode {
   namespaceURI = 'http://www.w3.org/1999/xhtml';
   style = makeStyle();
@@ -175,7 +199,7 @@ export class FakeElement extends FakeNode {
   /** On a canvas: the address of the picture drawn on it. */
   picture = '';
   /** What moves on it now, as `animate` was asked. */
-  animations: { frames: Keyframe[]; duration: number; startTime: number }[] = [];
+  animations: Run[] = [];
   constructor(tag: string) {
     super(1, tag.toUpperCase(), doc);
   }
@@ -229,9 +253,28 @@ export class FakeElement extends FakeNode {
     return { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h };
   }
   animate(frames: Keyframe[], { duration }: { duration: number }) {
-    const run = { frames, duration, startTime: performance.now() };
+    const run = new Run(frames, duration, () => (this.animations = this.animations.filter((a) => a !== run)));
     this.animations.push(run);
-    return { startTime: run.startTime, cancel: () => (this.animations = this.animations.filter((a) => a !== run)) };
+    return run;
+  }
+  get offsetWidth() {
+    return place(this).w;
+  }
+  get offsetHeight() {
+    return place(this).h;
+  }
+  checkVisibility(): boolean {
+    return this.style.display !== 'none' && (this.parentElement?.checkVisibility() ?? true);
+  }
+  cloneNode(deep = false): FakeElement {
+    const copy = this.nodeName === 'IMG' ? new FakeImage() : new FakeElement(this.nodeName);
+    for (const [k, v] of this.attrs) copy.attrs.set(k, v);
+    Object.assign(copy.style, this.style);
+    if (deep)
+      copy.append(
+        ...this.childNodes.map((c) => (c instanceof FakeElement ? c.cloneNode(true) : text(c.nodeValue ?? ''))),
+      );
+    return copy;
   }
   getContext() {
     const drawImage = (img: { src: string }) => (this.picture = img.src);
@@ -284,7 +327,16 @@ class FakeImage extends FakeElement {
   }
   set src(url: string) {
     this.address = url;
+    this.attrs.set('src', url);
     pictures.push(url);
+  }
+  get currentSrc() {
+    return this.address;
+  }
+  override cloneNode() {
+    const copy = super.cloneNode() as FakeImage;
+    copy.address = this.address; // asks for nothing: the browser has it
+    return copy;
   }
   /** Of several copies the browser would take one; which is not the tests' matter. */
   set srcset(copies: string) {

@@ -1468,6 +1468,24 @@
 
   .shelf li picture {
     box-shadow: none !important;
+    translate: none !important;
+  }
+
+  /* pressed, the Cover and its shadow give way as one thing */
+  .shelf li > a {
+    border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .shelf li:has(a:active) > a,
+    .shelf li[data-held] > a {
+      scale: 0.965;
+      transition-duration: 0.1s;
+    }
   }
 
   /* the placeholder no larger than its Cover: Safari misplaces a live picture in a View Transition by what a positioned or
@@ -1559,7 +1577,7 @@
   pointer-events: none;
 }
 
-/* a View Transition draws nothing under Safari's bars: their colours stay there, then fade into the Page */
+/* a View Transition, as under reduced motion, draws nothing under Safari's bars: their colours stay there until it is over */
 .phone-veil {
   position: absolute;
   z-index: 1;
@@ -1568,14 +1586,6 @@
   border-top-width: var(--glass-top);
   border-bottom: var(--glass-bottom) solid var(--bar-bottom);
   pointer-events: none;
-
-  &[data-over] {
-    opacity: 0;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: opacity 0.3s;
-    }
-  }
 }
 
 /* over the still image; the curl sets its own place inline */
@@ -1643,11 +1653,6 @@
 
   > svg {
     translate: -1px 0;
-  }
-
-  /* a picture of its own over the growing Cover, so it is there from the start (below) */
-  @media (prefers-reduced-motion: no-preference) {
-    view-transition-name: phone-back;
   }
 
   &:focus-visible {
@@ -1797,62 +1802,94 @@
 }
 
 /*
- * The Opening on a phone: the Cover grows once to the whole screen and fades into Page 1 on the way, while the home screen
- * fades into the Page's own colours, which the bars take too (`[data-bars]`): a gap left beside the frame has the Page's
- * colour. Going back is the same in reverse. Both pictures fill the growing frame, cut, never stretched.
- * Its corners are square: rounded ones stopped Chrome for 0.2 s in the middle of it, to build a GPU program for them (#467).
+ * The Opening on a phone (book-opens.ts): the Book over both Screens, its Cover swinging open on the spine and Page 1
+ * growing to the whole screen. Only `transform` and `opacity` ever change here.
  */
-::view-transition-group(.phone-opening) {
-  z-index: 1;
+.book-opens {
+  position: absolute;
+  z-index: 50;
+  inset: calc(-1 * var(--glass-top)) 0 auto; /* the open Page's place, under Safari's bars too (`.phone-screen`) */
+  height: calc(100dvh + var(--glass-top) + var(--glass-bottom));
   overflow: clip;
-  animation-duration: 0.42s;
-  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  perspective: var(--depth);
+  pointer-events: none;
+
+  /* made as a finger comes down: drawn, not seen */
+  &:not([data-seen]) {
+    height: calc(100dvh + var(--glass-top)); /* or the home screen would scroll */
+    opacity: 0.001;
+  }
+
+  /* the Book screen scrolls the page down by as much */
+  :root[data-glass] & {
+    top: 0;
+  }
 }
 
-::view-transition-old(.phone-opening),
-::view-transition-new(.phone-opening) {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  animation-duration: 0.42s;
+:root[data-book-opens]:not([data-glass]) {
+  overflow: clip; /* the layer is taller than the window */
 }
 
-::view-transition-group(phone-back) {
-  z-index: 2;
+.book-opens-frame,
+.book-opens-part {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
-::view-transition-old(phone-back),
-::view-transition-new(phone-back) {
-  animation-duration: 0.15s;
+.book-opens-frame {
+  overflow: hidden;
 }
 
-::view-transition-group(.phone-under),
-::view-transition-old(.phone-under),
-::view-transition-new(.phone-under) {
-  animation-duration: 0.42s;
-  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+.book-opens-shadow {
+  border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
+  /* as `.shelf li > a` */
+  box-shadow:
+    0 0.125rem 0.25rem rgb(0 0 0 / 0.12),
+    0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+
+  .book-opens[data-landed] > & {
+    visibility: hidden;
+  }
 }
 
-::view-transition-old(.phone-under) {
-  animation-name: phone-under-out;
-  mix-blend-mode: normal;
+.book-opens-shade {
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.12) 45%, rgb(0 0 0 / 0.05));
+  will-change: opacity;
 }
 
-::view-transition-new(.phone-under) {
-  animation-name: phone-under-in;
-  mix-blend-mode: normal;
+.book-opens-clock {
+  background: var(--bar-top);
+  will-change: opacity;
 }
 
-@keyframes phone-under-out {
-  to {
+.book-opens-cover {
+  backface-visibility: hidden;
+
+  > picture,
+  > picture > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.phone-back.book-opens-back {
+  display: grid;
+  place-items: center;
+
+  .book-opens[data-seen]:not([data-closing]) > & {
+    pointer-events: auto;
+  }
+
+  .book-opens:not([data-seen]) > & {
     opacity: 0;
   }
 }
 
-@keyframes phone-under-in {
-  from {
-    opacity: 0;
-  }
+:root[data-book-opens] main.phone-screen {
+  visibility: hidden;
 }
 
 /* the language menu's button is only its short code there: less padding. Unlayered, to beat the component's utilities. */

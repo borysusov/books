@@ -1,7 +1,7 @@
 // The real Book screen and home screen, with the real curl and a renderer that draws nothing, in the fake browser: what a test presses
 // goes in as the browser's own events, and what it reads is what the screen shows. Import it before anything of the site.
 import type { Book, PageImage } from '@books/books';
-import type { MouseEvent, ReactNode } from 'react';
+import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { afterEach, vi } from 'vitest';
 import be from '../../messages/be.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
@@ -28,11 +28,19 @@ vi.mock('next/font/google', () => {
   return { PT_Sans: font, Literata: font };
 });
 vi.mock('next/link', () => ({
-  // as Next's own, it leaves a click alone that something has prevented
-  default: ({ href, ...props }: { prefetch?: boolean; href: string }) => {
+  // as Next's own, it runs the link's `onClick` first, and leaves a click alone that something has prevented
+  default: ({ href, onClick, ...props }: ComponentProps<'a'> & { prefetch?: boolean; href: string }) => {
     delete props.prefetch;
-    return <a {...props} href={href} onClick={(e: MouseEvent) => e.defaultPrevented || follow(href)} />;
+    const click = (e: MouseEvent<HTMLAnchorElement>) => {
+      onClick?.(e);
+      if (!e.defaultPrevented) follow(href);
+    };
+    return <a {...props} href={href} onClick={click} />;
   },
+}));
+vi.mock('next/navigation', async (actual) => ({
+  ...(await actual<object>()),
+  useRouter: () => ({ push: (href: string) => follow(href) }),
 }));
 /** What a followed link does: the test's site goes there. */
 let follow: (href: string) => void = () => {};
@@ -226,6 +234,7 @@ async function openSite(start: number | null, { screen = {}, language = 'en', ch
         each();
       }
     },
+    act: (f: () => void) => act(async () => f()),
     /** One event, as the browser sends it. */
     send: (target: FakeElement | null, type: string, init?: Record<string, unknown>) =>
       act(async () => void send(target, type, init)),
