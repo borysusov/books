@@ -9,9 +9,6 @@ import { glass, phoneOpening } from '../opening/phone';
 /** What the Shelf loads ahead of a Book: the Cover and the first Pages, to the first Spread a phone shows (`openingPages`). */
 export type Preload = Look;
 
-/** A tap never waits longer than this for its Opening to be ready, ms from the end of the rise: on a laptop that is ~1550. */
-export const HOLD = 1800;
-
 /** Resolves once the Shelf's rise is over: at once with none (reduced motion, or it ended before the Shelf hydrated). */
 export const riseOver = (ul: Element): Promise<unknown> =>
   Promise.allSettled(
@@ -20,76 +17,6 @@ export const riseOver = (ul: Element): Promise<unknown> =>
       .filter((a) => (a as CSSAnimation).animationName === 'shelf-rise')
       .map((a) => a.finished),
   );
-
-/** And however late after the rise it comes, this long, ms: a press must not seem dead. */
-export const TAP_HOLD = 1000;
-
-/**
- * The Shelf's loading order (#384). On a first visit the Covers rise first (`holdRise` starts them), with nothing heavy
- * beside them: in a new browser the curl's set-up holds the GPU, which the page's own frames need too. Once they are up,
- * `graphics` (the curl's code and shaders) and the Books' `pictures` load, one Book after another, the one the Visitor
- * points at (`pointed`) next, and then `play` runs: the links open Books from then on. A tap before that waits for the
- * graphics and its own Book's pictures only, so the Opening and the Cover Turn are one motion: at most `hold` ms from the
- * rise's end or `TAP_HOLD` from the tap, whichever is later (#425). `held` is the place of the tapped Book. Returns its
- * stop.
- */
-export function loadInOrder(
-  early: { tap?: string; onTap?: () => void },
-  steps: {
-    risen: Promise<unknown>;
-    graphics(): Promise<unknown>;
-    books: number;
-    pictures(book: number): Promise<unknown>;
-    pointed(): number | undefined;
-    held(): number;
-    play(): void;
-  },
-  hold = HOLD,
-): () => void {
-  let over = false;
-  const play = () => {
-    if (over) return;
-    over = true;
-    early.onTap = undefined;
-    steps.play();
-  };
-  const loads = new Map<number, Promise<unknown>>();
-  const load = (book: number) => {
-    const known = loads.get(book) ?? steps.pictures(book).catch(() => {});
-    loads.set(book, known);
-    return known;
-  };
-  const inTurn = async () => {
-    const left = new Set(Array.from({ length: steps.books }, (_, i) => i));
-    while (left.size && !over) {
-      const wish = steps.pointed();
-      const book = wish !== undefined && left.has(wish) ? wish : [...left][0]!;
-      left.delete(book);
-      await load(book);
-    }
-  };
-  const loading = steps.risen.then(() => {
-    if (over) return; // the Shelf was left: the Book screen loads its own
-    // code that never comes must not hold a tap: the Book screen then does what it can
-    const graphics = steps.graphics().catch(() => {});
-    void Promise.all([graphics, inTurn()]).then(play);
-    // from the rise, not the tap: let go in the middle of the graphics' set-up, the Opening is what stops
-    return { graphics, longest: after(hold) };
-  });
-  early.onTap = () => {
-    const book = steps.held();
-    const seen = after(TAP_HOLD);
-    void loading
-      .then((l) => l && Promise.race([Promise.all([l.graphics, load(book)]), Promise.all([l.longest, seen])]))
-      .then(play);
-  };
-  if (early.tap) early.onTap();
-  return () => {
-    over = true;
-    early.onTap = undefined;
-  };
-}
-const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /**
  * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): in a small

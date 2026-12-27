@@ -18,7 +18,7 @@ const { renderToString } = await import('react-dom/server');
 const { NextIntlClientProvider } = await import('next-intl');
 const { BookInfo } = await import('./BookInfo');
 const { LanguageSwitcher } = await import('./LanguageSwitcher');
-const { holdEarlyTaps, playHeldTap } = await import('../widgets/shelf-early');
+const { keepEarlyTaps, playEarlyTap } = await import('../widgets/shelf-early');
 
 const book = {
   ...{ slug: 'placeholder-one', title: 'Title 1', language: 'ru' as const },
@@ -46,7 +46,7 @@ const serverPage = () => {
   fromHtml(host, renderToString(home));
   page().replaceChildren(host);
   const ul = host.querySelector('ul')!;
-  holdEarlyTaps(ul as unknown as Element);
+  keepEarlyTaps(ul as unknown as Element);
   const run = async () => {
     const recovered = vi.fn();
     await act(async () => {
@@ -54,7 +54,7 @@ const serverPage = () => {
       close = () => root.unmount();
     });
     expect(recovered).not.toHaveBeenCalled(); // the buttons pressed are the ones React has
-    await act(async () => playHeldTap(ul as unknown as HTMLElement));
+    await act(async () => playEarlyTap(ul as unknown as HTMLElement));
   };
   return { info: ul.querySelector('button')!, menu: host.querySelector('button')!, cover: ul.querySelector('a')!, run };
 };

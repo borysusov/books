@@ -321,7 +321,7 @@ function recordOpening(frames) {
   if (!start) return;
   Document.prototype.startViewTransition = function (arg) {
     const t = start.call(this, arg);
-    if (o.started || 'rehearsal' in document.documentElement.dataset) return t; // not the Shelf's own, unseen
+    if (o.started || 'rehearsal' in document.documentElement.dataset) return t; // not the Shelf's own, unseen, in versions before #517
     o.started = true;
     let last = performance.now();
     let after = 0;

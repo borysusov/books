@@ -27,7 +27,6 @@ const recordTransitions = (page: Page) =>
     if (!start) return;
     Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
       const t = start.call(this, arg);
-      if ('rehearsal' in document.documentElement.dataset) return t; // the Shelf's own, unseen (rehearsal.ts, #384)
       const run: Run = { groups: [], finished: false, startedAt: performance.now() };
       runs.push(run);
       void t.ready.then(() => {
@@ -84,7 +83,7 @@ test('tapping a Cover grows it into the closed Book, then the Cover Turns once b
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
 });
 
-test('a tap before the Shelf has hydrated is held, then plays the Opening, never reloading the page (#384) @release', async ({
+test('a tap before the Shelf has hydrated is kept, then plays the Opening, never reloading the page (#384) @release', async ({
   page,
 }) => {
   await recordTransitions(page);
@@ -97,10 +96,8 @@ test('a tap before the Shelf has hydrated is held, then plays the Opening, never
   });
   await page.goto('/en', { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => ((window as unknown as { kept?: boolean }).kept = true));
-  const link = page.getByRole('link', { name: one.title });
-  await link.click({ noWaitAfter: true });
-  // held, the Cover lifted: not followed as a plain link
-  await expect(page.locator('.shelf li', { has: link })).toHaveAttribute('data-held', '');
+  await page.getByRole('link', { name: one.title }).click({ noWaitAfter: true });
+  // not followed as a plain link
   await expect(page).toHaveURL('/en');
   release();
   await expect(page).toHaveURL(`/en/books/${one.slug}`);
@@ -153,114 +150,6 @@ test('without View Transitions support a Cover is plain navigation @release', as
   await page.getByRole('link', { name: one.title }).click();
   await page.waitForURL(`/en/books/${one.slug}`);
   await expect(counter(page)).toContainText(stepAt(2, one.slug));
-});
-
-test('a Book opened in the middle of the Shelf’s rehearsal opens as ever, and the rehearsal leaves nothing behind (#384) @release', async ({
-  page,
-}) => {
-  await recordTransitions(page);
-  // the moment it starts, the links open Books, as for a tap let go after the longest wait
-  await page.addInitScript(() => {
-    const w = window as unknown as { left?: string[] };
-    new MutationObserver(() => {
-      if (w.left || !('rehearsal' in document.documentElement.dataset)) return;
-      const covers = [...document.querySelectorAll<HTMLElement>('.shelf picture')];
-      w.left = [];
-      requestAnimationFrame(() => {
-        window.__shelf!.live = true;
-        covers[0]!.closest('a')!.click();
-        w.left = covers.map((c) => c.style.cssText.replace(/--blur:.*?\);?/, '').trim());
-        w.left.push(String('rehearsal' in document.documentElement.dataset));
-      });
-    }).observe(document, { subtree: true, attributeFilter: ['data-rehearsal'] });
-  });
-  await page.goto('/en');
-  await expect(page).toHaveURL(`/en/books/${one.slug}`);
-  await expect(counter(page)).toContainText(stepAt(2, one.slug));
-  const left = await page.evaluate(() => (window as unknown as { left: string[] }).left);
-  expect(left).toEqual(['', '', '', 'false']);
-  const [run] = await runs(page);
-  expect(run!.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
-});
-
-/** Holds the Covers' rise where it is, so a Book info or a menu opens in the middle of it, until `letRise`. */
-const holdRise = (page: Page) =>
-  page.addInitScript(() => {
-    const w = window as unknown as { rise?: Animation[]; rehearsed: boolean[]; curl?: boolean };
-    addEventListener('animationstart', (e) => {
-      if (e.animationName !== 'shelf-rise') return;
-      w.rise ??= document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'shelf-rise');
-      w.rise.forEach((a) => a.pause());
-    });
-    // each rehearsal: did it start under a popup?
-    w.rehearsed = [];
-    new MutationObserver(() => {
-      if ('rehearsal' in document.documentElement.dataset)
-        w.rehearsed.push(!!document.querySelector('[role=dialog], [role=menu]'));
-    }).observe(document, { subtree: true, attributeFilter: ['data-rehearsal'] });
-    const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
-      if (String(a[0]).startsWith('webgl')) w.curl = true;
-      return get.apply(this, a);
-    } as typeof get;
-  });
-const letRise = (page: Page) =>
-  page.evaluate(() => (window as unknown as { rise: Animation[] }).rise.forEach((a) => a.finish()));
-/** The curl is made, which comes after the rehearsal unless that waits for a popup. */
-const curlMade = (page: Page) => page.waitForFunction(() => (window as unknown as { curl?: boolean }).curl);
-const rehearsed = (page: Page) => page.evaluate(() => (window as unknown as { rehearsed: boolean[] }).rehearsed);
-
-for (const [what, role, press] of [
-  ['a Book info', 'dialog', (page: Page) => page.getByRole('button', { name: en.Book.info }).first()],
-  ['the language menu', 'menu', (page: Page) => page.getByRole('button', { name: en.LanguageSwitcher.label })],
-] as const)
-  test(`${what} opened while the Covers rise is never under them: the rehearsal waits until it is closed (#413) @release`, async ({
-    page,
-  }) => {
-    await holdRise(page);
-    await page.goto('/en');
-    await hydrated(page);
-    await press(page).click();
-    await expect(page.getByRole(role)).toBeVisible();
-    await letRise(page);
-    await curlMade(page);
-    expect(await rehearsed(page)).toEqual([]);
-    await page.keyboard.press('Escape');
-    // once, with nothing over the Shelf
-    await expect.poll(() => rehearsed(page)).toEqual([false]);
-  });
-
-test('a Book opened as its info closes, before the rehearsal has run, opens as ever (#413) @release', async ({
-  page,
-}) => {
-  await recordTransitions(page);
-  await holdRise(page);
-  await page.goto('/en');
-  await hydrated(page);
-  await page.getByRole('button', { name: en.Book.info }).first().click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  // tapped as the info leaves the page, before which it takes the taps itself: this watch comes before the rehearsal's
-  await page.evaluate((title) => {
-    const info = document.querySelector('[role=dialog]')!;
-    const watch = new MutationObserver(() => {
-      if (info.isConnected) return;
-      watch.disconnect();
-      document.querySelector<HTMLElement>(`.shelf a[aria-label="${title}"]`)!.click();
-    });
-    watch.observe(document.body, { childList: true, subtree: true });
-  }, one.title);
-  await letRise(page);
-  await curlMade(page);
-  // past the longest wait a tap has from the rise (`HOLD`), as for a Visitor who has read the info
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 1500)));
-  const run = await transition(page, () => page.keyboard.press('Escape'));
-  expect(run.groups.map((g) => g.name)).toContain(`cover-${one.slug}`);
-  await expect(page).toHaveURL(`/en/books/${one.slug}`);
-  await expect(counter(page)).toContainText(stepAt(2, one.slug));
-  // one Opening, and nothing of the rehearsal left
-  expect(await runs(page)).toHaveLength(1);
-  await expect(page.locator('html[data-rehearsal]')).toHaveCount(0);
-  expect(await page.locator('[style*="rehearsal-"]').count()).toBe(0);
 });
 
 test('the reverse Opening plays from a later Page and the End card; the Shelf always reopens at the Cover, which Turns (#157, #195) @release', async ({

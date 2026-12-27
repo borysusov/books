@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buttonReady, holdEarlyTaps, playEarlyPress, playHeldTap, PRESS_KEPT, type ShelfEarly } from './shelf-early';
+import {
+  buttonReady,
+  keepEarlyTaps,
+  playEarlyPress,
+  playEarlyTap,
+  PRESS_KEPT,
+  tapOnLift,
+  type ShelfEarly,
+} from './shelf-early';
 
 /** As much of an element as the early script reads. */
 class FakeElement {
@@ -55,7 +63,7 @@ function page() {
   ul.querySelector = () => cover;
   const info = new FakeElement(BUTTON, li);
   const menu = new FakeElement(BUTTON);
-  holdEarlyTaps(ul as unknown as Element);
+  keepEarlyTaps(ul as unknown as Element);
   const send = (type: string, target?: FakeElement) => {
     const event = { target, button: 0, timeStamp: now, preventDefault: vi.fn() };
     for (const [t, f] of listeners) if (t === type) f(event);
@@ -95,19 +103,17 @@ describe('a press on ⓘ or the language menu before the page’s code has run (
     p.send('click', p.info);
     p.send('click', p.cover);
     p.hydrate(p.info);
-    playHeldTap(p.ul);
+    playEarlyTap(p.ul);
     expect(p.info.click).not.toHaveBeenCalled();
     expect(p.cover.click).toHaveBeenCalledOnce();
   });
 
-  it('and after a tap on a Cover opens no Book, its Cover down again', () => {
+  it('and after a tap on a Cover opens no Book', () => {
     const p = page();
     p.send('click', p.cover);
-    expect(p.li.attributes).toContain('data-held');
     p.send('click', p.info);
-    expect(p.li.attributes).not.toContain('data-held');
     p.hydrate(p.info);
-    playHeldTap(p.ul);
+    playEarlyTap(p.ul);
     expect(p.info.click).toHaveBeenCalledOnce();
     expect(p.cover.click).not.toHaveBeenCalled();
   });
@@ -147,5 +153,37 @@ describe('a press on ⓘ or the language menu before the page’s code has run (
     buttonReady(b);
     playEarlyPress(b);
     expect((window as { __shelf?: ShelfEarly }).__shelf).toBeUndefined();
+  });
+});
+
+describe('a finger lifting from a Cover (#517)', () => {
+  /** What the browser says of it: where it lifts, and whether it was a scroll by then. */
+  const lift = (over: 'link' | 'elsewhere', init: object = {}) => {
+    const link = new FakeElement('a');
+    const picture = new FakeElement('img', link);
+    Object.assign(document, { elementFromPoint: () => (over === 'link' ? picture : new FakeElement('main')) });
+    const event = {
+      target: picture,
+      cancelable: true,
+      touches: [],
+      changedTouches: [{ clientX: 1, clientY: 1 }],
+      preventDefault: vi.fn(),
+      ...init,
+    };
+    tapOnLift(event as unknown as TouchEvent);
+    return { clicks: link.click.mock.calls.length, own: event.preventDefault.mock.calls.length };
+  };
+
+  it('is a tap at once, and the browser sends no second one', () => {
+    expect(lift('link')).toEqual({ clicks: 1, own: 1 });
+  });
+
+  it.each([
+    ['the row scrolled under it', 'link', { cancelable: false }],
+    ['it slid off the Cover', 'elsewhere', {}],
+    ['another finger is still down', 'link', { touches: [{}] }],
+    ['the early script has played it', 'link', { defaultPrevented: true }],
+  ] as const)('is none when %s', (_, over, init) => {
+    expect(lift(over, init)).toEqual({ clicks: 0, own: 0 });
   });
 });

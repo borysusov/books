@@ -94,9 +94,7 @@ test('frame strip of the Opening on a first visit: nothing cached, a slow line, 
       const start = Document.prototype.startViewTransition;
       Document.prototype.startViewTransition = function (this: Document, arg: Parameters<typeof start>[0]) {
         const t = start.call(this, arg);
-        // not the Shelf's own, unseen (rehearsal.ts)
-        if (!('rehearsal' in document.documentElement.dataset))
-          (window as unknown as { openingAt?: number }).openingAt ??= performance.timeOrigin + performance.now();
+        (window as unknown as { openingAt?: number }).openingAt ??= performance.timeOrigin + performance.now();
         return t;
       };
     });

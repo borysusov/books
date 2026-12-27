@@ -44,23 +44,19 @@ const shelf = async (screen: Record<string, unknown> = {}) => {
   await s.run(4000);
   return (open = s);
 };
-/** Book `i` tapped as a finger does it, its layer moving. */
+/** Book `i` tapped, its layer moving. */
 const tap = async (s: Screen, i: number) => {
-  await s.send(link(s, i), 'pointerdown');
-  await s.send(link(s, i), 'pointerup');
   await s.press(i);
   await s.until(() => !!layer()?.hasAttribute('data-seen') && part('cover').animations.length > 0);
 };
 const landed = (s: Screen) => s.until(() => !layer());
 const back = (s: Screen) => s.find('a[href=/en]');
 
-test('a finger on a Cover makes the Book ready unseen; a tap opens it, and the Screens change under it', async () => {
+test('a tap opens the Book, and the Screens change under it', async () => {
   const s = await shelf();
   const before = url();
-  await s.send(link(s, 0), 'pointerdown');
-  expect(layer()!.hasAttribute('data-seen')).toBe(false);
-  expect(layer()!.querySelector('.phone-page')).not.toBeNull();
   await tap(s, 0);
+  expect(layer()!.querySelector('.phone-page')).not.toBeNull();
   expect(link(s, 0).style.visibility).toBe('hidden'); // the Book itself has left its place
   await s.run(200);
   expect(url()).toBe(before);
@@ -68,19 +64,6 @@ test('a finger on a Cover makes the Book ready unseen; a tap opens it, and the S
   expect(url()).toBe(pageOf(s, 0));
   expect(s.phoneCounter()).toContain('1');
 });
-
-test.each(['pointercancel', 'pointerup'])(
-  'a finger that scrolls or lifts without a tap (%s) leaves nothing',
-  async (end) => {
-    const s = await shelf();
-    await s.send(link(s, 0), 'pointerdown');
-    expect(layer()).not.toBeNull();
-    await s.send(link(s, 0), end);
-    await s.run(400);
-    expect(layer()).toBeNull();
-    expect(link(s, 0).style.visibility ?? '').toBe('');
-  },
-);
 
 describe.each([
   ['a tall Book', 0],

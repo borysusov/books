@@ -614,7 +614,7 @@ export function BookViewer({
     };
   }, [reading]);
   // the card and its Pastedown (#424), drawn unseen under the Pages before a Turn can show them: once the Book first lies
-  // still (in the Opening a new browser would stop for the first drawing of the card's shadows, rehearsal.ts), or for a
+  // still (in the Opening a new browser would stop for the first drawing of the card's shadows), or for a
   // reader who Turns on and on, from the second Turn. Never in sight and moving: a blurred card would turn sharp in the
   // middle of its Turn. The curl makes no Turn that shows the card until it is `endReady` (#425)
   const { pastedown } = end;

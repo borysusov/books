@@ -1,11 +1,11 @@
 // The home screen on a first visit, and the Opening from it (#384, #425), as the real Shelf and Book screen in a fake browser
-// that draws nothing (#490): what loads when, and what a press waits for. How the Covers rise is CSS: shelf.e2e.ts.
+// that draws nothing (#490): what loads when, and that a tap waits for none of it. How the Covers rise is CSS: shelf.e2e.ts.
 import { describe, expect, test } from 'vitest';
 import { DESKTOP, openShelf, PAGES } from '../testing/book-screen';
-import { fetched, held, pictures, renderers, url } from '../testing/fake-browser';
+import { fetched, held, page, pictures, renderers, url } from '../testing/fake-browser';
 
 type Screen = Awaited<ReturnType<typeof openShelf>>;
-/** Longer than a press is held for the Shelf's own rise (`HOLD`): one that comes later must wait too. */
+/** All that the Shelf loads ahead is in by then. */
 const LONG_AFTER_RISE = 4000;
 
 /** Holds every picture with `part` in its address until it is called. */
@@ -80,42 +80,16 @@ describe('the Shelf loads ahead the Pages each Cover Turn shows (#241)', () => {
   );
 });
 
-describe('a press before a Book’s first Pages are in (#425)', () => {
-  const lifted = (s: Screen) => s.find('.shelf [data-held]');
-
-  test('lifts its Cover, and the Book opens once they are, with nothing left to wait for', async () => {
-    const comes = [hold('/cover-1024'), hold('/page1-'), hold('/page2-')];
-    const s = await openShelf();
-    await s.run(LONG_AFTER_RISE);
-    await s.press(0);
-    expect(lifted(s)!.querySelector('a')!.getAttribute('href')).toBe(`/en/books/${s.shelf[0]!.slug}`);
-    for (const come of comes) {
-      await s.run(200);
-      expect(onShelf(s)).toBe(true);
-      come();
-    }
-    await s.until(() => !onShelf(s));
-    expect(url()).toBe(`/en/books/${s.shelf[0]!.slug}`);
-    // the viewer has them from the Shelf: Safari would ask for them again, and the Book stand closed meanwhile. (The still
-    // image under the canvas asks for its own once the Cover Turns, which waits for nothing)
-    const again = () => pictures.filter((address) => /^\/books\/.*\/(cover-1024|page1-|page2-)/.test(address));
-    let before: string[] = [];
-    await s.until(
-      () => s.turning(),
-      () => s.turning() || (before = ofBook(s, 0, again())),
-    );
-    expect(s.counter()).toBe(counter(2, DESKTOP));
-    expect(before).toEqual([]);
-  });
-
-  test('opens the Book all the same when they do not come', async () => {
-    for (const part of ['/cover-1024', '/page1-', '/page2-']) hold(part);
-    const s = await openShelf();
-    await s.run(LONG_AFTER_RISE);
-    await s.press(0);
-    await s.run(900); // it is held for a second (`TAP_HOLD`)
-    expect([onShelf(s), !!lifted(s)]).toEqual([true, true]);
-    await s.run(200);
-    expect([onShelf(s), url()]).toEqual([false, `/en/books/${s.shelf[0]!.slug}`]);
-  });
+test.each([
+  ['a desktop', {}],
+  ['a phone', { w: 390, h: 844, coarse: true }],
+])('on %s a tap while the Covers rise, with no Page in yet, opens the Book at once (#517)', async (_, screen) => {
+  for (const part of ['/cover-1024', '/page']) hold(part);
+  const s = await openShelf({ screen });
+  await s.until(() => !s.find('.shelf')!.hasAttribute('data-wait')); // the Covers show from here on
+  await s.press(0);
+  const opens = () => !onShelf(s) || !!page().querySelector('.book-opens[data-seen]');
+  await s.run(300);
+  expect(opens()).toBe(true);
+  await s.until(() => url() === `/en/books/${s.shelf[0]!.slug}`);
 });

@@ -16,7 +16,8 @@ export type Look = PhonePages & {
   sides: ([string, string] | undefined)[];
 };
 type Place = { x: number; y: number; w: number; h: number };
-type Part = [Element, (m: number) => Keyframe];
+/** An element, and how it looks at the moment `m` of the Opening, `t` (0 to 1) into the running animation. */
+type Part = [Element, (m: number, t: number) => Keyframe];
 
 const OPEN_MS = 900;
 const RESPONSE = 0.62; // of the spring that brings the Book, s; it never bounces
@@ -24,7 +25,7 @@ const CLOSE_MS = 640;
 /** The Cover is open and the Page all but whole here: going back starts from it, or its first moments would show nothing. */
 const KNEE = 0.68;
 /** The Page covers the Shelf from here on, so the Screens may change under it, ms from the start. */
-const COVERED_MS = 400;
+const COVERED_MS = 420;
 /** The Book screen has long been there by then, ms. */
 const SHOWN_MS = 8000;
 const STEPS = 48;
@@ -42,6 +43,10 @@ const spring = (m: number) => {
 };
 const grown = (m: number) => spring(m) / spring(1);
 const turned = (m: number) => ease(0.02, 0.66, m);
+/** The Opening gathers speed over its first frames: at the spring's full pull the Cover would leap where Safari loses one. */
+const SOFT = 0.04;
+const late = (t: number) => t - SOFT * (1 - Math.exp(-t / SOFT));
+const softly = (t: number) => late(t) / late(1);
 
 type Layer = {
   slug: string;
@@ -53,6 +58,8 @@ type Layer = {
   from: Place;
   /** The moment `t` (0 to 1) of the running animations stands for. */
   when: (t: number) => number;
+  /** How much of the bar's colour lies over the Page under the clock then. */
+  clock: (t: number) => number;
   ms: number;
   closing: boolean;
   timer?: ReturnType<typeof setTimeout>;
@@ -191,11 +198,23 @@ function make(slug: string, cover: HTMLElement, still: HTMLElement, at: Place): 
       [shade, (m) => ({ opacity: 1 - turned(m) })],
       [board, (m) => ({ transform: `${cover(m)} rotateY(${-turned(m) * 125}deg)` })],
       // the page shows under the clock only once the Book screen is there: until then the bar's colour
-      [clock, (m) => ({ opacity: 1 - ease(KNEE, 1, m) })],
+      [clock, (_, t) => ({ opacity: l.clock(t) })],
       [back, (m) => ({ opacity: ease(0.35, 0.7, m) })],
     ];
   };
-  return { slug, stage, back, parts, anims: [], from: at, when: (t) => t, ms: OPEN_MS, closing: false };
+  const l: Layer = {
+    slug,
+    stage,
+    back,
+    parts,
+    anims: [],
+    from: at,
+    when: softly,
+    clock: (t) => 1 - ease(KNEE, 1, l.when(t)),
+    ms: OPEN_MS,
+    closing: false,
+  };
+  return l;
 }
 
 const home = () => document.querySelector('.home');
@@ -205,7 +224,7 @@ const homePart = (el: Element): Part => [
 ];
 const animate = (l: Layer, [el, look]: Part) =>
   el.animate(
-    Array.from({ length: STEPS + 1 }, (_, i) => look(l.when(i / STEPS))),
+    Array.from({ length: STEPS + 1 }, (_, i) => look(l.when(i / STEPS), i / STEPS)),
     { duration: l.ms, fill: 'both' },
   );
 /** Runs the layer's parts by `l.when`, the ones before them dropped. */
@@ -234,22 +253,11 @@ function drop() {
   l.stage.remove();
   delete document.documentElement.dataset.bookOpens;
 }
-let ready: { slug: string; layer: Layer } | undefined;
-/** A finger is on a Cover: the layer is made and drawn unseen, so the Book moves as soon as it lifts. */
-export function readyToOpen(slug: string, link: HTMLElement, book: Look) {
-  if (layer) return;
-  if (ready?.slug === slug) return clearTimeout(lifted);
-  neverMind();
-  const cover = link.querySelector('picture')!.cloneNode(true) as HTMLElement;
-  for (const img of cover.querySelectorAll('img')) img.decoding = 'sync';
-  ready = { slug, layer: make(slug, cover, firstPage(book), restOf(link)) };
-}
 /** The finger went elsewhere: what it had made ready goes. */
 export function neverMind() {
   clearTimeout(lifted);
-  ready?.layer.stage.remove();
   leaving?.layer.stage.remove();
-  ready = leaving = undefined;
+  leaving = undefined;
 }
 /** The finger lifts: a tap comes right after it, or never. */
 export function letGo() {
@@ -261,13 +269,14 @@ let lifted: ReturnType<typeof setTimeout> | undefined;
 /** Opens the Book of `link`; `go` changes the Screens, under the Page. */
 export async function openBook(slug: string, link: HTMLElement, book: Look, go: () => void) {
   drop(); // the last Book, still closing
-  readyToOpen(slug, link, book);
-  const l = ready!.layer;
-  ready = undefined;
+  neverMind();
+  const cover = link.querySelector('picture')!.cloneNode(true) as HTMLElement;
+  for (const img of cover.querySelectorAll('img')) img.decoding = 'sync';
+  const l = make(slug, cover, firstPage(book), restOf(link));
   lay(l);
-  await decoded(l.stage);
+  await decoded(cover); // which the Shelf has; Page 1 comes over its placeholder if it is late
   if (layer !== l) return;
-  l.from = placeOf(link); // pressed: it grows from there
+  l.from = placeOf(link); // now: the row may still glide
   document.documentElement.dataset.bookOpens = '';
   l.link = link;
   link.style.visibility = 'hidden';
@@ -337,6 +346,9 @@ async function shut(l: Layer) {
   l.when = (k) =>
     k < lead ? mix(from, start, k / lead) : (start * (1 - ease(-0.35, 1, (k - lead) / (1 - lead)))) / speed;
   l.ms = CLOSE_MS * Math.max(0.45, start / KNEE);
+  // by the time, not the moment: the closing is at KNEE in two frames, and the Page there would be gone at once
+  const bare = ease(KNEE, 1, from);
+  l.clock = (k) => 1 - bare * (1 - ease(0, 0.22, k));
   void run(l).catch(() => {});
   await until(() => layer !== l || l.anims.every((a) => a.playState === 'finished'));
   if (layer !== l) return;

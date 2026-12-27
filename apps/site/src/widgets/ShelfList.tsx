@@ -4,13 +4,12 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, PHONE, REDUCE } from '../opening/Opening';
-import { letGo, neverMind, openBook, readyToOpen, shelfShown } from '../opening/book-opens';
+import { openBook, shelfShown } from '../opening/book-opens';
 import { glass } from '../opening/phone';
 import { coverFor } from '../opening/Picture';
 import { cameFrom } from '../opening/position-memory';
-import { endRehearsal, popupOpen, popupsClosed, rehearse } from '../opening/rehearsal';
-import { holdEarlyTaps, playHeldTap } from './shelf-early';
-import { HOLD, loadInOrder, openingPictures, riseOver, type Preload } from './shelf-order';
+import { playEarlyTap, tapOnLift } from './shelf-early';
+import { openingPictures, riseOver, type Preload } from './shelf-order';
 
 let risen = false; // the entrance runs once per page load
 
@@ -18,8 +17,30 @@ let risen = false; // the entrance runs once per page load
 const graphics = () => loadCurl().then((m) => m.warmUp(undefined, glass().h));
 
 /**
+ * After a swipe the row goes on to the next Cover by itself: Safari takes every touch during its own glide (0.75 s) to stop
+ * it, and the page never hears of the tap. Returns its stop. (Chrome ends the touch as it scrolls, and glides itself.)
+ */
+function glide(list: HTMLElement): () => void {
+  let from = { x: 0, left: 0 };
+  const down = (e: TouchEvent) => (from = { x: e.touches[0]!.clientX, left: list.scrollLeft });
+  const up = (e: TouchEvent) => {
+    const [one, two] = list.children as unknown as HTMLElement[];
+    if (e.cancelable || e.touches.length || list.scrollLeft === from.left || !two || matchMedia(REDUCE).matches) return;
+    const step = two.offsetLeft - one!.offsetLeft;
+    const to = e.changedTouches[0]!.clientX < from.x ? Math.ceil : Math.floor;
+    list.scrollTo({ left: to(list.scrollLeft / step) * step, behavior: 'smooth' });
+  };
+  list.addEventListener('touchstart', down, { passive: true });
+  list.addEventListener('touchend', up);
+  return () => {
+    list.removeEventListener('touchstart', down);
+    list.removeEventListener('touchend', up);
+  };
+}
+
+/**
  * The Shelf's list, labelled in the Site language: `data-rise` gives the Covers their entrance on the first load only
- * (globals.css). It loads what an Opening needs after that (`loadInOrder`, #384); `preload`: each Book's first Pages.
+ * (globals.css). A tap opens its Book at once, whatever has loaded; `preload`: each Book's first Pages, loaded ahead.
  */
 export function ShelfList({
   preload,
@@ -49,112 +70,46 @@ export function ShelfList({
   }, []);
   // on a phone the Book opens in a layer of its own (book-opens.ts), which changes the Screens itself
   const router = useRouter();
-  const bookAt = useEffectEvent((e: Event) => {
+  const onOpen = useEffectEvent((e: MouseEvent) => {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!matchMedia(PHONE).matches || matchMedia(REDUCE).matches) return;
     const a = e.target instanceof Element ? e.target.closest('a') : null;
     const li = a?.closest('li');
     const href = a?.getAttribute('href');
     if (!li || !href?.includes('/books/') || href.includes('/edit/')) return;
     const i = Array.from(ul.current!.children).indexOf(li);
-    return { slug: slugs[i]!, look: preload[i]!, link: li.querySelector('a')!, href };
-  });
-  const onPress = useEffectEvent((e: Event) => {
-    const book = window.__shelf?.live ? bookAt(e) : undefined;
-    if (book) readyToOpen(book.slug, book.link, book.look);
-  });
-  const onOpen = useEffectEvent((e: MouseEvent) => {
-    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const book = bookAt(e);
-    if (!book) return;
     e.preventDefault();
     e.stopPropagation();
-    void openBook(book.slug, book.link, book.look, () => router.push(book.href));
+    void openBook(slugs[i]!, li.querySelector('a')!, preload[i]!, () => router.push(href));
   });
-  useEffect(() => {
-    const list = ul.current!;
-    const press = (e: Event) => onPress(e);
-    const open = (e: MouseEvent) => onOpen(e);
-    list.addEventListener('pointerdown', press, { passive: true });
-    list.addEventListener('pointerup', letGo);
-    list.addEventListener('pointercancel', neverMind);
-    list.addEventListener('click', open, true);
-    return () => {
-      list.removeEventListener('pointerdown', press);
-      list.removeEventListener('pointerup', letGo);
-      list.removeEventListener('pointercancel', neverMind);
-      list.removeEventListener('click', open, true);
-      neverMind();
-    };
-  }, []);
   useEffect(() => {
     risen = true;
     const list = ul.current!;
-    const up = riseOver(list);
-    // dropped once the Covers are up, so a hidden-then-shown Shelf does not rise again
-    void up.then(() => setRise(false));
-    // the Shelf came by a link, not a page load, or shows again: no rise and no rehearsal, but a tap waits all the same,
-    // for the next viewer's graphics and any picture not in yet (#425)
-    const again = !window.__shelf || !!window.__shelf.live;
-    holdEarlyTaps(list);
-    const early = window.__shelf!;
-    early.live = false;
-    // the Book under the pointer, touched or in focus loads next
-    let pointed: number | undefined;
-    const placeOf = (el: EventTarget | null) => {
-      const i = Array.from(list.children).findIndex((li) => li.contains(el as Node | null));
-      return i < 0 ? undefined : i;
-    };
-    const point = (e: Event) => (pointed = placeOf(e.target) ?? pointed);
-    const POINT = ['pointerover', 'pointerdown', 'focusin'] as const;
-    for (const type of POINT) list.addEventListener(type, point, { passive: true });
+    const open = (e: MouseEvent) => onOpen(e);
+    list.addEventListener('click', open, true); // before the link's own
+    list.addEventListener('touchend', tapOnLift);
+    const stopGlide = glide(list);
     // every Cover's picture is here: the closed Book needs no placeholder under it (globals.css)
     void Promise.all(Array.from(list.querySelectorAll('img'), (i) => i.decode())).then(
       () => (document.documentElement.dataset.covers = ''),
       () => {},
     );
-    let over = false; // the Opening can play, or the Shelf was left: a rehearsal now would cut into it
-    const play = () => {
-      over = true;
-      endRehearsal(); // a tap let go at `HOLD` may come in the middle of it
-      playHeldTap(list);
-    };
-    const stop = loadInOrder(
-      early,
-      {
-        risen: up,
-        // one after the other: side by side, making the WebGL context stops the page until the rehearsal's programs are done
-        graphics: async () => {
-          if (again || matchMedia(REDUCE).matches || matchMedia(PHONE).matches) return graphics(); // drawn before, or none of it is
-          void loadCurl().catch(() => {}); // its code meanwhile
-          // under a Book info or a menu, opened as the Covers rose, the rehearsal would show over it (#413): it waits, and
-          // the curl does not, so a Book opened right after it closes has that ready
-          const made = popupOpen() ? graphics() : undefined;
-          await made?.catch(() => {});
-          await popupsClosed();
-          if (!over) await rehearse(Array.from(list.querySelectorAll('picture')).slice(0, 3)).catch(() => {});
-          return made ?? graphics();
-        },
-        books: books().length,
-        pictures: (i) => openingPictures(books()[i]!),
-        pointed: () => pointed,
-        held: () => Array.from(list.children).findIndex((li) => li.hasAttribute('data-held')),
-        play,
-      },
-      again ? 0 : HOLD,
-    );
-    // reduced motion: no Opening to keep smooth, so a tap waits for hydration only
-    if (matchMedia(REDUCE).matches) {
-      play();
-      if (again) {
-        void graphics().catch(() => {});
-        for (const b of books()) void openingPictures(b);
+    let left = false;
+    void riseOver(list).then(async () => {
+      setRise(false); // so a hidden-then-shown Shelf does not rise again
+      // ahead of a tap, which waits for none of it
+      for (const book of books()) {
+        if (left) return;
+        await openingPictures(book).catch(() => {});
       }
-    }
+      if (!left) await graphics().catch(() => {});
+    });
+    playEarlyTap(list);
     return () => {
-      over = true;
-      stop();
-      for (const type of POINT) list.removeEventListener(type, point);
-      endRehearsal();
+      left = true;
+      list.removeEventListener('click', open, true);
+      list.removeEventListener('touchend', tapOnLift);
+      stopGlide();
     };
   }, []);
   return (
