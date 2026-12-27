@@ -7,7 +7,7 @@ import { openingPages } from '../opening/phone';
 import { releaseBuild } from '../release';
 import type { CSSProperties } from 'react';
 import { ForgetPositions } from './ForgetPositions';
-import { holdEarlyTaps, holdRise } from './shelf-early';
+import { holdRise, keepEarlyTaps, tapOnLift } from './shelf-early';
 import { ShelfList } from './ShelfList';
 
 /**
@@ -42,7 +42,7 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
             <li
               key={id}
               style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}
-              suppressHydrationWarning // the early script's `data-drawn` and `data-held`
+              suppressHydrationWarning // the early script's `data-drawn`
             >
               {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
               {/* the whole Book screen ahead of a tap (#197). Under Cache Components that takes `prefetch`; the release
@@ -71,11 +71,11 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           );
         })}
       </ShelfList>
-      {/* right after the list, before the site's code: the Covers rise once their pictures are in, and a tap waits for
-          the Opening rather than reloading the page (#384) */}
+      {/* right after the list, before the site's code: the Covers rise once their pictures are in, and a tap is
+          kept until the site's code is there rather than reloading the page (#384) */}
       <script
         dangerouslySetInnerHTML={{
-          __html: `for (const f of [${holdRise.toString()}, ${holdEarlyTaps.toString()}]) f(document.currentScript.previousElementSibling)`,
+          __html: `for (const f of [${holdRise.toString()}, ${keepEarlyTaps.toString()}]) f(document.currentScript.previousElementSibling);document.currentScript.previousElementSibling.addEventListener('touchend',${tapOnLift.toString()})`,
         }}
       />
     </>

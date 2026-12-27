@@ -1,14 +1,10 @@
-/** What the Shelf's early script (`holdRise`, `holdEarlyTaps`) and the hydrated Shelf share, on `window.__shelf`. */
+/** What the Shelf's early script (`holdRise`, `keepEarlyTaps`) and the hydrated Shelf share, on `window.__shelf`. */
 export type ShelfEarly = {
-  /** The Book link a tap chose before the Opening could play, played once it can. */
+  /** The Book link tapped before the site's code was there, played once it is. */
   tap?: string;
-  /** Called on each such tap, once the Shelf has hydrated (`loadInOrder`). */
-  onTap?: () => void;
-  /** The timer that follows a held tap as a plain link, should the site's code never come. */
+  /** The timer that follows that tap as a plain link, should the site's code never come. */
   late?: ReturnType<typeof setTimeout>;
-  /** The Shelf's list whose taps are held. */
-  list?: Element;
-  /** The Opening can play: the Shelf's links open Books themselves. */
+  /** The site's code is there: the Shelf's links open Books themselves. */
   live?: boolean;
   /** The last press on ⓘ or the language menu before React had its button, played once it has (`useEarlyPress`, #431). */
   press?: { button: Element; at: number };
@@ -23,7 +19,7 @@ declare global {
 }
 
 /**
- * Runs with `holdEarlyTaps`, in the same inline script. The page's HTML starts with the Covers' rise held (`data-wait`,
+ * Runs with `keepEarlyTaps`, in the same inline script. The page's HTML starts with the Covers' rise held (`data-wait`,
  * globals.css); this ends the hold once those on the screen are loaded and drawn once, so pictures rise and not empty
  * places (#384); or after 1 s on a slow line, as their blurred placeholders; or 2 s after they are loaded. Both count
  * from the page's first frame on the screen: a browser just starting loads the page before its window is there (#395).
@@ -70,54 +66,36 @@ export function holdRise(ul: Element | null): void {
 
 /**
  * Runs on the Shelf's list `ul` as soon as the browser has it, before the site's code has loaded: an inline script
- * right after it (#384). A tap on a Book before its Opening can play smoothly is held, its Cover lifted (globals.css
- * `[data-held]`), not followed: before the Shelf has hydrated it is a plain link, which reloaded the page with no
- * Opening. The hydrated Shelf plays it once it can (`loadInOrder`, `playHeldTap`), or after 10 s without the site's
- * code, follows. A modified click (a new tab or window) stays the browser's. A press on ⓘ or the language menu, which
- * did nothing before React had the button, is kept too (#431), until the Visitor does anything else: only the last
- * press on the page counts. The Shelf runs it again for a list the HTML did not have (it came by a link): the listeners
- * are there once. Self-contained, as it is sent as its own source: it reads nothing from its module.
+ * right after it (#384). A tap on a Book then would follow a plain link, which reloads the page with no Opening: it is
+ * kept, and played as soon as the Shelf has hydrated (`playEarlyTap`), or followed after 10 s without the site's code. A
+ * modified click (a new tab or window) stays the browser's. A press on ⓘ or the language menu, which did nothing before
+ * React had the button, is kept too (#431), until the Visitor does anything else: only the last press on the page counts.
+ * Self-contained, as it is sent as its own source: it reads nothing from its module.
  */
-export function holdEarlyTaps(ul: Element | null): void {
+export function keepEarlyTaps(ul: Element | null): void {
   if (!ul) return;
-  const state: ShelfEarly = (window.__shelf ??= {});
-  const here = !!state.list;
-  state.list = ul;
-  if (here) return;
+  const state: ShelfEarly = (window.__shelf = {});
   const ready = (state.ready ??= new WeakSet());
   const drop = () => (state.press = undefined);
   document.addEventListener('keydown', drop, true); // Enter's own click comes after it
   document.addEventListener('scroll', drop, true);
-  // a document listener for the page's life, not an effect's: it has to be in before React is, and once the Opening
-  // can play (`live`) it does nothing
+  // a document listener, not an effect's: it has to be in before React is, and leaves the links alone from then on (`live`)
   document.addEventListener(
     'click',
     (e) => {
-      const ul = state.list!;
       drop();
       const button = e.target instanceof Element && e.target.closest('button[aria-haspopup]');
       if (button) {
         if (!ready.has(button)) state.press = { button, at: e.timeStamp };
         state.tap = undefined;
-        for (const li of Array.from(ul.children)) li.removeAttribute('data-held');
         return;
       }
       if (state.live || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      // under a View Transition (`rehearse`) the page itself takes the click: the link is found by its place
-      const under = (l: Element) => {
-        const r = l.getBoundingClientRect();
-        return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
-      };
-      const a =
-        e.target === document.documentElement
-          ? Array.from(ul.querySelectorAll('a[href]')).find(under)
-          : e.target instanceof Element && e.target.closest('a[href]');
+      const a = e.target instanceof Element && e.target.closest('a[href]');
       if (!a || !ul.contains(a)) return;
       e.preventDefault();
       const href = a.getAttribute('href') ?? undefined;
       state.tap = href;
-      for (const li of Array.from(ul.children)) li.toggleAttribute('data-held', li.contains(a));
-      state.onTap?.();
       // the site's code never came (blocked, failed): the plain link after all, as before
       clearTimeout(state.late);
       state.late = setTimeout(() => !state.live && state.tap === href && href && location.assign(href), 10_000);
@@ -126,26 +104,39 @@ export function holdEarlyTaps(ul: Element | null): void {
   );
 }
 
-/** From the hydrated Shelf: its links open Books from now on, and a tap held before (`holdEarlyTaps`) opens its Book. */
-export function playHeldTap(ul: HTMLElement): void {
+/**
+ * A finger lifts from a Book it did not slide off: that is a tap. Safari sends no click of its own while the Covers rise,
+ * nor after a long press. Self-contained, as the early script has it too.
+ */
+export function tapOnLift(e: TouchEvent): void {
+  // a touch that scrolled the row cannot be cancelled
+  if (!e.cancelable || e.defaultPrevented || e.touches.length) return;
+  const link = e.target instanceof Element && e.target.closest('a');
+  const { clientX, clientY } = e.changedTouches[0]!;
+  if (!link || !link.contains(document.elementFromPoint(clientX, clientY))) return;
+  e.preventDefault(); // no second click, from the browser
+  link.click();
+}
+
+/** From the hydrated Shelf: its links open Books from now on, and a tap kept before (`keepEarlyTaps`) opens its Book. */
+export function playEarlyTap(ul: HTMLElement): void {
   const state: ShelfEarly = (window.__shelf ??= {});
   state.live = true;
   clearTimeout(state.late);
   const href = state.tap;
   state.tap = undefined;
-  for (const li of Array.from(ul.children)) li.removeAttribute('data-held');
   if (href) ul.querySelector<HTMLAnchorElement>(`a[href="${CSS.escape(href)}"]`)?.click();
 }
 
 /** An early press on a button is played at most this long after it, ms: later, what it opens would surprise. */
 export const PRESS_KEPT = 5000;
 
-/** React has `button` now: a press on it from here on is its own, not kept (`holdEarlyTaps`). */
+/** React has `button` now: a press on it from here on is its own, not kept (`keepEarlyTaps`). */
 export function buttonReady(button: HTMLElement): void {
   window.__shelf?.ready?.add(button);
 }
 
-/** Plays the press on `button` kept by `holdEarlyTaps`, if there is one and it is not too old. */
+/** Plays the press on `button` kept by `keepEarlyTaps`, if there is one and it is not too old. */
 export function playEarlyPress(button: HTMLElement): void {
   const early = window.__shelf;
   const press = early?.press;

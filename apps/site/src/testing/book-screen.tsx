@@ -74,7 +74,7 @@ const { loadCurl } = await import('../opening/Opening');
 const { BookScreen } = await import('../app/[locale]/books/[slug]/BookScreen');
 const { screenBooks } = await import('../app/[locale]/books/[slug]/screen-books');
 const { Shelf } = await import('../widgets/Shelf');
-const { holdEarlyTaps, holdRise } = await import('../widgets/shelf-early');
+const { keepEarlyTaps, holdRise } = await import('../widgets/shelf-early');
 await loadCurl();
 
 const messages = { ru, be, pl, en };
@@ -154,7 +154,7 @@ function FirstShelf({ books, language }: { books: Book[]; language: SiteLanguage
     if (window.__shelf) return; // shown again
     const list = page().querySelector('.shelf') as unknown as Element;
     holdRise(list);
-    holdEarlyTaps(list);
+    keepEarlyTaps(list);
   }, []);
   return <Shelf locale={language} books={books} />;
 }

@@ -525,11 +525,6 @@
     :root[data-covers] .book-closed .cover-picture::before {
       content: none;
     }
-
-    /* a tap before the Opening can play: its Cover stays lifted until it does (shelf-early.ts, #384) */
-    .shelf li[data-held] picture {
-      translate: 0 -0.375rem;
-    }
   }
 
   @keyframes shelf-anyway {
@@ -600,100 +595,6 @@
     to {
       opacity: 0;
     }
-  }
-
-  /*
-   * Two specks, too faint to see, for the rehearsal (rehearsal.ts, #384): they build the GPU programs of
-   * the grain, of the Cover's spine, of a View Transition's pictures on whole pixels, faded and not, and of two shadows: one
-   * apart from its box, and one between a Cover's still and lifted ones (its blur no whole px, which is drawn another way).
-   */
-  :root[data-rehearsal] .shelf::before,
-  :root[data-rehearsal] .shelf::after {
-    content: '';
-    position: fixed;
-    inset: 0 auto auto 0;
-    width: 64px;
-    height: 64px;
-    border-radius: 0 1px 1px 0;
-    opacity: 0.01;
-    pointer-events: none;
-    background: var(--grain), #fff;
-    box-shadow:
-      inset 6px 0 10px -6px rgb(0 0 0 / 0.35),
-      120px 0 4px rgb(0 0 0 / 0.1),
-      0 13.3px 25.3px rgb(0 0 0 / 0.24);
-  }
-
-  /* square, with a Cover's own spine shading and raised edge (below): a big Cover's middle has no corner in it */
-  :root[data-rehearsal] .shelf::before {
-    border-radius: 0;
-    view-transition-name: speck-opaque;
-  }
-
-  :root[data-rehearsal] .shelf::after {
-    left: 72px;
-    height: 90vh; /* too tall for one piece, as a Cover is */
-    /* none: it would reach past the screen's top, and a picture cut there is drawn another way than one on whole pixels,
-       which the Opening's first frame is when the Shelf's Cover happens to lie on them (#461) */
-    box-shadow: none;
-    background: /* and the spine band's linen (#423) */
-      var(--board-linen) 0 0 / var(--board-linen-size),
-      var(--grain),
-      #fff;
-    view-transition-name: speck-faded;
-  }
-
-  :root[data-rehearsal]::view-transition-new(speck-opaque) {
-    animation: none;
-  }
-
-  /* a px smaller: the Opening's first frame is a big Cover drawn small, just where the Shelf's was; the old one too,
-     whole, which on a Cover itself would show */
-  :root[data-rehearsal]::view-transition-old(speck-faded),
-  :root[data-rehearsal]::view-transition-new(speck-faded) {
-    width: calc(100% - 1px);
-    height: calc(100% - 1px);
-  }
-
-  :root[data-rehearsal]::view-transition-new(rehearsal-grown) {
-    scale: 1.006;
-  }
-
-  /* as React leaves the page out of the Opening's: a snapshot of it would have the Cover drawn another way */
-  :root[data-rehearsal] {
-    view-transition-name: none;
-  }
-
-  :root[data-rehearsal]::view-transition {
-    pointer-events: none;
-  }
-
-  :root[data-rehearsal]::view-transition-group(*),
-  :root[data-rehearsal]::view-transition-image-pair(*),
-  :root[data-rehearsal]::view-transition-old(*),
-  :root[data-rehearsal]::view-transition-new(*) {
-    animation-duration: 2s; /* cut short once drawn */
-    animation-delay: -0.5s; /* already faded */
-  }
-
-  /* faded, but too faint to see: a second shadow over the first would show */
-  :root[data-rehearsal]::view-transition-new(*) {
-    animation-name: rehearsal-in;
-  }
-
-  @keyframes rehearsal-in {
-    from {
-      opacity: 0.01;
-    }
-
-    to {
-      opacity: 0.02;
-    }
-  }
-
-  /* whole under them all the while: every kind the Opening draws is there from the first frame */
-  :root[data-rehearsal]::view-transition-old(*) {
-    animation-name: none;
   }
 
   /*
@@ -933,12 +834,10 @@
   }
 
   /*
-   * The Joint (#423, board.css), at its share of the Cover's width, and the spine's shading, which the Shelf's rehearsal
-   * (`[data-rehearsal]` above) draws by this very rule (#422)
+   * The Joint (#423, board.css), at its share of the Cover's width and the spine's shading (#422)
    */
   .cover-picture::after,
-  .face-cover::after,
-  :root[data-rehearsal] .shelf::before {
+  .face-cover::after {
     background:
       var(--joint) calc(100% * var(--joint-from) / (1 - var(--joint-width))) 0 / calc(100% * var(--joint-width)) 100%
         no-repeat border-box,
@@ -959,13 +858,11 @@
 
   /*
    * The Board's raised edge, lit from the top left (#422), on its outer sides: none at the spine. The curl draws the same
-   * one: `--board-edge` (board.css) comes from its look.ts. The Shelf's rehearsal (`[data-rehearsal]` above) draws it too,
-   * or a new browser builds its GPU program as the Book opens.
+   * one: `--board-edge` (board.css) comes from its look.ts.
    */
   .cover-picture::after,
   .face-cover::after,
-  .face-board::before,
-  :root[data-rehearsal] .shelf::before {
+  .face-board::before {
     box-sizing: border-box;
     border: var(--board-edge-width) solid transparent;
     border-left-width: 0;
@@ -1471,20 +1368,15 @@
     translate: none !important;
   }
 
-  /* pressed, the Cover and its shadow give way as one thing */
-  .shelf li > a {
-    border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
+  /* a long press neither selects, nor opens Safari's menu, nor picks the Cover up to drag it */
+  .shelf li {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
 
-    @media (prefers-reduced-motion: no-preference) {
-      transition: scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .shelf li:has(a:active) > a,
-    .shelf li[data-held] > a {
-      scale: 0.965;
-      transition-duration: 0.1s;
+    a,
+    img {
+      -webkit-user-drag: none;
     }
   }
 
@@ -1874,6 +1766,11 @@
   :root[data-glass] & {
     top: 0;
   }
+}
+
+/* React starts a View Transition for every change of Screens: its still of the page, the moving Book too, would fade over it */
+:root[data-book-opens] {
+  view-transition-name: none;
 }
 
 :root[data-book-opens]:not([data-glass]) {
