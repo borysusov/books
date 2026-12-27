@@ -14,9 +14,10 @@ export const literata = Literata({
   fallback: ['Georgia', 'serif'],
 });
 
-/** Loads the font for `text`: true once it is in, false when it fails or takes over a second. */
-export const loadLiterata = (text: string) =>
+/** Loads the font for `text`: true once it is in, false when it fails or takes over `ms`. */
+export const loadLiterata = (text: string, ms?: number) =>
   loadFont(
     ['normal', 'italic'].map((style) => `${style} 16px ${literata.style.fontFamily}`),
     text,
+    ms,
   );

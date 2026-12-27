@@ -9,10 +9,14 @@ import { ownerLocale } from '../i18n/routing';
 import { literata, loadLiterata } from '../literata';
 import { useEarlyPress } from './useEarlyPress';
 
+/** A press answered later than this looks like two steps, ms. */
+const FONT_MS = 200;
+
 /**
- * ⓘ and the Book info it opens in the middle of the Screen, over a veil in the site's colour: the printed Title (in the Book language, ADR-0005), the Translated
+ * ⓘ and the Book info it opens in the middle of the Screen, over a soft dark veil: the printed Title (in the Book language, ADR-0005), the Translated
  * title for the Site language, the Book language, and the description with its fallback, set like a page of a printed
- * book (#389). The box opens once its font is in, else in the system's serif for that opening, so no text changes font in sight. `edit`: the description is edited in place; the Titles show the Owner's latest edit. Without a
+ * book (#389). The box opens once its font is in, or after
+ * `FONT_MS` in the system's serif for that opening, so no text changes font in sight and the press is answered at once. `edit`: the description is edited in place; the Titles show the Owner's latest edit. Without a
  * description to show, and outside Edit mode, there is no ⓘ.
  */
 export function BookInfo({
@@ -37,7 +41,7 @@ export function BookInfo({
   const translated = latest({ slug, field: 'titleTranslation', locale: content }, book.titleTranslation[content] ?? '');
   const text = [title, translated, t('language', { language }), description?.text].join(' ');
   const change = async (next: boolean) => {
-    if (next) setFontIn(await loadLiterata(text));
+    if (next) setFontIn(await loadLiterata(text, FONT_MS));
     setOpen(next);
   };
   return (
