@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 type Size = { w: number; h: number };
-type Crop = { from: number; to: number; spareAbove?: number };
+type Crop = { from: number; to: number; spareAbove?: number; column?: object; skip?: true };
 type Image = Size & {
   hash: string;
   crops?: Crop[];
@@ -32,6 +32,23 @@ export const stored = (book: string) =>
 export const hasEndpaper = (book: string) => {
   const { pages, pastedown } = stored(book);
   return !!pastedown && pastedown.hash === pages[1]?.hash;
+};
+
+/** What a phone held upright shows, in order: each Page's number and how many of its Crops, without those marked to skip (#512). */
+export const phonePages = (book: string) =>
+  stored(book).pages.flatMap(({ crops }, i) => {
+    const parts = crops ? crops.filter((crop) => !crop.skip).length : 1;
+    return parts ? [{ page: i + 1, parts }] : [];
+  });
+
+/** What it shows on its side, in order: the numbers of a Spread's Pages, whole while either shows, or of one wide Page. */
+export const sidewaysPages = (book: string) => {
+  const { pages } = stored(book);
+  const shown = new Set(phonePages(book).map(({ page }) => page));
+  const all = pages.map((_, i) => i + 1);
+  const wide = pages[0]!.w > pages[0]!.h;
+  const steps = wide ? all.map((n) => [n]) : all.filter((n) => n % 2).map((n) => [n, n + 1]);
+  return steps.filter((step) => step.some((n) => shown.has(n)));
 };
 
 /** What the Book shows at a time: a Spread, or one Page on a phone. */

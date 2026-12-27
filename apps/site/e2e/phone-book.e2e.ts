@@ -6,7 +6,7 @@ import ru from '../messages/ru.json' with { type: 'json' };
 import { hydrated } from './hydrated';
 import { frames, pixels } from './pixels';
 import { expectTexts, textsOf } from './page-texts';
-import { hasEndpaper, stored } from './stored';
+import { hasEndpaper, phonePages, sidewaysPages, stored } from './stored';
 import { expect, test, type Page } from './test';
 
 // The Book on a phone (docs/plan.md "Book on a phone", #460): a finger and a window under 500 px on its shorter side. A
@@ -28,12 +28,12 @@ const card = (page: Page) => page.locator('.phone-view .end-card');
 
 /** The counter's text at every step of an upright Book, the End card last. */
 const steps = (slug: string, { Book } = en) => {
-  const { pages } = stored(slug);
+  const pages = phonePages(slug);
   const fill = (text: string, values: Record<string, number>) =>
     text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]));
-  const all = pages.flatMap(({ crops }, i) => {
+  const all = pages.flatMap(({ parts }, i) => {
     const place = { n: i + 1, m: pages.length };
-    return crops?.length === 2
+    return parts === 2
       ? [1, 2].map((part) => fill(Book.pagePart, { ...place, part, parts: 2 }))
       : [fill(Book.page, place)];
   });
@@ -166,8 +166,8 @@ test('a swipe Turns one Page either way; a vertical one does nothing, not a Swit
 test('where the Page leaves the screen bare, a strip in the stored colour of its edge fills it, in the still image and in the curl @film', async ({
   page,
 }) => {
-  const [first] = stored(three).pages;
-  const { from, to, spareAbove = 0.5 } = first!.crops![0]!;
+  const first = stored(three).pages[sidewaysPages(three)[0]![0]! - 1];
+  const { from, to, spareAbove = 0.5, column } = first!.crops![0]!;
   const linear = (colour: string) =>
     [1, 3, 5].map((i) => {
       const v = parseInt(colour.slice(i, i + 2), 16) / 255;
@@ -187,7 +187,8 @@ test('where the Page leaves the screen bare, a strip in the stored colour of its
   await shows(60, sideways.height - 20, first!.sides![0]);
   await shows(sideways.width - 10, sideways.height - 20, first!.sides![1]);
 
-  // upright a real Book's first Page may fill the screen
+  // upright a real Book's first Page may fill the screen, or lie by its column of words (its place: page-curl's unit tests)
+  if (column) return;
   const spare = upright.height - (upright.width / (to - from)) * (first!.h / first!.w);
   await open(page, three);
   if (spare * spareAbove > 20) await shows(upright.width - 10, 5, first!.bars![0]![0]);
@@ -263,7 +264,7 @@ for (const slug of [one, three] as const)
     page,
   }) => {
     await open(page, slug);
-    const stops = stored(slug).pages.flatMap(({ crops }, i) => (crops?.length === 2 ? [[i + 1], []] : [[i + 1]]));
+    const stops = phonePages(slug).flatMap(({ page, parts }) => (parts === 2 ? [[page], []] : [[page]]));
     for (const [i, text] of steps(slug).entries()) {
       if (i) await tap(page, 'right');
       await expect(counter(page)).toHaveText(text);
@@ -275,13 +276,13 @@ test('on its side a phone gives a screen reader both Pages of a Spread, the left
   page,
 }) => {
   await open(page, one, sideways);
-  await expectTexts(page, textsOf(one, [1, 2]));
+  await expectTexts(page, textsOf(one, sidewaysPages(one)[0]!));
   await tap(page, 'right');
-  await expectTexts(page, textsOf(one, [3, 4]));
+  await expectTexts(page, textsOf(one, sidewaysPages(one)[1]!));
   await toEndByKeys(page);
   await expectTexts(page, hasEndpaper(one) ? textsOf(one, [1]) : []);
   await open(page, three, sideways);
-  await expectTexts(page, textsOf(three, [1]));
+  await expectTexts(page, textsOf(three, sidewaysPages(three)[0]!));
 });
 
 test('a screen reader finds the back button, both Turn buttons and the counter; a focused Turn button shows; axe finds no fault @release', async ({
@@ -536,7 +537,7 @@ test.describe('with motion', () => {
     const site = (await bars()).body;
     const opening = await during(page, () => cover(page, one).tap());
     expect(opening.names).toContain('phone-back');
-    const [top, bottom] = stored(one).pages[0]!.bars![0]!;
+    const [top, bottom] = stored(one).pages[phonePages(one)[0]!.page - 1]!.bars![0]!;
     await expect.poll(bars).toEqual({ top: rgb(top), bottom: rgb(bottom), body: 'rgba(0, 0, 0, 0)', fixed: 0 });
     await during(page, () => back(page).tap());
     await expect(page.locator('html')).not.toHaveAttribute('data-bars');

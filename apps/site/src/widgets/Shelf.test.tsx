@@ -42,6 +42,20 @@ test('nothing loads, and the curl is not set up, before the Shelf’s own pictur
 });
 
 describe('the Shelf loads ahead the Pages each Cover Turn shows (#241)', () => {
+  test('on a phone the first Page it shows; on a desktop the first Spread, whatever a phone skips (#512)', async () => {
+    const change: NonNullable<Parameters<typeof openShelf>[0]>['change'] = ({ pages }) => ({
+      pages: pages.map((p, i) => (i < 2 ? { ...p, crops: [{ from: 0, to: 1, skip: true as const }] } : p)),
+    });
+    const phone = await openShelf({ screen: { w: 390, h: 844, coarse: true }, change });
+    await phone.run(LONG_AFTER_RISE);
+    const names = (s: Screen) =>
+      [...ofBook(s, 0, pictures), ...ofBook(s, 0, fetched)].filter((c) => c.startsWith('page'));
+    expect(new Set(names(phone).map((copy) => copy.split('-')[0]))).toEqual(new Set(['page3']));
+    const desktop = await openShelf({ change });
+    await desktop.run(LONG_AFTER_RISE);
+    expect(ofBook(desktop, 0, fetched)).toEqual(['cover-1024.webp', 'page1-1024.webp', 'page2-1024.webp']);
+  });
+
   test.each([
     ['1280×800', DESKTOP],
     ['390×844', { ...DESKTOP, w: 390, h: 844 }],

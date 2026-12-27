@@ -238,7 +238,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     it('a Page gets its Crops, and seeding again keeps them', async () => {
       const own = [
         { from: 0, to: 0.5 },
-        { from: 0.5, to: 1.04, spareAbove: 1, keep: 'right' },
+        { from: 0.5, to: 1.04, spareAbove: 1, keep: 'right', skip: true, column: { from: 0.6, to: 0.9, limit: 0.95 } },
       ];
       await bookFolder('book-one', crops(own), await pages());
       for (let i = 0; i < 2; i++) {
@@ -313,6 +313,17 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
         'with its words upside down',
         [{ from: 0, to: 1, wordsAt: [0.8, 0.2] }],
         /book-one, Page 1.*end before they start/,
+      ],
+      ['without words in its column', [{ from: 0, to: 1, column: { from: 0.4, to: 0.4 } }], /Page 1.*empty column/],
+      [
+        'wider in its column than the Page',
+        [{ from: 0, to: 1, column: { from: 0.4, to: 1.01 } }],
+        /wider than its limit/,
+      ],
+      [
+        'wider than its limit',
+        [{ from: 0, to: 1, column: { from: 0.1, to: 0.5, limit: 0.4 } }],
+        /wider than its limit/,
       ],
     ])('a Crop that is %s stops the seed', async (_, own, message) => {
       await bookFolder('book-one', crops(own), await pages());

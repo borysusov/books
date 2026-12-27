@@ -5,7 +5,7 @@ import { loadPicture } from '../opening/Picture';
 import { PHONE, WIDE } from '../opening/Opening';
 import { glass, phoneOpening, type PhonePages } from '../opening/phone';
 
-/** What the Shelf loads ahead of a Book: the Pages its Cover Turn shows (the Cover and first Page or Spread). */
+/** What the Shelf loads ahead of a Book: the Cover and the first Pages, to the first Spread a phone shows (`openingPages`). */
 export type Preload = PhonePages;
 
 /** A tap never waits longer than this for its Opening to be ready, ms from the end of the rise: on a laptop that is ~1550. */
@@ -115,5 +115,6 @@ export function openingPictures(b: Preload): Promise<unknown> {
     return Promise.all(phoneOpening(b, glass()).map((url) => Promise.all([keepPicture(url), loadPicture(url)])));
   const wide = matchMedia(WIDE).matches;
   const box = guessBox();
-  return Promise.all(b.pages.map((_, i) => keepPicture(copyUrl(b, i, wide, box))));
+  // the Cover and the first Page or Spread: a phone may need later ones
+  return Promise.all(b.pages.slice(0, 3).map((_, i) => keepPicture(copyUrl(b, i, wide, box))));
 }

@@ -69,6 +69,17 @@ describe('a Page on the whole glass', () => {
     expect(x).toBeLessThanOrEqual(0);
     expect(x + w).toBeGreaterThanOrEqual(402);
   });
+  it.each<[number, number]>([
+    [0.05, 0.4],
+    [0.07, 0.93],
+  ])('its column of words starts at the one margin too, lower or smaller: %d to %d (#512)', (first, last) => {
+    const column = { from: 0.2, to: 0.85 };
+    const at = { ...stop([first, last]), crop: { from: 0, to: 1, wordsAt: [first, last] as [number, number], column } };
+    const { x, y, w, h } = stopPlace(book, at, GLASS, BARS);
+    expect(Math.abs(x + column.from * w - 48)).toBeLessThanOrEqual(1);
+    expect(y + first * h).toBeGreaterThanOrEqual(62 + 48 + 12);
+    expect(y + last * h).toBeLessThanOrEqual(874 - 98);
+  });
   it('is placed by its Crop alone where no bar covers it', () => {
     expect(stopPlace(book, stop([0.05, 0.95]), { w: 390, h: 844 }, { top: 0, bottom: 0 })).toMatchObject({ h: 844 });
   });
