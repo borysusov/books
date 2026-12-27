@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, PHONE, REDUCE } from '../opening/Opening';
+import { glass } from '../opening/phone';
 import { coverFor } from '../opening/Picture';
 import { cameFrom } from '../opening/position-memory';
 import { endRehearsal, popupOpen, popupsClosed, rehearse } from '../opening/rehearsal';
@@ -12,7 +13,7 @@ import { HOLD, loadInOrder, openingPictures, riseOver, type Preload } from './sh
 let risen = false; // the entrance runs once per page load
 
 /** The curl's code (#209) and its WebGL set-up (#239), so neither lands in the Opening; again for each next viewer. */
-const graphics = () => loadCurl().then((m) => m.warmUp());
+const graphics = () => loadCurl().then((m) => m.warmUp(undefined, glass().h));
 
 /**
  * The Shelf's list, labelled in the Site language: `data-rise` gives the Covers their entrance on the first load only

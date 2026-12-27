@@ -353,9 +353,9 @@ const usable = (aa: boolean) => spare?.aa === aa && !spare.renderer.getContext()
  * Makes the next viewer's WebGL renderer now and compiles its shaders, off the critical path: setting them up is a
  * long task (~35 ms on a laptop) that would otherwise come between a host's animation and the viewer's first frame
  * (the Opening's grow and the Cover Turn, #239). Call it while the page is idle; it keeps one. Resolves once that viewer
- * can draw without waiting for the GPU (`prime`).
+ * can draw without waiting for the GPU (`prime`). `height`: the canvas's, where a phone's Page reaches past the window.
  */
-export function warmUp(dprCap = DEFAULTS.dprCap): Promise<void> {
+export function warmUp(dprCap = DEFAULTS.dprCap, height = window.innerHeight): Promise<void> {
   const aa = antialias(dprCap);
   if (usable(aa)) return prime(spare!.renderer);
   release(spare?.renderer);
@@ -365,7 +365,7 @@ export function warmUp(dprCap = DEFAULTS.dprCap): Promise<void> {
   // (~20 ms while a View Transition runs, #254), and the drawing buffer, as large as the screen (`layout`)
   r.capabilities.getMaxAnisotropy();
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-  r.setSize(window.innerWidth + 1, window.innerHeight + 1, false);
+  r.setSize(window.innerWidth + 1, height + 1, false);
   return prime(r);
 }
 
@@ -1002,9 +1002,11 @@ export class Viewer {
   /** The canvas in CSS px: the screen and a px over. Some browsers count a zoomed window's size smaller than it is. */
   private screen(): { w: number; h: number } {
     const page = zoomed() ? document.documentElement : undefined;
+    // a phone's Page reaches past the window, under the browser's bars
+    const own = this.full ? this.opts.container : undefined;
     return {
-      w: Math.max(window.innerWidth, page?.clientWidth ?? 0) + 1,
-      h: Math.max(window.innerHeight, page?.clientHeight ?? 0) + 1,
+      w: Math.max(window.innerWidth, page?.clientWidth ?? 0, own?.clientWidth ?? 0) + 1,
+      h: Math.max(window.innerHeight, page?.clientHeight ?? 0, own?.clientHeight ?? 0) + 1,
     };
   }
 
@@ -1124,8 +1126,8 @@ export class Viewer {
     const bw = w + 2 * ox;
     const bh = h + 2 * oy;
     const rect = this.opts.container.getBoundingClientRect();
-    const left = Math.ceil(rect.left);
-    const top = Math.ceil(rect.top);
+    // a phone's Page is the screen, and moves with the page: scrolled or zoomed in, the canvas stays on it
+    const [left, top] = this.full ? [0, 0] : [Math.ceil(rect.left), Math.ceil(rect.top)];
     const { w: screenW, h: screenH } = this.screen();
     Object.assign(this.canvas.style, {
       left: `${-left}px`,

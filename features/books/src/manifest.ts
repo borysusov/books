@@ -42,6 +42,8 @@ export const cropSchema = z.strictObject({
   spareAbove: z.number().min(0).max(1).optional(),
   /** On a screen wider than the Crop, the side of it that stays at the screen's edge; without it the Crop is in the middle. */
   keep: z.enum(['left', 'right']).optional(),
+  /** Where its words start and end, shares of the Page's height: a phone keeps them clear of the browser's bars and the back button. */
+  wordsAt: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
 });
 /** One, or for a wide Page two, shown one after the other. */
 const crops = z.array(cropSchema).min(1).max(2);

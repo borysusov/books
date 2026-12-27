@@ -21,21 +21,28 @@ import {
 import { loadEndCardFont, showEndCardFont } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
-import { stopPlace, phoneCopy, phoneView, type Size } from '../../../../opening/phone';
+import { glass, glassBars, stopPlace, phoneCopy, phoneView, type Size } from '../../../../opening/phone';
 import { loadPicture, Picture } from '../../../../opening/Picture';
-import { registerViewer, rememberOpened, rememberPage } from '../../../../opening/position-memory';
+import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
 import { rememberPulled } from '../../../../opening/pulled';
 import type { ScreenBook } from './BookScreen';
 import { EndCard, forBook, PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './BookViewer';
 import { PullHint } from './PullHint';
 import { PageTexts } from './PageTexts';
 
-/** The window, again after every change of its size. */
+/** The window, again after every change of its size, and once zoomed out: Safari's bars may have changed meanwhile. */
 const onResize = (onChange: () => void) => {
   addEventListener('resize', onChange);
-  return () => removeEventListener('resize', onChange);
+  const stop = onZoom(onChange);
+  return () => {
+    removeEventListener('resize', onChange);
+    stop();
+  };
 };
-const windowSize = () => `${innerWidth}x${innerHeight}`;
+const windowSize = () => {
+  const { w, h } = glass();
+  return `${w}x${h}x${glassBars().bottom}`; // the bars may change and the glass not
+};
 function useWindow(): Size {
   const key = useSyncExternalStore(onResize, windowSize, () => '390x844');
   return useMemo(() => {
@@ -49,8 +56,8 @@ const at = ({ x, y, w, h }: Rect): CSSProperties => ({ left: x, top: y, width: w
 /** The strips beside a Page at `place` on its part of the screen, in the colours the store has for a Crop's ends and the Page's sides. */
 const strips = (place: Rect, size: Size, bars?: [string, string], sides?: [string, string]) =>
   bars && sides ? stripsAt(place, size, { top: bars[0], bottom: bars[1], left: sides[0], right: sides[1] }) : [];
-const stopStrips = (book: ScreenBook, { page, part, crop }: Stop, size: Size) =>
-  strips(placeCrop(crop, book.aspect, size), size, book.bars[page]?.[part], book.sides[page]);
+const stopStrips = (book: ScreenBook, stop: Stop, size: Size) =>
+  strips(stopPlace(book, stop, size), size, book.bars[stop.page]?.[stop.part], book.sides[stop.page]);
 
 const gradient = (strip: Strip) =>
   `linear-gradient(to ${strip.to}, ${fadeOf(strip)
@@ -98,8 +105,23 @@ function useBarColours([top, bottom]: [string, string] | [] = []) {
     const root = document.documentElement;
     clearTimeout(leaving);
     root.dataset.bars = '';
-    window.scrollTo({ top: 0, behavior: 'instant' }); // the home screen may have been scrolled
+    // scrolled down by the status bar's height, the Page itself lies under it: above the page's top Safari shows only a colour
+    const hold = () => {
+      if (zoomed()) return;
+      const { top } = glassBars(); // none once the phone is on its side
+      root.toggleAttribute('data-glass', top > 0);
+      if (Math.abs(scrollY - top) > 0.5) window.scrollTo({ top, behavior: 'instant' });
+    };
+    hold(); // the home screen may have been scrolled
+    addEventListener('scroll', hold);
+    addEventListener('resize', hold);
+    const stop = onZoom(hold); // zoomed out again
     return () => {
+      removeEventListener('scroll', hold);
+      removeEventListener('resize', hold);
+      stop();
+      window.scrollTo({ top: 0, behavior: 'instant' }); // while `data-glass` still lets it
+      delete root.dataset.glass;
       root.style.removeProperty('--bar-top');
       root.style.removeProperty('--bar-bottom');
       leaving = setTimeout(() => delete root.dataset.bars, BARS_MS);
@@ -129,6 +151,8 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const screen = useWindow();
   const { spread, stops, size } = useMemo(() => phoneView(book, screen), [book, screen]);
   const sideways = screen.w > screen.h;
+  const covered = glassBars();
+  const [veiled] = useState(shelfSeen); // a direct visit has no Opening to hide
 
   const [position, setPosition] = useState(FIRST);
   const [reset] = useState(() => () => setPosition(FIRST));
@@ -205,16 +229,18 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
       const { style } = el;
       el.toggleAttribute('data-zoomed', zoomed());
       // the back button stays where it is on the glass, and as large (globals.css `.phone-back`)
-      style.setProperty('--view-x', `${zoomed() ? view!.offsetLeft : 0}px`);
-      style.setProperty('--view-y', `${zoomed() ? view!.offsetTop : 0}px`);
+      style.setProperty('--view-x', `${zoomed() ? view!.pageLeft : 0}px`);
+      style.setProperty('--view-y', `${zoomed() ? view!.pageTop - glassBars().top : 0}px`);
       style.setProperty('--view-scale', `${zoomed() ? 1 / view!.scale : 1}`);
     };
     mark();
     const stop = onZoom(mark);
     view?.addEventListener('scroll', mark);
+    addEventListener('scroll', mark); // zoomed in, the page itself may move too
     return () => {
       stop();
       view?.removeEventListener('scroll', mark);
+      removeEventListener('scroll', mark);
       el.removeAttribute('data-zoomed'); // Next keeps the Screen: the home screen keeps its pull to reload
     };
   }, []);
@@ -285,7 +311,12 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   };
   return (
     <ScreenFade>
-      <main ref={main} className="phone-screen" data-end={open.end || undefined}>
+      <main
+        ref={main}
+        className="phone-screen"
+        data-end={open.end || undefined}
+        style={{ '--glass-top': `${covered.top}px`, '--glass-bottom': `${covered.bottom}px` } as CSSProperties}
+      >
         <h1 className="sr-only" lang={book.language}>
           {book.title}
         </h1>
@@ -315,6 +346,9 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             style={!afterTransition ? { visibility: 'hidden' } : undefined}
             end={endCard(false)}
           />
+        )}
+        {veiled && covered.bottom > 0 && (
+          <div className="phone-veil" data-over={afterTransition || undefined} aria-hidden />
         )}
         <Link
           href={`/${routeLocale}`}

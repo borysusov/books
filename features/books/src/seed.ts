@@ -82,11 +82,12 @@ const WHOLE = { from: 0, to: 1 };
 
 /** Stops the seed at a Crop that shows nothing, or too much of what is not the Page. */
 function checkCrops(name: string, crops: Crop[]): void {
-  for (const { from, to } of crops) {
+  for (const { from, to, wordsAt } of crops) {
     const crop = `${name}: the Crop from ${from} to ${to}`;
     if (to <= from) throw new Error(`${crop} is empty`);
     if (from < -CROP_MARGIN || to > 1 + CROP_MARGIN)
       throw new Error(`${crop} reaches more than ${CROP_MARGIN} past the Page`);
+    if (wordsAt && wordsAt[1] <= wordsAt[0]) throw new Error(`${crop} has its words end before they start`);
   }
 }
 
@@ -170,6 +171,10 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
       const own = crops[n];
       if (own) checkCrops(`${details.slug}, Page ${n}`, own);
       else console.warn(`warning: ${details.slug}, Page ${n} has no Crop: a phone shows it whole`);
+      if (own && texts[`p${n}`]?.words && !own.some((c) => c.wordsAt))
+        console.warn(
+          `warning: ${details.slug}, Page ${n} has words and no Crop's \`wordsAt\`: a browser's bar may cover them`,
+        );
       const page = await image(await read(f), `p${n}`, `Page ${n}`, { phone: own ?? [WHOLE] });
       const [left, right] = (sides[n] ?? [null, null]).map((c) => c && multiply(c, paperTint ?? '#ffffff'));
       const [leftSeen, rightSeen] = page.sides!;

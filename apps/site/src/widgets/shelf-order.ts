@@ -3,7 +3,7 @@ import { keepPicture } from '@books/page-curl/pictures';
 import { copyUrl } from '../opening/face';
 import { loadPicture } from '../opening/Picture';
 import { PHONE, WIDE } from '../opening/Opening';
-import { phoneOpening, type PhonePages } from '../opening/phone';
+import { glass, phoneOpening, type PhonePages } from '../opening/phone';
 
 /** What the Shelf loads ahead of a Book: the Pages its Cover Turn shows (the Cover and first Page or Spread). */
 export type Preload = PhonePages;
@@ -112,11 +112,7 @@ export const guessBox = (): Box => {
  */
 export function openingPictures(b: Preload): Promise<unknown> {
   if (matchMedia(PHONE).matches)
-    return Promise.all(
-      phoneOpening(b, { w: innerWidth, h: innerHeight }).map((url) =>
-        Promise.all([keepPicture(url), loadPicture(url)]),
-      ),
-    );
+    return Promise.all(phoneOpening(b, glass()).map((url) => Promise.all([keepPicture(url), loadPicture(url)])));
   const wide = matchMedia(WIDE).matches;
   const box = guessBox();
   return Promise.all(b.pages.map((_, i) => keepPicture(copyUrl(b, i, wide, box))));

@@ -1530,11 +1530,15 @@
   }
 }
 
+:root[data-glass] {
+  overflow: hidden; /* `clip` would forbid the scroll that puts the Page under the status bar */
+}
+
 /* not `fixed`: Safari would take its bars' colour from it, once */
 .phone-screen {
   position: absolute;
   inset: 0 0 auto;
-  height: 100dvh;
+  height: calc(100dvh + var(--glass-top, 0px) + var(--glass-bottom, 0px));
   overflow: clip;
   touch-action: pinch-zoom;
 
@@ -1553,6 +1557,25 @@
   grid-auto-columns: minmax(0, 1fr);
   overflow: clip;
   pointer-events: none;
+}
+
+/* a View Transition draws nothing under Safari's bars: their colours stay there, then fade into the Page */
+.phone-veil {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 0 solid var(--bar-top);
+  border-top-width: var(--glass-top);
+  border-bottom: var(--glass-bottom) solid var(--bar-bottom);
+  pointer-events: none;
+
+  &[data-over] {
+    opacity: 0;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 0.3s;
+    }
+  }
 }
 
 /* over the still image; the curl sets its own place inline */
@@ -1588,6 +1611,11 @@
   }
 }
 
+/* the card in the middle of the window, not of the glass */
+.phone-screen .end-page {
+  padding-block: var(--glass-top, 0px) var(--glass-bottom, 0px);
+}
+
 .end-page > .phone-page {
   position: absolute;
   inset: 0;
@@ -1596,13 +1624,13 @@
 .phone-back {
   position: absolute;
   z-index: 3; /* over the canvas */
-  --top: max(12px, env(safe-area-inset-top));
+  --top: calc(var(--glass-top, 0px) + max(12px, env(safe-area-inset-top)));
   --left: max(12px, env(safe-area-inset-left));
   top: var(--top);
   left: var(--left);
   /* zoomed in, at the same place on the glass and as large (PhoneBook.tsx) */
   transform: translate(var(--view-x, 0), var(--view-y, 0)) scale(var(--view-scale, 1));
-  transform-origin: calc(-1 * var(--left)) calc(-1 * var(--top));
+  transform-origin: calc(-1 * var(--left)) calc(var(--glass-top, 0px) - var(--top));
   width: 48px;
   height: 48px;
   min-height: 0; /* in px also at a larger text size */
@@ -1636,7 +1664,7 @@
 
   > .pull-hint {
     left: max(20px, env(safe-area-inset-left) + 8px);
-    bottom: max(34px, env(safe-area-inset-bottom) + 8px);
+    bottom: calc(var(--glass-bottom, 0px) + max(34px, env(safe-area-inset-bottom) + 8px));
     max-width: 58vw;
 
     @media (orientation: landscape) {
@@ -1677,7 +1705,7 @@
 .phone-turns {
   position: absolute;
   z-index: 3;
-  inset: auto 0 max(12px, env(safe-area-inset-bottom));
+  inset: auto 0 calc(var(--glass-bottom, 0px) + max(12px, env(safe-area-inset-bottom)));
   display: flex;
   justify-content: space-between;
   padding-inline: 12px;
