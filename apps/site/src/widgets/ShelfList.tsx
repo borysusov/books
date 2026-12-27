@@ -98,11 +98,11 @@ export function ShelfList({
     void riseOver(list).then(async () => {
       setRise(false); // so a hidden-then-shown Shelf does not rise again
       // ahead of a tap, which waits for none of it
+      if (!left) void graphics().catch(() => {});
       for (const book of books()) {
         if (left) return;
         await openingPictures(book).catch(() => {});
       }
-      if (!left) await graphics().catch(() => {});
     });
     playEarlyTap(list);
     return () => {
