@@ -133,9 +133,12 @@ function useBarColours([top, bottom]: [string, string] | [] = []) {
 type Position = { page: number; part: number };
 const FIRST: Position = { page: 1, part: 0 };
 
-/** The Pages shown (the curl's count) for a position. */
+/** The Pages shown (the curl's count) for a position: its own stop, or the next one where the phone skips that. */
 const shownAt = ({ page, part }: Position, stops: Stop[]) => {
-  const i = stops.findIndex((l) => l.page === page && l.part === Math.min(part, l.parts - 1));
+  const find = (at: (stop: Stop) => boolean) => stops.findIndex((stop, i) => i > 0 && at(stop));
+  const own = find((s) => s.page === page && s.part >= part);
+  const same = own < 0 ? stops.findLastIndex((s, i) => i > 0 && s.page === page) : own;
+  const i = same < 0 ? find((s) => s.page > page) : same;
   return i < 0 ? stops.length : i;
 };
 
@@ -149,7 +152,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const { routeLocale } = useLocaleSwitch();
   const reduce = useMedia(REDUCE);
   const screen = useWindow();
-  const { spread, stops, size } = useMemo(() => phoneView(book, screen), [book, screen]);
+  const { spread, stops, lastBack, size } = useMemo(() => phoneView(book, screen), [book, screen]);
   const sideways = screen.w > screen.h;
   const covered = glassBars();
   const [veiled] = useState(shelfSeen); // a direct visit has no Opening to hide
@@ -184,7 +187,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
     };
     return {
       full,
-      // never the Cover's own picture: it is not shown
+      // never the Cover's own picture: it is not shown (its place may hold the Page beside the End card, `phoneView`)
       pages: stops.map(({ page }) => (page ? book.pages[page]! : book.blurs[0]!)),
       blurs: stops.map(({ page }) => book.blurs[page]!),
     };
@@ -298,15 +301,17 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
     />
   );
   // a Page with two Crops is read once, on its first
-  const texts = stops.map(({ page, part }) => (part ? undefined : book.pageTexts[page]));
+  const texts = stops.map(({ page }, i) => (i > 1 && stops[i - 1]!.page === page ? undefined : book.pageTexts[page]));
   const seen = open.end ? undefined : stops[open.right];
   useBarColours(seen ? book.bars[seen.page]?.[seen.part] : pastedown?.bars?.[0]);
-  const left = open.seeThrough && book.lastBack !== undefined ? book.lastBack : open.left;
-  /** The counter: the printed Page, with its part where it has two; sideways the Spread. */
+  const left = open.seeThrough && lastBack !== undefined ? lastBack : open.left;
+  /** The Pages this phone shows, in order. */
+  const own = [...new Set(stops.slice(1).map((stop) => stop.page))];
+  /** The counter: the Page among those the phone shows, with its part where it has two; sideways the Spread. */
   const where = () => {
     if (!seen) return t('endTitle');
     if (spread) return t('spread', { n: open.turned, m: Math.ceil((stops.length - 1) / 2) });
-    const place = { n: seen.page, m: book.pages.length - 1 };
+    const place = { n: own.indexOf(seen.page) + 1, m: own.length };
     return seen.parts > 1 ? t('pagePart', { ...place, part: seen.part + 1, parts: seen.parts }) : t('page', place);
   };
   return (
@@ -334,7 +339,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             pages={lay.pages}
             blurs={lay.blurs}
             full={lay.full}
-            lastBack={spread ? book.lastBack : undefined}
+            lastBack={lastBack}
             layout={spread ? 'spread' : 'single'}
             openAt={shown}
             params={params}
@@ -376,7 +381,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             {t('next')}
           </Button>
         </div>
-        <PageTexts texts={texts} open={open} lastBack={book.lastBack} language={book.language} />
+        <PageTexts texts={texts} open={open} lastBack={lastBack} language={book.language} />
       </main>
     </ScreenFade>
   );

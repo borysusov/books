@@ -1,5 +1,6 @@
 // What a Visitor presses on the Book screen and what it then shows (#489): the real screen, curl and Switch, in a fake
 // browser that draws nothing. Each rule was a browser test until its unit test had caught the same fault.
+import type { Book } from '@books/books';
 import { bookPlaces } from '@books/page-curl/frame';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { bookBox, DESKTOP, openBook, PAGES } from '../../../../testing/book-screen';
@@ -588,6 +589,113 @@ describe('turning the phone (#460)', () => {
     expect(s.phoneCounter()).toBe(`Page 2 of ${PAGES}`);
     await turnPhone(s, upright);
     expect(s.phoneCounter()).toBe(`Page 2 of ${PAGES}, part 2 of 2`);
+  });
+});
+
+describe('a phone shows its own set of Pages (#512)', () => {
+  const upright = { w: 390, h: 844, coarse: true };
+  const sideways = { w: 844, h: 390, coarse: true };
+  const skip = { from: 0, to: 1, skip: true as const };
+  /** Each Page's text is its number; these printed ones are marked to skip. */
+  const skipping =
+    (...skipped: number[]) =>
+    ({ pages }: Book) => ({
+      pages: pages.map((p, i) => ({
+        ...p,
+        alt: { en: `picture ${i + 1}` },
+        ...(skipped.includes(i + 1) && { crops: [skip] }),
+      })),
+    });
+  const read = (s: Screen) => s.host.querySelectorAll('.page-texts p').map((p) => p.textContent);
+  const step = async (s: Screen, key = 'ArrowRight') => {
+    await s.key(key);
+    await s.settle();
+  };
+
+  test('upright: opens on the first one, counts and reads only its own, and the End card follows the last', async () => {
+    const s = await openBook({ screen: upright, change: skipping(1, 2, 5, 10) });
+    await s.run(500);
+    const seen = [];
+    for (let i = 0; i < 7; i++) {
+      seen.push([s.phoneCounter(), ...read(s)]);
+      await step(s);
+    }
+    expect(seen).toEqual([
+      ...[3, 4, 6, 7, 8, 9].map((page, i) => [`Page ${i + 1} of 6`, `picture ${page}`]),
+      [s.texts.endTitle],
+    ]);
+    await step(s, 'ArrowLeft');
+    expect(read(s)).toEqual(['picture 9']);
+  });
+
+  test('a Page with one of its two Crops left out is one Page, read there', async () => {
+    const [left, right] = [
+      { from: 0, to: 0.5, skip: true as const },
+      { from: 0.5, to: 1 },
+    ];
+    const s = await openBook({
+      start: 2,
+      screen: upright,
+      change: ({ pages }) => ({
+        pages: pages.map((p, i) => ({
+          ...p,
+          alt: { en: `picture ${i + 1}` },
+          ...(i === 1 && { crops: [left, right] }),
+        })),
+      }),
+    });
+    await s.run(500);
+    await step(s);
+    expect([s.phoneCounter(), ...read(s)]).toEqual([`Page 2 of ${PAGES}`, 'picture 2']);
+  });
+
+  test('turning the phone stays on the Page, or goes to the next one it shows', async () => {
+    const s = await openBook({ screen: upright, change: skipping(2, 5) });
+    await s.run(500);
+    const turnPhone = async (to: typeof upright) => {
+      await s.screen(to);
+      await s.settle();
+      await s.run(500);
+    };
+    await step(s); // Page 3
+    await turnPhone(sideways);
+    expect([s.phoneCounter(), ...read(s)]).toEqual(['Spread 2 of 5', 'picture 3', 'picture 4']);
+    await turnPhone(upright);
+    expect(read(s)).toEqual(['picture 3']);
+    await turnPhone(sideways);
+    await step(s); // Pages 5 and 6, whole
+    expect(read(s)).toEqual(['picture 5', 'picture 6']);
+    await turnPhone(upright);
+    expect(read(s)).toEqual(['picture 6']);
+  });
+
+  test.each([
+    ['skipped with its whole Spread', [1, 2]],
+    ['shown', [2]],
+  ])('sideways the endpaper’s first half lies beside the End card: its Page %s', async (_, skipped) => {
+    const s = await openBook({
+      screen: sideways,
+      change: (book) => ({ ...skipping(...skipped)(book), pastedown: book.pages[1] }),
+    });
+    await s.run(500);
+    expect(read(s)).toEqual(skipped.includes(1) ? ['picture 3', 'picture 4'] : ['picture 1', 'picture 2']);
+    while (s.phoneCounter() !== s.texts.endTitle) await step(s);
+    expect(read(s)).toEqual(['picture 1']);
+    expect(onCanvas().some((address) => address.includes('/page1-'))).toBe(true);
+  });
+
+  test('a desktop shows every Page, also after a window as narrow as a phone’s', async () => {
+    const s = await openBook({ change: skipping(1, 2, 5) });
+    await step(s);
+    expect([s.counter(), ...read(s)]).toEqual([`2 / ${LAST}`, 'picture 1', 'picture 2']);
+    await s.screen(upright);
+    await s.settle();
+    await s.run(500);
+    expect(s.phoneCounter()).toBe('Page 1 of 7'); // Page 3
+    await s.screen(DESKTOP);
+    await s.settle();
+    await s.run(500);
+    expect(read(s)).toContain('picture 3');
   });
 });
 

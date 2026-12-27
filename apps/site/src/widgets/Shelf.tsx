@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { BookInfo } from '../components/BookInfo';
 import { pageAspect, viewerCopies } from '../opening/face';
 import { CoverPicture, Opening } from '../opening/Opening';
+import { openingPages } from '../opening/phone';
 import { releaseBuild } from '../release';
 import type { CSSProperties } from 'react';
 import { ForgetPositions } from './ForgetPositions';
@@ -22,12 +23,15 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
       <ShelfList
         className="shelf"
         slugs={books.map((b) => b.slug)}
-        // the Pages each Cover Turn shows (#241)
-        preload={books.map((b) => ({
-          aspect: pageAspect(b),
-          pages: [b.cover, ...b.pages.slice(0, 2)].map(viewerCopies),
-          crops: [undefined, ...b.pages.slice(0, 2).map((p) => p.crops)],
-        }))}
+        // the Pages each Opening shows (#241)
+        preload={books.map((b) => {
+          const pages = b.pages.slice(0, openingPages(b.pages));
+          return {
+            aspect: pageAspect(b),
+            pages: [b.cover, ...pages].map(viewerCopies),
+            crops: [undefined, ...pages.map((p) => p.crops)],
+          };
+        })}
       >
         {books.map(({ id, slug, title, language, cover, titleTranslation, description, spine }, i) => {
           const href = `/${locale}${edit ? '/edit' : ''}/books/${slug}`;

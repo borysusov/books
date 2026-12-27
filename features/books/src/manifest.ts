@@ -38,12 +38,19 @@ const variant = z.strictObject({
 export const cropSchema = z.strictObject({
   from: z.number(),
   to: z.number(),
-  /** Where the Crop is taller than the Page: the share of the spare height above it; half without it. */
+  /** Where the Crop is taller than the Page: the share of the spare height above it; half without it. With a `column`, of what is cut too. */
   spareAbove: z.number().min(0).max(1).optional(),
   /** On a screen wider than the Crop, the side of it that stays at the screen's edge; without it the Crop is in the middle. */
   keep: z.enum(['left', 'right']).optional(),
   /** Where its words start and end, shares of the Page's height: a phone keeps them clear of the browser's bars and the back button. */
   wordsAt: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
+  /**
+   * Its column of words, shares of the Page's width: a phone starts every column at the same distance from its left edge
+   * (`placeCrop`), and `from`, `to` and `keep` count only on a nearly square screen. `limit`: what the phone may show ends here, as the next column does not belong; else at the Page's end.
+   */
+  column: z.strictObject({ from: z.number().min(0), to: z.number(), limit: z.number().max(1).optional() }).optional(),
+  /** The phone does not show this Crop; a Page whose every Crop is skipped is not on a phone, except sideways beside one that is. A desktop shows every Page. */
+  skip: z.literal(true).optional(),
 });
 /** One, or for a wide Page two, shown one after the other. */
 const crops = z.array(cropSchema).min(1).max(2);

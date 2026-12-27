@@ -82,12 +82,15 @@ const WHOLE = { from: 0, to: 1 };
 
 /** Stops the seed at a Crop that shows nothing, or too much of what is not the Page. */
 function checkCrops(name: string, crops: Crop[]): void {
-  for (const { from, to, wordsAt } of crops) {
+  for (const { from, to, wordsAt, column } of crops) {
     const crop = `${name}: the Crop from ${from} to ${to}`;
     if (to <= from) throw new Error(`${crop} is empty`);
     if (from < -CROP_MARGIN || to > 1 + CROP_MARGIN)
       throw new Error(`${crop} reaches more than ${CROP_MARGIN} past the Page`);
     if (wordsAt && wordsAt[1] <= wordsAt[0]) throw new Error(`${crop} has its words end before they start`);
+    if (column && column.to <= column.from) throw new Error(`${crop} has an empty column of words`);
+    if (column && column.to > (column.limit ?? 1))
+      throw new Error(`${crop} has a column of words wider than its limit`);
   }
 }
 

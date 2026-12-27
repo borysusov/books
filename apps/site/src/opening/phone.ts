@@ -1,5 +1,5 @@
 import type { Crop } from '@books/books';
-import { phoneBook, placeCrop, type Stop } from '@books/page-curl/crop';
+import { phoneBook, placeCrop, skipped, WHOLE, type Stop } from '@books/page-curl/crop';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import type { Rect } from '@books/page-curl/frame';
 import { zoomed } from '@books/page-curl/zoom';
@@ -9,6 +9,8 @@ export type PhonePages = {
   aspect: number;
   pages: ImageVariant[][];
   crops: (Crop[] | undefined)[];
+  /** The Page beside the End card in a Spread (`ScreenBook.lastBack`). */
+  lastBack?: number;
 };
 export type Size = { w: number; h: number };
 
@@ -55,10 +57,22 @@ export function glass(): Size {
   return { w: innerWidth, h: innerHeight + top + bottom };
 }
 
-/** The Book as this screen turns it, and the size of one of its Pages on it. */
+/**
+ * The Book as this screen turns it, and the size of one of its Pages on it. `lastBack`: the stop beside the End card in a
+ * Spread. Where the phone skips that Page it is stop 0, the Cover's place: no Turn stops there, as a phone never shows the Cover.
+ */
 export function phoneView(book: PhonePages, screen: Size) {
   const { spread, stops } = phoneBook(book, screen);
-  return { spread, stops, size: { w: Math.ceil(screen.w / (spread ? 2 : 1)), h: Math.ceil(screen.h) } };
+  let lastBack: number | undefined;
+  if (spread && book.lastBack !== undefined) {
+    const { lastBack: page } = book;
+    lastBack = Math.max(
+      0,
+      stops.findIndex((stop, i) => i > 0 && stop.page === page),
+    );
+    if (!lastBack) stops[0] = { page, part: 0, parts: 1, crop: { ...WHOLE, keep: page % 2 ? 'right' : 'left' } };
+  }
+  return { spread, stops, lastBack, size: { w: Math.ceil(screen.w / (spread ? 2 : 1)), h: Math.ceil(screen.h) } };
 }
 
 /** The web copy of a Page shown at `place`: the one the curl loads for it, so both share it. */
@@ -83,7 +97,13 @@ export function stopPlace(book: PhonePages, { crop }: Stop, size: Size, bars = g
   return { ...placeCrop({ ...crop, spareAbove: 0 }, book.aspect, { w: size.w, h }), y };
 }
 
-/** The pictures a phone's Book opens with: Page 1's, or its first Spread's. */
+/** How many of a Book's Pages the Shelf needs, to load the ones it opens with: to the end of the first Spread a phone shows. */
+export const openingPages = (pages: { crops?: Crop[] }[]) => {
+  const first = pages.findIndex((page) => !skipped(page.crops));
+  return 2 * Math.floor(Math.max(0, first) / 2) + 2;
+};
+
+/** The pictures a phone's Book opens with: the first Page's it shows, or the first Spread's. */
 export function phoneOpening(book: PhonePages, screen: Size): string[] {
   const { spread, stops, size } = phoneView(book, screen);
   return stops.slice(1, spread ? 3 : 2).map((stop) => phoneCopy(book.pages[stop.page]!, stopPlace(book, stop, size)));

@@ -42,6 +42,14 @@ _Avoid_: format, aspect, trim
 The part of a Page that a phone held upright shows, chosen once for each Page so that all its words are inside; a wide Page may have two, shown one after the other.
 _Avoid_: frame (the Board), zoom, slice
 
+**Skipped Page**:
+A Page that a phone leaves out because every Crop of it is marked so, except on its side beside a Page it shows; a desktop shows it, and it stays in the store.
+_Avoid_: hidden, deleted, removed Page
+
+**Column**:
+Where the words of a Crop lie across the Page; a phone starts every one at the same distance from its left edge.
+_Avoid_: text box, margin
+
 **Strip**:
 One calm colour from a Page's edge, fading into its picture, which fills what of a phone's screen the Page does not reach.
 _Avoid_: surround, background, margin, bleed
