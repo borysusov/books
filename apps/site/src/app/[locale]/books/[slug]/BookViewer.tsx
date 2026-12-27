@@ -265,7 +265,7 @@ type Props = {
 const transitioning = () => {
   if (bookMoving()) return true;
   try {
-    if (document.documentElement.matches(':active-view-transition')) return true;
+    return document.documentElement.matches(':active-view-transition'); // Chrome lists its finished animations on and on
   } catch {} // an older Safari: the animations tell
   return document
     .getAnimations()
