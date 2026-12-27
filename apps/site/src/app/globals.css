@@ -1644,15 +1644,65 @@
   width: 48px;
   height: 48px;
   min-height: 0; /* in px also at a larger text size */
+  border: 0;
   border-radius: 50%;
-  background: #fff;
+  background: none;
   color: #1d1d1f;
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.16),
-    0 1px 4px rgb(0 0 0 / 0.16);
+  translate: none; /* no jump by a pixel under a press */
+  /* a long press or a slide is a press like any other: no menu, no drag, no pan */
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pinch-zoom;
+
+  /* the circle, see-through without a blur: over the canvas that skipped frames (#258) */
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.82);
+    box-shadow:
+      0 0 0 0.5px rgb(0 0 0 / 0.22),
+      0 1px 6px rgb(0 0 0 / 0.14);
+  }
+
+  /* a finger may land beside it, as far as the screen's corner */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: calc(var(--glass-top, 0px) - var(--top)) -16px -16px calc(-1 * var(--left));
+  }
 
   > svg {
+    width: 28px;
+    height: 28px;
+    stroke-width: 1.6;
     translate: -1px 0;
+  }
+
+  &::before,
+  > svg {
+    transition: scale 0.15s ease-out;
+  }
+
+  &:is(:active, [data-pressed], .book-opens[data-closing] > *) {
+    &::before {
+      background: rgb(226 226 231 / 0.92);
+    }
+
+    &::before,
+    > svg {
+      scale: 0.92;
+      transition-duration: 0.08s;
+    }
+  }
+
+  /* it takes the place of the one just pressed */
+  .book-opens[data-closing] > &::before,
+  .book-opens[data-closing] > & > svg {
+    transition: none;
   }
 
   &:focus-visible {

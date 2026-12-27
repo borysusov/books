@@ -227,6 +227,7 @@ function drop() {
   layer = undefined;
   removeEventListener('popstate', drop);
   if (!l) return;
+  l.goBack = undefined;
   if (l.link) l.link.style.visibility = '';
   clearTimeout(l.timer);
   for (const a of l.anims) a.cancel();
@@ -282,7 +283,12 @@ export async function openBook(slug: string, link: HTMLElement, book: Look, go: 
     leaveBars();
     void shut(l);
   };
-  l.back.addEventListener('click', () => l.goBack?.());
+  l.back.addEventListener('touchend', liftBack);
+  l.back.addEventListener('click', () => {
+    if (l.closing) return;
+    l.back.dataset.pressed = ''; // it was taken, also where the Book screen has yet to come
+    l.goBack?.();
+  });
   kept = {
     slug,
     cover: l.stage.querySelector('picture')!,
@@ -303,7 +309,10 @@ export async function openBook(slug: string, link: HTMLElement, book: Look, go: 
   if (layer !== l || l.closing) return;
   delete document.documentElement.dataset.bookOpens;
   await nextFrame();
-  if (layer === l && !l.closing) drop();
+  if (layer !== l || l.closing) return;
+  const { goBack } = l;
+  drop();
+  l.goBack = goBack; // a finger still on this button goes back as it lifts
 }
 let shownHere: ((el: HTMLElement) => void) | undefined;
 /** The Book screen is there, under the layer; `goBack` closes the Book. */
@@ -348,9 +357,33 @@ const until = async (yes: () => boolean, ms = Infinity) => {
   for (const t = performance.now(); !yes() && performance.now() - t < ms;) await nextFrame();
 };
 
+/** Two frames: the back button shows the press before the page gets busy, ms. */
+const PRESSED_MS = 32;
+/** A finger is on the back button: the closing Book is made ready, once the button shows it. */
+export function pressBack(slug: string, still: HTMLElement) {
+  neverMind();
+  lifted = setTimeout(() => readyToClose(slug, still), PRESSED_MS);
+}
+/**
+ * A finger lifts from a back button: it clicks here, on it or a little beside it. Safari sends no click after a long press
+ * or a slide, nor where the button under the finger was another one's when it came down (the layer's, then the Book screen's).
+ */
+export function liftBack(e: {
+  currentTarget: EventTarget | null;
+  changedTouches: ArrayLike<{ clientX: number; clientY: number }>;
+  preventDefault: () => void;
+}) {
+  e.preventDefault(); // or the browser's own click comes too, by then maybe on a Cover
+  const button = e.currentTarget as HTMLElement;
+  const { clientX, clientY } = e.changedTouches[0]!;
+  const { x, y, width } = button.getBoundingClientRect();
+  const near = (d: number) => Math.abs(d - width / 2) < 1.2 * width;
+  if (!button.isConnected || (near(clientX - x) && near(clientY - y))) button.click();
+}
+
 let leaving: { slug: string; layer: Layer; drawn: Promise<unknown> } | undefined;
-/** A finger is on the back button: the closing Book is made and drawn unseen, `still` its Page as it lies. */
-export function readyToClose(slug: string, still: HTMLElement) {
+/** The closing Book is made and drawn unseen, `still` its Page as it lies. */
+function readyToClose(slug: string, still: HTMLElement) {
   if (layer || kept?.slug !== slug) return;
   neverMind();
   const copy = copyOf(still);
@@ -376,8 +409,11 @@ export async function closeBook(slug: string, still: HTMLElement, go: () => void
   if (!layer) {
     if (leaving?.slug !== slug) readyToClose(slug, still);
     if (!leaving) {
-      waiting = { slug, still: copyOf(still) };
-      await decoded(waiting.still);
+      const own = (waiting = { slug, still: copyOf(still) });
+      setTimeout(() => {
+        if (waiting === own) waiting = undefined; // no Shelf came: the button works again
+      }, 3000);
+      await decoded(own.still);
       return go();
     }
     const { layer: made, drawn } = leaving;
