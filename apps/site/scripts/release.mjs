@@ -1,12 +1,13 @@
 // `pnpm release` (ADR-0010, #365): builds the Release, the public site as plain files in apps/site/out, from the
 // published Books in BOOKS_STORE, and deploys it as an assets-only Cloudflare Worker with `cf deploy` (#381), which
-// reads cloudflare.config.ts. `--build-only` stops after the build (e2e and
+// reads cloudflare.config.ts. Between the two it opens the finished build in a browser, and uploads nothing if a Book or
+// its contact address is missing (#503, finished-build.mjs). `--build-only` stops after the build (e2e and
 // `frames:check` serve it with scripts/static-serve.mjs). CI runs only `--build-only`, on the placeholder store (#380): the real Books stay here.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 import { mendMissing } from '../src/mend.ts';
-import { booksStore } from './books-store.mjs';
+import { booksStore, contactEmail } from './books-store.mjs';
 
 export const SITE = resolve(import.meta.dirname, '..');
 export const OUT = join(SITE, 'out');
@@ -98,10 +99,10 @@ const signedIn = (whoami) => {
 };
 
 /**
- * Deploys OUT with the project's pinned `cf` (a dev dependency, docs/plan.md, Versions), or says why not: `cf` is not
+ * Deploys `out` with the project's pinned `cf` (a dev dependency, docs/plan.md, Versions), or says why not: `cf` is not
  * signed in to Cloudflare until the owner's setup (#377). `run` is `execFileSync`.
  */
-export function upload(run) {
+export function upload(run, out = OUT) {
   // nothing about the Release leaves this machine but the upload itself
   const options = { cwd: SITE, env: { ...process.env, CF_SEND_TELEMETRY: 'false' } };
   // `--json` prints only the JSON on stdout, signed in or not
@@ -113,18 +114,35 @@ export function upload(run) {
     );
     return false;
   }
-  run('pnpm', ['exec', 'cf', 'deploy', OUT], { ...options, stdio: 'inherit' });
+  run('pnpm', ['exec', 'cf', 'deploy', out], { ...options, stdio: 'inherit' });
   return true;
+}
+
+/**
+ * `pnpm release`: builds, brings the live code files, checks that folder and uploads that same folder (#503). `check`
+ * throws when a Visitor would miss something, and then nothing is uploaded. False when it is built but not uploaded.
+ */
+export async function release({ run, check, buildOnly = false, bring = carry, out = OUT }) {
+  const [store, email] = [resolve(SITE, booksStore()), contactEmail()];
+  const env = { ...process.env, CONTACT_EMAIL: email };
+  if (!buildOnly) {
+    // the made-up address of .env.example and the tests would pass the check, as the build has it too
+    if (/@example\.\w+$/.test(email)) throw new Error('CONTACT_EMAIL is a made-up address: set the real one.');
+    // a Release never ships the pseudo-language, even if .env.local turns it on; e2e (`--build-only`) passes it on
+    env.NEXT_PUBLIC_PSEUDO_LOCALE = '';
+    env.PUBLIC_FILES_URL = ''; // its pictures are its own files
+  }
+  build(store, run, { env, out });
+  if (buildOnly) return true;
+  console.log(`Code files kept from the live Release: ${await bring({ out })}`);
+  await check({ out, store, email });
+  return upload(run, out);
 }
 
 if (import.meta.main) {
   const { execFileSync } = await import('node:child_process');
   const buildOnly = process.argv.includes('--build-only');
-  // a Release never ships the pseudo-language, even if .env.local turns it on; e2e (`--build-only`) passes it on
-  const env = buildOnly ? process.env : { ...process.env, NEXT_PUBLIC_PSEUDO_LOCALE: '' };
-  build(resolve(SITE, booksStore()), execFileSync, { env });
-  if (!buildOnly) {
-    console.log(`Code files kept from the live Release: ${await carry()}`);
-    if (!upload(execFileSync)) process.exitCode = 1;
-  }
+  // a browser and the store's code, which `--build-only` needs none of
+  const check = async (build) => (await import('./finished-build.mjs')).checkBuild(build);
+  if (!(await release({ run: execFileSync, check, buildOnly }))) process.exitCode = 1;
 }

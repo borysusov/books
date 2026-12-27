@@ -309,9 +309,7 @@ describe('under a mouse, also after the first pull (#478)', () => {
   };
 
   test('no corner lifts on the Cover, the End card or the Back cover, and the End card’s link and icon keep their pointer', async () => {
-    vi.stubEnv('CONTACT_EMAIL', 'owner@example.com');
     const s = await openBook();
-    vi.unstubAllEnvs();
     const r = record(s);
     /** Moves all along the Book's right or left side, where a Page's corner would lift. */
     const along = async (side: 1 | -1) => {

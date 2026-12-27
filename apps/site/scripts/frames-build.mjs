@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { booksStore } from './books-store.mjs';
+import { booksStore, contactEmail } from './books-store.mjs';
 import { withoutSlugs } from './frames-options.mjs';
 
 const RELEASE = {
@@ -46,6 +46,7 @@ export const framesBuild = (server) => (server ? SERVER : RELEASE);
 export const buildEnv = () => ({
   ...process.env,
   BOOKS_STORE: booksStore(),
+  CONTACT_EMAIL: contactEmail(), // `next build` alone looks for it only in this checkout, and stops without it (#503)
   SESSION_SECRET: 'frames-check-only-secret-frames-check-only',
   OWNER_EMAILS: 'owner@example.com',
   NEXT_TELEMETRY_DISABLED: '1',

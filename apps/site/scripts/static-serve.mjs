@@ -157,11 +157,10 @@ export function responseFor(root, rules, pathname, search = '') {
   return { status, file, headers: { 'content-type': type, ...headersFor(rules, pathname) } };
 }
 
-if (import.meta.main) {
-  const [root, port, flag] = process.argv.slice(2);
-  const compress = flag === '--compress';
+/** A server of the folder `root`, not listening yet. */
+export function staticServer(root, { compress = false } = {}) {
   const rules = isFile(join(root, '_headers')) ? parseHeaders(readFileSync(join(root, '_headers'), 'utf8')) : [];
-  createServer((req, res) => {
+  return createServer((req, res) => {
     const { pathname, search } = new URL(req.url, 'http://x');
     const { status, headers, file } = responseFor(root, rules, pathname, search);
     if (!file) return res.writeHead(status, headers).end();
@@ -178,5 +177,12 @@ if (import.meta.main) {
     });
     if (req.method === 'HEAD') return res.end();
     res.end(encoding ? compressed(file, encoding, body) : body);
-  }).listen(Number(port), () => console.log(`Serving ${root} on http://localhost:${port}`));
+  });
+}
+
+if (import.meta.main) {
+  const [root, port, flag] = process.argv.slice(2);
+  staticServer(root, { compress: flag === '--compress' }).listen(Number(port), () =>
+    console.log(`Serving ${root} on http://localhost:${port}`),
+  );
 }
