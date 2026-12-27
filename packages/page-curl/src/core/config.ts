@@ -37,8 +37,9 @@ export const DEFAULTS = {
 export type Params = typeof DEFAULTS;
 
 /**
- * One Page shown (a phone, a narrow window): how a paper Page follows the finger and lands. The owner picked them on a
- * phone on 2026-12-27 (#506), after values measured on Apple's own page curl (`UIPageViewController`, iOS 27.0).
+ * One Page shown (a phone, a narrow window): how a paper Page follows the finger, lands and looks. The owner picked
+ * them on a phone on 2026-12-27 (#506, #509), the first ones after values measured on Apple's own page curl
+ * (`UIPageViewController`, iOS 27.0).
  */
 export const ONE_PAGE = {
   k: 0.5, // the radius, as above: a larger, softer roll
@@ -51,4 +52,9 @@ export const ONE_PAGE = {
   tipAlong: 0.42,
   tipOutside: 0.15, // the tip's fold is measured from this far outside the corner
   tipMaxTilt: 62, // degrees
+  // warm paper (#509): the back's colour in linear light, and how much of it covers the picture that shows through
+  paper: [0.955, 0.905, 0.82] as [number, number, number],
+  backWhite: 0.93,
+  selfShadow: 0.32, // the shade across the bend
+  highlight: 0.13, // the light on the bend
 };

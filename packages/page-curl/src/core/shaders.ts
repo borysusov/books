@@ -226,7 +226,8 @@ export const sheetFragment = /* glsl */ `
   uniform sampler2D uFront;
   uniform sampler2D uBack;
   uniform float uHasBack;
-  uniform float uBackWhite;    // share of white mixed into the see-through back
+  uniform vec3 uPaper;         // the see-through back's colour, linear: white, or warm paper (#509)
+  uniform float uBackWhite;    // share of it mixed into the back
   uniform float uBackShade;    // overall darkening of the back
   uniform float uSelfShadow;   // darkening towards the vertical part of the roll
   uniform float uHighlight;
@@ -273,7 +274,7 @@ export const sheetFragment = /* glsl */ `
       vec3 back = texture2D(uBack, backBoard ? vec2(1.0 - vUv.x, vUv.y) : q).rgb;
       looks = cover || (uHasBack > 0.5 && !inPage(q));
       c = backBoard ? back
-        : uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, vec3(1.0), uBackWhite)
+        : uHasBack < 0.5 ? mix(texture2D(uFront, vUv).rgb, uPaper, uBackWhite)
         : inPage(q) ? back
         : board(seen.x);
       float nz = -cos(max(t, 0.5 * PI));

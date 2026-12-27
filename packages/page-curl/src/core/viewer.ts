@@ -25,7 +25,7 @@ import {
   ZeroFactor,
   type Texture,
 } from 'three';
-import { DEFAULTS, type Params } from './config';
+import { DEFAULTS, ONE_PAGE, type Params } from './config';
 import { fadeOf, type Strip } from './crop';
 import {
   bookPlaces,
@@ -93,6 +93,8 @@ export type ViewerOptions = {
   onPull?(): void;
 };
 
+const WHITE: [number, number, number] = [1, 1, 1];
+
 const uniforms = () => ({
   uP0: { value: new Vector2(1e4, 0) },
   uN: { value: new Vector2(1, 0) },
@@ -108,6 +110,7 @@ const uniforms = () => ({
   uFront: { value: null as Texture | null },
   uBack: { value: null as Texture | null },
   uHasBack: { value: 0 },
+  uPaper: { value: new Vector3(1, 1, 1) },
   uBackWhite: { value: 0 },
   uBackShade: { value: 0 },
   uSelfShadow: { value: 0 },
@@ -1408,10 +1411,14 @@ export class Viewer {
       const bp = this.backPage(sheet);
       u.uBack.value = bp >= 0 ? this.tex(bp) : null;
       u.uHasBack.value = bp >= 0 ? 1 : 0;
-      u.uBackWhite.value = p.backWhite;
+      // a paper Page where one Page is shown is warm paper (#509); a Board (`uStiff`) and a Spread's Pages keep the params
+      const warm = !spread && u.uStiff.value < 0;
+      const { backWhite, selfShadow, highlight } = warm ? ONE_PAGE : p;
+      u.uPaper.value.set(...(warm ? ONE_PAGE.paper : WHITE));
+      u.uBackWhite.value = backWhite;
       u.uBackShade.value = p.backShade;
-      u.uSelfShadow.value = p.selfShadow;
-      u.uHighlight.value = p.highlight;
+      u.uSelfShadow.value = selfShadow;
+      u.uHighlight.value = highlight;
       u.uHlPos.value = p.hlPos;
       u.uHlWidth.value = p.hlWidth;
       r.clearDepth();
