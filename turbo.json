@@ -32,6 +32,6 @@
       "outputs": ["test-results/**", "playwright-report/**", "screenshots/**"],
       "passThroughEnv": ["CI", "E2E_PORT", "PLAYWRIGHT_BROWSERS_PATH"]
     },
-    "dev": { "cache": false, "persistent": true }
+    "dev": { "passThroughEnv": ["CONTACT_EMAIL"], "cache": false, "persistent": true }
   }
 }

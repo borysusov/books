@@ -360,8 +360,8 @@ export type End = {
   pastedown?: Pastedown;
   /** The Owners' End card note in every Site language: the card shows the Site language's (or its fallback). */
   notes: Partial<Record<SaveInput['locale'], string>>;
-  /** The contact address and the printed Title for the e-mail's subject; without one the End card has no contact row. */
-  contact: { email: string; title: string } | undefined;
+  /** The contact address and the printed Title for the e-mail's subject. */
+  contact: { email: string; title: string };
   /** On the edit Book screen: the note is edited in place, in the Site language. */
   edit?: boolean;
 };
@@ -487,7 +487,7 @@ export function EndCard({
           ) : (
             note && <p lang={note.lang}>{note.text}</p>
           )}
-          {contact && <Contact {...contact} />}
+          <Contact {...contact} />
         </div>
       </div>
     </div>

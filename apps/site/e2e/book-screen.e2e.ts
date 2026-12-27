@@ -319,25 +319,6 @@ for (const [name, viewport, view] of [
     await expect(page.locator('.cube')).toBeHidden();
   });
 
-test('without a contact address the End card has no contact row (#407) @release', async ({ page }) => {
-  // the address is baked into the static build, so the page is served as a build without one makes it
-  let taken = 0;
-  await page.route(`**${one}`, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace(/\\"contact\\":\{.*?\}/g, () => {
-      taken++;
-      return '\\"contact\\":\\"$undefined\\"';
-    });
-    await route.fulfill({ response, body });
-  });
-  await toEndCard(page, one);
-  expect(taken).toBeGreaterThan(0);
-  const card = page.locator('.book-view .end-card');
-  await expect(card).toContainText(en.Book.endBody);
-  await expect(card.locator('a, button, .end-contact, [role=status]')).toHaveCount(0);
-  await expect(page.getByText(E2E_CONTACT)).toHaveCount(0);
-});
-
 for (const [name, path, viewport, view] of [
   ['a portrait Book on a phone', one, sizes.phone, 'page'],
   ['a landscape Book on a phone', three, sizes.phone, 'page'],

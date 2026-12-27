@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { addMend, build, carry, firstVisitPage, HEADERS, OUT, SITE, upload } from './release.mjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addMend, build, carry, firstVisitPage, HEADERS, OUT, release, SITE, upload } from './release.mjs';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 
 // `pnpm release` (#365): the build around Next's export, and the upload that waits for the owner's Cloudflare sign-in (#377)
@@ -113,6 +113,75 @@ describe('firstVisitPage', () => {
     expect(page).toContain(`<script>${firstVisitScript()}</script>`);
     expect(page.indexOf('<script>')).toBeLessThan(page.indexOf('</head>'));
     expect(page).toMatch(/<body><\/body>/);
+  });
+});
+
+describe('release: what goes live is the build that was checked (#503)', () => {
+  let out, happened, run, bring, check;
+  beforeEach(() => {
+    out = join(mkdtempSync(join(tmpdir(), 'release-out-')), 'out');
+    happened = [];
+    vi.stubEnv('BOOKS_STORE', storeOf());
+    vi.stubEnv('CONTACT_EMAIL', 'made-up@books.test');
+    vi.stubEnv('NEXT_PUBLIC_PSEUDO_LOCALE', '1');
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    /** Every file of the build and what is in it. */
+    const files = () =>
+      readdirSync(out, { recursive: true, withFileTypes: true })
+        .filter((f) => f.isFile())
+        .map((f) => [f.name, readFileSync(join(f.parentPath, f.name), 'utf8')]);
+    run = vi.fn((_, args, options) => {
+      if (args.includes('build')) {
+        mkdirSync(out, { recursive: true });
+        writeFileSync(join(out, 'address.txt'), options.env.CONTACT_EMAIL);
+        happened.push('build');
+      }
+      if (args.includes('whoami')) return JSON.stringify({ authenticated: true });
+      if (args.includes('deploy')) happened.push(['upload', args.at(-1), files()]);
+    });
+    bring = async ({ out }) => {
+      writeFileSync(join(out, 'carried.js'), 'live');
+      return 1;
+    };
+    check = vi.fn(async ({ out }) => void happened.push(['check', out, files()]));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('checks the folder last of all, the live code files in it, then uploads that folder as it is', async () => {
+    expect(await release({ run, check, bring, out })).toBe(true);
+    const [built, [, checked, seen], [, uploaded, sent], ...more] = happened;
+    expect([built, more]).toEqual(['build', []]); // one build, none after the check
+    expect([checked, uploaded]).toEqual([out, out]);
+    expect(sent).toEqual(seen);
+    expect(seen).toContainEqual(['carried.js', 'live']);
+  });
+
+  it('uploads nothing when the check fails', async () => {
+    check.mockRejectedValue(new Error('no contact address'));
+    await expect(release({ run, check, bring, out })).rejects.toThrow('no contact address');
+    expect(run.mock.calls.filter(([, args]) => args.includes('cf'))).toEqual([]);
+  });
+
+  it('builds with the address it then looks for, without the pseudo-language and with pictures of its own', async () => {
+    await release({ run, check, bring, out });
+    expect(readFileSync(join(out, 'address.txt'), 'utf8')).toBe('made-up@books.test');
+    expect(check.mock.calls[0][0]).toMatchObject({ email: 'made-up@books.test' });
+    expect(run.mock.calls[0][2].env).toMatchObject({ NEXT_PUBLIC_PSEUDO_LOCALE: '', PUBLIC_FILES_URL: '' });
+  });
+
+  it('refuses the made-up address of .env.example before it builds', async () => {
+    vi.stubEnv('CONTACT_EMAIL', 'contact@example.com');
+    await expect(release({ run, check, bring, out })).rejects.toThrow(/CONTACT_EMAIL is a made-up address/);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('with --build-only neither checks nor uploads, and keeps the pseudo-language', async () => {
+    expect(await release({ run, check, bring, out, buildOnly: true })).toBe(true);
+    expect(happened).toEqual(['build']);
+    expect(run.mock.calls[0][2].env.NEXT_PUBLIC_PSEUDO_LOCALE).toBe('1');
   });
 });
 

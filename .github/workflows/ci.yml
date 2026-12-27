@@ -42,7 +42,10 @@ jobs:
       # which adds build and runs only the affected packages. A check added to `pnpm check` goes in both.
       - run: pnpm format:check
       - run: sh .githooks/pre-push.test.sh
+      # the build stops without a contact address (#503); this one is made up, the same as in `pnpm check`
       - run: pnpm turbo run lint typecheck test build $AFFECTED
+        env:
+          CONTACT_EMAIL: contact@example.com
 
   # The browser tests that guard what must never break (`@keep`), on the static release build Visitors get (#488,
   # ADR-0009). The others run before a Release: `pnpm e2e:before-release`.

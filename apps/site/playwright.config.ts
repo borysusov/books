@@ -69,7 +69,7 @@ export default defineConfig({
     // production build with the pseudo-language switched on
     command: `${real ? `node scripts/real-store.mjs '${real}' ${placeholders} ${store}` : `rm -rf ${store} && cp -R ${placeholders} ${store}`} && ${release ? `node scripts/release.mjs --build-only && node scripts/static-serve.mjs out ${port}` : `next build && next start -p ${port}`}`,
     // a throwaway session secret and a placeholder Allow-list, so e2e can seal its own session; no Google client;
-    // a placeholder contact address (baked into the static build: the End card without one is tested by taking it out of the page);
+    // a placeholder contact address (baked into the static build, which fails without one, #503);
     // always the placeholder store, even when .env.local points BOOKS_STORE at the Owner's private Books
     env: {
       NEXT_PUBLIC_PSEUDO_LOCALE: '1',
