@@ -323,6 +323,7 @@ export const underFragment = /* glsl */ `
   uniform float uHasTex;
   uniform float uActive;
   uniform float uSeeThrough;
+  uniform vec3 uPaper;
   uniform float uBackWhite;
   uniform float uBackShade;
   uniform float uFrame;  // draw the Board round the Page
@@ -354,7 +355,7 @@ export const underFragment = /* glsl */ `
     } else if (!onPage) {
       gl_FragColor = vec4(look(board(vXY.x), vXY, uRect.x, false, vXY.x, uSpineW, dx, dy) * (1.0 - s), a);
     } else if (uHasTex > 0.5) {
-      vec3 c = uSeeThrough > 0.5 ? mix(t, vec3(1.0), uBackWhite) * (1.0 - uBackShade) : t;
+      vec3 c = uSeeThrough > 0.5 ? mix(t, uPaper, uBackWhite) * (1.0 - uBackShade) : t;
       gl_FragColor = vec4(c * (1.0 - s), a);
     } else {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s * a);
