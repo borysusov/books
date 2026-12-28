@@ -53,7 +53,12 @@ const uniforms = () => ({
   uPageX: { value: 0 },
   uFade: { value: 1 },
 });
-export type U = ReturnType<typeof uniforms>;
+export type Uniforms = ReturnType<typeof uniforms>;
+
+/** What the shaders of `mesh`, one of the two below, are given. */
+export const uniformsOf = (mesh: SheetMesh): Uniforms => mesh.material.uniforms as unknown as Uniforms;
+
+export type SheetMesh = Mesh<PlaneGeometry, ShaderMaterial>;
 
 /**
  * three.js skips a mesh whose flat shape is off the screen, but the shader Turns a Sheet to the other side of the

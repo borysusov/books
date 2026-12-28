@@ -618,7 +618,7 @@ export class Viewer {
     const m = this.measure();
     if (!m) return;
     const { spread, places } = m;
-    const { w, h, x: ox, y: oy, pageW: pageCssW, board } = places.fit;
+    const { w, h, x: ox, y: oy, pageW: pageCssW, board: boardCss } = places.fit;
     this.laidOut = w > 0;
     // The canvas covers the screen, so a lifted Sheet is drawn over whatever is round the Book, up to the screen edges
     // (#70); at rest everything outside the Page stays transparent. It starts a whole number of px up and left of the
@@ -641,7 +641,7 @@ export class Viewer {
       this.renderer.setPixelRatio(v.dpr);
       this.renderer.setSize(screenW, screenH, false);
     }
-    const H = h / pageCssW;
+    const pageH = h / pageCssW;
     v.pagePx = [Math.round(pageCssW * v.dpr), Math.round(h * v.dpr)];
     // a texture as large as the closed Cover; as it Turns and shrinks, its mip levels serve
     const px = ({ w, h }: Rect): [number, number] => {
@@ -650,26 +650,17 @@ export class Viewer {
     };
     v.coverPx = px(places.front.large);
     v.backPx = px(places.back.large);
-    const coverCssW = places.front.flat.w;
-    const backCssW = places.back.flat.w;
-    const B = board / pageCssW;
-    const C = coverCssW / pageCssW;
-    const K = backCssW / pageCssW;
+    const board = boardCss / pageCssW;
+    const coverW = places.front.flat.w / pageCssW;
+    const backW = places.back.flat.w / pageCssW;
     const changed =
-      Math.abs(H - v.pageH) > 1e-9 ||
-      Math.abs(B - v.board) > 1e-9 ||
-      Math.abs(C - v.coverW) > 1e-9 ||
-      Math.abs(K - v.backW) > 1e-9 ||
+      Math.abs(pageH - v.pageH) > 1e-9 ||
+      Math.abs(board - v.board) > 1e-9 ||
+      Math.abs(coverW - v.coverW) > 1e-9 ||
+      Math.abs(backW - v.backW) > 1e-9 ||
       !this.drawing.shaped;
-    v.pageH = H;
-    v.board = B;
-    v.coverW = C;
-    v.backW = K;
-    v.px = 1 / pageCssW;
-    this.stage.pageH = H;
-    this.stage.board = B;
-    this.stage.coverW = C;
-    this.stage.backW = K;
+    Object.assign(v, { pageH, board, coverW, backW, px: 1 / pageCssW });
+    Object.assign(this.stage, { pageH, board, coverW, backW });
     if (changed) {
       this.ctrl.dropLifts(); // posed on the Page's old shape
       this.drawing.reshape();

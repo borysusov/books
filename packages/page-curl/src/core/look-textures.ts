@@ -9,7 +9,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { edgeImage, linenTile, toneBytes } from './look';
-import type { U } from './sheet-meshes';
+import type { Uniforms } from './sheet-meshes';
 
 /** The look's pictures as texture bytes, by density. */
 const lookBytes = new Map<number, Record<'edge' | 'linen', { size: number; bytes: Uint8Array }>>();
@@ -59,7 +59,8 @@ function lookTextures(r: WebGLRenderer): LookTextures {
   looks.set(r, made);
   return made;
 }
-export function setLook(u: U, r: WebGLRenderer): void {
+/** Gives both to a mesh drawn by `r`. */
+export function setLook(u: Uniforms, r: WebGLRenderer): void {
   const { edge, linen } = lookTextures(r);
   u.uEdge.value = edge;
   u.uLinen.value = linen;
