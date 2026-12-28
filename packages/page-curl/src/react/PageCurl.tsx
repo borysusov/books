@@ -11,11 +11,12 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import type { BackBand } from '../core/book-drawing';
 import { openAt as openFrame, pagesShown, type Rect } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
 import type { PageSource } from '../core/pick';
 import type { Layout } from '../core/stage';
-import { Viewer, type BackBand, type EndPose, type Full } from '../core/viewer';
+import { Viewer, type EndPose, type Full } from '../core/viewer';
 
 export type PageCurlHandle = {
   next(): void;
