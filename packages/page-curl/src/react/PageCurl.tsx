@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -52,7 +53,7 @@ export type PageCurlProps = {
   onPageChange?(shown: PagesShown): void;
   /** A Sheet is in flight, or all lie flat again (`ViewerOptions.onTurning`). */
   onTurning?(turning: boolean): void;
-  /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
+  /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. Given from the first render on, or never. */
   onVerticalDrag?(drag: VerticalDrag): void;
   /** A drag takes hold of a Page. */
   onPull?(): void;
@@ -121,16 +122,6 @@ export function PageCurl({
 }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
-  const onChange = useRef(onPageChange);
-  const onVertical = useRef(onVerticalDrag);
-  const onTurn = useRef(onTurning);
-  const onPulled = useRef(onPull);
-  const start = useRef(openAt);
-  const blurry = useRef(blurs);
-  const pausedNow = useRef(paused);
-  const roomOf = useRef(room);
-  // what the Sheets ↔ Pages conversion needs: the page count, whether a Sheet shows two Pages, and a back Board
-  const book = useRef({ count: pages.length, spread: layout === 'spread', back: !!back });
   // how the end card lies, put on its element with no render: it changes on every frame of the back Board's Turn
   const endBox = useRef<HTMLDivElement>(null);
   const endPose = useRef<EndPose>({ transform: '', hidden: false });
@@ -144,49 +135,46 @@ export function PageCurl({
     Object.assign(endBox.current.style, { transform, willChange, opacity, pointerEvents: hidden ? 'none' : '' });
   };
   // the Pages shown the viewer last reported; null before its first report
-  const reported = useRef<number | null>(null);
-  const hasVertical = !!onVerticalDrag;
+  const reported = useRef<PagesShown | null>(null);
   const [endRect, setEndRect] = useState<Rect | null>(null);
   // the canvas is blank (transparent) until the first Page is drawn; the first report comes once it is (#68)
   const [drawn, setDrawn] = useState(false);
 
-  // before the effects below, so a layout change and its new position arrive together
-  useEffect(() => {
-    onChange.current = onPageChange;
-    onVertical.current = onVerticalDrag;
-    onTurn.current = onTurning;
-    onPulled.current = onPull;
-    start.current = openAt;
-    blurry.current = blurs;
-    pausedNow.current = paused;
-    book.current = { count: pages.length, spread: layout === 'spread', back: !!back };
-  }, [onPageChange, onVerticalDrag, onTurning, onPull, openAt, blurs, paused, pages.length, back, layout]);
-
+  const spread = layout === 'spread';
   /** The Sheets turned at a number of Pages shown. */
-  const sheets = (shown: number) => openFrame(shown, book.current.count, book.current.spread, book.current.back).turned;
+  const sheets = (shown: PagesShown) => openFrame(shown, pages.length, spread, !!back).turned;
 
-  useEffect(() => {
-    const getRoom = roomOf.current;
-    const v = new Viewer({
+  // what the viewer tells, handed to the props as they are then
+  const pageChanged = useEffectEvent((turned: number) => {
+    setDrawn(true);
+    reported.current = pagesShown(turned, pages.length, spread);
+    onPageChange?.(reported.current);
+  });
+  const turningChanged = useEffectEvent((on: boolean) => onTurning?.(on));
+  const pulled = useEffectEvent(() => onPull?.());
+  const draggedVertically = useEffectEvent((drag: VerticalDrag) => onVerticalDrag?.(drag));
+
+  const makeViewer = useEffectEvent(() => {
+    const v: Viewer = new Viewer({
       container: box.current!,
-      room: getRoom && ((el) => getRoom(el)),
+      room,
       onLayout: setEndRect,
       onEndMove: (pose) => {
         endPose.current = pose;
         moveEnd();
       },
-      onTurning: (on) => onTurn.current?.(on),
-      onPull: () => onPulled.current?.(),
-      onPageChange: (i) => {
-        if (viewer.current !== v) return; // disposed while its pages loaded: a newer one reports
-        setDrawn(true);
-        const shown = pagesShown(i, book.current.count, book.current.spread);
-        reported.current = shown;
-        onChange.current?.(shown);
+      onTurning: (on) => turningChanged(on),
+      onPull: () => pulled(),
+      onVerticalDrag: onVerticalDrag && ((drag) => draggedVertically(drag)),
+      onPageChange: (turned) => {
+        if (viewer.current === v) pageChanged(turned); // else disposed while its pages loaded: a newer one reports
       },
     });
-    viewer.current = v;
-    v.setPaused(pausedNow.current);
+    v.setPaused(paused);
+    return v;
+  });
+  useEffect(() => {
+    const v = (viewer.current = makeViewer());
     return () => {
       v.dispose();
       viewer.current = null;
@@ -196,41 +184,33 @@ export function PageCurl({
     };
   }, []);
 
-  useEffect(() => {
-    const v = viewer.current;
-    v?.setVerticalDrag(hasVertical ? (d) => onVertical.current?.(d) : undefined);
-  }, [hasVertical]);
-
   // before the first layout, which builds the Sheets' geometry to the Page's shape: not twice on a mount (#254)
   useEffect(() => {
     viewer.current?.setFull(full);
     viewer.current?.setAspect(aspect, coverAspect, backAspect);
   }, [full, aspect, coverAspect, backAspect]);
 
-  useEffect(() => {
-    const v = viewer.current;
-    if (!v) return;
-    v.setLayout(layout, reducedMotion);
-    v.goTo(sheets(start.current));
-  }, [layout, reducedMotion]);
-
-  useEffect(() => {
-    const v = viewer.current;
-    if (!v) return;
-    void v.setPages(pages, sheets(start.current), back, lastBack, blurry.current);
-  }, [pages, back, lastBack, full, aspect, coverAspect, backAspect]);
+  // the two that reopen the Book, where `openAt` is then: a change of that alone jumps (below)
+  const openLayout = useEffectEvent(() => {
+    viewer.current?.setLayout(layout, reducedMotion);
+    viewer.current?.goTo(sheets(openAt));
+  });
+  useEffect(() => openLayout(), [layout, reducedMotion]);
+  const openPages = useEffectEvent(() => {
+    void viewer.current?.setPages(pages, sheets(openAt), back, lastBack, blurs);
+  });
+  useEffect(() => openPages(), [pages, back, lastBack, full, aspect, coverAspect, backAspect]);
 
   useLayoutEffect(() => viewer.current?.setPaused(paused), [paused]);
 
   // a new "open at": jump there in place, no remount and no animation, unless it is where the curl already stands
   // (the host passing back what it was told, perhaps mid-Turn); while the Pages load, they open there (#327)
-  useEffect(() => {
-    const v = viewer.current;
-    if (!v) return;
+  const jump = useEffectEvent(() => {
     const at = sheets(openAt);
     if (reported.current !== null && sheets(reported.current) === at) return;
-    v.goTo(at);
-  }, [openAt]);
+    viewer.current?.goTo(at);
+  });
+  useEffect(() => jump(), [openAt]);
 
   useEffect(() => {
     if (board) viewer.current?.setBoard(board, boardRight, spine, backBand);

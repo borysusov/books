@@ -233,7 +233,7 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
       true,
     );
 
-  it('shows its blur, over the whole Page, and waits for nothing', async () => {
+  it('shows its blur, over the whole Page, and says one is missing', async () => {
     const t = make();
     up.add('p0.webp').add('p2.webp');
     await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
