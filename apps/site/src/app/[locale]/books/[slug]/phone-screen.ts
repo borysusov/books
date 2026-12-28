@@ -37,7 +37,6 @@ export function useBarColours([top, bottom]: [string, string] | [] = []) {
   useLayoutEffect(() => {
     if (top && bottom) showBars([top, bottom]); // or the last ones stay
   }, [top, bottom]);
-  // Next keeps a Screen it hides, and runs its effects again when it shows it
   useLayoutEffect(() => {
     const root = document.documentElement;
     holdBars();
@@ -86,7 +85,6 @@ export function useZoomedView(main: RefObject<HTMLElement | null>) {
       stop();
       view?.removeEventListener('scroll', mark);
       removeEventListener('scroll', mark);
-      el.removeAttribute('data-zoomed'); // Next keeps the Screen: the home screen keeps its pull to reload
     };
   }, [main]);
 }

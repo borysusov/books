@@ -1,27 +1,43 @@
-/* The Switch's cube, and the Book on its faces: drawn as the curl draws it, so nothing moves when the curl takes over. */
+/* The Books' still pictures on the Switch's drum (BookDrum.tsx), drawn as the curl draws a Book, so nothing moves as it takes over. */
 @layer base {
-  /*
-   * Each face is one layer, painted while the Book lies still. A Switch animates only its `transform` and `opacity`
-   * (`cubePath` in switch.ts), and on the face itself: a variable on the cube would make Safari paint all of it on every frame.
-   */
-  .cube-stage {
-    position: absolute;
+  .book-drum {
+    position: relative;
     z-index: 0;
     pointer-events: none;
   }
 
-  .cube-face {
+  /*
+   * Each face is one layer. A Switch animates only its `transform` and `opacity` (use-drum.ts), and on the face itself: a
+   * variable on the drum would make Safari paint all of it on every frame. The faces not in front are unseen but not at
+   * opacity 0, at which a browser draws nothing, and would in the middle of the turn.
+   */
+  .drum-face {
     position: absolute;
     inset: 0;
     transform-origin: 0 0;
-    opacity: 0;
+    opacity: 0.004;
     will-change: transform;
+
+    &[data-front] {
+      opacity: 1;
+    }
   }
 
-  /* the controls stay over a large Book on the cube, as over the viewer's */
-  .book-main[data-switching] :is(.book-turns, .book-dots) {
-    position: relative;
-    z-index: 2;
+  .book-drum[data-sheet-turns] > [data-front] {
+    visibility: hidden;
+  }
+
+  /* the Cover in the Shelf's own copy, placed inline by Face */
+  .book-closed > picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+
+    > img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover; /* cuts a rounding px, or ~1% of a Cover narrower than the Board (#295) */
+    }
   }
 
   /* the Page or Spread, sized and placed inline by Face in Face.tsx */
@@ -104,6 +120,14 @@
 
   .face-cover img {
     object-fit: cover;
+    animation: blur-late 0s 0.15s backwards;
+  }
+
+  /* after a refresh the browser has the Cover's picture, and its blur would only flash before it (#425) */
+  @keyframes blur-late {
+    from {
+      background-image: none;
+    }
   }
 
   /* a Page seen through its Sheet, mirrored and paler (SeeThrough in Face.tsx) */

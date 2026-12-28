@@ -27,6 +27,9 @@ const turnTo = async (s: Screen, n: number, last = LAST) => {
   }
   expect(s.counter()).toBe(`${n} / ${last}`);
 };
+/** Book `i`'s side of the drum, and the one in front. */
+const face = (s: Screen, i: number) => s.host.querySelectorAll('.drum-face')[i]!;
+const front = (s: Screen) => s.find('.drum-face[data-front]')!;
 const endCard = (s: Screen) => s.find('.end-card')!.getAttribute('aria-hidden');
 /** A trackpad swipe up or down: the finger's own part, and its momentum. */
 const swipe = (dy: number) => Array.from({ length: 12 }, () => [0, dy] as const);
@@ -69,15 +72,14 @@ describe('a Switch keeps each Book as it was left', () => {
     expect(endCard(s)).toBe('false');
   });
 
-  /** Runs a Switch to its end, and a little on: what the cube brings, what the counter says, and whether a Sheet moves once the cube has gone. */
+  /** Runs a Switch to its end, and a little on: what the drum brings, what the counter says, and whether a Sheet moves once it stands still. */
   const arrival = async (s: Screen, act: () => Promise<void>) => {
     const seen = { closed: false, open: false, turning: false };
     const counters = new Set<string>();
     const look = () => {
-      const to = s.find('.cube [data-face=to]');
-      seen.closed ||= !!to?.querySelector('.face-cover');
-      seen.open ||= !!to?.querySelector('.face-board');
-      if (to) counters.add(s.counter());
+      seen.closed ||= !!front(s).querySelector('.face-cover');
+      seen.open ||= !!front(s).querySelector('.face-board');
+      if (s.switching()) counters.add(s.counter());
       else if (counters.size) seen.turning ||= s.turning();
     };
     await act();
@@ -121,8 +123,12 @@ describe('a Switch keeps each Book as it was left', () => {
     const s = await openBook();
     await turnTo(s, 2);
     await s.drag([UP[0]!, [600, 560]], false);
-    const to = s.find('.cube [data-face=to]')!;
-    expect([!!to.querySelector('.face-cover'), !!to.querySelector('.face-board')]).toEqual([true, false]);
+    const to = face(s, 1);
+    expect([to.style.opacity, !!to.querySelector('.face-cover'), !!to.querySelector('.face-board')]).toEqual([
+      '1',
+      true,
+      false,
+    ]);
     onBook(s, 0, 2); // until the release it is still on the Book it may leave
     await s.pointer('up', 600, 560);
     await s.settle();
@@ -138,27 +144,27 @@ describe('a Switch keeps each Book as it was left', () => {
     ['390×844', SMALL, PAGES + 3],
     ['1280×800', DESKTOP, LAST],
   ])(
-    'at %s a closed Book is as large on the cube as it lies, on its Cover and on its Back cover, and comes back as it was left (#425, #426)',
+    'at %s a closed Book is as large on the drum as it lies, on its Cover and on its Back cover, and comes back as it was left (#425, #426)',
     async (_, screen, last) => {
       const s = await openBook({ screen });
       await turnTo(s, last, last);
       const box = bookBox(screen);
       const arrives = async (key: string, i: number, side: 'front' | 'back') => {
-        const { cover, pages, backCover } = s.shelf[i]!;
+        const { cover: printed, pages, backCover } = s.shelf[i]!;
         await s.key(key);
-        let face = s.find('.cube [data-face=to] .face-cover')!;
-        await s.settle(() => (face = s.find('.cube [data-face=to] .face-cover') ?? face)); // the cube's last frame
-        const onCube = placeOf(face);
-        expect(face.hasAttribute('data-back')).toBe(side === 'back');
-        expect(placeOf(s.find('.book-still .face-cover')!)).toEqual(onCube);
+        const cover = front(s).querySelector('.face-cover')!;
+        expect(cover.hasAttribute('data-back')).toBe(side === 'back');
+        const onDrum = placeOf(cover);
+        await s.settle();
+        expect(placeOf(front(s).querySelector('.face-cover')!)).toEqual(onDrum);
         const shapes = {
           aspect: pages[0]!.w / pages[0]!.h,
-          coverAspect: cover.w / cover.h,
+          coverAspect: printed.w / printed.h,
           backAspect: backCover!.w / backCover!.h,
         };
         const room = { x: -box.x, y: -box.y, w: screen.w, h: screen.h };
         const { x, y, w, h } = bookPlaces(shapes, { w: box.w, h: box.h, room }, screen.w > screen.h)[side].large;
-        expect(onCube).toEqual({ left: x, top: y, width: w, height: h });
+        expect(onDrum).toEqual({ left: x, top: y, width: w, height: h });
       };
       await arrives('ArrowDown', 1, 'front');
       expect(s.counter()).toBe(`1 / ${last}`);
@@ -168,7 +174,7 @@ describe('a Switch keeps each Book as it was left', () => {
   );
 });
 
-describe('while the cube turns', () => {
+describe('while the drum turns', () => {
   test('the counter shows the new Book from the key press on, and never blanks (#220)', async () => {
     const s = await openBook();
     await turnTo(s, 2);
@@ -223,7 +229,7 @@ describe('while the cube turns', () => {
     expect(s.counter()).toBe(`2 / ${LAST}`);
   });
 
-  test('two quick ↓, then a press on the dot of the Book the cube turns to: it ends on that Book (#432)', async () => {
+  test('two quick ↓, then a press on the dot of the Book the drum turns to: it ends on that Book (#432)', async () => {
     const s = await openBook();
     await s.key('ArrowDown');
     await s.key('ArrowDown');
@@ -234,7 +240,7 @@ describe('while the cube turns', () => {
 
   const momentum = (n: number, v: number) => Array.from({ length: n }, (_, i) => Math.round(v * 0.93 ** i));
   test.each([
-    ['while the cube turns', 2],
+    ['while the drum turns', 2],
     ['during the momentum of the swipe down', 20],
   ])(
     'after closing a Book and a wheel swipe down to a closed one, the first swipe left opens it, once, %s',
@@ -276,7 +282,7 @@ test('a drag held near the middle whose release is lost ends as the mouse moves 
   onBook(s, 2);
 });
 
-describe("the cube has the two Books' edges as far apart as two sides of a cube, in every frame (#455)", () => {
+describe("the drum has the two Books' edges as far apart as two sides of a cube, in every frame (#455)", () => {
   /** Where the point (`x`, `y`) of a face's box shows, down the screen, by the CSS transform `css`. */
   const seenAt = (css: string, x: number, y: number) => {
     let p = [x, y, 0, 1] as [number, number, number, number];
@@ -309,13 +315,14 @@ describe("the cube has the two Books' edges as far apart as two sides of a cube,
   )('a slow drag %s from a Book closed on its %s, springing back too', async (way, side) => {
     const s = await openBook({ start: 1 });
     if (side === 'Back cover') await turnTo(s, LAST);
-    const lay = { ...s.find('.book-still .face-cover')!.style };
+    const books = { from: 1, to: way === 'up' ? 2 : 0 };
+    const lay = { ...front(s).querySelector('.face-cover')!.style };
     const down = way === 'down';
     const seen: { turn: number; off: number }[] = [];
     /** The edges that meet, with the faces turned by `from` and `to`. */
     const measure = (from: string, to: string) => {
-      const edge = (name: string, css: string, bottom: boolean) => {
-        const { left, top, width, height } = s.find(`.cube [data-face=${name}] .face-cover`)!.style;
+      const edge = (name: 'from' | 'to', css: string, bottom: boolean) => {
+        const { left, top, width, height } = face(s, books[name]).querySelector('.face-cover')!.style;
         const [x, y] = [parseFloat(left!) + parseFloat(width!) / 2, parseFloat(top!)];
         return seenAt(css, x, y + (bottom ? parseFloat(height!) : 0));
       };
@@ -326,20 +333,22 @@ describe("the cube has the two Books' edges as far apart as two sides of a cube,
       const margin = parseFloat(lay.top!) + bookBox(DESKTOP).y;
       seen.push({ turn, off: Math.abs(gap - edgeGap(turn, margin, DESKTOP.h)) });
     };
-    const face = (name: string) => s.find(`.cube [data-face=${name}]`)!;
     const at = down ? 200 : 640;
     await s.pointer('down', 600, at);
     for (const moved of [40, 80, 160, 240, 200, 120]) {
       await s.pointer('move', 600, down ? at + moved : at - moved);
       await s.run(16);
-      const [from, to] = [face('from').style, face('to').style];
+      const [from, to] = [face(s, books.from).style, face(s, books.to).style];
       if (from.opacity === '1' && to.opacity === '1') measure(from.transform!, to.transform!);
     }
     await s.run(300);
     await s.pointer('move', 600, down ? at + 120 : at - 120);
     await s.pointer('up', 600, down ? at + 120 : at - 120);
     // the whole way back, as the browser was given it
-    const [from, to] = [face('from').animations.at(-1)!.frames, face('to').animations.at(-1)!.frames];
+    const [from, to] = [books.from, books.to].map((i) => face(s, i).animations.at(-1)!.frames) as [
+      Keyframe[],
+      Keyframe[],
+    ];
     expect(from.length).toBeGreaterThan(20);
     from.forEach((f, i) => {
       if (f.opacity === 1 && to[i]!.opacity === 1) measure(String(f.transform), String(to[i]!.transform));
@@ -349,7 +358,7 @@ describe("the cube has the two Books' edges as far apart as two sides of a cube,
     expect(seen.filter((e) => e.off >= 1)).toEqual([]);
     await s.settle();
     onBook(s, 1, side === 'Cover' ? 1 : LAST);
-    expect(s.find('.book-still .face-cover')!.style).toEqual(lay);
+    expect(front(s).querySelector('.face-cover')!.style).toEqual(lay);
   });
 });
 

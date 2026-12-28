@@ -5,7 +5,7 @@ import { EditableText, type SaveInput } from '@books/editor';
 import { Button, CheckIcon, CopyIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useEndCardFont, usePastedown, type Pastedown } from '../../../../end-card';
+import { pastedownSource, ptSans, type Pastedown } from '../../../../end-card';
 import { ownerLocale } from '../../../../i18n/routing';
 import { Picture } from '../../../../opening/Picture';
 import { boardColours } from './tone';
@@ -28,9 +28,6 @@ export type End = {
   edit?: boolean;
 };
 
-/** How long the End card says the address is copied, in ms. */
-const COPIED_MS = 2000;
-
 /**
  * The End card's contact row (#458): the address, a link that writes an e-mail, and an icon that copies it, as a
  * `mailto:` link does nothing where the browser has no mail app to hand it to, and the page cannot tell (#407).
@@ -39,13 +36,8 @@ const COPIED_MS = 2000;
 function Contact({ email, title }: { email: string; title: string }) {
   const t = useTranslations('Book');
   const address = useRef<HTMLSpanElement>(null);
-  // presses that copied, 0 once "Address copied" has gone: a second press starts its time again
+  // presses that copied, 0 once "Address copied" has gone (end-card.css): a second press starts its time again
   const [copied, setCopied] = useState(0);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(0), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(email); // undefined without https, so inside the try
@@ -68,7 +60,12 @@ function Contact({ email, title }: { email: string; title: string }) {
             <span ref={address} className={`end-email ${copied ? 'invisible' : ''}`}>
               {email}
             </span>
-            <span aria-hidden className={copied ? undefined : 'invisible'}>
+            <span
+              key={copied}
+              aria-hidden
+              className={copied ? 'end-copied' : 'invisible'}
+              onAnimationEnd={() => setCopied(0)}
+            >
               {t('copied')}
             </span>
           </span>
@@ -92,13 +89,13 @@ function Contact({ email, title }: { email: string; title: string }) {
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages, or closed under the Back cover. It is the inside of the
  * printed Book's back cover: the Print PDF's own Pastedown, with the text on a plain white card (#458), in
  * the Board the curl draws round every Page (#73, #154).
- * `drawn`: false while the Book opens, over it.
+ * `rested`: the Book has lain still once. The font and the Pastedown load from then on, as neither may hold up the Opening.
  * `background`: in place of the Pastedown filling the card (a phone's, PhoneBook.tsx).
  * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
  */
 export function EndCard({
   hidden,
-  drawn = true,
+  rested = true,
   still,
   background,
   tone,
@@ -107,12 +104,10 @@ export function EndCard({
   notes,
   contact,
   edit,
-}: End & { hidden?: boolean; drawn?: boolean; still?: boolean; background?: ReactNode }) {
+}: End & { hidden?: boolean; rested?: boolean; still?: boolean; background?: ReactNode }) {
   const t = useTranslations('Book');
   const content = ownerLocale(useLocale());
   const note = localizeElement(notes, content);
-  const font = useEndCardFont();
-  const image = usePastedown(pastedown);
   const text = useRef<HTMLDivElement>(null);
   // CSS cannot ask whether a box has more in it than shows: on a phone a finger may pan only that one (globals.css)
   useEffect(() => {
@@ -125,13 +120,8 @@ export function EndCard({
   return (
     // inert: out of the Tab order while it is under the Pages, and once the Book closes on it
     <div
-      className={`${still ? 'end-still' : 'end-card'} ${font}`}
-      style={
-        {
-          '--end-board': boardColours({ tone, backTone }).right,
-          visibility: drawn ? undefined : 'hidden',
-        } as CSSProperties
-      }
+      className={`${still ? 'end-still' : 'end-card'} ${rested ? ptSans.className : ''}`}
+      style={{ '--end-board': boardColours({ tone, backTone }).right } as CSSProperties}
       aria-hidden={hidden}
       inert={hidden}
     >
@@ -140,7 +130,9 @@ export function EndCard({
         style={pastedown && !background ? { backgroundImage: `url(${pastedown.blur})` } : undefined}
       >
         {background}
-        {!background && image && <Picture source={image} className="end-pastedown" />}
+        {!background && pastedown && rested && (
+          <Picture source={pastedownSource(pastedown)} className="end-pastedown" />
+        )}
         <div ref={text} className="end-text" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>

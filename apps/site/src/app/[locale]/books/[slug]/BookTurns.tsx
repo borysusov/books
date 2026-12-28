@@ -21,13 +21,11 @@ export function BookTurns({
   book,
   spread,
   known,
-  enabled,
   turn,
 }: {
   book: CounterBook;
   spread: boolean;
   known: boolean;
-  enabled: boolean;
   turn: (dir: 1 | -1) => void;
 }) {
   const t = useTranslations('Book');
@@ -44,7 +42,7 @@ export function BookTurns({
         variant="ghost"
         size="icon"
         aria-label={t('prev')}
-        disabled={!enabled || n === 1}
+        disabled={n === 1}
         focusableWhenDisabled
         onClick={() => turn(-1)}
       >
@@ -64,7 +62,7 @@ export function BookTurns({
         variant="ghost"
         size="icon"
         aria-label={t('next')}
-        disabled={!enabled || n === m}
+        disabled={n === m}
         focusableWhenDisabled
         onClick={() => turn(1)}
       >

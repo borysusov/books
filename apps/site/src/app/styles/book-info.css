@@ -1,10 +1,8 @@
 /* The Book info (BookInfo.tsx). */
 @layer base {
-  /* until Literata has loaded, which comes with a class of its own */
   .book-info {
     display: grid;
     gap: 0.25rem;
-    font-family: Georgia, serif;
     text-align: center;
   }
 

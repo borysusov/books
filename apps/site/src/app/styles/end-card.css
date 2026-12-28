@@ -71,8 +71,6 @@
     min-width: 0;
     min-height: 44px; /* in px: in rem, larger text would stretch it apart on a small card */
     line-height: 1.36;
-    color: inherit;
-    text-decoration: none; /* only the address in it is underlined */
   }
 
   .end-invite {
@@ -96,6 +94,18 @@
     /* selected whole when the clipboard refuses it (#407) */
     -webkit-user-select: all;
     user-select: all;
+  }
+
+  /* "Address copied", in the address's place for as long as this lasts */
+  .end-copied {
+    animation: end-copied 2s;
+  }
+
+  @keyframes end-copied {
+    from,
+    to {
+      visibility: visible;
+    }
   }
 
   .end-copy {

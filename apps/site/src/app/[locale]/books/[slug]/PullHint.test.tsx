@@ -1,5 +1,6 @@
-// The hint that a Page can be pulled (#475) on the real Book screen, in a fake browser that draws nothing (#490): when the
-// corner lifts and the words come, and what stops or keeps them. Where the words stand is a browser test's (pull-hint.e2e.ts).
+// The hint that a Page can be pulled (#475) on the real Book screen, in a fake browser that draws nothing (#490): what it
+// does as its clock runs, and what stops it. There is no CSS here, so a test sends the clock's events itself; the times,
+// the fade and where the words stand are the CSS's (phone-book.css `.hint-clock`).
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { bookBox, DESKTOP, openBook, openShelf } from '../../../../testing/book-screen';
 import { makeStorage, setZoom, url } from '../../../../testing/fake-browser';
@@ -16,7 +17,6 @@ const newTab = async () => {
   vi.resetModules();
   tab.pulled = await vi.importActual<Pulled>('../../../../opening/pulled');
 };
-const pulledBefore = () => localStorage.setItem('pulled', '1');
 beforeEach(async () => {
   vi.stubGlobal('localStorage', makeStorage());
   await newTab();
@@ -26,210 +26,119 @@ type Screen = Awaited<ReturnType<typeof openBook>>;
 const LAST = 8; // in a Spread: the Cover and five Spreads, then the End card and the Back cover
 const step = (n: number) => `${n} / ${LAST}`;
 const words = (s: Screen) => s.find('.pull-hint')?.textContent;
-const hint = (s: Screen) => s.find('.book-hint')!.getAttribute('data-hint');
 const lifted = (s: Screen) => !!s.find('[data-lifted]');
 const cursor = (s: Screen) => s.find('.book-view')!.style.cursor;
-
-type Seen = 'lifts' | 'lies flat' | 'words' | 'fading' | 'gone';
-/** Writes down what the hint does, a frame at a time, while the test lets time pass with `pass` or `until`. */
-const record = (s: Screen) => {
-  const seen: Seen[] = [];
-  const now = { lifted: false, words: false, leaving: false };
-  const look = () => {
-    const is = { lifted: lifted(s), words: words(s) !== undefined, leaving: hint(s) === 'leaving' };
-    if (is.lifted !== now.lifted) seen.push(is.lifted ? 'lifts' : 'lies flat');
-    if (is.words && !now.words) seen.push('words');
-    if (is.leaving && !now.leaving) seen.push('fading');
-    if (!is.words && now.words) seen.push('gone');
-    Object.assign(now, is);
-  };
-  return {
-    seen,
-    count: (what: Seen) => seen.filter((one) => one === what).length,
-    until: (done: () => boolean) => s.until(done, look),
-    async pass(ms: number) {
-      look();
-      for (let t = 0; t < ms; t += 16) {
-        await s.run(16);
-        look();
-      }
-    },
-  };
+/** The hint's clock: it runs while an open Page lies still, until the hint is over. */
+const clock = (s: Screen) => s.find('.hint-clock');
+const starts = (s: Screen) => s.send(clock(s), 'animationstart');
+const goesOn = (s: Screen) => s.send(clock(s), 'animationiteration');
+const ends = (s: Screen) => s.send(clock(s), 'animationend');
+/** Runs a lift from now to its end; false when there is none. */
+const lifts = async (s: Screen) => {
+  await s.run(100);
+  if (!lifted(s)) return false;
+  await s.until(() => !lifted(s));
+  return true;
 };
-/** Longer than any wait of the hint: were another lift to come, it would by then. */
-const LONG = 9000;
 
 /** By its address, on the Cover, then Turned to the first open Spread. */
 const openByAddress = async (options?: Parameters<typeof openBook>[0]) => {
   const s = await openBook(options);
   await s.key('ArrowRight');
+  await s.settle();
   expect(s.counter()).toBe(step(2));
   return s;
 };
-/** From the Shelf, by its Cover, which Turns by itself. */
-const press = async (s: Screen) => {
-  await s.press(0);
-  await s.until(() => s.counter() === step(2));
-};
-const openFromShelf = async (options?: Parameters<typeof openShelf>[0]) => {
-  const s = await openShelf(options);
-  await s.run(3000);
-  await press(s);
-  return s;
-};
-const reduced = { screen: { reduce: true } };
 
 describe('a corner lifts by itself, with the words (#477)', () => {
-  test('after a Book opens from the Shelf; both go by themselves, and nothing is Turned', async () => {
-    const s = await openFromShelf();
-    const r = record(s);
-    await r.until(() => words(s) !== undefined);
+  test('three times in all, with the words from the first on, and nothing is Turned', async () => {
+    const s = await openByAddress();
+    expect(words(s)).toBeUndefined();
+    await starts(s);
     expect(words(s)).toBe(s.texts.pullHint);
-    await r.until(() => r.seen.includes('gone'));
-    expect(r.seen).toEqual(['words', 'lifts', 'lies flat', 'fading', 'gone']);
-    expect(s.counter()).toBe(step(2));
+    expect(await lifts(s)).toBe(true);
+    for (let again = 0; again < 2; again++) {
+      await goesOn(s);
+      expect(await lifts(s)).toBe(true);
+    }
+    await ends(s);
+    expect([clock(s), s.counter()]).toEqual([null, step(2)]);
   });
 
-  test('while the Visitor does nothing three times in all, with the words only at the first', async () => {
+  test('the end of the words is not the end of the clock', async () => {
     const s = await openByAddress();
-    const r = record(s);
-    await r.pass(4 * LONG);
-    expect(hint(s)).toBe('over');
-    expect([r.count('lifts'), r.count('lies flat'), r.count('words')]).toEqual([3, 3, 1]);
-    expect(s.counter()).toBe(step(2));
+    await starts(s);
+    await s.send(s.find('.pull-hint'), 'animationend');
+    expect(clock(s)).not.toBeNull();
   });
 
-  test('without the words for who has pulled a Page before, and a Turn ends it', async () => {
-    pulledBefore();
-    const s = await openByAddress();
-    const r = record(s);
-    await r.until(() => r.seen.includes('lifts'));
-    expect(hint(s)).toBe('again');
-    await s.key('ArrowRight');
-    expect(s.counter()).toBe(step(3));
-    await r.pass(LONG);
-    expect(hint(s)).toBe('over');
-    expect([r.count('lifts'), r.count('words')]).toEqual([1, 0]);
+  test('each time a Book opens from the Shelf, once its Cover has Turned by itself', async () => {
+    const s = await openShelf();
+    await s.run(3000);
+    for (let opening = 0; opening < 2; opening++) {
+      await s.press(0);
+      await s.until(() => !!clock(s));
+      expect(s.counter()).toBe(step(2));
+      await starts(s);
+      expect(words(s)).toBe(s.texts.pullHint);
+      await s.back();
+      expect(s.find('.book-screen')).toBeNull();
+      await s.run(500);
+    }
+  });
+
+  test('with reduced motion the words show, and nothing lifts (#499)', async () => {
+    const s = await openByAddress({ screen: { reduce: true } });
+    await starts(s);
+    expect(words(s)).toBe(s.texts.pullHint);
+    expect(await lifts(s)).toBe(false);
   });
 });
 
-describe('during the lift', () => {
-  test.each([
-    ['a click', (s: Screen) => s.tap(900, 300), 3],
-    ['an arrow key', (s: Screen) => s.key('ArrowRight'), 3],
-    ['the other arrow key', (s: Screen) => s.key('ArrowLeft'), 1],
-  ] as const)('%s Turns at once, the words go, and no lift comes again', async (_, act, n) => {
-    const s = await openByAddress();
-    const r = record(s);
-    await r.until(() => r.seen.includes('lifts'));
-    await act(s);
-    expect([s.counter(), s.turning()]).toEqual([step(n), true]);
-    await r.pass(500);
-    expect(words(s)).toBeUndefined();
-    await r.pass(LONG);
-    expect(hint(s)).toBe('over');
-    expect([r.count('lifts'), r.count('words')]).toEqual([1, 1]);
-  });
-
-  test('a Switch works at once, the words go, and the Book it brings shows no hint; nor does the one it left, come back', async () => {
-    const s = await openByAddress();
-    const r = record(s);
-    await r.until(() => r.seen.includes('lifts'));
-    await s.key('ArrowDown');
-    expect([url(), s.switching()]).toEqual([`/en/books/${s.shelf[1]!.slug}`, true]);
-    await r.pass(500);
-    expect(words(s)).toBeUndefined();
-    await s.settle();
-    expect(hint(s)).toBe('over');
-    await s.key('ArrowRight'); // open: a Page lies there that could lift
-    await r.pass(LONG);
-    expect([hint(s), s.counter()]).toEqual(['over', step(2)]);
-    await s.key('ArrowUp');
-    await s.settle();
-    await r.pass(LONG);
-    expect([url(), hint(s)]).toEqual([`/en/books/${s.shelf[0]!.slug}`, 'over']);
-    expect([r.count('lifts'), r.count('words')]).toEqual([1, 1]);
-  });
-});
-
-describe('with reduced motion (#499)', () => {
-  test('nothing lifts; the words show once and go by themselves', async () => {
-    const s = await openByAddress(reduced);
-    const r = record(s);
-    await r.until(() => words(s) !== undefined);
-    await r.pass(3500);
-    expect(r.seen).toEqual(['words']);
-    await r.pass(4 * LONG);
-    expect(r.seen).toEqual(['words', 'fading', 'gone']);
-    expect([hint(s), s.counter()]).toEqual(['over', step(2)]);
-  });
-
-  test.each([
-    ['a click', (s: Screen) => s.tap(900, 300)],
-    ['an arrow key', (s: Screen) => s.key('ArrowRight')],
-    [
-      'a pull, still held,',
-      async (s: Screen) => {
-        await s.pointer('down', 900, 300);
-        await s.pointer('move', 870, 300);
-      },
-    ],
-  ] as const)('%s sends the words away at once, and they never come again', async (_, act) => {
-    const s = await openByAddress(reduced);
-    const r = record(s);
-    await r.until(() => words(s) !== undefined);
-    await act(s);
-    await r.pass(50);
-    expect(r.seen).toEqual(['words', 'fading']);
-    await r.pass(500);
-    expect(r.seen).toEqual(['words', 'fading', 'gone']);
-    await r.pass(LONG);
-    expect([hint(s), r.count('words')]).toEqual(['over', 1]);
-  });
-});
-
-test('a drag up that falls back is no Switch: the Book still shows its hint', async () => {
+test.each([
+  ['a click', (s: Screen) => s.tap(900, 300), 3],
+  ['an arrow key', (s: Screen) => s.key('ArrowRight'), 3],
+  ['the other arrow key', (s: Screen) => s.key('ArrowLeft'), 1],
+] as const)('%s during the lift Turns at once, and the hint is over', async (_, act, n) => {
   const s = await openByAddress();
-  await s.until(() => hint(s) === 'soon');
+  await starts(s);
+  await s.run(100);
+  expect(lifted(s)).toBe(true);
+  await act(s);
+  expect([s.counter(), s.turning(), clock(s)]).toEqual([step(n), true, null]);
+  await s.settle();
+  expect(clock(s)).toBeNull();
+});
+
+test('a Switch ends it; the Book it brings has no hint, nor has the one it left, come back', async () => {
+  const s = await openByAddress();
+  await starts(s);
+  await s.key('ArrowDown');
+  expect([url(), s.switching(), clock(s)]).toEqual([`/en/books/${s.shelf[1]!.slug}`, true, null]);
+  await s.settle();
+  await s.key('ArrowRight'); // open: a Page lies there that could lift
+  await s.settle();
+  expect([clock(s), s.counter()]).toEqual([null, step(2)]);
+  await s.key('ArrowUp');
+  await s.settle();
+  expect([clock(s), s.counter()]).toEqual([null, step(2)]);
+});
+
+test('a drag up that falls back before the first lift is no Switch: the Book still has its hint', async () => {
+  const s = await openByAddress();
   await s.pointer('down', 900, 300);
   for (const y of [293, 286, 280]) await s.pointer('move', 900, y);
   await s.run(100);
-  expect(s.switching()).toBe(true);
+  expect([s.switching(), clock(s)]).toEqual([true, null]);
   for (const y of [286, 292, 298]) await s.pointer('move', 900, y);
   await s.run(300);
   await s.pointer('up', 900, 298);
-  await s.until(() => words(s) !== undefined);
-  expect(url()).toBe(`/en/books/${s.shelf[0]!.slug}`);
+  await s.settle();
+  expect([url(), !!clock(s)]).toEqual([`/en/books/${s.shelf[0]!.slug}`, true]);
 });
 
-describe('what the Visitor has done before', () => {
-  test('a click or a key does not stop the hint: the next opening shows it again', async () => {
-    const s = await openByAddress(reduced);
-    await s.until(() => words(s) !== undefined);
-    await s.tap(900, 300);
-    expect(s.counter()).toBe(step(3));
-    await s.run(LONG);
-    await newTab();
-    const next = await openByAddress(reduced);
-    await next.until(() => words(next) !== undefined);
-  });
-
-  // Next keeps the Screen that was left, hidden, and shows the same one again
-  test('with nothing pulled, a Book opened again from the Shelf shows the hint again', async () => {
-    const s = await openFromShelf(reduced);
-    await s.until(() => words(s) !== undefined);
-    await s.back();
-    expect([url(), s.find('.book-screen')]).toEqual(['/en', null]);
-    await s.run(500);
-    await press(s);
-    expect(words(s)).toBeUndefined();
-    await s.until(() => words(s) !== undefined);
-    expect(words(s)).toBe(s.texts.pullHint);
-  });
-
-  test('after a pull, also one that falls back, no Book shows the words again, also after a reload', async () => {
-    const s = await openByAddress(reduced);
-    await s.until(() => words(s) !== undefined);
+describe('after a pull, also one that falls back, the corner lifts without the words', () => {
+  const pull = async (s: Screen) => {
     for (const [type, x] of [
       ['down', 900],
       ['move', 870],
@@ -239,58 +148,46 @@ describe('what the Visitor has done before', () => {
       await s.pointer(type, x, 300);
       await s.run(50);
     }
-    await s.until(() => words(s) === undefined);
-    expect(s.counter()).toBe(step(2));
+  };
+  const showsWords = async () => {
+    const s = await openByAddress();
+    await starts(s);
+    expect(await lifts(s)).toBe(true);
+    return words(s) !== undefined;
+  };
+
+  test('also after a reload', async () => {
+    await pull(await openByAddress());
     expect(localStorage.length).toBe(1);
-    for (const start of [1, 0]) {
-      const next = await openByAddress({ ...reduced, start });
-      const r = record(next);
-      await r.pass(LONG);
-      expect([hint(next), r.seen]).toEqual(['over', []]);
-      await newTab();
-    }
+    await newTab();
+    expect(await showsWords()).toBe(false);
   });
 
-  test('with storage refused the Book works, and a pull stops the words for the tab', async () => {
+  test('with storage refused, for as long as the tab lives', async () => {
     const refuse = () => {
       throw new DOMException('refused', 'SecurityError');
     };
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: refuse }); // as a browser does
-    const s = await openFromShelf(reduced);
-    await s.until(() => words(s) !== undefined);
-    await s.drag([
-      [900, 300],
-      [500, 300],
-    ]);
-    expect(s.counter()).toBe(step(3));
-    await s.run(500);
-    await s.back();
-    await s.run(500);
-    await press(s);
-    const r = record(s);
-    await r.pass(LONG);
-    expect([hint(s), r.seen]).toEqual(['over', []]);
+    await pull(await openByAddress());
+    expect(await showsWords()).toBe(false);
+    await newTab();
+    expect(await showsWords()).toBe(true);
   });
 });
 
 test('no hint on the Cover, the End card or the Back cover', async () => {
   const s = await openBook();
-  const r = record(s);
-  await r.pass(LONG);
-  expect(hint(s)).toBe('due'); // not `soon`: it waits for an open Page
-  // on to the End card with no stop, then to the Back cover
-  for (let n = 2; n < LAST; n++) await s.key('ArrowRight');
-  for (const n of [LAST - 1, LAST]) {
-    if (n === LAST) await s.key('ArrowRight');
+  await s.run(3000);
+  expect(clock(s)).toBeNull();
+  for (let n = 2; n <= LAST; n++) {
+    await s.key('ArrowRight');
     await s.settle();
-    await r.pass(LONG);
-    expect([s.counter(), hint(s)]).toEqual([step(n), 'due']);
+    expect(!!clock(s)).toBe(n < LAST - 1);
   }
-  expect(r.seen).toEqual([]);
 });
 
 describe('under a mouse, also after the first pull (#478)', () => {
-  beforeEach(pulledBefore);
+  beforeEach(() => localStorage.setItem('pulled', '1'));
   const box = bookBox(DESKTOP);
   const middle = box.x + box.w / 2;
   /** The mouse, no button held, at (`x`, `y`), over `on` or the Book. */
@@ -304,21 +201,19 @@ describe('under a mouse, also after the first pull (#478)', () => {
   };
   /** The open Spread's right edge, 20 px in, and a height near its top corner. */
   const edge = (s: Screen) => {
-    const { width } = s.find('.book-still .cube-page')!.style;
+    const { width } = s.find('.drum-face[data-front] .cube-page')!.style;
     return [middle + parseFloat(width!) / 2 - 20, box.y + 80] as const;
   };
 
   test('no corner lifts on the Cover, the End card or the Back cover, and the End card’s link and icon keep their pointer', async () => {
     const s = await openBook();
-    const r = record(s);
     /** Moves all along the Book's right or left side, where a Page's corner would lift. */
     const along = async (side: 1 | -1) => {
       for (let out = 40; out < 480; out += 20)
         for (const y of [box.y + 40, box.y + box.h - 40]) {
           await mouse(s, middle + side * out, y);
-          await r.pass(16);
+          expect(lifted(s)).toBe(false);
         }
-      expect(r.seen).toEqual([]);
     };
     await along(1);
     await mouse(s, middle + 200, 400);
@@ -370,7 +265,7 @@ describe('under a mouse, also after the first pull (#478)', () => {
     await s.key('ArrowDown');
     expect(s.switching()).toBe(true);
     look();
-    for (const on of ['.cube', '.book-view']) await mouse(s, x - 2, y - 2, s.find(on)!, look);
+    await mouse(s, x - 2, y - 2, s.book(), look);
     await s.settle(look);
     expect(both).toBe(0);
   });

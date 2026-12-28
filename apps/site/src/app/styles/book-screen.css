@@ -2,7 +2,7 @@
 @layer base {
   /*
    * One viewport tall, never scrolls. Two fingers zoom it (#440); at normal size a finger never pans it, also while the
-   * cube hides the viewer (#391).
+   * canvas is hidden (#391).
    */
   .book-screen {
     touch-action: pinch-zoom;
@@ -43,35 +43,39 @@
     }
   }
 
-  .book-screen:has(.book-stage[data-large~='titles']) .book-titles {
+  .book-screen[data-large~='titles'] .book-titles {
     opacity: 0;
     pointer-events: none;
   }
 
-  .book-stage[data-large~='turns'] .book-turns,
-  .book-screen:has(.book-stage[data-large~='dots']) .book-dots {
+  .book-screen[data-large~='turns'] .book-turns,
+  .book-screen[data-large~='dots'] .book-dots,
+  .book-main[data-switching] :is(.book-turns, .book-dots) {
     position: relative;
     z-index: 2;
   }
 
-  .book-stage[data-large~='turns'] .book-turns > *,
-  .book-screen:has(.book-stage[data-large~='dots']) .book-dots > *,
-  .book-screen:has(.book-stage[data-large~='bar']) .book-bar :is(a, button) {
+  .book-screen[data-large~='turns'] .book-turns > *,
+  .book-screen[data-large~='dots'] .book-dots > *,
+  .book-screen[data-large~='bar'] .book-bar :is(a, button) {
     border-radius: 1.375rem;
     background: color-mix(in srgb, var(--background) 88%, transparent);
   }
 
   @media (width >= 40rem) and (min-height: 500px) {
-    .book-stage[data-large~='turns'] .book-turns:not(:has(:focus-visible)),
-    .book-screen:has(.book-stage[data-large~='dots']) .book-dots:not(:has(:focus-visible)) {
+    .book-screen[data-large~='turns'] .book-turns:not(:has(:focus-visible)),
+    .book-screen[data-large~='dots'] .book-dots:not(:has(:focus-visible)) {
       opacity: 0;
       pointer-events: none;
     }
   }
 
+  /* room for three rows, also with no Translated title: the Book's box must not change with the Book a Switch goes to (#253) */
   .book-titles {
     display: grid;
+    align-content: start;
     gap: 0.125rem;
+    min-height: calc(3 * 1.3 * 0.875rem + 2 * 0.125rem + 0.5rem);
     padding: 0 1rem 0.5rem;
     text-align: center;
   }
@@ -86,22 +90,16 @@
     font-weight: 600;
   }
 
-  .book-stage {
+  /* the Book, ‹ n / m › under it and, on the right edge, the Book dots */
+  .book-main {
     position: relative;
     min-height: 0;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  /* the Book and, on the right edge, the Book dots */
-  .book-main {
-    position: relative; /* the cube's */
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
   }
 
   .book-dots {
+    grid-area: 1 / 2 / -1;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -133,35 +131,34 @@
   }
 
   .book-view,
-  .book-closed,
-  .book-still,
+  .book-drum,
   .book-hint {
     grid-area: 1 / 1;
     min-height: 0;
   }
 
-  /* the pull hint's words, placed inline by `placeHint` in hint-place.ts */
+  /*
+   * The pull hint's words, by the lower corner that lifts. The code places their box on the right Page: low on it beside the
+   * corner, or where there is room beside ‹ n / m ›, under the Book.
+   */
   .book-hint {
-    position: relative;
-    z-index: 2;
-    pointer-events: none;
-  }
-
-  /* the closed Book: the Cover under the canvas, placed inline by ClosedBook in BookStill.tsx */
-  .book-closed,
-  .book-still {
-    position: relative;
-    pointer-events: none;
-  }
-
-  .book-closed picture {
     position: absolute;
-  }
+    z-index: 2;
+    container-type: size;
+    pointer-events: none;
 
-  .book-closed img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover; /* cuts a rounding px, or ~1% of a Cover narrower than the Board (#295) */
+    > .pull-hint {
+      right: 28%;
+      bottom: 16px;
+      max-width: calc(72% - 16px);
+
+      @media (orientation: landscape) and (min-height: 500px) {
+        @container (width >= 27rem) {
+          inset: calc(100% + var(--board) + 8px) calc(-1 * var(--board)) auto auto;
+          max-width: none;
+        }
+      }
+    }
   }
 
   /* zoomed in, one finger moves the view, also from the End card (#440) */
@@ -203,18 +200,11 @@
         outline-offset: -2px; /* at the window's edges, which would cut the focus ring (#436) */
       }
 
-      .book-bar .language-name {
-        display: none;
-      }
-
-      .book-bar .language-code {
-        display: inline;
-      }
-
       .book-titles {
         position: absolute;
         width: 1px;
         height: 1px;
+        min-height: 0;
         overflow: hidden;
         padding: 0;
         clip-path: inset(50%);
@@ -223,15 +213,10 @@
 
       /* the Book over the row: ‹ n / m › and the dots, side by side in the middle */
       .book-main {
-        grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
-        grid-template-rows: minmax(0, 1fr) 44px;
+        grid-template: minmax(0, 1fr) 44px / minmax(0, 1fr) auto auto minmax(0, 1fr);
       }
 
-      .book-stage {
-        display: contents;
-      }
-
-      :is(.book-view, .book-closed, .book-still, .book-hint) {
+      :is(.book-view, .book-drum, .book-hint) {
         grid-area: 1 / 1 / 2 / -1;
       }
 
@@ -250,7 +235,7 @@
       }
 
       /* over a large closed Book: one plate under the whole row */
-      &:has(.book-stage:is([data-large~='turns'], [data-large~='dots'])) :is(.book-turns, .book-dots) {
+      &:is([data-large~='turns'], [data-large~='dots']) :is(.book-turns, .book-dots) {
         border-radius: 22px 0 0 22px;
         background: color-mix(in srgb, var(--background) 88%, transparent);
 
@@ -259,7 +244,7 @@
         }
       }
 
-      &:has(.book-stage:is([data-large~='turns'], [data-large~='dots'])) .book-dots {
+      &:is([data-large~='turns'], [data-large~='dots']) .book-dots {
         border-radius: 0 22px 22px 0;
       }
     }
@@ -294,7 +279,7 @@
         grid-template-columns: 44px minmax(0, 1fr) auto auto minmax(0, 1fr) 44px;
       }
 
-      :is(.book-view, .book-closed, .book-still, .book-hint) {
+      :is(.book-view, .book-drum, .book-hint) {
         grid-column: 2 / -2;
       }
 
@@ -306,12 +291,5 @@
         grid-column: 4;
       }
     }
-  }
-}
-
-/* the language menu's button is only its short code here: less padding. Unlayered, to beat the component's utilities */
-@variant small-window {
-  .book-bar button:has(> .language-code) {
-    padding-inline: 12px;
   }
 }

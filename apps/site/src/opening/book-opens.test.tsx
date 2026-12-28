@@ -17,7 +17,7 @@ beforeEach(() =>
   layout((el, screen) => {
     const link = el.closest('.shelf li')?.querySelector('a');
     if (link && (el === link || link.contains(el))) return COVERS[placeOnShelf(link)];
-    return el.closest('.book-stage, .cube-stage') ? bookBox(screen) : undefined;
+    return el.closest('.book-drum, .book-view') ? bookBox(screen) : undefined;
   }),
 );
 const placeOnShelf = (link: FakeElement) => {

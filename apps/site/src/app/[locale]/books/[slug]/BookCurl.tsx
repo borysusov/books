@@ -1,0 +1,83 @@
+'use client';
+
+import { openAt } from '@books/page-curl/frame';
+import type { PageCurlHandle, VerticalDrag } from '@books/page-curl/react';
+import { useMemo, type RefObject } from 'react';
+import { roomOf } from '../../../../opening/face';
+import { rememberPulled } from '../../../../opening/pulled';
+import { PageCurl, useAfterOpening, useCurlLoaded } from './curl';
+import { EndCard } from './EndCard';
+import { shapeOf, type ScreenBook } from './screen-books';
+import { boardColours } from './tone';
+
+/**
+ * The canvas a Book Turns on, over its still picture: one for the screen's life, whichever Book it has. It is set up once
+ * the Opening is over and the still picture is `painted`, as that takes long, and shows once it is `up`.
+ */
+export function BookCurl({
+  curl,
+  book,
+  pagesShown,
+  spread,
+  reduce,
+  painted,
+  up,
+  paused,
+  rested,
+  onReady,
+  onPageChange,
+  onTurning,
+  onVerticalDrag,
+}: {
+  curl: RefObject<PageCurlHandle | null>;
+  book: ScreenBook;
+  pagesShown: number;
+  spread: boolean;
+  reduce: boolean;
+  painted: boolean;
+  up: boolean;
+  /** The drum turns under it. */
+  paused: boolean;
+  /** The Book has lain still once (EndCard). */
+  rested: boolean;
+  /** `book` is drawn. */
+  onReady: () => void;
+  onPageChange: (pagesShown: number) => void;
+  onTurning: (turning: boolean) => void;
+  onVerticalDrag: (drag: VerticalDrag) => void;
+}) {
+  const loaded = useCurlLoaded();
+  const afterOpening = useAfterOpening();
+  const { pages, back, lastBack, end } = book;
+  const blurs = useMemo(() => (book.back ? [...book.blurs, book.back.blur] : book.blurs), [book]);
+  const board = boardColours(end);
+  const atEnd = openAt(pagesShown, pages.length, spread, !!back).end;
+  if (!loaded || !afterOpening || !painted) return null;
+  return (
+    <PageCurl
+      ref={curl}
+      className="book-view"
+      pages={pages}
+      back={back?.copies}
+      blurs={blurs}
+      lastBack={lastBack}
+      {...shapeOf(book)}
+      backBand={back?.band}
+      layout={spread ? 'spread' : 'single'}
+      openAt={pagesShown}
+      reducedMotion={reduce}
+      onReady={onReady}
+      onPageChange={onPageChange}
+      onTurning={onTurning}
+      onVerticalDrag={onVerticalDrag}
+      onPull={rememberPulled}
+      room={roomOf}
+      board={board.left}
+      boardRight={board.right}
+      spine={end.spine}
+      paused={paused}
+      style={up ? undefined : { visibility: 'hidden' }}
+      end={<EndCard hidden={!atEnd} rested={rested} {...end} />}
+    />
+  );
+}

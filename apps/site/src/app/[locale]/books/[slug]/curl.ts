@@ -29,10 +29,7 @@ export function PageCurl(props: ComponentProps<typeof PageCurlType>) {
 /** The Opening is over, or there was none: the browser's View Transition, and on a phone the layer (book-opens.ts). */
 const openingOver = () => Promise.allSettled([document.activeViewTransition?.finished, bookGone()]);
 
-/**
- * True once the Opening is over: the curl starts then, so its set-up never stops the movement. False again while Next
- * keeps the Screen hidden, so a kept Screen shown again by an Opening waits too.
- */
+/** True once the Opening is over: the curl starts then, so its set-up never stops the movement. */
 export function useAfterOpening() {
   const [after, setAfter] = useState(false);
   useEffect(() => {
@@ -40,7 +37,6 @@ export function useAfterOpening() {
     void openingOver().then(() => shown && setAfter(true));
     return () => {
       shown = false;
-      setAfter(false);
     };
   }, []);
   return after;

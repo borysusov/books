@@ -46,9 +46,6 @@ export function BookTitles({ book, edit }: { book: ScreenBook; edit: boolean }) 
         </>
       )}
       <p className="secondary">{t('language', { language: book.language })}</p>
-      {/* the Translated title's row, empty, under the others: the Book's box must not change with the Book a Switch
-          goes to, or the Book jumps once the cube, fitted in the box from before the Switch, is gone (#253) */}
-      {!edit && !translated && <p aria-hidden>{'\u00a0'}</p>}
     </div>
   );
 }

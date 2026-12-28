@@ -157,7 +157,6 @@
   transform-origin: calc(-1 * var(--left)) calc(var(--glass-top, 0px) - var(--top));
   width: 48px;
   height: 48px;
-  min-height: 0; /* in px also at a larger text size */
   border: 0;
   border-radius: 50%;
   background: none;
@@ -244,7 +243,18 @@
   }
 }
 
-/* a few words that a Page can be pulled (PullHint.tsx): a press goes through them */
+/* the pull hint's clock (PullHint.tsx): the corner lifts at the start of each round. The variable does nothing: an animation needs something to change */
+.hint-clock {
+  animation: hint-clock 7.5s 1.1s 3;
+}
+
+@keyframes hint-clock {
+  to {
+    --round: over;
+  }
+}
+
+/* a few words that a Page can be pulled: a press goes through them */
 .pull-hint {
   position: absolute;
   width: max-content;
@@ -258,15 +268,14 @@
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 0.08),
     0 2px 12px rgb(0 0 0 / 0.18);
-  transition: opacity 0.35s;
+  opacity: 0;
+  animation: hint-words 4.4s;
+}
 
-  @starting-style {
-    opacity: 0;
-  }
-
-  [data-hint='leaving'] > & {
-    opacity: 0;
-    transition-duration: 0.4s; /* FADE_MS in PullHint.tsx */
+@keyframes hint-words {
+  8%,
+  91% {
+    opacity: 1;
   }
 }
 

@@ -33,6 +33,22 @@ vi.mock('next/navigation', async (actual) => ({
 }));
 /** What a followed link does: the test's site goes there. */
 let follow: (href: string) => void = () => {};
+// a page load forgets where the Visitor has been (openSite)
+type Memory = typeof import('../opening/position-memory');
+const tab = vi.hoisted(() => ({}) as { memory: Memory });
+const newMemory = async () => {
+  vi.resetModules();
+  tab.memory = await vi.importActual<Memory>('../opening/position-memory');
+};
+vi.mock('../opening/position-memory', (): Memory => ({
+  pageOf: (slug) => tab.memory.pageOf(slug),
+  rememberPage: (slug, pagesShown) => tab.memory.rememberPage(slug, pagesShown),
+  showShelf: () => tab.memory.showShelf(),
+  shelfSeen: () => tab.memory.shelfSeen(),
+  openedFromShelf: (slug) => tab.memory.openedFromShelf(slug),
+  rememberOpened: (slug) => tab.memory.rememberOpened(slug),
+  cameFrom: () => tab.memory.cameFrom(),
+}));
 vi.mock('../i18n/LocaleProvider', () => ({ useLocaleSwitch: () => ({ routeLocale: 'en' }) }));
 vi.mock('@books/editor', () => ({ useLatestText: () => (_: unknown, text: string) => text }));
 vi.mock('../components/BookInfo', () => ({ BookInfo: () => null }));
@@ -56,7 +72,7 @@ installBrowser();
 vi.useFakeTimers({
   toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'],
 });
-const { act, Activity, useLayoutEffect } = await import('react');
+const { act, useLayoutEffect } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { NextIntlClientProvider } = await import('next-intl');
 const { loadCurl } = await import('../opening/Opening');
@@ -115,7 +131,7 @@ export const bookBox = ({ w, h }: { w: number; h: number }) =>
     : w < 640
       ? { x: 4, y: 44, w: w - 8, h: h - 88 }
       : { x: 4, y: 121.6, w: w - 52, h: h - 169.6 };
-layout((el, screen) => (el.closest('.book-stage, .cube-stage') ? bookBox(screen) : undefined));
+layout((el, screen) => (el.closest('.book-drum, .book-view') ? bookBox(screen) : undefined));
 
 export const DESKTOP = { w: 1280, h: 800, coarse: false, reduce: false };
 let close: (() => Promise<void>) | undefined;
@@ -130,7 +146,7 @@ afterEach(async () => {
 /** The home screen on a page load: its early script runs before the rest of the site's code. */
 function FirstShelf({ books, language }: { books: Book[]; language: SiteLanguage }) {
   useLayoutEffect(() => {
-    if (window.__shelf) return; // shown again
+    if (window.__shelf) return; // it runs once in a page load
     keepEarlyTaps(page().querySelector('.shelf') as unknown as Element);
   }, []);
   return (
@@ -149,7 +165,7 @@ let test = 0;
 /** Opens Book `start` of the Shelf by its address and waits until it can be Turned. */
 export async function openBook({ start = 0, ...options }: Visit & { start?: number } = {}) {
   const s = await openSite(start, options);
-  await s.until(() => (s.counter() || s.phoneCounter()) !== '');
+  await s.until(s.canvasShows);
   await s.run(200);
   return s;
 }
@@ -159,6 +175,7 @@ export const openShelf = (options: Visit = {}) => openSite(null, options);
 /** Opens the site by the address of Book `start`, or of the home screen (null). Its links work. */
 async function openSite(start: number | null, { screen = {}, language = 'en', change }: Visit) {
   await close?.(); // a page load: the page before it is gone
+  await newMemory();
   setScreen({ ...DESKTOP, ...screen });
   const shelf = shelfOf(`book${++test}`, change);
   const books = screenBooks(shelf);
@@ -175,21 +192,18 @@ async function openSite(start: number | null, { screen = {}, language = 'en', ch
     host.remove();
     await vi.advanceTimersByTimeAsync(2000); // a swipe of the next test is a new one
   };
-  /** The Screen shown, and those Next keeps, hidden, once they were: a Book's place on the Shelf, or null, the home screen. */
+  /** The Screen shown: a Book's place on the Shelf, or null, the home screen. */
   let shown = start;
-  const kept = new Set<number | null>();
-  const draw = () => {
-    kept.add(shown);
+  const draw = () =>
     root.render(
       <NextIntlClientProvider locale={language} messages={messages[language]} timeZone="UTC">
-        {[...kept].map((one) => (
-          <Activity key={String(one)} mode={one === shown ? 'visible' : 'hidden'}>
-            {one === null ? <FirstShelf books={shelf} language={language} /> : <BookScreen books={books} start={one} />}
-          </Activity>
-        ))}
+        {shown === null ? (
+          <FirstShelf books={shelf} language={language} />
+        ) : (
+          <BookScreen key={shown} books={books} start={shown} />
+        )}
       </NextIntlClientProvider>,
     );
-  };
   follow = (href) => {
     const i = shelf.findIndex((b) => href.endsWith(`/books/${b.slug}`));
     shown = i < 0 ? null : i;
@@ -197,6 +211,10 @@ async function openSite(start: number | null, { screen = {}, language = 'en', ch
     draw();
   };
   await act(async () => draw());
+  /** The Book's canvas, once it shows. */
+  const canvas = () => all('.book-view, .phone-view').find((el) => el.style.visibility !== 'hidden');
+  /** What has the pointer since it was pressed, wherever it goes. */
+  let pressed: FakeElement | null = null;
   const hidden = (el: FakeElement | null): boolean => !!el && (el.style.display === 'none' || hidden(el.parentElement));
   const all = (selector: string) => host.querySelectorAll(selector).filter((el) => !hidden(el));
   const s = {
@@ -224,10 +242,13 @@ async function openSite(start: number | null, { screen = {}, language = 'en', ch
     press: (i: number) => s.click(all('.shelf li')[i]!.querySelector('a')),
     /** A press on the arrow back to the Shelf. */
     back: () => s.click(s.find('.book-bar a')),
-    /** The Book's own element: the curl's, or the cube's while it stands in, which hides the curl. */
-    book: () => s.find(s.switching() ? '.cube' : '.book-view, .phone-view')!,
-    pointer: (type: 'down' | 'move' | 'up', x: number, y: number, more: Record<string, unknown> = {}) =>
-      s.send(s.book(), `pointer${type}`, {
+    /** What a pointer over the Book is on: its canvas, or where that does not show, what is round it. */
+    book: () => canvas() ?? s.find('.book-main')!,
+    canvasShows: () => !!canvas(),
+    pointer(type: 'down' | 'move' | 'up', x: number, y: number, more: Record<string, unknown> = {}) {
+      const on = pressed ?? s.book();
+      pressed = type === 'up' ? null : type === 'down' ? on : pressed;
+      return s.send(on, `pointer${type}`, {
         pointerId: 1,
         pointerType: 'mouse',
         isPrimary: true,
@@ -236,11 +257,14 @@ async function openSite(start: number | null, { screen = {}, language = 'en', ch
         clientX: x,
         clientY: y,
         ...more,
-      }),
+      });
+    },
     /** A press and its release at one place. */
     async tap(x: number, y: number) {
+      const on = s.book();
       await s.pointer('down', x, y);
       await s.pointer('up', x, y);
+      await s.send(on, 'click', { button: 0, clientX: x, clientY: y });
     },
     /** A slow drag through `points`, held still at the last one; `release` false keeps it held. */
     async drag(points: [number, number][], release = true) {
@@ -278,15 +302,16 @@ async function openSite(start: number | null, { screen = {}, language = 'en', ch
     },
     dots: () => all('.book-dots button'),
     turnButton: (way: 'prev' | 'next') => all('.book-turns button')[way === 'prev' ? 0 : 1]!,
-    /** The cube stands in for the Book. */
-    switching: () => !!s.find('.cube'),
-    /** A Sheet moves: the still image under the curl is hidden. */
-    turning: () => s.find('.book-still, .book-closed, .phone-still')?.style.visibility === 'hidden',
-    /** Nothing moves: no cube, no Sheet. */
+    /** The drum turns, or a finger holds it. */
+    switching: () => !!s.find('.book-main[data-switching]'),
+    /** A Sheet moves: the still picture under the canvas is hidden. */
+    turning: () => !!s.find('.book-drum[data-sheet-turns]') || s.find('.phone-still')?.style.visibility === 'hidden',
+    /** Nothing moves: no drum, no Sheet. */
     settle: async (each?: () => void) => {
-      await s.until(() => !s.switching() && !s.turning(), each);
+      const still = () => s.canvasShows() && !s.switching() && !s.turning();
+      await s.until(still, each);
       await s.run(200);
-      await s.until(() => !s.switching() && !s.turning(), each);
+      await s.until(still, each);
     },
     screen: (to: Parameters<typeof setScreen>[0]) => act(async () => setScreen(to)),
   };
