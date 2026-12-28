@@ -1,0 +1,114 @@
+/* The Switch's cube, and the Book on its faces: drawn as the curl draws it, so nothing moves when the curl takes over. */
+@layer base {
+  /*
+   * Each face is one layer, painted while the Book lies still. A Switch animates only its `transform` and `opacity`
+   * (`cubePath` in switch.ts), and on the face itself: a variable on the cube would make Safari paint all of it on every frame.
+   */
+  .cube-stage {
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .cube-face {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+    opacity: 0;
+    will-change: transform;
+  }
+
+  /* the controls stay over a large Book on the cube, as over the viewer's */
+  .book-main[data-switching] :is(.book-turns, .book-dots) {
+    position: relative;
+    z-index: 2;
+  }
+
+  /* the Page or Spread, sized and placed inline by Face in BookScreen.tsx */
+  .cube-page {
+    position: absolute;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr); /* equal halves: the End card's padding must not widen one */
+    grid-template-rows: 100%; /* an auto row would take the image's height, a fraction of a px more (#187) */
+  }
+
+  .cube-page > * {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* the Board round the Pages, placed inline by Face; `--end-board` is its colour */
+  .face-board {
+    position: absolute;
+    isolation: isolate;
+    background: var(--grain), var(--end-board);
+    border-radius: 0 0.375rem 0.375rem 0; /* none at the spine */
+  }
+
+  .face-board[data-spread] {
+    border-radius: 0.375rem;
+  }
+
+  .face-board > .linen {
+    z-index: -1; /* below the Joint and the edge */
+  }
+
+  /* the Joint on both sides of the spine, which is `--spine` from the left; a Board with no left half cuts that one off */
+  .face-board::before {
+    --at: calc(var(--joint-from) * var(--cover-w));
+    --wide: calc(var(--joint-width) * var(--cover-w));
+
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      var(--joint) calc(var(--spine) + var(--at)) 0 / var(--wide) 100% no-repeat border-box,
+      var(--joint) calc(var(--spine) - var(--at) - var(--wide)) 0 / var(--wide) 100% no-repeat border-box;
+  }
+
+  /* the turned Cover's back is the left half: its outer side is the left one */
+  .face-board[data-spread]::before {
+    border-left-width: var(--board-edge-width);
+  }
+
+  /* the Pages' soft shadow on the Board (board.css); beside a single Page it runs on past the spine and is cut there */
+  .face-board .cube-page {
+    isolation: isolate;
+  }
+
+  .face-board .cube-page::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    box-shadow: var(--pages-shadow);
+  }
+
+  .face-board:not([data-spread]) .cube-page::before {
+    left: -1rem;
+    clip-path: inset(-1rem -1rem -1rem 1rem);
+  }
+
+  .cube-page .face-cover {
+    position: absolute;
+  }
+
+  .cube-page img,
+  .face-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain; /* as the viewer fits a Page */
+    background-size: cover; /* the blur placeholder until the image is in */
+  }
+
+  .face-cover img {
+    object-fit: cover;
+  }
+
+  /* a Page seen through its Sheet, mirrored and paler (SeeThrough in BookScreen.tsx) */
+  .see-through img {
+    scale: -1 1;
+    filter: var(--see-through);
+  }
+}

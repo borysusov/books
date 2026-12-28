@@ -1,0 +1,29 @@
+/* The Book info (BookInfo.tsx). */
+@layer base {
+  /* until Literata has loaded, which comes with a class of its own */
+  .book-info {
+    display: grid;
+    gap: 0.25rem;
+    font-family: Georgia, serif;
+    text-align: center;
+  }
+
+  /* the description, set like a printed page: a narrow column, no word split, paragraphs indented and not spaced */
+  .book-description {
+    width: 100%;
+    max-width: 27rem;
+    margin: 1.125rem auto 0; /* 22px with the grid's gap */
+    text-align: start;
+    hyphens: none;
+    text-wrap: pretty; /* no one-word last line */
+  }
+
+  .book-description p {
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+
+  .book-description p + p {
+    text-indent: 1.4em;
+  }
+}

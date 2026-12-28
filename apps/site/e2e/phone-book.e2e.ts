@@ -83,7 +83,7 @@ for (const slug of [one, three] as const)
           )
           .map((e) => e.getAttribute('aria-label') ?? e.textContent),
         wide: [document.documentElement, document.body].map((e) => e.scrollWidth - innerWidth),
-        // the page paints below the window, for Safari's bottom bar (globals.css `[data-bars]`)
+        // the page paints below the window, for Safari's bottom bar (phone-book.css `[data-bars]`)
         scrolls: getComputedStyle(document.documentElement).overflow,
       }));
       expect(seen.controls).toEqual([en.Book.back]);
@@ -544,7 +544,7 @@ test.describe('with motion', () => {
     expect(await bars()).toMatchObject({ top: site, bottom: site, body: site });
   });
 
-  // Safari misplaces a View Transition's picture by what a positioned descendant has outside it (globals.css `.phone-page`)
+  // Safari misplaces a View Transition's picture by what a positioned descendant has outside it (phone-book.css `.phone-page`)
   for (const slug of [one, three] as const)
     test(`nothing positioned reaches out of the Cover or the open Page: ${slug} @release`, async ({ page }) => {
       await shelf(page, slug);

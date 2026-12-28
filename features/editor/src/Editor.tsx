@@ -187,7 +187,7 @@ function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker
  * while the Draft equals the published document, then `children` (ⓘ, the language switcher) and the account menu: the
  * Owner's `email`, "View site" (the public version of the current Screen) and "Sign out" (`signOut`, a Server Action).
  * The gap between the two groups takes up a change in the status's width, so no button moves while saving.
- * On a phone the status is a dot and Discard is in the account menu (`.edit-bar` in the app's globals.css).
+ * On a phone the status is a dot and Discard is in the account menu (`.edit-bar` in the app's edit.css).
  */
 export function EditBar({
   email,

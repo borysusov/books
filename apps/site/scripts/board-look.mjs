@@ -1,4 +1,4 @@
-// `node scripts/board-look.mjs` (#422, #423): the Board's look for the CSS (globals.css), made from the one the curl draws
+// `node scripts/board-look.mjs` (#422, #423): the Board's look for the CSS (cover.css, cube.css), made from the one the curl draws
 // too (`@books/page-curl/look`): the Pages' shadow, the Joint, and the raised edge and the spine band's linen as small PNGs
 // of black and white at an opacity. Run it after a change there: its test fails until src/app/board.css is the new one. The
 // PNGs (~20 KB in all) lie in the stylesheet, not beside it: on a slow line a file comes after the Covers' first drawing,
