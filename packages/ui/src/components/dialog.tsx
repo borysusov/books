@@ -1,9 +1,8 @@
 'use client';
 
-// Restyled ("Design", the Book info, owner 2026-12-03): a box in the middle of the Screen over a soft dark veil that
-// dims everything evenly, one motion with the box (#519; no blur: a blur over the curl's WebGL canvas skipped frames, #258; a finger on it never pans the page, #391); at most as wide as a 27rem reading column and 2rem on each side (#427; 1.5rem on a phone), 1rem clear of the edges and the safe area, its content
-// scrolled when it is taller. A 44 px ✕ at the top right with a label the caller translates. It rises a little as
-// it fades in, and under reduced motion only fades. No header or footer: nothing uses them.
+// Restyled ("Design", the Book info): a box in the middle of the Screen over a dark veil, clear of the edges and the safe
+// area; it scrolls when it is taller. It rises as it fades in, and under reduced motion only fades. The veil has no blur,
+// which made the curl skip frames (#258), and lets a finger only pinch, so none pans the page behind it (#391).
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { cn } from 'cn';
