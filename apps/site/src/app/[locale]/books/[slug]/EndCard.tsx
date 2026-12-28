@@ -91,7 +91,7 @@ function Contact({ email, title }: { email: string; title: string }) {
  * the Board the curl draws round every Page (#73, #154).
  * `rested`: the Book has lain still once. The font and the Pastedown load from then on, as neither may hold up the Opening.
  * `background`: in place of the Pastedown filling the card (a phone's, PhoneBook.tsx).
- * `still`: a picture of it in the Book's still image (BookStill), with no editable note.
+ * `still`: a picture of it for the Book's still image (Face.tsx), with no editable note.
  */
 export function EndCard({
   hidden,
