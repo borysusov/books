@@ -5,7 +5,7 @@ import en from '../../messages/en.json';
 import pl from '../../messages/pl.json';
 import ru from '../../messages/ru.json';
 import { pseudolocalize } from './pseudo';
-import { alternates, negotiate, ownerLocale, pseudoLocale, siteLocales, switcherLocales } from './routing';
+import { alternates, negotiate, ownerLocale, pseudoLocale, siteLocales } from './routing';
 
 type Tree = { [key: string]: string | Tree };
 const dictionaries = { ru, be, pl, en } as Record<string, Tree>;
@@ -56,19 +56,6 @@ test.each([
   [null, undefined, 'en'],
 ])('negotiate(%s, cookie %s) → %s', (header, cookie, expected) => {
   expect(negotiate(header, cookie)).toBe(expected);
-});
-
-test.each([
-  ['en', false, ['en']],
-  ['ru', false, ['ru', 'en']],
-  ['pl', true, ['ru', 'be', 'pl', 'en']],
-  ['en-XA', true, ['ru', 'be', 'pl', 'en', 'en-XA']],
-] as const)('switcherLocales(%s, showDrafts %s) → %j', (current, showDrafts, expected) => {
-  expect(switcherLocales({ current, showDrafts })).toEqual(expected);
-});
-
-test('a switch from a draft language to English still offers both, so the switcher stays (#436)', () => {
-  expect(switcherLocales({ current: 'en', route: 'pl', showDrafts: false })).toEqual(['pl', 'en']);
 });
 
 test('Owner text is English in the pseudo-language and in each Site language its own', () => {

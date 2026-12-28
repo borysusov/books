@@ -7,12 +7,6 @@ export { defaultLocale, negotiate, siteLocales, type SiteLocale } from './negoti
 export const pseudoLocale = 'en-XA' as const;
 export const pseudoEnabled = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_PSEUDO_LOCALE === '1';
 
-/**
- * A draft dictionary has not been reviewed yet (be and ru by an Owner, pl by a fluent reader).
- * Its language still routes, but the switcher hides it.
- */
-export const draft: Record<SiteLocale, boolean> = { ru: true, be: true, pl: true, en: false };
-
 export type Locale = SiteLocale | typeof pseudoLocale;
 
 /** The language of the Owner text shown in a Site language: Owner text has no pseudo-language, so it reads the English. */
@@ -26,25 +20,6 @@ export const endonyms: Record<Locale, string> = {
   en: 'English',
   [pseudoLocale]: '[Énglísh]',
 };
-
-/**
- * Languages the switcher offers: the non-draft ones plus the current one, so it always shows where the visitor is.
- * `route`, the language the page was opened in, stays too: a switch away from a draft could otherwise leave one language,
- * and the switcher would vanish under the Visitor's focus (#436).
- * Preview builds (dev, e2e) show drafts too, so their dictionaries can be reviewed.
- */
-export function switcherLocales({
-  current,
-  route = current,
-  showDrafts = pseudoEnabled,
-}: {
-  current: Locale;
-  route?: Locale;
-  showDrafts?: boolean;
-}): Locale[] {
-  const visible: Locale[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current || l === route);
-  return visible.includes(current) ? visible : [...visible, current];
-}
 
 export const routing = defineRouting({
   locales: pseudoEnabled ? [...siteLocales, pseudoLocale] : [...siteLocales],
