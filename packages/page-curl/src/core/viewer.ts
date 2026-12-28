@@ -13,6 +13,7 @@ import {
   WebGLRenderer,
   type Texture,
 } from 'three';
+import { BookInput } from './book-input';
 import { DEFAULTS, ONE_PAGE } from './config';
 import { fadeOf, type Strip } from './crop';
 import {
@@ -34,7 +35,7 @@ import { TurnController, type Turn, type VerticalDrag } from './gesture';
 import type { PageSource } from './pick';
 import { isSpread, type Layout, type Stage } from './stage';
 import { PageTextures, type TextureSize } from './textures';
-import { scrollsText, swipeAxis, turnSwipe } from './wheel';
+import { turnSwipe } from './wheel';
 import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
 export type EndPose = { transform: string; hidden: boolean };
@@ -90,11 +91,9 @@ const BOARD_CAP = 3000;
 /** A Page's picture that failed to load is asked for again after so many seconds, one after another (#450). */
 const AGAIN = [1, 2, 4, 8, 15, 30, 60];
 
-/** What on the End card takes its own presses. */
-const CONTROLS = 'a, button, [contenteditable]';
-
 export class Viewer {
   private readonly ctrl: TurnController;
+  private readonly input: BookInput;
   readonly renderer: WebGLRenderer;
   readonly camera = new PerspectiveCamera(DEFAULTS.fov, 1, 0.1, 100);
   readonly textures: PageTextures;
@@ -251,7 +250,8 @@ export class Viewer {
     this.underLeft = underMesh();
     this.underScene.add(this.underRight, this.underLeft);
 
-    this.listen();
+    this.input = new BookInput(c, this.ctrl, { wake: () => this.wake(), committed: () => this.committed() });
+    this.off.push(() => this.input.dispose());
     this.ro = new ResizeObserver(() => this.layout());
     this.ro.observe(c);
     // the canvas covers the screen: a new screen size moves it even when the container keeps its size
@@ -268,7 +268,7 @@ export class Viewer {
     });
     const zoom = () => {
       c.style.touchAction = touchAction();
-      if (zoomed()) this.hover(null);
+      if (zoomed()) this.input.hover(null);
       this.sharpen();
     };
     this.off.push(onZoom(zoom), () => clearTimeout(this.zoomTimer));
@@ -404,7 +404,7 @@ export class Viewer {
       requestAnimationFrame(() => {
         this.endReady = true;
         this.turnWaiting(true);
-        this.hoverAgain();
+        this.input.hoverAgain();
       }),
     );
   }
@@ -563,7 +563,7 @@ export class Viewer {
       await new Promise(requestAnimationFrame);
     }
     this.turnWaiting(true);
-    if (!this.disposed) this.hoverAgain();
+    if (!this.disposed) this.input.hoverAgain();
     return !this.disposed;
   }
 
@@ -1113,7 +1113,7 @@ export class Viewer {
     }
     if (now === this.turning) return;
     this.turning = now;
-    if (!now) this.showHand(); // the Book may have opened, or closed, under a mouse that lies still
+    if (!now) this.input.showHand(); // the Book may have opened, or closed, under a mouse that lies still
     this.opts.onTurning?.(now);
   }
 
@@ -1148,137 +1148,5 @@ export class Viewer {
     if (!this.opening) this.nearby();
     this.askAnew();
     if (this.detail > 1) this.upgrade();
-  }
-
-  // ---------- input ----------
-
-  /** The press is a mouse's, whose `buttons` tell whether it is still held. */
-  private mouse = false;
-  /** Where the mouse last was over the container, and whether on a control of the End card. */
-  private mouseAt: { cx: number; cy: number; control: boolean } | undefined;
-
-  /** The mouse's hand over the Book: open, closed while it holds it, and the usual pointer beside the Book and on a control. */
-  private hand(e: PointerEvent): void {
-    if (e.pointerType !== 'mouse') return;
-    this.mouseAt = { cx: e.clientX, cy: e.clientY, control: !!(e.target as Element).closest?.(CONTROLS) };
-    this.showHand();
-  }
-
-  private showHand(): void {
-    if (!this.mouseAt) return;
-    const { cx, cy, control } = this.mouseAt;
-    const open = !control && this.ctrl.over(cx, cy) ? 'grab' : '';
-    const { pointer } = this.ctrl;
-    const holds = pointer && (!pointer.outside || pointer.state === 'dragging'); // a click beside the Book holds nothing
-    this.opts.container.style.cursor = holds ? 'grabbing' : open;
-  }
-
-  private hover(at: { cx: number; cy: number } | null): void {
-    this.ctrl.hover(zoomed() ? null : at);
-    if (this.ctrl.lifted && this.ctrl.animating) this.wake();
-  }
-
-  /** What a lift shows has come in: the mouse may be waiting at a corner, with no further move. */
-  private hoverAgain(): void {
-    this.ctrl.liftHovered();
-    if (this.ctrl.lifted) this.wake();
-  }
-
-  private listen(): void {
-    const c = this.opts.container;
-    const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void) => {
-      c.addEventListener(type, fn);
-      this.off.push(() => c.removeEventListener(type, fn));
-    };
-    on('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      // zoomed in, a finger moves the view; a second finger is a pinch (`second`)
-      if (e.pointerType === 'touch' && (zoomed() || !e.isPrimary)) return;
-      // a press on a link, a button or editable text in the end slot is theirs: capturing it would retarget
-      // the click to the container, and a tap would Turn back instead of placing the caret
-      if ((e.target as Element).closest(CONTROLS)) return;
-      if (scrollsText(e.target)) return; // the finger scrolls it
-      try {
-        c.setPointerCapture(e.pointerId);
-      } catch {
-        /* synthetic or already released pointer */
-      }
-      this.mouse = e.pointerType === 'mouse';
-      this.ctrl.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
-      this.hand(e);
-      this.wake();
-    });
-    // under a mouse the Book is there to be taken: an open hand, and near a Page's outer edge its corner lifts (#478)
-    on('pointermove', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      this.hand(e);
-      const free = !e.buttons && !(e.target as Element).closest(CONTROLS);
-      this.hover(free ? { cx: e.clientX, cy: e.clientY } : null);
-    });
-    on('pointerleave', () => {
-      this.mouseAt = undefined;
-      this.hover(null);
-    });
-    // a second finger, wherever it lands, starts a pinch: the Page falls back, and the first finger's moves are no Turn
-    const second = (e: PointerEvent) => {
-      const held = this.ctrl.pointer;
-      if (!held || e.pointerType !== 'touch' || e.isPrimary || e.pointerId === held.id) return;
-      this.ctrl.cancel(held.id);
-      this.wake();
-    };
-    window.addEventListener('pointerdown', second);
-    this.off.push(() => window.removeEventListener('pointerdown', second));
-    // on the window, before anything else hears them: the canvas is hidden while the Switch's cube stands in for it
-    const onWindow = <K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void) => {
-      window.addEventListener(type, fn, true);
-      this.off.push(() => window.removeEventListener(type, fn, true));
-    };
-    // The release of a mouse may never come (a system menu, another window): then the cube would wait for it for good.
-    // Any sign that the button is up, or that the Visitor went on to something else, ends the drag.
-    const letGo = () => {
-      this.ctrl.letGo();
-      this.committed();
-      this.wake();
-    };
-    const lost = (e: MouseEvent) => this.ctrl.pointer !== null && this.mouse && !(e.buttons & 1);
-    onWindow('pointerdown', (e) => {
-      if (this.mouse && this.ctrl.pointer && e.button === 0) letGo();
-    });
-    onWindow('wheel', (e) => {
-      if (lost(e)) letGo();
-    });
-    onWindow('keydown', () => {
-      if (this.ctrl.pointer?.state === 'vertical') letGo();
-    });
-    onWindow('contextmenu', () => {
-      if (this.mouse && this.ctrl.pointer) letGo();
-    });
-    onWindow('pointermove', (e) => {
-      if (this.ctrl.pointer?.id !== e.pointerId) return;
-      if (lost(e)) return letGo();
-      this.ctrl.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
-      this.wake();
-    });
-    onWindow('pointerup', (e) => {
-      if (this.ctrl.pointer?.id !== e.pointerId) return;
-      this.ctrl.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
-      this.hand(e);
-      this.committed();
-      this.wake();
-    });
-    on('wheel', (e) => {
-      if (zoomed()) return; // it moves the view
-      const { axis, d } = swipeAxis(e);
-      if (axis ? axis === 'y' : Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-      e.preventDefault(); // no browser back/forward swipe
-      if (!axis || !d) return;
-      this.ctrl.wheel(d, e.timeStamp);
-      this.wake();
-    });
-    onWindow('pointercancel', (e) => {
-      if (this.ctrl.pointer?.id !== e.pointerId) return;
-      this.ctrl.cancel(e.pointerId);
-      this.wake();
-    });
   }
 }
