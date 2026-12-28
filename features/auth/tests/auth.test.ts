@@ -1,7 +1,7 @@
 import { sealData } from 'iron-session';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { SESSION_COOKIE, callback, devSignIn, getOwner, signIn, signOut } from '../src/index.ts';
+import { SESSION_COOKIE, callback, getOwner, signIn, signOut } from '../src/index.ts';
 
 // Google is never called: discovery returns a fake issuer whose token endpoint answers from `google.claims`.
 const google = vi.hoisted(() => ({ issuer: 'https://accounts.example.test', claims: {} as Record<string, unknown> }));
@@ -59,11 +59,14 @@ beforeEach(() => {
   google.claims = { email: 'Owner@Example.com', email_verified: true };
   jar.clear();
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe('getOwner', () => {
   test('a sealed session for an Owner on the Allow-list → the email', async () => {
-    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com', signedInAt: Date.now() - DAY }) });
+    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com' }) });
     expect(await getOwner()).toBe('owner@example.com');
   });
 
@@ -73,10 +76,7 @@ describe('getOwner', () => {
 
   test('forged cookie → null', async () => {
     jar.set(SESSION_COOKIE, {
-      value: await seal(
-        { email: 'owner@example.com', signedInAt: Date.now() },
-        'another-secret-another-secret-another-1',
-      ),
+      value: await seal({ email: 'owner@example.com' }, 'another-secret-another-secret-another-1'),
     });
     expect(await getOwner()).toBeNull();
     jar.set(SESSION_COOKIE, { value: 'Fe26.2*garbage' });
@@ -84,12 +84,13 @@ describe('getOwner', () => {
   });
 
   test('signed in more than 30 days ago → null', async () => {
-    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com', signedInAt: Date.now() - 31 * DAY }) });
+    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com' }) });
+    vi.useFakeTimers({ now: Date.now() + 31 * DAY });
     expect(await getOwner()).toBeNull();
   });
 
   test('removed from the Allow-list → null', async () => {
-    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com', signedInAt: Date.now() }) });
+    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com' }) });
     vi.stubEnv('OWNER_EMAILS', 'second@example.com');
     expect(await getOwner()).toBeNull();
   });
@@ -178,7 +179,7 @@ describe('callback', () => {
 });
 
 test('sign-out clears the session cookie and goes where it is told', async () => {
-  jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com', signedInAt: Date.now() }) });
+  jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com' }) });
   await expect(signOut('/pl')).rejects.toThrow('redirect /pl');
   expect(jar.get(SESSION_COOKIE)).toEqual({ value: '', maxAge: 0 });
   expect(await getOwner()).toBeNull();
@@ -189,21 +190,16 @@ describe('with neither SESSION_SECRET nor OWNER_EMAILS (#212)', () => {
     vi.stubEnv('SESSION_SECRET', '');
     vi.stubEnv('OWNER_EMAILS', '');
   });
-  /** `?edit=1` in the dev server: devSignIn's cookie goes into the jar, as the browser would send it back. */
-  async function devSignInToJar() {
-    const res = await devSignIn(NextResponse.next());
-    jar.set(SESSION_COOKIE, { value: res.cookies.get(SESSION_COOKIE)!.value });
-  }
-
-  test('the dev server signs in a placeholder Owner with a fixed test secret', async () => {
+  test('the dev server without a Google client signs in a placeholder Owner with a fixed test secret', async () => {
     vi.stubEnv('NODE_ENV', 'development');
-    await devSignInToJar();
+    vi.stubEnv('GOOGLE_CLIENT_ID', '');
+    await expect(signIn('pl')).rejects.toThrow('redirect /pl/edit');
     expect(await getOwner()).toBe('owner@example.com');
   });
 
   test('a production build still refuses: no secret throws, no Allow-list lets no one in', async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com', signedInAt: Date.now() }) });
+    jar.set(SESSION_COOKIE, { value: await seal({ email: 'owner@example.com' }) });
     await expect(getOwner()).rejects.toThrow('SESSION_SECRET is not set');
     vi.stubEnv('SESSION_SECRET', SECRET);
     expect(await getOwner()).toBeNull();
