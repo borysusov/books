@@ -10,8 +10,6 @@ import {
   folderStorage,
   publishDraft,
   readDraft,
-  readDraftForEdit,
-  readDraftShelf,
   readPublished,
   setBookText,
   setSiteText,
@@ -58,23 +56,23 @@ describe('editing the Draft', () => {
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
   it('a missing Draft reads as the published document', async () => {
-    expect(await readDraftForEdit(content)).toEqual({ draft: published, etag: null });
+    expect(await readDraft(content)).toMatchObject({ draft: published, etag: null });
   });
 
   it('setting text writes the Draft only, and the next save needs the new ETag', async () => {
-    const { etag } = await readDraftForEdit(content);
+    const { etag } = await readDraft(content);
     const saved = await setSiteText(
       content,
       { field: 'intro', locale: 'en', value: '  New intro\n\nSecond paragraph\n' },
       etag,
     );
-    const { draft, etag: next } = await readDraftForEdit(content);
+    const { draft, etag: next } = await readDraft(content);
     expect(saved).toEqual({ etag: next });
     expect(draft.intro).toEqual({ en: 'New intro\n\nSecond paragraph', ru: 'Заглушка' });
     expect(await readPublished(content)).toEqual(published);
 
     expect(await setSiteText(content, { field: 'siteTitle', locale: 'pl', value: 'Tytuł' }, next)).not.toBe('conflict');
-    expect((await readDraftForEdit(content)).draft.siteTitle).toEqual({ en: 'Placeholder site', pl: 'Tytuł' });
+    expect((await readDraft(content)).draft.siteTitle).toEqual({ en: 'Placeholder site', pl: 'Tytuł' });
   });
 
   it('clearing the last site title is refused and leaves the Draft unchanged', async () => {
@@ -85,64 +83,64 @@ describe('editing the Draft', () => {
   });
 
   it('a stale ETag returns conflict and leaves the Draft unchanged', async () => {
-    const { etag: stale } = await readDraftForEdit(content);
+    const { etag: stale } = await readDraft(content);
     await setSiteText(content, { field: 'intro', locale: 'en', value: 'Another Owner' }, stale);
     const before = await content.get(DRAFT_KEY);
     expect(await setSiteText(content, { field: 'intro', locale: 'en', value: 'Mine' }, stale)).toBe('conflict');
     expect(await content.get(DRAFT_KEY)).toEqual(before);
 
     // an ETag from an older Draft, not just "no Draft yet"
-    const { etag } = await readDraftForEdit(content);
+    const { etag } = await readDraft(content);
     await setSiteText(content, { field: 'intro', locale: 'en', value: 'Third' }, etag);
     expect(await setSiteText(content, { field: 'intro', locale: 'en', value: 'Mine' }, etag)).toBe('conflict');
   });
 
   it('an empty value removes that language', async () => {
     await setSiteText(content, { field: 'intro', locale: 'ru', value: ' \n ' }, null);
-    expect((await readDraftForEdit(content)).draft.intro).toEqual({ en: 'Placeholder intro' });
+    expect((await readDraft(content)).draft.intro).toEqual({ en: 'Placeholder intro' });
   });
 
   it('the End card note is set per Site language in the Draft only; clearing its last language leaves none', async () => {
     await setSiteText(content, { field: 'endNote', locale: 'en', value: ' A placeholder note\n' }, null);
-    expect((await readDraftForEdit(content)).draft.endNote).toEqual({ en: 'A placeholder note' });
+    expect((await readDraft(content)).draft.endNote).toEqual({ en: 'A placeholder note' });
     expect((await readPublished(content)).endNote).toBeUndefined();
-    await setSiteText(content, { field: 'endNote', locale: 'en', value: '' }, (await readDraftForEdit(content)).etag);
-    expect((await readDraftForEdit(content)).draft.endNote).toEqual({});
+    await setSiteText(content, { field: 'endNote', locale: 'en', value: '' }, (await readDraft(content)).etag);
+    expect((await readDraft(content)).draft.endNote).toEqual({});
   });
 
   it('Publish makes the published document equal the Draft; "differs" is true only in between', async () => {
-    expect((await readDraftShelf(content)).differs).toBe(false);
+    expect((await readDraft(content)).differs).toBe(false);
     await setSiteText(content, { field: 'intro', locale: 'en', value: 'New intro' }, null);
-    expect((await readDraftShelf(content)).differs).toBe(true);
+    expect((await readDraft(content)).differs).toBe(true);
     await publishDraft(content);
-    expect(await readPublished(content)).toEqual(await readDraft(content));
+    expect(await readPublished(content)).toEqual((await readDraft(content)).draft);
     expect((await readPublished(content)).intro?.en).toBe('New intro');
-    expect((await readDraftShelf(content)).differs).toBe(false);
+    expect((await readDraft(content)).differs).toBe(false);
   });
 
   it('Discard makes the Draft equal the published document again', async () => {
-    const { etag } = await readDraftForEdit(content);
+    const { etag } = await readDraft(content);
     await setSiteText(content, { field: 'siteTitle', locale: 'en', value: 'Draft title' }, etag);
     const discarded = await discardDraft(content);
-    expect(discarded).toEqual({ draft: published, etag: (await readDraftForEdit(content)).etag });
-    expect(await readDraft(content)).toEqual(published);
+    expect(discarded).toEqual({ draft: published, etag: (await readDraft(content)).etag });
+    expect((await readDraft(content)).draft).toEqual(published);
     expect(await readPublished(content)).toEqual(published);
-    expect((await readDraftShelf(content)).differs).toBe(false);
+    expect((await readDraft(content)).differs).toBe(false);
   });
 
   it('the same text set back to the published one does not differ', async () => {
-    const { etag } = await readDraftForEdit(content);
+    const { etag } = await readDraft(content);
     const saved = await setSiteText(content, { field: 'intro', locale: 'en', value: 'Changed' }, etag);
     await setSiteText(
       content,
       { field: 'intro', locale: 'en', value: 'Placeholder intro' },
       saved === 'conflict' ? null : saved.etag,
     );
-    expect((await readDraftShelf(content)).differs).toBe(false);
+    expect((await readDraft(content)).differs).toBe(false);
   });
 
   it("setting a Book's printed Title, Translated title and description writes the Draft only", async () => {
-    let { etag } = await readDraftForEdit(content);
+    let { etag } = await readDraft(content);
     for (const [field, value] of [
       ['title', ' Новая '],
       ['titleTranslation', 'Nowy'],
@@ -152,7 +150,7 @@ describe('editing the Draft', () => {
       expect(saved).not.toBe('conflict');
       ({ etag } = saved as { etag: string });
     }
-    const [edited] = (await readDraftForEdit(content)).draft.books;
+    const [edited] = (await readDraft(content)).draft.books;
     expect(edited).toMatchObject({
       title: 'Новая',
       titleTranslation: { en: 'Placeholder', pl: 'Nowy' },
@@ -166,7 +164,7 @@ describe('editing the Draft', () => {
   });
 
   it('an empty printed Title or an unknown Book is refused and the Draft is unchanged; an empty translation removes that language', async () => {
-    const { etag } = await readDraftForEdit(content);
+    const { etag } = await readDraft(content);
     await expect(
       setBookText(content, { slug: 'one', field: 'title', locale: 'en', value: ' \n ' }, etag),
     ).rejects.toThrow();
@@ -176,7 +174,7 @@ describe('editing the Draft', () => {
     expect(await content.get(DRAFT_KEY)).toBeNull();
 
     await setBookText(content, { slug: 'one', field: 'titleTranslation', locale: 'en', value: '' }, etag);
-    expect((await readDraftForEdit(content)).draft.books[0]!.titleTranslation).toEqual({});
+    expect((await readDraft(content)).draft.books[0]!.titleTranslation).toEqual({});
   });
 });
 
@@ -205,7 +203,7 @@ describe('the Draft for Edit mode', () => {
 
   it('with no Draft, gives the published Shelf and a null ETag', async () => {
     await content.put(PUBLISHED_KEY, JSON.stringify(published));
-    expect(await readDraftShelf(content)).toEqual({ draft: published, etag: null, differs: false, shelf: [book] });
+    expect(await readDraft(content)).toEqual({ draft: published, etag: null, differs: false, shelf: [book] });
   });
 
   it('with a Draft, reads each document once for the Shelf, the ETag and whether it differs', async () => {
@@ -217,7 +215,7 @@ describe('the Draft for Edit mode', () => {
     const draft = { ...published, books: [first, second] };
     const { etag } = (await content.putIfMatch(DRAFT_KEY, JSON.stringify(draft), null)) as { etag: string };
     const { reads, store } = counting(content);
-    expect(await readDraftShelf(store)).toEqual({ draft, etag, differs: true, shelf: [second, first] });
+    expect(await readDraft(store)).toEqual({ draft, etag, differs: true, shelf: [second, first] });
     expect(reads).toEqual({ [DRAFT_KEY]: 1, [PUBLISHED_KEY]: 1 });
   });
 
@@ -230,6 +228,6 @@ describe('the Draft for Edit mode', () => {
         books: [book, { ...book, id: 'b2', slug: 'two', status: 'draft', shelfOrder: 1 }],
       }),
     );
-    expect((await readDraftShelf(content)).shelf.map((b) => b.slug)).toEqual(['one']);
+    expect((await readDraft(content)).shelf.map((b) => b.slug)).toEqual(['one']);
   });
 });

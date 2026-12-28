@@ -11,8 +11,6 @@ export {
   onShelf,
   publishDraft,
   readDraft,
-  readDraftForEdit,
-  readDraftShelf,
   readPublished,
   setBookText,
   setSiteText,

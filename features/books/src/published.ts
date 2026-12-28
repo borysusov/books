@@ -18,17 +18,28 @@ export async function readPublished(content: Storage): Promise<Manifest> {
   return raw ? manifestSchema.parse(JSON.parse(raw.toString('utf8'))) : { version: 1, books: [] };
 }
 
-/** The Draft and the ETag to save it with; with no Draft yet, the published manifest and `etag` null. */
-export async function readDraftForEdit(content: Storage): Promise<{ draft: Manifest; etag: string | null }> {
-  const raw = await content.getVersioned(DRAFT_KEY);
-  if (!raw) return { draft: await readPublished(content), etag: null };
-  return { draft: manifestSchema.parse(JSON.parse(raw.body.toString('utf8'))), etag: raw.etag };
+/**
+ * The Draft (the published manifest when there is none yet), the ETag to save it with (null then), whether it differs
+ * from the published document, and its Books on the Shelf.
+ */
+export async function readDraft(
+  content: Storage,
+): Promise<{ draft: Manifest; etag: string | null; differs: boolean; shelf: Book[] }> {
+  const [raw, published] = await Promise.all([content.getVersioned(DRAFT_KEY), readPublished(content)]);
+  const draft = raw ? manifestSchema.parse(JSON.parse(raw.body.toString('utf8'))) : published;
+  return { draft, etag: raw?.etag ?? null, differs: !isDeepStrictEqual(draft, published), shelf: onShelf(draft) };
 }
 
-/** The Draft; a copy of the published manifest when there is none yet. */
-export async function readDraft(content: Storage): Promise<Manifest> {
-  return (await readDraftForEdit(content)).draft;
+/** `texts` with `value`, trimmed, in Site language `locale`; an empty one removes that language. */
+function withText(texts: Partial<Record<Locale, string>> | undefined, locale: Locale, value: string) {
+  const next = { ...texts, [locale]: value.trim() };
+  if (!next[locale]) delete next[locale];
+  return next;
 }
+
+/** Writes `draft` if the Draft still has `etag`: its new ETag, else 'conflict'. Throws when the schema refuses it. */
+const putDraft = (content: Storage, draft: Manifest, etag: string | null) =>
+  content.putIfMatch(DRAFT_KEY, manifestJson(manifestSchema.parse(draft)), etag);
 
 /**
  * Sets the site title, intro, End card note, © line or Podcasts link text in one Site language in the Draft read with `etag` (Edit mode, ADR-0003).
@@ -40,28 +51,13 @@ export async function setSiteText(
   { field, locale, value }: { field: (typeof SITE_FIELDS)[number]; locale: Locale; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
-  const { draft: current } = await readDraftForEdit(content);
-  const texts = { ...current[field], [locale]: value.trim() };
-  if (!texts[locale]) delete texts[locale];
-  const draft = manifestSchema.parse({ ...current, [field]: texts });
-  return content.putIfMatch(DRAFT_KEY, manifestJson(draft), etag);
-}
-
-/**
- * Edit mode's read: the Draft (the published manifest when there is none yet), the ETag to save it with (null then),
- * whether it differs from the published document and its Books on the Shelf, from one read of each document.
- */
-export async function readDraftShelf(
-  content: Storage,
-): Promise<{ draft: Manifest; etag: string | null; differs: boolean; shelf: Book[] }> {
-  const [raw, published] = await Promise.all([content.getVersioned(DRAFT_KEY), readPublished(content)]);
-  const draft = raw ? manifestSchema.parse(JSON.parse(raw.body.toString('utf8'))) : published;
-  return { draft, etag: raw?.etag ?? null, differs: !isDeepStrictEqual(draft, published), shelf: onShelf(draft) };
+  const { draft } = await readDraft(content);
+  return putDraft(content, { ...draft, [field]: withText(draft[field], locale, value) }, etag);
 }
 
 /** Publish: the published document becomes a copy of the Draft (Edit mode, ADR-0003). */
 export async function publishDraft(content: Storage): Promise<void> {
-  await content.put(PUBLISHED_KEY, manifestJson(await readDraft(content)));
+  await content.put(PUBLISHED_KEY, manifestJson((await readDraft(content)).draft));
 }
 
 /** Discard changes: the Draft becomes a copy of the published document again; that Draft and its new ETag. */
@@ -81,18 +77,13 @@ export async function setBookText(
   { slug, field, locale, value }: { slug: string; field: (typeof BOOK_FIELDS)[number]; locale: Locale; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
-  const { draft: current } = await readDraftForEdit(content);
-  const text = value.trim();
-  if (!current.books.some((b) => b.slug === slug)) throw new Error(`no Book ${slug}`);
-  const books = current.books.map((b) => {
-    if (b.slug !== slug) return b;
-    if (field === 'title') return { ...b, title: text }; // the schema refuses an empty one
-    const texts = { ...b[field], [locale]: text };
-    if (!text) delete texts[locale];
-    return { ...b, [field]: texts };
-  });
-  const draft = manifestSchema.parse({ ...current, books });
-  return content.putIfMatch(DRAFT_KEY, manifestJson(draft), etag);
+  const { draft } = await readDraft(content);
+  if (!draft.books.some((b) => b.slug === slug)) throw new Error(`no Book ${slug}`);
+  const edited = (b: Book): Book =>
+    field === 'title'
+      ? { ...b, title: value.trim() } // the schema refuses an empty one
+      : { ...b, [field]: withText(b[field], locale, value) };
+  return putDraft(content, { ...draft, books: draft.books.map((b) => (b.slug === slug ? edited(b) : b)) }, etag);
 }
 
 /** The Books on the Shelf: only published ones, in Shelf order. */

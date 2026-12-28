@@ -2,15 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import {
-  PUBLISHED_KEY,
-  folderStorage,
-  readDraftForEdit,
-  readDraftShelf,
-  readPublished,
-  setSiteText,
-  type Storage,
-} from '@books/books/node';
+import { PUBLISHED_KEY, folderStorage, readDraft, readPublished, setSiteText, type Storage } from '@books/books/node';
 import { discard, publish } from '../src/server.ts';
 
 const owner = vi.hoisted(() => ({ email: null as string | null }));
@@ -33,7 +25,7 @@ it('without a session, Publish and Discard refuse and change nothing', async () 
   owner.email = null;
   expect(await publish(content)).toEqual({ error: 'unauthorized' });
   expect(await discard(content)).toEqual({ error: 'unauthorized' });
-  expect((await readDraftShelf(content)).differs).toBe(true);
+  expect((await readDraft(content)).differs).toBe(true);
 });
 
 it('an Owner publishes the Draft', async () => {
@@ -46,10 +38,10 @@ it("an Owner discards the Draft: the published texts and the Draft's new ETag co
   owner.email = 'owner@example.com';
   const result = await discard(content);
   expect(result).toEqual({
-    etag: (await readDraftForEdit(content)).etag,
+    etag: (await readDraft(content)).etag,
     texts: { siteTitle: { en: 'Placeholder' }, intro: { en: 'Placeholder intro' }, books: [] },
   });
-  expect((await readDraftShelf(content)).differs).toBe(false);
+  expect((await readDraft(content)).differs).toBe(false);
   expect((await readPublished(content)).intro).toEqual({ en: 'Placeholder intro' });
 });
 

@@ -463,7 +463,7 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
     warn.mockClear();
     await bookFolder('book-one', details({ texts: { p1: { alt: alt('new') } } }), pages);
     await seed(originals, store);
-    for (const doc of [await readPublished(content), await readDraft(content)]) {
+    for (const doc of [await readPublished(content), (await readDraft(content)).draft]) {
       expect(doc.books[0]!.pages[0]!.alt).toEqual(alt('new'));
       expect(doc.books[0]!.cover.alt).toBeUndefined();
     }

@@ -57,7 +57,7 @@ it('every listed Owner-text field saves through its setter', async () => {
         etag: string;
       }
     ).etag;
-  const draft = await readDraft(content);
+  const draft = (await readDraft(content)).draft;
   expect(draft.endNote).toEqual({ en: 'Site endNote' });
   expect(draft.books[0]).toMatchObject({
     title: 'Book title',
