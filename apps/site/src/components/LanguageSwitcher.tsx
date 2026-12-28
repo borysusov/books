@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import { useRef, type ComponentProps } from 'react';
 import { useLocaleSwitch, withLocale } from '../i18n/LocaleProvider';
 import { endonyms, switcherLocales } from '../i18n/routing';
-import { useEarlyPress } from './useEarlyPress';
 
 /**
  * Changes the Site language and stays on the same Screen. The `@books/ui` dropdown menu of links: Enter or Space
@@ -17,7 +16,6 @@ import { useEarlyPress } from './useEarlyPress';
  * A pick unmounts the menu at once, skipping its exit animation: the Screen shows the new language at once (#66).
  */
 export function LanguageSwitcher() {
-  const trigger = useEarlyPress();
   const locale = useLocale();
   const pathname = usePathname();
   const { routeLocale, setLocale } = useLocaleSwitch();
@@ -34,7 +32,6 @@ export function LanguageSwitcher() {
       }}
     >
       <DropdownMenuTrigger
-        ref={trigger}
         render={<Button variant="ghost" />}
         aria-label={`${t('label')}: ${endonyms[locale]}, ${code}`} // both texts it may show (#454)
       >
