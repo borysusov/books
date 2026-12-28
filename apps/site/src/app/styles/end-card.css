@@ -1,0 +1,245 @@
+/*
+ * The End card (EndCard in BookViewer.tsx): the Pastedown, and the text on a white card lying on it. In this order: any
+ * window, a short card, a phone, a very low window.
+ */
+@layer base {
+  /*
+   * Its sizes follow the card's shorter side (`cqmin`) and never go under a readable one; a Visitor's larger text grows them
+   * as far as the card has room.
+   */
+  .end-card,
+  .end-still {
+    height: 100%;
+  }
+
+  .end-page {
+    container-type: size;
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: var(--end-board) center / cover;
+  }
+
+  .end-page .end-pastedown {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover; /* its own proportions, never stretched */
+  }
+
+  .end-text {
+    --icon: clamp(4.5cqmin, 1.375rem, 7cqmin);
+    position: relative;
+    box-sizing: border-box;
+    display: grid;
+    gap: 2.6cqmin;
+    width: 78cqw;
+    padding: 6.5cqmin 6cqmin;
+    color: #231f20; /* the ink of the printed card's text, in every Book */
+    -webkit-font-smoothing: antialiased; /* a Mac draws the letters heavier than the printed ones */
+    background: #fff;
+    border-radius: 3cqmin;
+  }
+
+  .end-text h2 {
+    font-size: clamp(5cqmin, max(1.2rem, 5.8cqmin), 7cqmin);
+    font-weight: 700;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  .end-text p {
+    font-size: clamp(3.6cqmin, 0.92rem, 4.6cqmin);
+    line-height: 1.36;
+    text-wrap: pretty;
+  }
+
+  .end-contact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 1.5cqmin;
+  }
+
+  .end-write {
+    display: grid;
+    align-content: center;
+    justify-content: start;
+    min-width: 0;
+    min-height: 44px; /* in px: in rem, larger text would stretch it apart on a small card */
+    line-height: 1.36;
+    color: inherit;
+    text-decoration: none; /* only the address in it is underlined */
+  }
+
+  .end-invite {
+    font-size: clamp(4.2cqmin, 1.05rem, 5.2cqmin);
+    font-weight: 700;
+  }
+
+  .end-line {
+    display: grid;
+    font-size: clamp(3.9cqmin, 1rem, 5cqmin);
+  }
+
+  .end-line > * {
+    grid-area: 1 / 1;
+  }
+
+  .end-email {
+    overflow-wrap: anywhere;
+    text-decoration: underline 1px;
+    text-underline-offset: 0.2em;
+    /* selected whole when the clipboard refuses it (#407) */
+    -webkit-user-select: all;
+    user-select: all;
+  }
+
+  .end-copy {
+    --size: max(44px, 2 * var(--icon));
+    width: var(--size);
+    height: var(--size);
+    margin-right: calc((var(--icon) - var(--size)) / 2); /* the icon itself ends where the text does */
+  }
+
+  /* a card short on height, such as a landscape Book's: wider, its lines closer */
+  @container (height < 24rem) {
+    .end-text {
+      gap: 2cqmin;
+      width: 86cqw;
+      padding: 5cqmin 6cqmin;
+    }
+
+    .end-text h2 {
+      font-size: clamp(5cqmin, max(1.2rem, 5.8cqmin), 7.4cqmin);
+    }
+
+    .end-text p {
+      font-size: clamp(3.6cqmin, 0.92rem, 5.3cqmin);
+    }
+  }
+}
+
+/* on a phone: the card in the middle of the window, not of the screen under Safari's bars */
+.phone-screen .end-page {
+  padding-block: var(--glass-top, 0px) var(--glass-bottom, 0px);
+}
+
+.phone-screen .end-page {
+  .end-text {
+    --icon: 24px;
+    gap: 12px;
+    width: min(100% - 40px, 25rem);
+    max-height: calc(100cqh - 2 * (max(12px, env(safe-area-inset-top)) + 60px)); /* clear of the back button */
+    padding: 24px 20px 12px;
+    border-radius: 16px;
+    overflow-wrap: anywhere; /* a long word, or the address, at the browser's largest text */
+    /*
+     * Larger text scrolls, and only then may a finger pan it: by text that fits, Safari would pull the whole page down
+     * and reload it. `:where`, so the zoomed rule in phone-book.css wins.
+     */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pinch-zoom;
+
+    &:where([data-overflows]) {
+      touch-action: pan-y pinch-zoom;
+    }
+
+    /* text so large that a line holds few words */
+    @container (max-width: 17rem) {
+      hyphens: auto;
+    }
+
+    @media (orientation: landscape) {
+      max-height: calc(100cqh - 2 * max(12px, env(safe-area-inset-bottom)));
+    }
+
+    /* a wide Book's, beside the back button */
+    @container (min-width: 600px) {
+      width: min(100% - 2 * (max(12px, env(safe-area-inset-left)) + 60px), 25rem);
+    }
+  }
+
+  .end-text h2 {
+    font-size: 1.625rem;
+  }
+
+  .end-text p {
+    font-size: 1.125rem;
+  }
+
+  .end-contact {
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .end-write {
+    flex: 1;
+    align-content: end;
+    justify-content: stretch;
+    min-height: 56px;
+  }
+
+  .end-invite {
+    font-size: 1.125rem;
+  }
+
+  .end-line {
+    align-items: center;
+    min-height: 56px;
+    font-size: 1.5rem;
+  }
+
+  .end-copy {
+    --size: 56px;
+    align-self: end;
+    margin-right: -16px;
+  }
+}
+
+/*
+ * A window so low that the Page's size leaves the text too small to read, such as a laptop's zoomed to 250% (#439): the card
+ * fills the Book's box and scrolls. Unlayered, to beat the components' utilities; `!important`, to beat the curl's inline place.
+ */
+@media (max-height: 359.98px) {
+  .book-screen:not([data-edit]) {
+    .book-view > div:has(> .end-card[aria-hidden='false']) {
+      inset: 0 !important;
+      z-index: 2 !important; /* over the canvas, which draws the Board at the Page's size */
+      width: auto !important;
+      height: auto !important;
+    }
+
+    .end-card[aria-hidden='false'] {
+      .end-text {
+        --icon: 1.25rem;
+        align-content: start;
+        gap: 0.5rem;
+        width: 100%;
+        height: 100cqh;
+        padding: 0.75rem 1rem 1rem;
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+        touch-action: pan-x pan-y pinch-zoom; /* a finger scrolls the text; it neither Turns nor Switches (scrollsText) */
+        border-radius: 0;
+      }
+
+      .end-text h2 {
+        font-size: 1.25rem;
+      }
+
+      .end-text p,
+      .end-line {
+        font-size: 0.9375rem;
+      }
+
+      .end-invite {
+        font-size: 1rem;
+      }
+    }
+  }
+}

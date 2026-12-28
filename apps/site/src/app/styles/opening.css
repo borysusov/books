@@ -1,0 +1,140 @@
+/*
+ * The Opening, twice. A computer uses the browser's View Transition (the first part). A phone has a layer of its own
+ * (`.book-opens`), as Safari gives a View Transition's pictures wrong sizes (#511).
+ */
+@layer base {
+  /*
+   * The new picture fades in over the old one, which goes only then, so nothing shows through. The browser's own way
+   * (`plus-lighter`) costs a new browser more GPU programs (#384). Under reduced motion the browser's fade stays.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    ::view-transition-old(*) {
+      animation-name: picture-out;
+      mix-blend-mode: normal;
+    }
+
+    /* its own fade: the browser's comes with a second animation that sets `plus-lighter` */
+    ::view-transition-new(*) {
+      animation-name: picture-in;
+      mix-blend-mode: normal;
+    }
+
+    /* one with no new picture fades out as ever (`:not(:only-child)` is not valid here) */
+    ::view-transition-old(*):only-child {
+      animation: revert;
+    }
+  }
+
+  @keyframes picture-in {
+    from {
+      opacity: 0;
+    }
+
+    50% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes picture-out {
+    50% {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+/*
+ * On a phone (book-opens.ts): the Cover swings open on the spine and Page 1 grows to the whole screen. Only `transform` and
+ * `opacity` may change here, or it loses its smoothness. `--depth`: how strongly the swinging Cover looks 3D.
+ */
+.book-opens {
+  position: absolute;
+  z-index: 50;
+  inset: calc(-1 * var(--glass-top)) 0 auto; /* the open Page's place, under Safari's bars too (`.phone-screen`) */
+  height: calc(100dvh + var(--glass-top) + var(--glass-bottom));
+  overflow: clip;
+  perspective: var(--depth);
+  pointer-events: none;
+
+  /* made as a finger comes down: drawn, not seen */
+  &:not([data-seen]) {
+    height: calc(100dvh + var(--glass-top)); /* or the home screen would scroll */
+    opacity: 0.001;
+  }
+
+  /* the Book screen scrolls the page down by as much */
+  :root[data-glass] & {
+    top: 0;
+  }
+}
+
+/* React starts a View Transition for every change of Screens: its still picture would fade over this */
+:root[data-book-opens] {
+  view-transition-name: none;
+}
+
+:root[data-book-opens]:not([data-glass]) {
+  overflow: clip; /* the layer is taller than the window */
+}
+
+.book-opens-frame,
+.book-opens-part {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.book-opens-frame {
+  overflow: hidden;
+}
+
+.book-opens-shadow {
+  border-radius: var(--cover-corners);
+  box-shadow: var(--cover-shadow);
+
+  .book-opens[data-landed] > & {
+    visibility: hidden;
+  }
+}
+
+.book-opens-shade {
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.12) 45%, rgb(0 0 0 / 0.05));
+  will-change: opacity;
+}
+
+.book-opens-clock {
+  background: var(--bar-top);
+  will-change: opacity;
+}
+
+.book-opens-cover {
+  backface-visibility: hidden;
+
+  > picture,
+  > picture > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.phone-back.book-opens-back {
+  display: grid;
+  place-items: center;
+
+  .book-opens[data-seen]:not([data-closing]) > & {
+    pointer-events: auto;
+  }
+
+  .book-opens:not([data-seen]) > & {
+    opacity: 0;
+  }
+}
+
+:root[data-book-opens] main.phone-screen {
+  visibility: hidden;
+}

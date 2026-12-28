@@ -1,0 +1,320 @@
+/* The home screen and its Shelf. */
+@layer base {
+  /* the language switcher, top right inside the safe area */
+  .corner {
+    position: absolute;
+    top: max(0.5rem, env(safe-area-inset-top));
+    right: max(0.5rem, env(safe-area-inset-right));
+  }
+
+  /*
+   * One window tall: the site title and intro, the Shelf in all the room left, the Podcasts link, the © line.
+   * It scrolls only where a Cover would be smaller than `--least` (#439): a page zoomed to 400%, or very large text.
+   */
+  .home {
+    --least: 64px; /* a Cover's height; a phone on its side has ~80 px and must not scroll */
+    --shelf-row: minmax(calc(var(--least) + 4.5rem), 1fr); /* with its Title and the Shelf's padding */
+    position: relative; /* the language switcher scrolls with the rest */
+    height: 100dvh;
+    overflow: hidden auto;
+    display: grid;
+    grid-template-rows: auto auto var(--shelf-row) auto auto;
+    gap: 0.5rem;
+    padding-top: max(3.5rem, env(safe-area-inset-top) + 2.5rem);
+    text-align: center;
+  }
+
+  /* lower than a phone on its side */
+  @media (max-height: 359.98px) {
+    .home {
+      --least: 120px;
+    }
+  }
+
+  /* with the Podcasts link hidden its row goes too, so its gap does not stay above the © line */
+  .home:not(:has(> .podcasts)) {
+    grid-template-rows: auto auto var(--shelf-row) auto;
+  }
+
+  .home > p {
+    justify-self: center;
+    max-width: 36rem;
+  }
+
+  /* the Podcasts link: small, quiet and centred, right under the Shelf; a 44 px touch target that takes no more room */
+  .home > .podcasts {
+    grid-row: -3;
+    justify-self: center;
+  }
+
+  .podcasts a {
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+
+  .podcasts a[href] {
+    display: inline-block;
+    padding: 0.75rem 1rem;
+    margin-block: -0.5rem;
+  }
+
+  .podcasts a[href]:hover {
+    text-decoration: underline;
+  }
+
+  /* the © line: small and quiet, always the last row (also without a site title or intro) */
+  .home > footer {
+    grid-row: -2;
+  }
+
+  /* also in Edit mode, where it sits inside its editable field */
+  .home footer {
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  /*
+   * the Instagram link in it: its 44 px touch target reaches down through the Screen's bottom padding, as the Podcasts
+   * link's ends right above this row.
+   */
+  .home > footer a {
+    display: inline-block;
+    padding: 0.875rem 3px 1rem;
+    margin: 0 -3px -1rem;
+    outline-offset: -2px; /* its box ends at the window's edge, which would cut the focus ring (#436) */
+    font-size: inherit;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .home > footer a:hover {
+    text-decoration: underline;
+  }
+
+  /* more room above on a large window; a phone on its side keeps its little height for the Shelf */
+  @media (width >= 40rem) and (height >= 36rem) {
+    .home {
+      padding-top: max(4.5rem, env(safe-area-inset-top) + 3.5rem);
+    }
+  }
+
+  /* Owner text is plain text with paragraphs */
+  .home > h1,
+  .home > p,
+  .home > footer,
+  .editable {
+    white-space: pre-wrap;
+  }
+
+  /*
+   * The Shelf: big Covers, centred in a row when they fit, scrolled sideways with snap when they don't. Each is at most 60%
+   * of the window tall, and a third of the row wide or ~75% of a phone's width; `sizes` in opening/Opening.tsx follows that.
+   * The scroller takes back the Screen's side padding, so only the screen's edge cuts a Cover (#411).
+   */
+  .shelf {
+    --tall: max(var(--least), min(60dvh, 100cqh - 2.75rem));
+    container-type: size;
+    grid-row: 3; /* the room left, also without a site title or intro */
+    display: grid;
+    grid-auto-flow: column;
+    align-content: center;
+    align-items: center;
+    justify-content: safe center; /* safe: an overflowing row starts at the left edge, scrollable */
+    --gap: 1rem;
+    gap: var(--gap);
+    --room-left: calc(var(--side-left) + 0.75rem);
+    --room-right: calc(var(--side-right) + 0.75rem);
+    margin: 0 calc(-1 * var(--side-right)) 0 calc(-1 * var(--side-left));
+    padding: 0.75rem var(--room-right) 1rem var(--room-left); /* room for the lift and the drop shadow inside the scroller */
+    overflow: auto hidden;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--room-left) var(--room-right);
+  }
+
+  .shelf li {
+    width: min(var(--tall) * var(--aspect), (100cqw - 2 * var(--gap)) / 3);
+    scroll-snap-align: start;
+  }
+
+  @media (max-width: 40rem) {
+    .shelf li {
+      width: min(var(--tall) * var(--aspect), 75vw);
+    }
+  }
+
+  /* block-level, so the Cover fills its slot before its file loads (#153) */
+  .shelf li > a {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /*
+   * The printed Title on one line, then ⓘ right after it: only the Title gives way (#259).
+   * The padding on the left is as wide as the ⓘ button's box past its icon, so what shows is centred under the Cover.
+   */
+  .shelf-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1rem; /* clear of the darkest part of the Cover's shadow (#428) */
+    padding-inline-start: 1.25rem;
+  }
+
+  /* a phone on its side: the Covers are narrower than their Titles, so a wide gap, which each Title runs into (#428) */
+  @media (orientation: landscape) and (max-height: 499.98px) {
+    .shelf {
+      --gap: 5.75rem;
+    }
+
+    .shelf-title {
+      margin-inline: -2.75rem;
+    }
+  }
+
+  .shelf-title a {
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 1rem;
+    line-height: 1.25;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* a 44 px touch target that takes no more room than the Title's line and stops short of the Cover */
+  .shelf-title button {
+    margin-block: -0.75rem;
+  }
+
+  /* the Cover on the Shelf: an object (.cover-picture) with a soft shadow */
+  .shelf picture {
+    display: block;
+    box-shadow: var(--cover-shadow);
+  }
+
+  .shelf img {
+    width: 100%;
+  }
+
+  /* lift on hover or press, rise in once on the first load; with reduced motion nothing moves */
+  @media (prefers-reduced-motion: no-preference) {
+    .shelf picture {
+      transition:
+        translate 0.2s ease-out,
+        box-shadow 0.2s ease-out;
+    }
+
+    /* none while the Covers rise: a new browser builds GPU programs for each step of its blur, and is late (#395) */
+    .shelf[data-rise] picture {
+      transition: none;
+    }
+
+    .shelf li:has(a:active) picture {
+      translate: 0 -0.375rem;
+      box-shadow: var(--cover-shadow-lifted);
+    }
+
+    @media (hover: hover) {
+      .shelf li:has(a:hover) picture {
+        translate: 0 -0.375rem;
+        box-shadow: var(--cover-shadow-lifted);
+      }
+    }
+
+    .shelf[data-rise] li {
+      animation: shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards;
+    }
+
+    /* until the Covers are drawn (shelf-early.ts `holdRise`, #384); the page's HTML starts with `data-wait` */
+    .shelf[data-rise][data-wait] li {
+      animation-play-state: paused;
+    }
+
+    /* the script never came (`data-wait` still as in the HTML): all is shown after 3 s, with no rise (#395) */
+    .shelf[data-rise][data-wait=''] li {
+      animation:
+        shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards paused,
+        shelf-anyway 0s 3s forwards;
+    }
+
+    /*
+     * the rest of the home screen comes with the Covers, not before them. Nothing of a Cover is drawn before its picture
+     * is in: a new browser then builds its GPU programs in one go.
+     */
+    .home:has(> .shelf[data-rise][data-wait]) > :not(.shelf, .edit-bar),
+    .shelf[data-rise][data-wait] li:not([data-drawn]) picture {
+      visibility: hidden;
+    }
+
+    .home:has(> .shelf[data-rise][data-wait='']) > :not(.shelf, .edit-bar),
+    .shelf[data-rise][data-wait=''] picture {
+      animation: seen-anyway 0s 3s forwards;
+    }
+
+    /* the picture covers it, and its live blur would cost a new browser more GPU programs */
+    .shelf li[data-drawn] .cover-picture::before,
+    :root[data-covers] .book-closed .cover-picture::before {
+      content: none;
+    }
+  }
+
+  @keyframes shelf-anyway {
+    to {
+      opacity: 1;
+      translate: none;
+    }
+  }
+
+  @keyframes seen-anyway {
+    to {
+      visibility: visible;
+    }
+  }
+
+  /* from 1 %, not 0: a browser draws nothing at 0, and the held Covers are drawn once unseen (`holdRise`, #384) */
+  @keyframes shelf-rise {
+    from {
+      opacity: 0.01;
+      translate: 0 1.5rem;
+    }
+  }
+}
+
+@variant phone {
+  /* on the link, not in the picture taken of the Cover: it comes and goes with the home screen */
+  .shelf li > a {
+    box-shadow: var(--cover-shadow);
+  }
+
+  .shelf li picture {
+    box-shadow: none;
+    translate: none;
+  }
+
+  /* a long press neither selects, nor opens Safari's menu, nor picks the Cover up to drag it */
+  .shelf li {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+
+    a,
+    img {
+      -webkit-user-drag: none;
+    }
+  }
+
+  /*
+   * the placeholder no larger than its Cover: Safari misplaces a picture in a View Transition by what a positioned or
+   * transformed descendant has outside it
+   */
+  .shelf .cover-picture::before {
+    filter: none;
+    scale: none;
+  }
+}

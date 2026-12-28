@@ -1,0 +1,217 @@
+/* Edit mode: the strip at the top of both edit Screens, and text edited in place. */
+@layer base {
+  /* the Podcasts link's text spans the row, as the © line's field (#244) */
+  .home > .podcasts:has(.editable) {
+    justify-self: stretch;
+  }
+
+  .podcasts .editable {
+    display: block;
+    min-height: 0;
+  }
+
+  /*
+   * The strip, as wide as the window: the back control, "Edit mode" and the save status on the left, the rest on the right.
+   * A status of another length changes only the gap between them; labels too long for one row wrap it.
+   */
+  .edit-bar {
+    position: relative; /* the phone's error line hangs under it */
+    z-index: 3; /* that line goes over the Screen below */
+    box-sizing: border-box;
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.25rem max(0.25rem, env(safe-area-inset-right)) 0.25rem max(0.25rem, env(safe-area-inset-left));
+    background: var(--background);
+    font-size: 0.875rem;
+    text-align: start;
+  }
+
+  .edit-bar > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .edit-bar > div:last-child {
+    margin-inline-start: auto;
+  }
+
+  /* with no back control (the home screen), "Edit mode" or the status keeps off the edge */
+  .edit-bar > div:first-child:not(:has(> a)) {
+    padding-inline-start: 0.75rem;
+  }
+
+  /* the edit home screen: the strip is its first row and the site title starts below it */
+  .home:has(> .edit-bar) {
+    grid-template-rows: auto auto auto var(--shelf-row) auto auto;
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .home > .edit-bar {
+    margin-bottom: 1rem;
+  }
+
+  .home:has(> .edit-bar) > .shelf {
+    grid-row: 4;
+  }
+
+  /* the account menu's button: the Owner's initial in a circle */
+  .edit-bar .avatar {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: #e8e8ed;
+    color: var(--foreground);
+  }
+
+  @media (width < 40rem) {
+    /*
+     * One row on a phone: no "Edit mode", the language's short code, and the status a dot whose text is still read out. An
+     * error, which carries an action, has a line of its own under the strip.
+     */
+    .edit-bar :is(.edit-title, .language-name) {
+      display: none;
+    }
+
+    .edit-bar .language-code {
+      display: inline;
+    }
+
+    .edit-bar [role='status']:not([data-status='idle'])::before {
+      content: '';
+      display: block;
+      width: 0.625rem;
+      height: 0.625rem;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .edit-bar [data-status='saved'] {
+      color: var(--success);
+    }
+
+    .edit-bar :is([data-status='failed'], [data-status='conflict'], [data-status='unauthorized']) {
+      color: var(--destructive);
+    }
+
+    .edit-bar :is([data-status='saving'], [data-status='saved']) > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .edit-bar :is([data-status='failed'], [data-status='conflict'], [data-status='unauthorized']) > span {
+      position: absolute;
+      top: 100%;
+      inset-inline: 0;
+      padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) 0.25rem max(0.5rem, env(safe-area-inset-left));
+      border-bottom: 1px solid var(--border);
+      background: var(--background);
+      color: var(--muted-foreground);
+    }
+  }
+
+  /* an emptied field shows the fallback, faded, and stays high enough to tap */
+  .editable:empty {
+    min-height: 1lh;
+  }
+
+  .editable:empty::before {
+    content: attr(data-fallback);
+    opacity: 0.4;
+  }
+
+  /* under a field: the Site languages with no text */
+  .missing {
+    font-size: 0.75rem;
+  }
+
+  /* an outline, never a border or padding, so nothing moves */
+  .editable:hover,
+  .editable:focus {
+    outline: 1px dashed var(--control);
+    outline-offset: 0.25rem;
+  }
+
+  /* room for the fields' outlines, 0.25rem outside each: none touches another, or the strip (#260) */
+  .book-screen[data-edit] .book-titles {
+    padding-top: calc(0.5rem + 0.25rem + 1px);
+    gap: 0.5rem;
+  }
+
+  /* a low window: no Title rows, and the controls over the Book */
+  @media (max-height: 499.98px) {
+    .book-screen[data-edit] {
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    [data-edit] .book-bar {
+      padding-block: 0;
+    }
+
+    [data-edit] .book-titles {
+      display: none;
+    }
+
+    [data-edit] .book-stage {
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    [data-edit] .book-turns {
+      position: absolute;
+      inset: 0;
+      justify-content: space-between;
+      z-index: 2; /* over the viewer's canvas */
+      padding: 0;
+      pointer-events: none; /* drags reach the Book between the buttons */
+    }
+
+    [data-edit] .book-turns > * {
+      pointer-events: auto;
+    }
+
+    [data-edit] .book-counter {
+      position: absolute;
+      bottom: 0.25rem;
+      left: 50%;
+      translate: -50% 0;
+      min-width: 0;
+      padding: 0 0.5rem;
+      border-radius: 1rem;
+      font-size: 0.75rem;
+      background: color-mix(in srgb, var(--background) 90%, transparent);
+      color: var(--foreground);
+    }
+  }
+}
+
+/* Discard is in the edit bar; on a phone it moves into the account menu. Unlayered, so these beat the components' utilities. */
+.edit-discard-item {
+  display: none;
+}
+
+@media (width < 40rem) {
+  .edit-discard {
+    display: none;
+  }
+
+  .edit-discard-item {
+    display: flex;
+  }
+
+  /* the language switcher with its short code (RU): less padding, so the strip keeps one row */
+  .edit-bar button:has(> .language-code) {
+    padding-inline: 0.75rem;
+  }
+}

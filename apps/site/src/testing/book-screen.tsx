@@ -119,7 +119,7 @@ const shelfOf = (test: string, change: (book: Book, i: number) => Partial<Book> 
     return { ...book, ...change(book, i) };
   });
 
-/** The Book's box on the screen, as globals.css leaves it: between the bars, or all of a phone's. */
+/** The Book's box on the screen, as the CSS leaves it: between the bars, or all of a phone's. */
 export const bookBox = ({ w, h }: { w: number; h: number }) =>
   h < 500
     ? { x: 48, y: 0, w: w - 96, h: h - 44 }
@@ -138,7 +138,7 @@ afterEach(async () => {
   for (const r of renderers.splice(0)) r.forceContextLoss(); // one made ahead is not the next test's
 });
 
-/** The Covers' rise as globals.css gives it: from when nothing holds the list (`data-wait`), a little longer for each Cover. */
+/** The Covers' rise as home.css gives it: from when nothing holds the list (`data-wait`), a little longer for each Cover. */
 const RISE_MS = 600;
 const rising = (list: FakeElement) =>
   list.children.map((_, i) => ({

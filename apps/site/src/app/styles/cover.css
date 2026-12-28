@@ -1,0 +1,104 @@
+/*
+ * The Cover and its Board as an object, on the Shelf and opened. The curl draws the same look (page-curl's frame.ts and
+ * look.ts), so one can take over from the other unseen. From the spine outwards:
+ * 
+ *   spine | shading and the band's linen | Joint, a soft dent | printed picture | raised edge
+ */
+@layer base {
+  :root {
+    --cover-corners: 0.125rem 0.375rem 0.375rem 0.125rem;
+    --cover-shadow: 0 0.125rem 0.25rem rgb(0 0 0 / 0.12), 0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+    --cover-shadow-lifted: 0 0.25rem 0.5rem rgb(0 0 0 / 0.12), 0 1.25rem 2rem -0.25rem rgb(0 0 0 / 0.26);
+    /* the Board's faint grain; the curl draws its own (shaders.ts) */
+    --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  /* a Cover's picture over its blur placeholder (`::before`), and the Board's look over both (`::after`) */
+  .cover-picture {
+    position: relative;
+    isolation: isolate;
+  }
+
+  /* hard-cover corners: `COVER_CORNERS` in frame.ts */
+  .cover-picture,
+  .face-cover {
+    overflow: hidden;
+    border-radius: var(--cover-corners);
+  }
+
+  /*
+   * The spine's shading, and over it the Joint (board.css), `--joint-from` of the Cover's width from the spine. A background's
+   * position in % counts without its own width, so it is divided by the rest: `1 - var(--joint-width)`.
+   */
+  .cover-picture::after,
+  .face-cover::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      var(--joint) calc(100% * var(--joint-from) / (1 - var(--joint-width))) 0 / calc(100% * var(--joint-width)) 100%
+        no-repeat border-box,
+      linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18) 55%, rgb(0 0 0 / 0.08)) 0 0 / 0.375rem 100%
+        no-repeat border-box;
+  }
+
+  /* the spine band's linen (board.css), as wide as the band: over the printed picture, below the Joint and the edge */
+  .linen {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--board-linen) 0 0 / var(--board-linen-size);
+    pointer-events: none;
+  }
+
+  /* the Board's raised edge (board.css), lit from the top left, on its outer sides: none at the spine */
+  .cover-picture::after,
+  .face-cover::after,
+  .face-board::before {
+    box-sizing: border-box;
+    border: var(--board-edge-width) solid transparent;
+    border-left-width: 0;
+    border-image: var(--board-edge);
+  }
+
+  /*
+   * The Back cover (#425): the Board turned over, its spine on the right. The light does not turn, so the edge and the Joint
+   * are not mirrored. `data-back` is the side of its printed band; without a band it has no Joint or shading either.
+   */
+  .face-cover[data-back] {
+    border-radius: 0.375rem 0.125rem 0.125rem 0.375rem;
+  }
+
+  .face-cover[data-back]::after {
+    border-right-width: 0;
+    border-left-width: var(--board-edge-width);
+  }
+
+  .face-cover[data-back='plain']::after {
+    background: none;
+  }
+
+  .face-cover[data-back='right']::after {
+    background:
+      var(--joint) right calc(100% * var(--joint-from) / (1 - var(--joint-width))) top 0 /
+        calc(100% * var(--joint-width)) 100% no-repeat border-box,
+      linear-gradient(270deg, rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18) 55%, rgb(0 0 0 / 0.08)) right 0 top 0 /
+        0.375rem 100% no-repeat border-box;
+  }
+
+  .face-cover[data-back='right'] .linen {
+    inset: 0 0 0 auto;
+    background-position: right top; /* the tile starts at the spine, as the curl's */
+  }
+
+  /* the 16 px copy, blurred like frosted glass; larger, so the blur's faded edges stay outside the Cover */
+  .cover-picture::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--blur) center / cover;
+    filter: blur(0.75rem) saturate(1.2);
+    scale: 1.15;
+  }
+}

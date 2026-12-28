@@ -687,7 +687,7 @@ const expectLit = (sides: Sides, at: string, leftToo: boolean) => {
 
 const srgb = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 /**
- * How far a Cover's spine is from its own shading (globals.css) on a plain colour, about 2 px in, linear light: a raised
+ * How far a Cover's spine is from its own shading (cover.css) on a plain colour, about 2 px in, linear light: a raised
  * edge there, if one is drawn by mistake, is at its lightest (#422).
  */
 const offSpine = (left: number[][], plain: readonly number[]) => {
