@@ -5,7 +5,7 @@ import { NoToneMapping, PerspectiveCamera, PlaneGeometry, Scene, WebGLRenderer }
 import { DEFAULTS } from './config';
 import { fadeOf } from './crop';
 import { setLook } from './look-textures';
-import { sheetMesh, underMesh, type U } from './sheet-meshes';
+import { sheetMesh, underMesh, uniformsOf } from './sheet-meshes';
 import { raster } from './textures';
 
 // MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
@@ -75,7 +75,7 @@ export function prime(r: WebGLRenderer): Promise<void> {
   const known = primed.get(r);
   if (known) return known;
   const meshes = [underMesh(), sheetMesh(new PlaneGeometry(1, 1))];
-  for (const m of meshes) setLook(m.material.uniforms as unknown as U, r);
+  for (const m of meshes) setLook(uniformsOf(m), r);
   const scene = new Scene().add(...meshes);
   const camera = new PerspectiveCamera();
   camera.position.z = 1;
