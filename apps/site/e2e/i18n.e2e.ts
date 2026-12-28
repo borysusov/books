@@ -16,7 +16,7 @@ test('not-found follows the Site language; unprefixed 404s are English @release'
   await expect(page).toHaveTitle(pl.NotFound.title);
 
   expect((await page.goto('/missing.txt'))?.status()).toBe(404);
-  // ponytail: Next 16.4 + Cache Components resumes this 404 with an empty RSC payload, so the client shows Next's
+  // Known limit: Next 16.4 + Cache Components resumes this 404 with an empty RSC payload, so the client shows Next's
   // built-in English 404 instead of `global-not-found.tsx`. Assert `en.NotFound.title` once that is fixed.
   await expect(page.getByRole('heading').first()).toHaveText(new RegExp(`${en.NotFound.title}|^404$`));
   // the same for its title; the release build, which Visitors get, always shows the page's own
