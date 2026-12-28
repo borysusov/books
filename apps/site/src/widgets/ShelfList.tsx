@@ -16,7 +16,7 @@ import { openingPictures, riseOver, type Preload } from './shelf-preload';
 let risen = false; // the entrance runs once per page load
 
 /** The curl's code (#209) and its WebGL set-up (#239), so neither lands in the Opening; again for each next viewer. */
-const loadGraphics = () => loadCurl().then((m) => m.warmUp(undefined, glass().h));
+const loadGraphics = () => loadCurl().then((m) => m.warmUp(glass().h));
 
 /** Back from a Book: its Cover `li` is there again before the Book closes onto it, also further along the row. */
 function returnToCover(list: HTMLElement, li: HTMLElement) {
