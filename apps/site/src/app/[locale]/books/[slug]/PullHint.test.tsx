@@ -9,7 +9,6 @@ import { makeStorage, setZoom, url } from '../../../../testing/fake-browser';
 type Pulled = typeof import('../../../../opening/pulled');
 const tab = vi.hoisted(() => ({}) as { pulled: Pulled });
 vi.mock('../../../../opening/pulled', () => ({
-  pulls: () => tab.pulled.pulls(),
   hasPulled: () => tab.pulled.hasPulled(),
   rememberPulled: () => tab.pulled.rememberPulled(),
 }));
