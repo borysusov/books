@@ -285,6 +285,12 @@ export class FakeElement extends FakeNode {
     this.animations.push(run);
     return run;
   }
+  getAnimations({ subtree }: { subtree?: boolean } = {}): Run[] {
+    const below = subtree
+      ? this.childNodes.flatMap((c) => (c instanceof FakeElement ? c.getAnimations({ subtree }) : []))
+      : [];
+    return [...this.animations, ...below];
+  }
   get offsetWidth() {
     return place(this).w;
   }
