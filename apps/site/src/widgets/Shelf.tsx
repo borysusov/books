@@ -35,10 +35,10 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           };
         })}
       >
-        {books.map(({ id, slug, title, language, cover, titleTranslation, description, spine }) => {
+        {books.map(({ id, slug, title, language, cover, titleTranslation, description, spine }, i) => {
           const href = `/${locale}${edit ? '/edit' : ''}/books/${slug}`;
           return (
-            <li key={id} style={{ '--aspect': cover.w / cover.h } as CSSProperties}>
+            <li key={id} style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}>
               {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
               <Link href={href} aria-label={title} lang={language}>
                 <Opening slug={slug} layered={!edit}>
@@ -63,8 +63,8 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           );
         })}
       </ShelfList>
-      {/* right after the list, before the site's code: a tap is kept until that is there, rather than
-          reloading the page (#384) */}
+      {/* right after the list, before the site's code: the Covers rise as soon as their pictures are in, and a tap is
+          kept until that code is there, rather than reloading the page (#384) */}
       <script dangerouslySetInnerHTML={{ __html: earlyScript() }} />
     </>
   );

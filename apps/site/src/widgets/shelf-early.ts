@@ -1,4 +1,4 @@
-/** What the Shelf's early script (`keepEarlyTaps`) and the hydrated Shelf share, on `window.__shelf`. */
+/** What the Shelf's early script (`rise`, `keepEarlyTaps`) and the hydrated Shelf share, on `window.__shelf`. */
 export type ShelfEarly = {
   /** The Book link tapped before the site's code was there, played once it is. */
   tap?: string;
@@ -10,6 +10,23 @@ declare global {
   interface Window {
     __shelf?: ShelfEarly;
   }
+}
+
+/**
+ * The Covers' entrance, once in a page load. The CSS animates it, after a wait of 1 s (home.css `shelf-rise`): here that wait
+ * ends as soon as the pictures on the screen are in, or have failed, so pictures rise and not empty places. Without this script,
+ * or on a slow line, they rise at the wait's own end. Self-contained, as `keepEarlyTaps` is.
+ */
+export async function rise(ul: Element): Promise<void> {
+  const parsed = new Promise((yes) => document.addEventListener('DOMContentLoaded', yes)); // the text below the Shelf too
+  const seen = Array.from(ul.querySelectorAll('img')).filter((img) => img.getBoundingClientRect().left < innerWidth);
+  await Promise.allSettled([parsed, ...seen.map((img) => img.decode())]);
+  // drawn once unseen: a new browser stops for its first drawing of them
+  await new Promise((yes) => requestAnimationFrame(() => requestAnimationFrame(yes)));
+  const waiting = ul.parentElement!.getAnimations({ subtree: true });
+  for (const a of waiting) a.currentTime = Math.max(Number(a.currentTime), 1000);
+  await Promise.allSettled(waiting.map((a) => a.finished));
+  ul.removeAttribute('data-rise');
 }
 
 /**
@@ -60,5 +77,6 @@ export function playEarlyTap(ul: HTMLElement): void {
 /** The page's inline script, right after the Shelf's list: the functions above that read nothing from this module, run on it. */
 export const earlyScript = () =>
   `{ const list = document.currentScript.previousElementSibling;
+(${rise.toString()})(list);
 (${keepEarlyTaps.toString()})(list);
 list.addEventListener('touchend', ${tapOnLift.toString()}); }`;

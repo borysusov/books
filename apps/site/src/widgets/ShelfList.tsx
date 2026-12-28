@@ -55,6 +55,7 @@ export function ShelfList({
       () => (document.documentElement.dataset.covers = ''), // no placeholder is needed under them (home.css)
       () => {},
     );
+    await Promise.allSettled(ul.current!.getAnimations({ subtree: true }).map((a) => a.finished)); // their entrance
     await bookGone();
     if (stop.aborted) return;
     void loadGraphics().catch(() => {});
@@ -110,5 +111,15 @@ export function ShelfList({
     };
   }, []);
 
-  return <ul {...props} ref={ul} aria-label={t('shelf')} />;
+  return (
+    <ul
+      {...props}
+      ref={ul}
+      aria-label={t('shelf')}
+      // the entrance: in the page's HTML only, so on a page load and not on the way back from a Book; its early script
+      // takes it away (`rise`)
+      data-rise={typeof window === 'undefined' ? '' : undefined}
+      suppressHydrationWarning
+    />
+  );
 }

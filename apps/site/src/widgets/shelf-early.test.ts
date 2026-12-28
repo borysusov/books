@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { keepEarlyTaps, playEarlyTap, tapOnLift } from './shelf-early';
+import { keepEarlyTaps, playEarlyTap, rise, tapOnLift } from './shelf-early';
 
 /** As much of an element as the early script reads. */
 class FakeElement {
@@ -40,6 +40,41 @@ it('a tap on a Cover before the site’s code has run opens its Book once the co
   playEarlyTap(list);
   playEarlyTap(list);
   expect(cover.click).toHaveBeenCalledOnce();
+});
+
+describe('the Covers’ entrance', () => {
+  /** The Shelf's list with one Cover, whose picture `comes`; its animations have run for so long, ms. */
+  const shelf = (comes: Promise<void>, ...ran: number[]) => {
+    const home = ran.map((currentTime) => ({ currentTime, finished: Promise.resolve() }));
+    const list = {
+      querySelectorAll: () => [{ getBoundingClientRect: () => ({ left: 0 }), decode: () => comes }],
+      parentElement: { getAnimations: () => home },
+      removeAttribute: vi.fn(),
+    };
+    return { list, times: () => home.map((a) => a.currentTime), over: rise(list as unknown as Element) };
+  };
+  beforeEach(() => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => queueMicrotask(f));
+    vi.stubGlobal('document', { addEventListener: (_: string, parsed: () => void) => parsed() });
+  });
+
+  it('waits for their pictures, then begins at once', async () => {
+    let comes!: () => void;
+    const { list, times, over } = shelf(new Promise((yes) => (comes = yes)), 200, 200);
+    await new Promise(setImmediate);
+    expect(times()).toEqual([200, 200]);
+    comes();
+    await over;
+    expect(times()).toEqual([1000, 1000]);
+    expect(list.removeAttribute).toHaveBeenCalledWith('data-rise');
+  });
+
+  it('begins without a picture that fails, and never again once it has begun by itself', async () => {
+    const { times, over } = shelf(Promise.reject(new Error('no picture')), 200, 1300);
+    await over;
+    expect(times()).toEqual([1000, 1300]);
+  });
 });
 
 describe('a finger lifting from a Cover (#517)', () => {

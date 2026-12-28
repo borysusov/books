@@ -174,7 +174,7 @@
     width: 100%;
   }
 
-  /* lift on hover or press; with reduced motion nothing moves */
+  /* lift on hover or press, rise in on a page load; with reduced motion nothing moves */
   @media (prefers-reduced-motion: no-preference) {
     .shelf picture {
       transition:
@@ -194,9 +194,32 @@
       }
     }
 
-    /* the picture covers it, and its live blur would cost a new browser more GPU programs */
+    /* after a wait, which shelf-early.ts `rise` cuts short; the rest of the home screen comes with the first Cover */
+    .shelf[data-rise] li {
+      animation: shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(1s + var(--i) * 0.09s) backwards;
+    }
+
+    .home:has(> .shelf[data-rise]) > :not(.shelf, .edit-bar) {
+      animation: shelf-text 0s 1s backwards;
+    }
+
+    /* the picture covers it */
     :root[data-covers] .cover-picture::before {
       content: none;
+    }
+  }
+
+  /* from 1 %, not 0, at which a browser draws nothing: the Covers are drawn once while they wait */
+  @keyframes shelf-rise {
+    from {
+      opacity: 0.01;
+      translate: 0 1.5rem;
+    }
+  }
+
+  @keyframes shelf-text {
+    from {
+      visibility: hidden;
     }
   }
 }
