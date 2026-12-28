@@ -63,6 +63,11 @@ describe('flashes', () => {
     expect(kinds(closing, false)).toEqual(['shade']);
   });
 
+  it("finds none in Safari's glass, under the clock and behind the address", () => {
+    const tinted = (x, y, s) => mix(PINK, y < 1 || y > 17 ? DARK : PINK, 1 - Math.abs(2 * s - 1));
+    expect(kinds(film(tinted, { moving: 160 }))).toEqual([]);
+  });
+
   it('finds none where a film that lost frames jumps on, and a few areas jump back with it', () => {
     // the Cover over the Page, then at once a smaller one: only what lies between the two jumps back
     const stalled = (x, y, s, n) => {
@@ -76,7 +81,12 @@ describe('flashes', () => {
   it('finds what is missing until the motion is over', () => {
     const cover = (x, y, s) => x > 20 * s && x < 48 - 20 * s && y > 8 * s;
     const closing = (x, y, s) => (s > 0 && !cover(x, y, s) ? (s === 1 && y < 5 && x < 15 ? DARK : PINK) : SKY);
-    expect(kinds(film(closing), false)).toEqual(['pop']);
+    expect(kinds(film(closing, { moving: 160 }), false)).toEqual(['pop']);
+  });
+
+  it('finds none where a Cover still swings after the first second', () => {
+    const cover = (x, y, s) => (x < 40 - 30 * s ? DARK : SKY);
+    expect(kinds(film((x, y, s) => cover(x, y, Math.floor(s * 8) / 8), { moving: 160 }))).toEqual([]);
   });
 
   it('leaves out a change too faint to be a flash', () => {

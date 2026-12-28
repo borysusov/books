@@ -10,11 +10,16 @@ const LEVELS = 20;
 const GRADUAL = 12;
 /** A jump that goes again later than this many s is a change, not a blink. */
 const BLINK = 0.5;
+/** The rows, of the film's 104, under the clock and behind Safari's address: its frosted glass takes on what passes there. */
+const GLASS = { top: 4 / 104, bottom: 11 / 104 };
 /** A shade changes all over: every area of it by this many levels in DRIFT s. An edge that passes changes only its line. */
 const DRIFTS = 2;
 const DRIFT = 0.1;
-/** This many s after a motion began its last steps are tiny (1.7 s at quarter speed, easing out): a jump then is a `pop`. */
-const LATE = 1;
+/**
+ * This many s after a motion began its last steps are tiny, at quarter speed: the Opening takes 3.6 s and its Cover is open
+ * after 2.4 (`OPENING` in book-layer.ts), the way back takes 2.6 and lands softly. A jump then is a `pop`.
+ */
+const LATE = { open: 2.7, close: 2.2 };
 /** Before the page script's own times: a film's clock runs up to 0.6 s behind once the screen has stood still. */
 const LEAD = { open: 0.3, close: 0.8 };
 /**
@@ -96,7 +101,9 @@ function shades(frames, count, opening) {
     while (j > 0 && Math.abs(frames[n].t - frames[order[j]].t) < DRIFT) j--;
     return order[j];
   });
-  for (let area = 0; area < count; area++)
+  const rows = count / COLUMNS;
+  const clear = [Math.round(rows * GLASS.top), rows - Math.round(rows * GLASS.bottom)].map((row) => row * COLUMNS);
+  for (let area = clear[0]; area < clear[1]; area++)
     for (let c = 0; c < 3; c++) {
       const at = area * 3 + c;
       // beside the clock, and in the last row: nothing but the bars' colour there
@@ -127,18 +134,18 @@ const begins = (frames, count) => {
 };
 
 /** What jumps into view, or out of it, when the motion is all but over. */
-function pops(frames, count) {
+function pops(frames, count, late) {
   const start = begins(frames, count);
   const groups = new Map();
   for (let n = 1; n < frames.length; n++)
-    if (start !== undefined && frames[n].t - frames[start].t >= LATE) groups.set(n, jumps(frames, n));
+    if (start !== undefined && frames[n].t - frames[start].t >= late) groups.set(n, jumps(frames, n));
   return { kind: 'pop', ...largest(groups, count) };
 }
 
 /** Each kind of flash at its largest in a film of one motion, whatever its size: `flashes` without its bound. */
 function measured(frames, { opening }) {
   const count = frames[0].cells.length / 3;
-  return [blinks(frames, count), shades(frames, count, opening), pops(frames, count)];
+  return [blinks(frames, count), shades(frames, count, opening), pops(frames, count, opening ? LATE.open : LATE.close)];
 }
 
 /**
