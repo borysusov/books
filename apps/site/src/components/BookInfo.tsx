@@ -7,7 +7,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ownerLocale } from '../i18n/routing';
 import { literata, loadLiterata } from '../literata';
-import { useEarlyPress } from './useEarlyPress';
 
 /** A press answered later than this looks like two steps, ms. */
 const FONT_MS = 200;
@@ -33,7 +32,6 @@ export function BookInfo({
   const latest = useLatestText();
   const [open, setOpen] = useState(false);
   const [fontIn, setFontIn] = useState(false);
-  const trigger = useEarlyPress();
   const { slug, language } = book;
   const description = localizeElement(book.description, content, language);
   if (!description && !edit) return null;
@@ -47,7 +45,6 @@ export function BookInfo({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogTrigger
-        ref={trigger}
         // a head start: before the click, on a touch too
         onPointerEnter={() => loadLiterata(text)}
         render={<Button variant="ghost" size="icon" className={`relative ${className ?? ''}`} />}
