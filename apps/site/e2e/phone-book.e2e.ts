@@ -246,14 +246,16 @@ test('two fingers zoom the Page; one finger then moves the view, and Turns nothi
   for (const x of [270, 230, 190, 150, 100]) await touches('touchMove', x);
   await touches('touchEnd');
   await expect.poll(async () => (await view()).left).toBeGreaterThan(before);
-  // the back button stays at its place on the glass, and as large
-  const button = () =>
+  // the back button stays at its place on the glass, and as large: how far it is off, in px. Chrome rounds `pageLeft` and
+  // `pageTop` to whole px, which the zoom (at most 4×) makes up to 2
+  const buttonOff = () =>
     back(page).evaluate((e) => {
       const { x, y, width } = e.getBoundingClientRect();
       const { offsetLeft, offsetTop, scale } = visualViewport!;
-      return [(x - offsetLeft) * scale, (y - offsetTop) * scale, width * scale].map(Math.round);
+      const off = [(x - offsetLeft) * scale - 12, (y - offsetTop) * scale - 12, width * scale - 48];
+      return Math.max(...off.map(Math.abs));
     });
-  await expect.poll(button).toEqual([12, 12, 48]);
+  await expect.poll(buttonOff).toBeLessThanOrEqual(2);
   await tap(page, 'right');
   await frames(page);
   await expect(counter(page)).toHaveText(steps(one)[0]!);
