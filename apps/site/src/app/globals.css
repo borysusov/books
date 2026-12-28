@@ -9,16 +9,9 @@
 @layer base {
   :root {
     color-scheme: light;
-    font-family:
-      -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
     color: var(--foreground);
     background: var(--background);
-    -webkit-text-size-adjust: 100%;
     line-height: normal; /* Tailwind's preflight would make it 1.5 */
-  }
-
-  body {
-    margin: 0;
   }
 
   .screen {
@@ -39,7 +32,6 @@
   }
 
   h1 {
-    margin: 0;
     font-size: 1.75rem;
     font-weight: 600;
   }
@@ -59,7 +51,6 @@
   }
 
   p {
-    margin: 0;
     font-size: 1rem;
     line-height: 1.4;
   }
@@ -89,8 +80,6 @@
   }
 
   button {
-    border: 0;
-    background: none;
     padding: 0 1rem;
     cursor: pointer;
   }
@@ -378,7 +367,6 @@
     --room-right: calc(var(--side-right) + 0.75rem);
     margin: 0 calc(-1 * var(--side-right)) 0 calc(-1 * var(--side-left));
     padding: 0.75rem var(--room-right) 1rem var(--room-left); /* room for the lift and the drop shadow inside the scroller */
-    list-style: none;
     overflow: auto hidden;
     scroll-snap-type: x mandatory;
     scroll-padding-inline: var(--room-left) var(--room-right);
@@ -455,9 +443,7 @@
   }
 
   .shelf img {
-    display: block;
     width: 100%;
-    height: auto;
   }
 
   /* lift on hover or press, rise in once on the first load; with reduced motion nothing moves */
@@ -793,7 +779,6 @@
   }
 
   .book-closed img {
-    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover; /* the Cover has its image's shape (coverWidth): nothing is cropped but a rounding px, or ~1% top and bottom of a Cover narrower than the Board (#295) */
@@ -1005,7 +990,6 @@
 
   .cube-page img,
   .face-cover img {
-    display: block;
     width: 100%;
     height: 100%;
     object-fit: contain; /* as the viewer fits a Page */
@@ -1080,7 +1064,6 @@
   }
 
   .end-text h2 {
-    margin: 0;
     font-size: clamp(5cqmin, max(1.2rem, 5.8cqmin), 7cqmin);
     font-weight: 700;
     line-height: 1.15;
@@ -1487,7 +1470,6 @@
   }
 
   img {
-    display: block;
     width: 100%;
     height: 100%;
     max-width: none;
