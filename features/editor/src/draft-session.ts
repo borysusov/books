@@ -60,13 +60,15 @@ export function createDraftSession(options: {
   discard: () => Promise<DiscardResult>;
 }): DraftSession {
   let status: Status = 'idle';
-  // ponytail: any saved change counts as a difference, even text typed back to the published one; a reload recounts
+  // Known limit: any saved change counts as a difference, even text typed back to the published one; a reload recounts
   let differs = options.differs;
   let discards = 0;
-  let latest = options.etag;
+  /** The Draft's, for the next save. */
+  let etag = options.etag;
   let queue: Promise<unknown> = Promise.resolve();
   let lastSave: Promise<boolean> | undefined;
-  let failed = () => {};
+  /** What "Try again" does. */
+  let repeatRefused = () => {};
   const texts = new Map<string, string>();
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((listener) => listener());
@@ -82,11 +84,11 @@ export function createDraftSession(options: {
     texts.set(key(target), value);
     status = 'saving';
     const job: Promise<boolean> = enqueue(async () => {
-      const result = await options.save({ ...text, etag: latest }).catch((): SaveResult => ({ error: 'failed' }));
+      const result = await options.save({ ...text, etag }).catch((): SaveResult => ({ error: 'failed' }));
       if ('etag' in result) {
-        latest = result.etag;
+        etag = result.etag;
         differs = true;
-      } else failed = () => void save(text);
+      } else repeatRefused = () => void save(text);
       // the status of the last save only
       if (lastSave === job) status = 'etag' in result ? 'saved' : result.error;
       changed();
@@ -98,11 +100,11 @@ export function createDraftSession(options: {
   };
 
   /** Runs Publish or Discard after the saves before it; a refusal shows as a save's would, and "Try again" repeats it. */
-  const run = <T>(server: () => Promise<T | Refused>, done: (result: T) => void): Promise<void> =>
+  const runAfterSaves = <T>(server: () => Promise<T | Refused>, done: (result: T) => void): Promise<void> =>
     enqueue(async () => {
       const result = await server().catch(() => 'failed' as const);
       if (refused(result)) {
-        failed = () => void run(server, done);
+        repeatRefused = () => void runAfterSaves(server, done);
         status = result;
       } else done(result as T);
       changed();
@@ -120,20 +122,20 @@ export function createDraftSession(options: {
     },
     save,
     publish: () =>
-      run(options.publish, () => {
+      runAfterSaves(options.publish, () => {
         differs = false;
       }),
     // the published text into every field and the Draft's new ETag
     discard: () =>
-      run(options.discard, (result: Exclude<DiscardResult, Refused>) => {
-        latest = result.etag;
+      runAfterSaves(options.discard, (result: Exclude<DiscardResult, Refused>) => {
+        etag = result.etag;
         texts.clear();
         byKey(result.texts).forEach((value, k) => texts.set(k, value));
         differs = false;
         status = 'idle';
         discards++;
       }),
-    retry: () => failed(),
+    retry: () => repeatRefused(),
     text: (target) => texts.get(key(target)),
     subscribe: (listener) => {
       listeners.add(listener);

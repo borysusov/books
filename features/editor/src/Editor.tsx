@@ -1,23 +1,6 @@
 'use client';
 import { BOOK_LANGUAGES, LOCALES, localizeElement } from '@books/books';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuLinkItem,
-  DropdownMenuTrigger,
-} from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { usePathname } from 'next/navigation';
 import {
   createContext,
   use,
@@ -40,7 +23,7 @@ type Locale = (typeof LOCALES)[number];
 type Editing = { session: DraftSession; version: number };
 const EditorContext = createContext<Editing | null>(null);
 
-function useEditor() {
+export function useEditor() {
   const editor = use(EditorContext);
   if (!editor) throw new Error('EditableText and EditBar go inside <Editor>');
   return editor.session;
@@ -125,12 +108,9 @@ function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker
     bookLanguage,
   );
   const missing = LOCALES.filter((l) => (l === locale ? empty : !texts[l]));
-  const note =
-    marker === 'languages' && missing.length
-      ? t('missing', { languages: missing.join(' · ') })
-      : marker === 'translation' && empty
-        ? t('noTranslation')
-        : null;
+  let note: string | undefined;
+  if (marker === 'languages' && missing.length) note = t('missing', { languages: missing.join(' · ') });
+  if (marker === 'translation' && empty) note = t('noTranslation');
 
   const commit = (el: HTMLElement) => {
     clearTimeout(idle.current);
@@ -178,107 +158,5 @@ function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker
         </small>
       )}
     </div>
-  );
-}
-
-/**
- * The strip across the top of every edit Screen. Left: `back` (the Book screen's back control), "Edit mode" and the save
- * status, last, its errors in the Site language; right: "Discard changes" behind one confirm and Publish, both inactive
- * while the Draft equals the published document, then `children` (ⓘ, the language switcher) and the account menu: the
- * Owner's `email`, "View site" (the public version of the current Screen) and "Sign out" (`signOut`, a Server Action).
- * The gap between the two groups takes up a change in the status's width, so no button moves while saving.
- * On a phone the status is a dot and Discard is in the account menu (`.edit-bar` in the app's edit.css).
- */
-export function EditBar({
-  email,
-  signOut,
-  back,
-  children,
-}: {
-  email: string;
-  signOut: () => Promise<void>;
-  back?: ReactNode;
-  children?: ReactNode;
-}) {
-  const { status, retry, differs, publish, discard } = useEditor();
-  const t = useTranslations('Edit');
-  const locale = useLocale();
-  const [confirming, setConfirming] = useState(false);
-  // follows the Book screen's Switch too: Next syncs history.replaceState into it
-  const publicPath = usePathname().replace(/\/edit(?=\/|$)/, '');
-  return (
-    <header className="edit-bar">
-      <div>
-        {back}
-        <span className="edit-title">{t('title')}</span>
-        <span role="status" className="secondary" data-status={status}>
-          <span>
-            {status === 'failed'
-              ? t.rich('failed', {
-                  retry: (label) => (
-                    <Button variant="link" onClick={retry}>
-                      {label}
-                    </Button>
-                  ),
-                })
-              : status === 'unauthorized'
-                ? // a new tab, so the typed text stays here; leaving the field after signing in saves it
-                  t.rich('unauthorized', {
-                    link: (label) => (
-                      <a href={`/${locale}/sign-in`} target="_blank">
-                        {label}
-                      </a>
-                    ),
-                  })
-                : status !== 'idle' && t(status)}
-          </span>
-        </span>
-      </div>
-      <div>
-        <Button variant="ghost" className="edit-discard" disabled={!differs} onClick={() => setConfirming(true)}>
-          {t('discard')}
-        </Button>
-        <AlertDialog open={confirming} onOpenChange={setConfirming}>
-          <AlertDialogContent>
-            <AlertDialogTitle>{t('discardConfirm')}</AlertDialogTitle>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={() => {
-                  setConfirming(false);
-                  void discard();
-                }}
-              >
-                {t('discard')}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        <Button disabled={!differs} onClick={() => void publish()}>
-          {t('publish')}
-        </Button>
-        {children}
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />} aria-label={t('account')}>
-            <span aria-hidden className="avatar">
-              {email[0]?.toUpperCase()}
-            </span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{email}</DropdownMenuLabel>
-              <DropdownMenuLinkItem closeOnClick render={<a href={publicPath} />}>
-                {t('viewSite')}
-              </DropdownMenuLinkItem>
-              <DropdownMenuItem className="edit-discard-item" disabled={!differs} onClick={() => setConfirming(true)}>
-                {t('discard')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void signOut()}>{t('signOut')}</DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </header>
   );
 }
