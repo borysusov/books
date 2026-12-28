@@ -54,10 +54,9 @@ export const test = base.extend<{ pullHint: boolean; pageErrors: void; group: vo
         ctx.on('weberror', (e) => errors.push(e.error().stack ?? String(e.error())));
         if (pullHint) return;
         await ctx.addInitScript(() => {
-          const later = window.setTimeout;
-          const STILL_MS = 1100; // PullHint.tsx
-          window.setTimeout = ((f: () => void, ms?: number, ...args: unknown[]) =>
-            ms === STILL_MS ? 0 : later(f, ms, ...args)) as typeof setTimeout;
+          const noClock = new CSSStyleSheet();
+          noClock.replaceSync('.hint-clock { animation: none !important }');
+          document.adoptedStyleSheets.push(noClock);
           try {
             localStorage.setItem('pulled', '1');
           } catch {} // about:blank has none

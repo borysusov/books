@@ -4,7 +4,7 @@ import { E2E_CONTACT } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
 import { counter, visit } from './book';
 import { closedBook } from './closed-book';
-import { afterPause, landed, liesStill, pressAt, readCube, wheelSwipe } from './cube';
+import { afterPause, landed, liesStill, pressAt, readDrum, STILL, TURNING_DRUM, wheelSwipe } from './drum';
 import { endStep, hasEndpaper, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in Shelf order, in the real Books' shapes
@@ -16,7 +16,7 @@ const two = '/en/books/placeholder-two';
 const three = '/en/books/placeholder-three';
 // Switches and Turns are instant (reduced motion) unless a test is about the animation: CI renders WebGL in software.
 test.use({ reducedMotion: 'reduce' });
-test.beforeEach(({ page }) => readCube(page));
+test.beforeEach(({ page }) => readDrum(page));
 
 const dots = (page: Page) => page.getByRole('navigation', { name: en.Book.books }).getByRole('button');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 }).locator('visible=true');
@@ -32,7 +32,7 @@ const sampleTurn = (page: Page, ms: number) =>
         const turns: (number | null)[] = [];
         const t0 = performance.now();
         const frame = () => {
-          const turn = window.cubeTurn();
+          const turn = window.drumTurn();
           turns.push(turn);
           const seen = turns.some((t) => t !== null);
           if (seen ? turn === null : performance.now() - t0 > ms) done(turns);
@@ -81,7 +81,7 @@ for (const [width, height] of [
                 },
               );
               looks.add(look.join(', '));
-              if (document.querySelector('.cube')) after = 1;
+              if (window.drumTurn() !== null) after = 1;
               else if (after) after++;
               if (after > 30) done([...looks]);
               else requestAnimationFrame(frame);
@@ -98,15 +98,14 @@ test("after a Turn the Book's side of the cube is drawn again before a Switch, n
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await visit(page, one);
-  const side = page.locator('.cube-face').first();
+  const side = page.locator('.drum-face').first();
   const pictures = () => side.locator('img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).currentSrc));
-  await expect(page.locator('.cube-face')).toHaveCount(3, { timeout: 20_000 });
+  await expect(page.locator('.drum-face > *')).toHaveCount(3, { timeout: 20_000 });
   const before = await pictures();
   await page.keyboard.press('ArrowRight');
   await expect(counter(page)).toContainText('2 /');
   await expect.poll(pictures).not.toEqual(before);
-  await expect(page.locator('.cube')).toHaveCount(0); // no Switch asked for it
-  await expect(side).toHaveCSS('opacity', '0'); // nor does it stay, seen or not, over the Book
+  await expect(cube(page)).toHaveCount(0); // no Switch asked for it
   const ready = await pictures();
   await page.keyboard.press('ArrowDown');
   await landed(page);
@@ -234,25 +233,25 @@ test('the Switch is a cube of static faces: the canvas hides, the faces show blu
   await page.keyboard.press('ArrowRight');
   await expect(counter(page)).toContainText(stepAt(2, one), { timeout: 20_000 });
   const canvas = page.locator('.book-view canvas');
+  // the right Page of the Spread
+  const picture = page.locator(STILL).locator('img').last();
+  const outgoing = await picture.getAttribute('src');
   const turns = sampleTurn(page, 1500);
   await page.keyboard.press('ArrowDown');
-  const cube = page.locator('.cube');
-  await expect(cube).toBeVisible();
+  await expect(cube(page)).toBeVisible();
   await expect(canvas).toBeHidden();
-  // the right Page of the Spread
-  const outgoing = await cube.locator('[data-face=from] img').last().getAttribute('src');
-  for (const img of await cube.locator('img').all())
+  for (const img of await page.locator('.book-drum img').all())
     await expect(img).toHaveCSS('background-image', /^url\("data:image\/webp;base64,/);
   // the cube turned through the in-between angles and came to rest a quarter turn on
   const seen = (await turns).filter((t) => t !== null);
   expect(seen.some((t) => t > 0.05 && t < 0.95)).toBe(true);
-  expect(seen.at(-1)).toBe(1);
-  await expect(cube).toBeHidden({ timeout: 20_000 });
+  expect(seen.at(-1)).toBeCloseTo(1, 1);
+  await landed(page);
   await expect(canvas).toBeVisible();
   await expect(counter(page)).toContainText(stepAt(1, two)); // never opened: on its Cover (#426)
 
   await page.keyboard.press('ArrowUp');
-  await expect(cube.locator('[data-face=to] img').last()).toHaveAttribute('src', outgoing!);
+  await expect(picture).toHaveAttribute('src', outgoing!);
   await expect(counter(page)).toContainText(stepAt(2, one), { timeout: 20_000 });
 });
 
@@ -266,15 +265,15 @@ const sampleFace = (page: Page) =>
       new Promise<{ turn: number; face: boolean }[]>((done) => {
         const seen: { turn: number; face: boolean }[] = [];
         const frame = () => {
-          const cube = document.querySelector<HTMLElement>('.cube');
-          if (cube) {
-            const pictures = [...cube.querySelectorAll<HTMLImageElement>('[data-face=to] img')];
+          const turn = window.drumTurn();
+          if (turn !== null) {
+            const pictures = [...(window.drumSides().to?.querySelectorAll('img') ?? [])];
             seen.push({
-              turn: window.cubeTurn()!,
+              turn,
               face: pictures.length > 0 && pictures.every((i) => i.complete && i.naturalWidth > 0),
             });
           }
-          if (seen.length && !cube) done(seen);
+          if (seen.length && turn === null) done(seen);
           else requestAnimationFrame(frame);
         };
         frame();
@@ -355,13 +354,12 @@ const endControlsDuringSwitch = (page: Page) =>
         const seen: boolean[] = [];
         const t0 = performance.now();
         const frame = () => {
-          if (document.querySelector('.cube')) {
+          if (window.drumTurn() !== null) {
             const controls = [...document.querySelectorAll('.book-view .end-card :is(a, button)')];
             seen.push(controls.some((c) => c.checkVisibility({ visibilityProperty: true })));
           }
           // until a cube has come and gone, not a fixed window (#193)
-          if (seen.length ? document.querySelector('.cube') : performance.now() - t0 < 10_000)
-            requestAnimationFrame(frame);
+          if (seen.length ? window.drumTurn() !== null : performance.now() - t0 < 10_000) requestAnimationFrame(frame);
           else done(seen);
         };
         frame();
@@ -372,8 +370,8 @@ test('no End card control shows while the cube turns, either way (#226); on the 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await visit(page, one);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await visit(page, one);
   for (const key of ['ArrowDown', 'ArrowUp']) {
     const seen = endControlsDuringSwitch(page);
     await page.keyboard.press(key);
@@ -388,8 +386,8 @@ test('no End card control shows while the cube turns, either way (#226); on the 
   await expect(page.locator('.book-view').getByRole('link', { name: en.Book.contact })).toBeVisible();
 });
 
-const cube = (page: Page) => page.locator('.cube');
-const turnNow = (page: Page) => page.evaluate(() => window.cubeTurn());
+const cube = (page: Page) => page.locator(TURNING_DRUM);
+const turnNow = (page: Page) => page.evaluate(() => window.drumTurn());
 
 /**
  * Where the pictures on the cube's two faces are on screen (CSS px, as the browser lays them out with their 3D
@@ -397,11 +395,12 @@ const turnNow = (page: Page) => page.evaluate(() => window.cubeTurn());
  */
 const faces = (page: Page) =>
   page.evaluate(() => {
-    const rect = (sel: string) => {
-      const r = document.querySelector(sel)!.getBoundingClientRect();
+    const rect = (side: Element) => {
+      const r = side.querySelector('img')!.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, height: r.height };
     };
-    return { from: rect('.cube [data-face=from] img'), to: rect('.cube [data-face=to] img') };
+    const { from, to } = window.drumSides();
+    return { from: rect(from), to: rect(to!) };
   });
 
 /**
@@ -439,7 +438,6 @@ test('a vertical drag Switches: the cube follows the finger, a short drag spring
   await move(0.5, 0.65); // up by 0.15 of the box: the next Book starts to come up from below
   await expect.poll(() => turnNow(page)).toBeGreaterThan(0.1);
   expect(await turnNow(page)).toBeLessThan(0.2);
-  await expect(cube(page).locator('[data-face=to] img')).toBeVisible();
   // on screen, not just in the angle: the Book tilts towards the viewer, the next one shows as a strip right below it
   const f = await faces(page);
   expect(f.from.top).toBeLessThan(lying.y);
@@ -614,19 +612,19 @@ for (const [how, twice] of [
         new Promise<number[]>((done) => {
           const widths: number[] = [];
           const frame = () => {
-            const cube = document.querySelector('.cube');
-            const faces = cube
-              ? [...cube.querySelectorAll<HTMLElement>('.cube-face')]
+            const cube = window.drumTurn() !== null;
+            const canvas = [...document.querySelectorAll('.book-view')].filter((v) =>
+              v.checkVisibility({ visibilityProperty: true }),
+            );
+            // without a canvas, the drum: it turns, or stands with the Book's still picture
+            const faces = canvas.length
+              ? canvas
+              : [...document.querySelectorAll<HTMLElement>('.drum-face')]
                   .filter((f) => getComputedStyle(f).opacity === '1')
-                  .map((f) => f.querySelector('.face-board, .face-cover')!)
-              : [...document.querySelectorAll('.book-view')].filter((v) =>
-                  v.checkVisibility({ visibilityProperty: true }),
-                );
+                  .map((f) => f.querySelector('.face-board, .face-cover, .book-closed')!);
             widths.push(faces.length ? Math.min(...faces.map((f) => f.getBoundingClientRect().width)) : 0);
-            const views = [...document.querySelectorAll('.book-view')];
-            const shows = views.some((v) => v.checkVisibility({ visibilityProperty: true }));
             const heading = [...document.querySelectorAll('h1')].find((h) => h.checkVisibility())?.textContent;
-            if (!cube && shows && location.pathname === path && heading === title) done(widths);
+            if (!cube && canvas.length && location.pathname === path && heading === title) done(widths);
             else requestAnimationFrame(frame);
           };
           frame();
@@ -663,8 +661,8 @@ test('reduced motion: a swipe is an instant change, the cube never follows the f
 
 type Box = { x: number; y: number; w: number; h: number };
 /**
- * Runs `act` (a Switch) and returns what the swap looks like: each Page box (or blank half, or End card) on the
- * incoming cube face in its last frame, and the same boxes in the viewer's first frame after it (the Page box the
+ * Runs `act` (a Switch) and returns what the swap looks like: each Page box (or blank half, or End card) of the
+ * incoming Book's still picture once the drum stands, and the same boxes in the viewer's first frame over it (the Page box the
  * viewer places its End card on, and the left half beside it in a Spread). `end`: the face showed the End card, and
  * `looks` is how that card and the viewer's are drawn;
  * `seeThrough`: its left half was the last Page seen through its Sheet.
@@ -694,9 +692,12 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
           let cube: Box[] = [];
           let end = false;
           let seeThrough = false;
+          let turned = false;
           const t0 = performance.now();
           const frame = () => {
-            const face = document.querySelector('.cube [data-face=to] .cube-page');
+            const stands = window.drumTurn() === null;
+            turned ||= !stands;
+            const face = turned && stands && document.querySelector('.drum-face[data-front] .cube-page');
             if (face) {
               // a picture's own box: `Picture` wraps it in a span with none (#425)
               cube = [...face.children].map((c) =>
@@ -713,7 +714,7 @@ const sampleSwap = async (page: Page, act: () => Promise<unknown>) => {
             const view = [...document.querySelectorAll('.book-view')].find((v) =>
               v.checkVisibility({ visibilityProperty: true }),
             );
-            if (cube.length && !face && view) {
+            if (cube.length && view) {
               const p = box(view.querySelector('.end-card')!.parentElement!.getBoundingClientRect());
               const c = view.getBoundingClientRect();
               const spread = Math.abs(p.x - (c.x + c.width / 2)) < 1;

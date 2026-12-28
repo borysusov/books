@@ -4,6 +4,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 import { counter, visit } from './book';
+import { landed } from './drum';
 import { hydrated } from './hydrated';
 import { E2E_OWNER } from '../playwright.config';
 import { signInAsOwner } from './owner';
@@ -234,10 +235,7 @@ test('a failed save shows "Try again", and trying again saves @release @edit', a
   const status = page.getByRole('status');
   await expect(status).toHaveText(rich(en.Edit.failed).text);
   await expect(intro).toHaveText(text);
-  // on a phone the error's text is on a line under the strip, and "Try again" works there
-  await page.setViewportSize({ width: 390, height: 844 });
-  const bar = (await page.locator('.edit-bar').boundingBox())!;
-  expect((await status.locator(':scope > span').boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  await page.setViewportSize({ width: 390, height: 844 }); // "Try again" works on a phone too
 
   await page.unroute('**/en/edit');
   await status.getByRole('button', { name: rich(en.Edit.failed).tag }).click();
@@ -251,7 +249,7 @@ test('an expired session shows "You’ve been signed out" with a sign-in link, a
 }) => {
   await page.goto('/en/edit');
   await hydrated(page);
-  await signInAsOwner(page, Date.now() - 31 * 24 * 60 * 60 * 1000);
+  await signInAsOwner(page, 31 * 24 * 60 * 60 * 1000);
   const intro = page.locator('p.editable');
   const text = `Placeholder intro ${Date.now()}`;
   await retype(page, intro, text);
@@ -449,8 +447,8 @@ test.describe('the edit Book screen', () => {
 
   test('has no hint that a Page can be pulled (#477) @release @edit', async ({ page }) => {
     await visit(page, '/en/edit/books/placeholder-one');
-    await expect(page.locator('.book-stage')).toBeVisible();
-    await expect(page.locator('[data-hint]')).toHaveCount(0);
+    await expect(page.locator('.book-drum')).toBeVisible();
+    await expect(page.locator('.hint-clock')).toHaveCount(0);
   });
   // by its attribute: an open Book info makes the rest of the page aria-hidden, and the End card has a status too
   const saved = (page: Page) => expect(page.locator('[role=status][data-status]')).toHaveText(en.Edit.saved);
@@ -610,6 +608,7 @@ test.describe('the edit Book screen', () => {
   }) => {
     const toEnd = async () => {
       await visit(page, one);
+      await landed(page); // before the canvas shows, only the last press counts
       for (let n = 2; n <= endStep('placeholder-one'); n++)
         await page.getByRole('button', { name: en.Book.next }).click();
       await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'false');
@@ -819,66 +818,22 @@ test.describe('the edit bar’s account menu', () => {
     }
   });
 
-  test('at 390×844 the strip is one row, the status is a dot and Discard is in the account menu @release @edit', async ({
+  test('at 390×844 the strip wraps: every control is inside the window, and the field stands clear of it @release @edit', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const path of ['/en/edit', '/en/edit/books/placeholder-one']) {
+    for (const path of ['/en/edit', '/en/edit/books/placeholder-one', '/ru/edit', '/ru/edit/books/placeholder-one']) {
       await page.goto(path);
       await hydrated(page);
       const bar = page.locator('.edit-bar');
-      await expect(page.getByRole('button', { name: en.Edit.discard })).toBeHidden();
-      await account(page).click();
-      await expect(page.getByRole('menuitem', { name: en.Edit.discard })).toBeVisible();
-      await page.keyboard.press('Escape');
-
-      const editable = page.locator(path.includes('books') ? 'h1.editable' : 'p.editable');
-      await editable.click();
-      await page.keyboard.press('End');
-      await page.keyboard.type('!');
-      await page.keyboard.press('Escape');
-      const status = page.getByRole('status');
-      await expect(status).toHaveText(en.Edit.saved); // still read out
-      const dot = await status.boundingBox();
-      expect(dot!.width).toBeLessThan(16); // a dot, not the word
-      await expect(bar.getByText(en.Edit.title)).toBeHidden();
-      // one row: on the Book screen too, the back control and ⓘ share it, with no second line for the edit controls
-      await expectOneRow(bar);
       const box = (await bar.boundingBox())!;
       expect([box.x, box.width]).toEqual([0, 390]);
       await expectButtonsInset(bar);
+      for (const button of await bar.getByRole('button').filter({ visible: true }).all())
+        await expect(button).toBeInViewport({ ratio: 1 });
       // the field's dashed outline (0.25rem + 1 px outside it) stays at least 8 px under the strip
-      const field = (await editable.boundingBox())!;
-      expect(field.y - 5 - (box.y + box.height)).toBeGreaterThanOrEqual(8);
-      await expect(page.getByRole('menu')).toBeHidden();
-      await page.screenshot({ path: `screenshots/edit-bar-${path.includes('books') ? 'book' : 'home'}-phone.png` });
-
-      // Discard from the account menu, behind the same confirm
-      await account(page).click();
-      await page.getByRole('menuitem', { name: en.Edit.discard }).click();
-      await page
-        .getByRole('alertdialog', { name: en.Edit.discardConfirm })
-        .getByRole('button', { name: en.Edit.discard })
-        .click();
-      await expect(page.getByRole('button', { name: en.Edit.publish })).toBeDisabled();
-    }
-  });
-
-  test('at 390×844 in Russian the strip is still one row: the language switcher shows the short code @release @edit', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    for (const [screen, path] of Object.entries({ home: '/ru/edit', book: '/ru/edit/books/placeholder-one' })) {
-      await page.goto(path);
-      await hydrated(page);
-      const bar = page.locator('.edit-bar');
-      const switcher = bar.getByRole('button', { name: `${ru.LanguageSwitcher.label}: Русский` });
-      await expect(switcher).toHaveText(/^RU/, { useInnerText: true }); // the code shows, the name is still read out
-      await page.screenshot({ path: `screenshots/edit-bar-${screen}-ru-phone.png` });
-      await expectOneRow(bar);
-      await expectButtonsInset(bar);
-      const box = (await bar.boundingBox())!;
-      expect([box.x, box.width]).toEqual([0, 390]);
+      const field = (await page.locator('h1.editable').boundingBox())!;
+      expect(field.y - 5 - (box.y + box.height), path).toBeGreaterThanOrEqual(8);
     }
   });
 

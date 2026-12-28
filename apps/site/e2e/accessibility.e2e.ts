@@ -4,7 +4,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import { endonyms } from '../src/i18n/routing';
 import { visit } from './book';
-import { landed } from './cube';
+import { landed } from './drum';
 import { hydrated } from './hydrated';
 import { expectTexts, textsOf } from './page-texts';
 import { hasEndpaper, stored } from './stored';

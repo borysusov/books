@@ -13,7 +13,7 @@ export const pageBox = async (page: Page) => painted((await page.locator('.end-c
 export const closedBook = async (page: Page): Promise<Outline> =>
   painted(
     (await page
-      .locator('.book-closed picture, .book-still .face-cover')
+      .locator('.drum-face[data-front] :is(.book-closed picture, .face-cover)')
       .filter({ visible: true })
       .first()
       .boundingBox())!,

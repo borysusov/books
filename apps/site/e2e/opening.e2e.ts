@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './test';
 import en from '../messages/en.json' with { type: 'json' };
 import { counter } from './book';
-import { landed } from './cube';
+import { landed } from './drum';
 import { hydrated } from './hydrated';
 import { stepAt, endStep } from './stored';
 
