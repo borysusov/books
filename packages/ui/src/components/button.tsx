@@ -6,7 +6,7 @@ import { cn } from 'cn';
 // `transition`, not shadcn's `transition-all`: that also delays `visibility`, so a button under a hidden parent stayed
 // visible for 150 ms (the End card's copy icon beside the Switch cube, #226).
 const buttonVariants = cva(
-  "group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-center text-base font-medium transition select-none active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  "group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding cursor-pointer text-center text-base font-medium transition select-none active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {
@@ -22,7 +22,7 @@ const buttonVariants = cva(
           'bg-secondary text-destructive hover:bg-[color-mix(in_srgb,var(--secondary),var(--foreground)_5%)]',
         // no look of its own, pressed or not: it takes the colours of what it lies in, such as the End card
         plain: 'text-inherit active:not-aria-[haspopup]:translate-y-0',
-        link: 'text-primary underline-offset-4 hover:underline',
+        link: 'text-primary underline underline-offset-4',
       },
       size: {
         // min-height, not height: a label of any length wraps onto more lines instead of clipping

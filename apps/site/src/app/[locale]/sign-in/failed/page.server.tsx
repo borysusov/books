@@ -1,3 +1,4 @@
+import { buttonVariants } from '@books/ui';
 import type { Metadata } from 'next';
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
@@ -16,7 +17,9 @@ export default function FailedScreen({ params }: ScreenProps<LocaleParams>) {
     <main className="screen message">
       <h1>{t('failed')}</h1>
       {/* a plain link: a next/link would prefetch the sign-in route, and that starts a Google sign-in */}
-      <a href={`/${locale}/sign-in`}>{t('retry')}</a>
+      <a href={`/${locale}/sign-in`} className={buttonVariants({ variant: 'link' })}>
+        {t('retry')}
+      </a>
     </main>
   );
 }

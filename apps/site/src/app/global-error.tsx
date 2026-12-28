@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@books/ui';
 import en from '../../messages/en.json';
 import './globals.css';
 
@@ -11,9 +12,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
         <main className="screen message">
           <h1>{en.Error.title}</h1>
           <p className="secondary">{en.Error.body}</p>
-          <button type="button" onClick={reset}>
-            {en.Error.retry}
-          </button>
+          <Button onClick={reset}>{en.Error.retry}</Button>
         </main>
       </body>
     </html>

@@ -20,6 +20,7 @@
   .message {
     display: grid;
     place-content: center;
+    justify-items: center;
     gap: 0.75rem;
     text-align: center;
   }
@@ -52,29 +53,9 @@
     color: var(--muted-foreground);
   }
 
-  a,
-  button {
-    font: inherit;
-    font-size: 1rem;
-    color: var(--primary);
-    min-height: 2.75rem; /* 44 pt touch target */
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  a {
-    text-decoration: underline; /* Tailwind's preflight would remove it */
-  }
-
   /* only with the ring: a rounded link takes no tap at its very corners (#436) */
   a:focus-visible {
     border-radius: 0.25rem;
-  }
-
-  button {
-    padding: 0 1rem;
-    cursor: pointer;
   }
 
   /* the language switcher's short code (RU), in place of the name where a rule shows it */
