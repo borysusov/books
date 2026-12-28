@@ -6,7 +6,6 @@ import {
   LOCALES,
   manifestSchema,
   siteJsonSchema,
-  storedManifestSchema,
   previewPageLimit,
   referencedKeys,
   type Book,
@@ -118,11 +117,7 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
-  // An old store's documents have no site title yet: read them as stored, and `withStoreText` fills it.
-  const [published, draft] = [
-    await readPublished(content, storedManifestSchema),
-    await readDraft(content, storedManifestSchema),
-  ];
+  const [published, draft] = [await readPublished(content), await readDraft(content)];
   const updatedAt = new Date().toISOString();
   const site = await readSiteJson(originalsDir);
   const books: Book[] = [];

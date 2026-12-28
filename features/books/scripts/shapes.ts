@@ -6,7 +6,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { bookJsonSchema, storedManifestSchema } from '../src/index.ts';
+import { bookJsonSchema, manifestSchema } from '../src/index.ts';
 
 const [storeDir] = process.argv.slice(2);
 if (!storeDir) throw new Error('usage: shapes.ts <store-dir>');
@@ -18,9 +18,7 @@ const size = async (file: string) => {
   return [width, height];
 };
 
-const { books } = storedManifestSchema.parse(
-  JSON.parse(await readFile(join(storeDir, 'content', 'published.json'), 'utf8')),
-);
+const { books } = manifestSchema.parse(JSON.parse(await readFile(join(storeDir, 'content', 'published.json'), 'utf8')));
 const shapes = [];
 for (const published of books.toSorted((a, b) => a.shelfOrder - b.shelfOrder)) {
   const dir = join(storeDir, 'originals', published.slug);

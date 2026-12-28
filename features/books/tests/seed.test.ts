@@ -757,20 +757,19 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       await expect(seed(originals, store)).rejects.toThrow(/site\.json/);
     });
 
-    it('fills the site title of a store seeded before it had one, and the result passes the schema', async () => {
+    it('fills a site text the store has none of, and the result passes the schema', async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10) });
       await seed(originals, store);
       for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
-        await content().put(key, JSON.stringify({ ...(await read(key)), siteTitle: undefined, intro: undefined }));
+        await content().put(key, JSON.stringify({ ...(await read(key)), intro: undefined }));
       }
-      await expect(readPublished(content())).rejects.toThrow(/site title/);
 
       await seed(originals, store);
 
       for (const key of [PUBLISHED_KEY, DRAFT_KEY]) {
         const doc = await read(key);
         expect(manifestSchema.safeParse(doc).success).toBe(true);
-        expect(doc.siteTitle).toEqual({ ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' });
+        expect(doc.intro.en).toBe('Illustrated picture books for children.');
       }
     });
 
