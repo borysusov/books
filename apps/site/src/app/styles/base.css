@@ -57,9 +57,4 @@
   a:focus-visible {
     border-radius: 0.25rem;
   }
-
-  /* the language switcher's short code (RU), in place of the name where a rule shows it */
-  .language-code {
-    display: none;
-  }
 }

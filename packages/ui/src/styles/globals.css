@@ -2,7 +2,6 @@
  * The theme of @books/ui, restyled to "Design" in docs/plan.md: system fonts, light only (no dark variant),
  * contrast >= 4.5:1, controls >= 3:1 (checked by tests/theme.test.ts). The site imports this after `@import "tailwindcss"`.
  */
-@import 'tw-animate-css';
 /*
  * Not `shadcn/tailwind.css`: that would make the whole CLI a dependency, and its `data-open:`-style variants only
  * bridge Radix's `data-state`. Base UI sets `data-open`, `data-closed`, `data-disabled`, which Tailwind's
