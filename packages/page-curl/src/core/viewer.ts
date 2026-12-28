@@ -736,11 +736,6 @@ export class Viewer {
     this.ctrl.mayTurn = may;
   }
 
-  /** Where a vertical drag goes; without one, vertical drags do nothing. */
-  setVerticalDrag(handler: ((drag: VerticalDrag) => void) | undefined): void {
-    this.ctrl.onVertical = handler;
-  }
-
   next(): void {
     this.ctrl.next();
     this.committed();
