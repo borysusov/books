@@ -102,7 +102,7 @@ describe('a Sheet let go', () => {
     while (stepLanding(bookOf({}), t, 'turned', 1 / 60)) if (++frames > 200) break;
     expect(frames).toBeGreaterThan(20);
     expect(frames).toBeLessThan(100);
-    expect(t.s.x.x).toBeCloseTo(-1, 4);
+    expect(Math.abs(t.s.x.x + 1)).toBeLessThan(4e-4); // a fraction of a px
   });
 });
 

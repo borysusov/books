@@ -70,7 +70,7 @@ export function settleBack(book: Book, t: Turn): void {
  * Start settling. A page heading back to flat is re-anchored at its far edge first (same pose this
  * frame), so paper beyond the grab point unrolls instead of staying creased until the last frame.
  * It moves straight back along the fold's normal: velocity across it would turn the fold on the way, and paper
- * would end up beyond the new anchor again, a curled corner until the last frame snaps it flat (#159, #71).
+ * would end up beyond the new anchor again, a curled corner until the last frame snaps it flat.
  */
 export function settleTo(book: Book, t: Turn, target: Target): void {
   t.target = target;

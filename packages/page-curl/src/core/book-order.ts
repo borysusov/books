@@ -5,21 +5,21 @@ import { isBack, isSpread, type Stage } from './stage';
 
 export class BookOrder {
   /**
-   * The Page on the back of a Spread Book's last Sheet, where no Page of its own lies: the endpaper's left half (#459).
+   * The Page on the back of a Spread Book's last Sheet, where no Page of its own lies: the endpaper's left half.
    * Without it the back shows the last Page through the paper.
    */
   lastBack: number | undefined;
   private readonly stage: Stage;
-  private readonly images: { readonly count: number };
+  private readonly pictures: { readonly count: number };
 
-  constructor(stage: Stage, images: { readonly count: number }) {
+  constructor(stage: Stage, pictures: { readonly count: number }) {
     this.stage = stage;
-    this.images = images;
+    this.pictures = pictures;
   }
 
   /** The number of Pages, Cover included; the Back cover is none. */
   get pages(): number {
-    return Math.max(0, this.images.count - Number(!!this.stage.back));
+    return Math.max(0, this.pictures.count - Number(!!this.stage.back));
   }
 
   /** The number of Sheets, the back Board included. */
@@ -34,9 +34,29 @@ export class BookOrder {
   }
 
   /** The image right of the spine with `turned` Sheets turned: the Back cover's from the End card on, where there is one. */
-  imageAt(turned: number, pages = this.pages): number {
+  private imageAt(turned: number): number {
     const i = isSpread(this.stage) ? 2 * turned : turned;
-    return this.stage.back ? Math.min(i, pages) : i;
+    return this.stage.back ? Math.min(i, this.pages) : i;
+  }
+
+  /** The images a Book opened at `turned` shows, and those its next Turn on does. */
+  opening(turned: number): number[] {
+    const at = this.imageAt(turned);
+    return this.images(at - 1, at + 2, at);
+  }
+
+  /** The images it shows at `turned`, and up to two Turns from there, either way. */
+  near(turned: number): number[] {
+    const at = this.imageAt(turned);
+    const aTurn = isSpread(this.stage) ? 2 : 1;
+    return this.images(at - 3 * aTurn + 1, at + 2 * aTurn, at);
+  }
+
+  /** Images `from` to `to`, those there are, and the `endpaper` of a Book at `at`. */
+  private images(from: number, to: number, at: number): number[] {
+    const all = [...Array(this.pictures.count).keys()];
+    const end = this.endpaper(at);
+    return all.filter((i) => (i >= from && i <= to) || i === end);
   }
 
   /** The Page on the front of Sheet `j`; none on the back Board, where the End card lies. */
@@ -53,9 +73,8 @@ export class BookOrder {
   }
 
   /** `lastBack`, once the Book at image `at` is a Turn or two from showing it. */
-  endpaper(at: number): number[] {
+  private endpaper(at: number): number | undefined {
     const own = this.pages % 2 === 0; // the last Sheet's back is a Page of its own
-    if (this.lastBack === undefined || own || !isSpread(this.stage) || at + 3 < this.pages) return [];
-    return [this.lastBack];
+    return own || !isSpread(this.stage) || at + 3 < this.pages ? undefined : this.lastBack;
   }
 }

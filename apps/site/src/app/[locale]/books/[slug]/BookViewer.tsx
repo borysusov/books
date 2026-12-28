@@ -186,7 +186,6 @@ export function BookViewer({
           spine={end.spine}
           paused={switching}
           style={switching ? { visibility: 'hidden' } : undefined}
-          endReady={endCard.ready}
           end={<EndCard hidden={!open.end} drawn={endCard.drawn} {...end} />}
         />
       )}

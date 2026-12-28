@@ -7,7 +7,7 @@ import type { Placing } from './textures';
 
 /**
  * A Book whose Pages fill the container edge to edge, with no Board, no Cover and no Back cover (a phone's, crop.ts): the
- * first image of `setPages` stands for the Cover and is never shown.
+ * first image stands for the Cover and is never shown.
  */
 export type Full = {
   /** Where image `i`'s picture lies on a Page `size` large, CSS px; it may reach past the Page, or leave some of it to strips. */

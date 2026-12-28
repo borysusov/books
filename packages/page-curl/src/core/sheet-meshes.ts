@@ -62,7 +62,7 @@ export type SheetMesh = Mesh<PlaneGeometry, ShaderMaterial>;
 
 /**
  * three.js skips a mesh whose flat shape is off the screen, but the shader Turns a Sheet to the other side of the
- * spine: a phone's camera on a wide Book's Back cover saw no Board there (#426).
+ * spine: a phone's camera on a wide Book's Back cover saw no Board there.
  */
 const alwaysDrawn = <M extends Mesh>(m: M): M => {
   m.frustumCulled = false;

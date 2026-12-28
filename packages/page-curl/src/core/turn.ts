@@ -48,7 +48,7 @@ export type Peek = {
 export type Was = { target: Target | null; v: Vec2 };
 
 /**
- * How a finger holds a Page where one Page is shown (#506): its height when it took the Page, how far right of it the Page
+ * How a finger holds a Page where one Page is shown: its height when it took the Page, how far right of it the Page
  * then was, the tilt the Page had, its tilt now, and for a Page held by its tip, where the tip was.
  */
 export type Held = { y: number; off: number; lean: number; tilt: number | null; tipFrom: Vec2 | null };
@@ -69,8 +69,8 @@ export type Pointer = {
   /** pressed where a click Turns forward (the right Page, or the right half of a single Page) */
   forward: boolean;
   /** a Sheet in flight caught by the press: as it was before, restored if the press is a click or a vertical drag */
-  was: Was | null;
-  /** the Page's outer edge was grabbed and eases to the finger once the drag starts (#69) */
+  beforePress: Was | null;
+  /** the Page's outer edge was grabbed and eases to the finger once the drag starts */
   catchUp: boolean;
   /** pressed by a corner whose tip a drag takes (one Page shown) */
   tip: boolean;
@@ -78,8 +78,6 @@ export type Pointer = {
   held: Held | null;
   /** what is left of the catch-up: an offset from the held pose (for a tip, the share of its way), decaying on a spring, and its time left */
   lag: { s: Spring; left: number } | null;
-  /** pressed on a Sheet that may not Turn yet (`mayTurn`): a click, or a drag that would Turn it, asks for it */
-  waits: boolean;
 };
 
 /** The Book as it lies and its Sheets in flight: what the rules read and move. `TurnController` is the one there is. */

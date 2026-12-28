@@ -23,16 +23,24 @@ import { isSpread } from './stage';
 /** The band printed on the Back cover: its width, a share of the Back cover's, and its side; `right` is the spine's. */
 export type BackBand = { width: number; side: 'left' | 'right' };
 
-/** The Book's sizes in Page widths: a Page's height, the Board's edge round it, the two Covers' widths, one CSS px. */
-export type BookShape = { pageH: number; board: number; coverW: number; backW: number; px: number };
+/**
+ * The Book's sizes in Page widths: a Page's height, the Board's edge round it, the two Covers' widths, one CSS px.
+ * `inBoard`: it lies in its Board; not a phone's, whose Pages fill the screen.
+ */
+export type BookShape = {
+  pageH: number;
+  board: number;
+  coverW: number;
+  backW: number;
+  px: number;
+  inBoard: boolean;
+};
 
 type Parts = {
   renderer: WebGLRenderer;
   camera: PerspectiveCamera;
   ctrl: TurnController;
   order: BookOrder;
-  /** Read at every draw; `reshape` when it changes. */
-  shape: Readonly<BookShape>;
   /** Image `i`'s texture; null: none, or not in yet. */
   tex(i: number): Texture | null;
 };
@@ -42,11 +50,9 @@ export class BookDrawing {
   private readonly camera: PerspectiveCamera;
   private readonly ctrl: TurnController;
   private readonly order: BookOrder;
-  private readonly shape: Readonly<BookShape>;
+  private shape: BookShape = { pageH: 1, board: 0, coverW: 1, backW: 1, px: 1, inBoard: true };
   private readonly tex: Parts['tex'];
-  /** The Book lies in its Board; not a phone's, whose Pages fill the screen. */
-  inBoard = true;
-  /** One CSS px of the screen, however large the Book is drawn (#426): the look's sizes are in it. */
+  /** One CSS px of the screen, however large the Book is drawn: the look's sizes are in it. */
   private px = 1;
   private readonly underScene = new Scene();
   private readonly underRight = underMesh();
@@ -57,21 +63,21 @@ export class BookDrawing {
   /** The back Board's: its inside, the Board round the End card, and its back, the Back cover. */
   private backGeo = { inside: new PlaneGeometry(1, 1), back: new PlaneGeometry(1, 1) };
   /** The Board's colour, the Cover's, and its right half's, the Back cover's (`setBoard`). */
-  private readonly boardColour = new Color('#6b645d');
-  private readonly rightColour = new Color('#6b645d');
+  private readonly boardColour = new Color();
+  private readonly rightColour = new Color();
   private backBand: BackBand | undefined;
   private spineBand: { colour: Color; width: number } | undefined;
   /** The meshes of the Sheets drawn on top, the lowest first: as many as were ever drawn at once. */
   private readonly sheetPool: SheetMesh[] = [];
 
-  constructor({ renderer, camera, ctrl, order, shape, tex }: Parts) {
+  constructor({ renderer, camera, ctrl, order, tex }: Parts) {
     this.renderer = renderer;
     this.camera = camera;
     this.ctrl = ctrl;
     this.order = order;
-    this.shape = shape;
     this.tex = tex;
     this.underScene.add(this.underRight, this.underLeft);
+    this.setBoard();
   }
 
   dispose(): void {
@@ -86,25 +92,23 @@ export class BookDrawing {
   }
 
   /**
-   * The Board's colour, a CSS colour; `right`: its right half's, the Back cover's (#468). `spine`: the band along the
+   * The Board's colour, a CSS colour; `right`: its right half's, the Back cover's. `spine`: the band along the
    * Cover's spine, which the Board takes at the spine as a printed hardcover's spine cloth: its colour and its width as a
-   * share of the Cover's (#208).
-   * `backBand`: the Back cover's; without one it has no cloth, no Joint and no spine shade (#425).
+   * share of the Cover's.
+   * `backBand`: the Back cover's; without one it has no cloth, no Joint and no spine shade.
    */
-  setBoard(colour: string, right = colour, spine?: { colour: string; width: number }, backBand?: BackBand): void {
+  setBoard(colour = '#6b645d', right = colour, spine?: { colour: string; width: number }, backBand?: BackBand): void {
     this.backBand = backBand;
     this.boardColour.set(colour);
     this.rightColour.set(right);
     this.spineBand = spine ? { colour: new Color(spine.colour), width: spine.width } : undefined;
   }
 
-  /** Whether the meshes have a Book's shape yet (`reshape`). */
-  shaped = false;
-
-  /** Makes the meshes anew, of the Book's `shape`. */
-  reshape(): void {
-    this.shaped = true;
-    const { pageH, board, coverW, backW } = this.shape;
+  /** Gives the Book its shape, and the meshes with it; false when it has it already. */
+  reshape(shape: BookShape): boolean {
+    if (Object.values(shape).join() === Object.values(this.shape).join()) return false;
+    this.shape = shape;
+    const { pageH, board, coverW, backW } = shape;
     const boardH = pageH + 2 * board; // the Board's outline
     const columns = DEFAULTS.mesh;
     const rows = Math.max(1, Math.round(DEFAULTS.mesh * pageH));
@@ -118,7 +122,7 @@ export class BookDrawing {
     const stiff = (w: number) => new PlaneGeometry(w, boardH).translate(w / 2, pageH / 2, 0); // no mesh to bend
     this.backGeo = { inside: stiff(1 + board), back: stiff(backW) };
     for (const m of this.sheetPool) m.geometry = this.sheetGeo;
-    // the Pages underneath lie in the Board, the left one mirrored: the Cover's back is as wide as the right Board (#207)
+    // the Pages underneath lie in the Board, the left one mirrored: the Cover's back is as wide as the right Board
     for (const [m, dir] of [
       [this.underRight, 1],
       [this.underLeft, -1],
@@ -126,6 +130,7 @@ export class BookDrawing {
       m.geometry.dispose();
       m.geometry = new PlaneGeometry(1 + board, boardH).translate((dir * (1 + board)) / 2, pageH / 2, 0);
     }
+    return true;
   }
 
   private pooledMesh(i: number): SheetMesh {
@@ -141,7 +146,7 @@ export class BookDrawing {
     const { px } = this;
     const corner = COVER_CORNERS.map((c) => c * px) as [number, number];
     u.uSize.value.set(1, pageH);
-    // the Board's outline with its rounded corners; the Cover's front its own, as on the Shelf (#198)
+    // the Board's outline with its rounded corners; the Cover's front its own, as on the Shelf
     const back = sheet >= 0 && this.ctrl.isBack(sheet);
     const cover = sheet === 0 || back;
     const turningBack = !!t && this.ctrl.isBack(t.sheet); // for its shadow
@@ -149,7 +154,7 @@ export class BookDrawing {
     u.uCoverW.value = back || turningBack ? backW : coverW;
     u.uInsideW.value = coverW;
     u.uBackBoard.value = back || turningBack ? 1 : 0;
-    u.uCorner.value.set(cover ? corner[0] : 0, this.inBoard ? corner[1] : 0); // the Board has no edge at the spine: square there
+    u.uCorner.value.set(cover ? corner[0] : 0, this.shape.inBoard ? corner[1] : 0); // the Board has no edge at the spine: square there
     u.uPx.value = px;
     setLook(u, this.renderer);
     u.uSpine.value = cover ? COVER_SPINE * px : 0;
@@ -158,7 +163,7 @@ export class BookDrawing {
     u.uSpineW.value = (this.spineBand?.width ?? 0) * coverW; // page widths from the spine
     u.uBackSpineW.value = (this.backBand?.width ?? 0) * backW;
     u.uBackLeft.value = this.backBand?.side === 'left' ? 1 : 0;
-    // the Cover and the back Board Turn as stiff boards, and cast a board's shadow (#161, #425); the back one lies turned
+    // the Cover and the back Board Turn as stiff boards, and cast a board's shadow; the back one lies turned
     // over once closed
     const stiff = t ? t.sheet === 0 || turningBack : back;
     u.uStiff.value = stiff ? boardAngle(t ? this.ctrl.turnedPart(t) : 1) : -1;
@@ -190,7 +195,7 @@ export class BookDrawing {
 
     // the Board's right half shows: not before the Pages are in, as the closed Book's Cover shows under the canvas, nor
     // once the back Board has left it
-    const framed = this.inBoard && n > 0 && (!this.ctrl.stage.back || right < n);
+    const framed = this.shape.inBoard && n > 0 && (!this.ctrl.stage.back || right < n);
     this.layRightPage(onCover ? 1 : right, highest, framed);
     this.layLeftPage(onBackCover ? left - 1 : left, lowest);
     this.renderer.clear();
@@ -233,9 +238,9 @@ export class BookDrawing {
     u.uTex.value = page;
     u.uHasTex.value = page ? 1 : 0;
     u.uSeeThrough.value = seeThrough ? 1 : 0;
-    u.uFrame.value = this.inBoard && sheet >= 0 ? 1 : 0; // the Cover's back, once it is turned
+    u.uFrame.value = this.shape.inBoard && sheet >= 0 ? 1 : 0; // the Cover's back, once it is turned
     u.uPageX.value = -1;
-    // the same paper as while it Turned (#509); the Cover (Sheet 0) is a Board
+    // the same paper as while it Turned; the Cover (Sheet 0) is a Board
     const { paper, backWhite } = !spread && sheet > 0 ? ONE_PAGE : DEFAULTS;
     u.uPaper.value.set(...paper);
     u.uBackWhite.value = backWhite;
@@ -254,7 +259,7 @@ export class BookDrawing {
     u.uFront.value = this.tex(this.order.front(sheet));
     u.uBack.value = back >= 0 ? this.tex(back) : null;
     u.uHasBack.value = back >= 0 ? 1 : 0;
-    // a paper Page where one Page is shown is warm paper (#509), with a softer bend
+    // a paper Page where one Page is shown is warm paper, with a softer bend
     const { paper, backWhite, selfShadow, highlight } = !isSpread(this.ctrl.stage) && !stiff ? ONE_PAGE : DEFAULTS;
     u.uPaper.value.set(...paper);
     u.uBackWhite.value = backWhite;

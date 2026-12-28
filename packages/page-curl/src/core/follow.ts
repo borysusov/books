@@ -1,5 +1,5 @@
 // How a held Sheet follows the finger, frame by frame. A Board and a Spread's Page: `setHeld`. A paper Page where one
-// Page is shown: `take`, then `pose` (#506), with the fold's tilt from pull.ts.
+// Page is shown: `take`, then `pose`, with the fold's tilt from pull.ts.
 
 import { DEFAULTS, ONE_PAGE } from './config';
 import { boardUnder } from './boards';
@@ -14,7 +14,7 @@ import type { Book, Held, Pointer, Turn } from './turn';
 const CATCH_UP_OMEGA_T = 7;
 const ORIGIN: Vec2 = { x: 0, y: 0 };
 
-/** The press became a drag: the finger takes the Page, or its grabbed edge starts towards the finger (#69). */
+/** The press became a drag: the finger takes the Page, or its grabbed edge starts towards the finger. */
 export function startDrag(book: Book, ptr: Pointer, t: Turn): void {
   if (onePage(book.stage, t.sheet)) {
     if (!ptr.held) take(book, ptr, t, ptr.x, ptr.y);
@@ -83,7 +83,7 @@ function setHeld(book: Book, t: Turn, cx: number, cy: number): void {
  * A held pose `P` of a Page grabbed at `g`, with the fold's tilt damped while the pull is short: its vertical part counts
  * as dx / w of itself, w growing from 0 at a corner to the edge zone (`grabZone`) at the middle of the edge. From the
  * middle a finger moved up and down near where it grabbed no longer swings the fold to fold the top, then the bottom
- * corner over (#159); a corner pulls as before, and a pull longer than the edge zone (every catch-up, #69) follows exactly.
+ * corner over; a corner pulls as before, and a pull longer than the edge zone (every catch-up) follows exactly.
  */
 export function steady(g: Vec2, P: Vec2, pageH: number, grabZone: number): Vec2 {
   const w = (grabZone * Math.max(0, Math.min(g.y, pageH - g.y))) / (pageH / 2);
@@ -106,7 +106,7 @@ export function take(book: Book, ptr: Pointer, t: Turn, cx: number, cy: number):
   const from = fingerOn(book, t, ptr.downX, ptr.downY);
   const at = fingerOn(book, t, cx, cy);
   const x = lead(book, t, from.y);
-  // by its edge zone it keeps its place under the finger; from elsewhere its edge comes to the finger (#69)
+  // by its edge zone it keeps its place under the finger; from elsewhere its edge comes to the finger
   const off = ptr.catchUp ? 0 : x - from.x;
   ptr.held = { y: from.y, off, lean: tilt ?? 0, tilt, tipFrom: tip ? { ...t.s.x } : null };
   // the way it is behind eases away

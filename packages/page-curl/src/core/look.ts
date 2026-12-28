@@ -1,4 +1,4 @@
-// How a Board looks (#420): the one definition the curl's shaders (shaders.ts, viewer.ts) and the site's CSS (the
+// How a Board looks: the one definition the curl's shaders (shaders.ts, viewer.ts) and the site's CSS (the
 // board.css made by its scripts/board-look.mjs) both draw, so one can take over from the other unseen. Lengths are CSS
 // px. Every layer is a tone, in [-1, 1]: black (< 0) or white (> 0) at that opacity, mixed in sRGB, as CSS mixes colours.
 // No imports: the script reads this file in plain Node.

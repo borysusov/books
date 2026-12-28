@@ -8,7 +8,7 @@ export const DEFAULTS = {
   rMax: 0.15,
   rSoft: 0.1,
   mesh: 128, // segments across the page width (rows follow the aspect, square cells)
-  grabZone: 0.2, // edge zone: a drag from here follows at once, from elsewhere it catches up (#69); clicks Turn anywhere
+  grabZone: 0.2, // edge zone: a drag from here follows at once, from elsewhere it catches up; clicks Turn anywhere
   dragThreshold: 8, // CSS px
   catchUp: 0.2, // s: a drag from outside the edge zone (grabZone) brings the outer edge to the finger in this time
   wheelThreshold: 40, // CSS px of horizontal wheel / trackpad movement that Turns a Page
@@ -35,7 +35,7 @@ export const INSTANT = 1000;
 
 /**
  * One Page shown (a phone, a narrow window): how a paper Page follows the finger, lands and looks. The owner picked
- * them on a phone on 2026-12-27 (#506, #509), the first ones after values measured on Apple's own page curl
+ * them on a phone on 2026-12-27, the first ones after values measured on Apple's own page curl
  * (`UIPageViewController`, iOS 27.0).
  */
 export const ONE_PAGE = {
@@ -49,7 +49,7 @@ export const ONE_PAGE = {
   tipAlong: 0.42,
   tipOutside: 0.15, // the tip's fold is measured from this far outside the corner
   tipMaxTilt: 62, // degrees
-  paper: [0.955, 0.905, 0.82] as [number, number, number], // the back is warm paper (#509), which hides more of the picture
+  paper: [0.955, 0.905, 0.82] as [number, number, number], // the back is warm paper, which hides more of the picture
   backWhite: 0.93,
   selfShadow: 0.32, // the shade across the bend
   highlight: 0.13, // the light on the bend

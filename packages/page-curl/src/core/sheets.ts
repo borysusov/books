@@ -74,7 +74,7 @@ export function closedAt(book: Book, j = -1, part = 0): Closed {
 /**
  * The Sheets in flight, bottom to top. On the right the lower Sheet lies on top, on the left the higher one, and a
  * Sheet past the spine is over every Sheet still on the right. Ordering by Sheet alone drew a Sheet turned during
- * another's landing under it (#155).
+ * another's landing under it.
  */
 export function drawOrder({ stage, turns }: Book): Turn[] {
   const over = (t: Turn) => turnedPart(stage, t) >= 0.5;

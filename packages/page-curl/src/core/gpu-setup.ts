@@ -11,8 +11,8 @@ import { raster } from './raster-worker';
 /** Drawing pixels per CSS px. */
 export const pixelRatio = () => Math.min(window.devicePixelRatio || 1, DEFAULTS.dprCap);
 
-// MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
-// rate, while from 2× up the silhouette's steps are too fine to see (#159)
+// MSAA only below 2× pixels: there its resolve over the screen-sized canvas cost a drag ~30 % of its frame
+// rate, while from 2× up the silhouette's steps are too fine to see
 const antialias = () => pixelRatio() < 2;
 
 function makeRenderer(aa: boolean): WebGLRenderer {
@@ -36,11 +36,9 @@ async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
   from.getContext('2d')?.fillRect(0, 0, 300, 300);
   const picture = await new Promise<Blob | null>((done) => from.toBlob(done, 'image/jpeg'));
   if (!picture) return;
-  const url = URL.createObjectURL(picture);
   const stops = fadeOf({ colour: '#ffffff', solid: 0.5 });
-  const bm = await raster(url, 400, 400, [0, 0, 400, 400], [{ r: [0, 0, 400, 80], line: [0, 0, 0, 80], stops }]);
-  URL.revokeObjectURL(url);
-  if (!bm || gl.isContextLost()) return;
+  const bm = await raster(picture, 400, 400, [0, 0, 400, 400], [{ r: [0, 0, 400, 80], line: [0, 0, 0, 80], stops }]);
+  if (gl.isContextLost()) return;
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
@@ -50,7 +48,7 @@ async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
 
 /**
  * Compiles the viewer's two shader programs on `r` and draws with them once. In a new browser nothing is compiled yet, and
- * the first draw with a program stops the page until it is (#384). Compiling runs in parallel where the GPU driver can
+ * the first draw with a program stops the page until it is. Compiling runs in parallel where the GPU driver can
  * (KHR_parallel_shader_compile); the draw builds what the driver leaves until a program is used. The viewer draws nothing
  * before this resolves: the host's still image stays.
  */
@@ -90,7 +88,7 @@ const usable = (aa: boolean) => spare?.aa === aa && !spare.renderer.getContext()
 /**
  * Makes the next viewer's WebGL renderer now and compiles its shaders, off the critical path: setting them up is a
  * long task (~35 ms on a laptop) that would otherwise come between a host's animation and the viewer's first frame
- * (the Opening's grow and the Cover Turn, #239). Call it while the page is idle; it keeps one. Resolves once its
+ * (the Opening's grow and the Cover Turn). Call it while the page is idle; it keeps one. Resolves once its
  * programs are ready (`prime`). `height`: the canvas's, where a phone's Page reaches past the window.
  */
 export function warmUp(height = window.innerHeight): Promise<void> {
@@ -100,7 +98,7 @@ export function warmUp(height = window.innerHeight): Promise<void> {
   const r = makeRenderer(aa);
   spare = { renderer: r, aa };
   // and what the first Page texture and layout would do inside that animation: a GPU query that waits for the GPU
-  // (~20 ms while a View Transition runs, #254), and the drawing buffer, as large as the screen (`layout`)
+  // (~20 ms while a View Transition runs), and the drawing buffer, as large as the screen (`layout`)
   r.capabilities.getMaxAnisotropy();
   r.setPixelRatio(pixelRatio());
   r.setSize(window.innerWidth + 1, height + 1, false);

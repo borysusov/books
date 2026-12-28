@@ -10,7 +10,7 @@ const TAN = Math.tan((DEFAULTS.fov * Math.PI) / 360); // of half its angle of vi
 
 export class BookCamera {
   readonly lens = new PerspectiveCamera(DEFAULTS.fov, 1, 0.1, 100);
-  /** How the open Book is moved and scaled for how far it is closed now (#426). */
+  /** How the open Book is moved and scaled for how far it is closed now. */
   zoom: Zoom = { sx: 1, sy: 1, x: 0, y: 0 };
   /** The canvas's place, px left of and above the container's corner, and its size. */
   window = { left: 0, top: 0, w: 1, h: 1 };
@@ -58,7 +58,7 @@ export class BookCamera {
 
   /**
    * Points the camera at the Book as far as it is closed now. Its view is moved and scaled, and the canvas keeps its
-   * size: a new drawing buffer in the middle of a motion would cost frames (#254).
+   * size: a new drawing buffer in the middle of a motion would cost frames.
    */
   aim(closed: Closed): void {
     const { sx, sy, x, y } = (this.zoom = this.zoomFor(closed));
