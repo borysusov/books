@@ -44,15 +44,13 @@ export async function saveText(
   const { field, locale, slug, value, etag } = input;
   if (!isIn(LOCALES, locale) || typeof value !== 'string' || !(etag === null || typeof etag === 'string'))
     return { error: 'failed' };
-  const save =
-    isIn(BOOK_FIELDS, field) && typeof slug === 'string'
-      ? () => setBookText(content, { slug, field, locale, value }, etag)
-      : isIn(SITE_FIELDS, field) && slug === undefined
-        ? () => setSiteText(content, { field, locale, value }, etag)
-        : null;
-  if (!save) return { error: 'failed' };
   try {
-    const saved = await save();
+    let saved: { etag: string } | 'conflict';
+    if (isIn(BOOK_FIELDS, field) && typeof slug === 'string')
+      saved = await setBookText(content, { slug, field, locale, value }, etag);
+    else if (isIn(SITE_FIELDS, field) && slug === undefined)
+      saved = await setSiteText(content, { field, locale, value }, etag);
+    else return { error: 'failed' };
     return saved === 'conflict' ? { error: 'conflict' } : saved;
   } catch {
     return { error: 'failed' };
