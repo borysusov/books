@@ -35,17 +35,13 @@ export function lastLeft(book: Book): number {
   return -1;
 }
 
-/** The top flat page on each side, excluding sheets that are in flight (for the under quads). */
+/** The top flat Sheet on each side, under every Sheet in flight; -1 on the left and `nSheets` on the right: none. */
 export function underSheets({ stage, turned, turns }: Book): { left: number; right: number } {
   const busy = turns.map((t) => t.sheet);
-  // with none in flight every Sheet counts on both sides
-  const lo = busy.length ? Math.min(...busy) : Infinity;
-  const hi = busy.length ? Math.max(...busy) : -Infinity;
-  let right = 0;
-  while (right < stage.nSheets && (right <= hi || turned[right])) right++;
-  let left = stage.nSheets - 1;
-  while (left >= 0 && (left >= lo || !turned[left])) left--;
-  return { left, right };
+  // with none in flight these are -Infinity and Infinity: every Sheet counts
+  const right = turned.findIndex((over, j) => !over && j > Math.max(...busy));
+  const left = turned.findLastIndex((over, j) => over && j < Math.min(...busy));
+  return { left, right: right < 0 ? stage.nSheets : right };
 }
 
 /** How far a Sheet in flight is over, 0 (flat on the right) to 1 (flat on the left); 0.5 is about upright. */
