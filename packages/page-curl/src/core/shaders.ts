@@ -1,6 +1,7 @@
 // GLSL for the turning sheet and the pages underneath. The vertex deformation mirrors
 // deformPoint() in math.ts; the fragment shader recomputes d per pixel from the
 // flat position (d is linear in it), so shading is exact and shows no mesh facets.
+import { DEFAULTS } from './config';
 import { EDGE_IMAGE, JOINT, LINEN, PAGES_SHADOW } from './look';
 
 /** A number as GLSL's float. */
@@ -131,12 +132,6 @@ const boardColour = /* glsl */ `
 `;
 
 const shadows = /* glsl */ `
-  uniform float uShadow;       // strength of the shadow cast by the curl on the page below
-  uniform float uShadowSigma;  // softness, × R
-  uniform float uBoardShadow;  // strength of the shadow cast by a Board, the Cover's or the back one's
-  uniform float uFlapShadow;   // strength of the shadow cast by the turned-over flap
-  uniform float uFlapSigma;    // softness, × R
-
   float sdBox(vec2 p, vec2 b) {
     vec2 q = abs(p) - b;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
@@ -148,8 +143,8 @@ const shadows = /* glsl */ `
   float flapShadow(vec2 q, float d, float r) {
     vec2 v = q + (PI * r - 2.0 * d) * uN;
     float sd = sdBox(v - 0.5 * uSize, 0.5 * uSize);
-    float sigma = uFlapSigma * r + 0.004;
-    return uFlapShadow * uLift * exp(-max(sd, 0.0) / sigma) * smoothstep(0.0, 2.0 * r + 0.004, -d);
+    float sigma = ${float(DEFAULTS.flapSigma)} * r + 0.004;
+    return ${float(DEFAULTS.flapShadow)} * uLift * exp(-max(sd, 0.0) / sigma) * smoothstep(0.0, 2.0 * r + 0.004, -d);
   }
 
   // Shadow from the cylinder on the page below at q with d > 0: falls off beyond the silhouette
@@ -175,8 +170,8 @@ const shadows = /* glsl */ `
     if (tmax <= max(tmin, 0.0) || r <= 0.0) return 0.0;
     float k = sin(min(tmax / r, 0.5 * PI));   // how far this strip rises (corner curls rise less)
     float e = r * k;                           // projected silhouette of the strip
-    float sigma = uShadowSigma * r + 0.004;
-    return uShadow * uLift * k * exp(-max(d - e, 0.0) / sigma) * smoothstep(0.0, max(e, 1e-6), d);
+    float sigma = r + 0.004;
+    return ${float(DEFAULTS.shadow)} * uLift * k * exp(-max(d - e, 0.0) / sigma) * smoothstep(0.0, max(e, 1e-6), d);
   }
 
   // Shadow from the Cover turning as a stiff board (uStiff) at x: it falls off from the board's footprint on the page
@@ -185,8 +180,8 @@ const shadows = /* glsl */ `
     bool cover = (uStiff < 0.5 * PI) == (uBackBoard < 0.5); // the Cover's front, or the Back cover; else its inside (#207)
     float edge = cos(uStiff) * (cover ? uCoverW : uRect.x);
     float dist = max(max(min(0.0, edge) - x, x - max(0.0, edge)), 0.0);
-    float sigma = 0.15 * uShadowSigma * sin(uStiff) + 0.004;
-    return uBoardShadow * uLift * exp(-dist / sigma);
+    float sigma = 0.15 * sin(uStiff) + 0.004;
+    return ${float(DEFAULTS.boardShadow)} * uLift * exp(-dist / sigma);
   }
 `;
 
@@ -228,11 +223,8 @@ export const sheetFragment = /* glsl */ `
   uniform float uHasBack;
   uniform vec3 uPaper;         // the see-through back's colour, linear: white, or warm paper (#509)
   uniform float uBackWhite;    // share of it mixed into the back
-  uniform float uBackShade;    // overall darkening of the back
   uniform float uSelfShadow;   // darkening towards the vertical part of the roll
   uniform float uHighlight;
-  uniform float uHlPos;        // highlight centre, curl angle in units of π
-  uniform float uHlWidth;      // highlight width, units of π
   varying vec2 vUv;
   varying vec2 vXY;
 
@@ -279,11 +271,10 @@ export const sheetFragment = /* glsl */ `
         : board(seen.x);
       float nz = -cos(max(t, 0.5 * PI));
       // a real back page (spread) lying flat at t = π must match the resting page exactly
-      float shade = uHasBack > 0.5 ? 0.0 : uBackShade;
+      float shade = uHasBack > 0.5 ? 0.0 : ${float(DEFAULTS.backShade)};
       m = (1.0 - shade) * (1.0 - uSelfShadow * (1.0 - nz));
-      float hw = max(uHlWidth, 1e-3);
-      float h = (t / PI - uHlPos) / hw;
-      float hEnd = (1.0 - uHlPos) / hw;
+      float h = (t / PI - ${float(DEFAULTS.hlPos)}) / ${float(DEFAULTS.hlWidth)};
+      float hEnd = (1.0 - ${float(DEFAULTS.hlPos)}) / ${float(DEFAULTS.hlWidth)};
       m += uHighlight * max(exp(-h * h) - exp(-hEnd * hEnd), 0.0);
     }
     if (looks) {
@@ -325,7 +316,6 @@ export const underFragment = /* glsl */ `
   uniform float uSeeThrough;
   uniform vec3 uPaper;
   uniform float uBackWhite;
-  uniform float uBackShade;
   uniform float uFrame;  // draw the Board round the Page
   uniform float uPageX;  // the Page's left edge
   uniform float uFade;   // how much of it shows
@@ -355,7 +345,7 @@ export const underFragment = /* glsl */ `
     } else if (!onPage) {
       gl_FragColor = vec4(look(board(vXY.x), vXY, uRect.x, false, vXY.x, uSpineW, dx, dy) * (1.0 - s), a);
     } else if (uHasTex > 0.5) {
-      vec3 c = uSeeThrough > 0.5 ? mix(t, uPaper, uBackWhite) * (1.0 - uBackShade) : t;
+      vec3 c = uSeeThrough > 0.5 ? mix(t, uPaper, uBackWhite) * (1.0 - ${float(DEFAULTS.backShade)}) : t;
       gl_FragColor = vec4(c * (1.0 - s), a);
     } else {
       gl_FragColor = vec4(0.0, 0.0, 0.0, s * a);

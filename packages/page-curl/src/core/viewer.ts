@@ -99,21 +99,13 @@ const uniforms = () => ({
   uSize: { value: new Vector2(1, 1) },
   uLift: { value: 0 },
   uStiff: { value: -1 },
-  uShadow: { value: 0 },
-  uShadowSigma: { value: 0 },
-  uBoardShadow: { value: 0 },
-  uFlapShadow: { value: 0 },
-  uFlapSigma: { value: 0 },
   uFront: { value: null as Texture | null },
   uBack: { value: null as Texture | null },
   uHasBack: { value: 0 },
   uPaper: { value: new Vector3(1, 1, 1) },
   uBackWhite: { value: 0 },
-  uBackShade: { value: 0 },
   uSelfShadow: { value: 0 },
   uHighlight: { value: 0 },
-  uHlPos: { value: 0 },
-  uHlWidth: { value: 0 },
   uTex: { value: null as Texture | null },
   uHasTex: { value: 0 },
   uActive: { value: 0 },
@@ -1250,7 +1242,6 @@ export class Viewer {
 
   /** `sheet`: the Sheet drawn, or -1 for the Pages underneath. */
   private applyShared(u: U, t: Turn | null, sheet = -1): void {
-    const p = DEFAULTS;
     const { pageH: H, board: B, coverW: C, backW } = this.view;
     // the look's sizes are CSS px of the screen, however large the Book is drawn (#426)
     const px = this.view.px / this.zoom.sx;
@@ -1273,11 +1264,6 @@ export class Viewer {
     u.uSpineW.value = (this.spineBand?.width ?? 0) * C; // page widths from the spine
     u.uBackSpineW.value = (this.backBand?.width ?? 0) * backW;
     u.uBackLeft.value = this.backBand?.side === 'left' ? 1 : 0;
-    u.uShadow.value = p.shadow;
-    u.uShadowSigma.value = p.shadowSigma;
-    u.uBoardShadow.value = p.boardShadow;
-    u.uFlapShadow.value = p.flapShadow;
-    u.uFlapSigma.value = p.flapSigma;
     // the Cover and the back Board Turn as stiff boards, and cast a board's shadow (#161, #425); the back one lies turned
     // over once closed
     const stiff = t ? t.sheet === 0 || turningBack : back;
@@ -1343,7 +1329,6 @@ export class Viewer {
     const { paper, backWhite } = !spread && under > 0 ? ONE_PAGE : p;
     ul.uPaper.value.set(...paper);
     ul.uBackWhite.value = backWhite;
-    ul.uBackShade.value = p.backShade;
 
     const r = this.renderer;
     r.clear();
@@ -1375,11 +1360,8 @@ export class Viewer {
       const { paper, backWhite, selfShadow, highlight } = onePage ? ONE_PAGE : p;
       u.uPaper.value.set(...paper);
       u.uBackWhite.value = backWhite;
-      u.uBackShade.value = p.backShade;
       u.uSelfShadow.value = selfShadow;
       u.uHighlight.value = highlight;
-      u.uHlPos.value = p.hlPos;
-      u.uHlWidth.value = p.hlWidth;
       r.clearDepth();
       r.render(m, this.camera);
     });
