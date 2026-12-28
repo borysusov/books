@@ -8,6 +8,11 @@
    * (`plus-lighter`) costs a new browser more GPU programs (#384). Under reduced motion the browser's fade stays.
    */
   @media (prefers-reduced-motion: no-preference) {
+    /* the browser's `ease` crawls its last pixels: the Book would seem to stand still before its Cover Turns */
+    ::view-transition-group(*) {
+      animation-timing-function: cubic-bezier(0.25, 0.1, 0.6, 1);
+    }
+
     ::view-transition-old(*) {
       animation-name: picture-out;
       mix-blend-mode: normal;

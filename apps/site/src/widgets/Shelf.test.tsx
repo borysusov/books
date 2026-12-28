@@ -1,6 +1,6 @@
 // The home screen on a first visit, and the Opening from it (#384, #425), as the real Shelf and Book screen in a fake browser
 // that draws nothing (#490): what loads when, and that a tap waits for none of it.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { DESKTOP, openShelf, PAGES } from '../testing/book-screen';
 import { fetched, held, page, pictures, renderers, url } from '../testing/fake-browser';
 
@@ -73,6 +73,37 @@ describe('the Shelf loads ahead the Pages each Cover Turn shows (#241)', () => {
       expect(others.filter((copy) => /^(cover|page1|page2)-/.test(copy))).toEqual([]);
     },
   );
+});
+
+test('the closed Book has its place in the screen’s very first commit, or the View Transition has nothing to grow the Cover into', async () => {
+  const s = await openShelf();
+  await s.run(LONG_AFTER);
+  const placed: (string | undefined)[] = [];
+  const measure = vi.spyOn(ResizeObserver.prototype, 'observe');
+  onTestFinished(() => measure.mockRestore());
+  // the screen measures itself in that commit
+  measure.mockImplementation(() => void placed.push(s.find('.book-closed')?.style.width));
+  await s.press(0);
+  expect(placed[0]).toMatch(/^\d+px$/);
+});
+
+test('the curl is set up unseen while the Opening moves, and the Cover Turns as soon as it is over', async () => {
+  const s = await openShelf();
+  await s.run(LONG_AFTER);
+  let over!: () => void;
+  const finished = new Promise<void>((yes) => (over = yes));
+  Object.assign(document, { activeViewTransition: { ready: Promise.resolve(), finished } });
+  onTestFinished(() => void Object.assign(document, { activeViewTransition: undefined }));
+  await s.press(0);
+  await s.run(500);
+  expect([!!s.host.querySelectorAll('.book-view').length, s.canvasShows(), s.counter()]).toEqual([
+    true,
+    false,
+    counter(1, DESKTOP),
+  ]);
+  over();
+  await s.run(50); // three frames
+  expect([s.canvasShows(), s.turning()]).toEqual([true, true]);
 });
 
 test.each([

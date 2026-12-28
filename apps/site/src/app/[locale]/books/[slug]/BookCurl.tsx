@@ -5,14 +5,14 @@ import type { PageCurlHandle, VerticalDrag } from '@books/page-curl/react';
 import { useMemo, type RefObject } from 'react';
 import { roomOf } from '../../../../opening/face';
 import { rememberPulled } from '../../../../opening/pulled';
-import { PageCurl, useAfterOpening, useCurlLoaded } from './curl';
+import { PageCurl, useCurlLoaded, useOpeningMoves } from './curl';
 import { EndCard } from './EndCard';
 import { shapeOf, type ScreenBook } from './screen-books';
 import { boardColours } from './tone';
 
 /**
- * The canvas a Book Turns on, over its still picture: one for the screen's life, whichever Book it has. It is set up once
- * the Opening is over and the still picture is `painted`, as that takes long, and shows once it is `up`.
+ * The canvas a Book Turns on, over its still picture: one for the screen's life, whichever Book it has. It is set up
+ * while the Opening moves, or once the still picture is `painted` on a page load, and shows once it is `up`.
  */
 export function BookCurl({
   curl,
@@ -36,7 +36,7 @@ export function BookCurl({
   reduce: boolean;
   painted: boolean;
   up: boolean;
-  /** The drum turns under it. */
+  /** The drum turns under it, or the Opening is not over. */
   paused: boolean;
   /** The Book has lain still once (EndCard). */
   rested: boolean;
@@ -47,12 +47,12 @@ export function BookCurl({
   onVerticalDrag: (drag: VerticalDrag) => void;
 }) {
   const loaded = useCurlLoaded();
-  const afterOpening = useAfterOpening();
+  const moves = useOpeningMoves();
   const { pages, back, lastBack, end } = book;
   const blurs = useMemo(() => (book.back ? [...book.blurs, book.back.blur] : book.blurs), [book]);
   const board = boardColours(end);
   const atEnd = openAt(pagesShown, pages.length, spread, !!back).end;
-  if (!loaded || !afterOpening || !painted) return null;
+  if (!loaded || !moves || !painted) return null;
   return (
     <PageCurl
       ref={curl}

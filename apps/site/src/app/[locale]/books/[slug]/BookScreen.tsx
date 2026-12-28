@@ -26,6 +26,7 @@ import { BookDrum } from './BookDrum';
 import { BookTitles } from './BookTitles';
 import { BookTurns } from './BookTurns';
 import { closedSide, useCoveredControls } from './covered-controls';
+import { useAfterOpening } from './curl';
 import type { Side } from './drum';
 import { useTurnKeys } from './keys';
 import { PageTexts } from './PageTexts';
@@ -101,7 +102,8 @@ function FullBookScreen({
   const [drawn, setDrawn] = useState<number>();
   /** A Sheet is in flight. */
   const [sheetTurns, setSheetTurns] = useState(false);
-  const up = drawn === landed && !turning;
+  const opening = !useAfterOpening();
+  const up = drawn === landed && !turning && !opening;
   // after an Opening, always onto the Cover, the Cover Turns by itself (#161)
   const [opened] = useState(() => openedFromShelf(books[start]!.slug));
   const turns = useTurns(curl, up, opened ? 1 : 0);
@@ -143,7 +145,7 @@ function FullBookScreen({
             {...{ curl, spread, reduce, painted, up, rested }}
             book={books[landed]!}
             pagesShown={pagesShown[landed]!}
-            paused={turning}
+            paused={turning || opening}
             onReady={() => setDrawn(landed)}
             onPageChange={(n) => {
               rememberPage(books[landed]!.slug, n);
