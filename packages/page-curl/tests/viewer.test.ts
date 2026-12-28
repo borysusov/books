@@ -737,7 +737,7 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockReturnValue(null);
     await v.setPages(['p0', 'p1', 'p2', 'p3'], index, 'back');
-    const sy = () => v.camera.view!.fullHeight && 401 / v.camera.view!.height; // the canvas is a px larger than the screen
+    const sy = () => v.camera.lens.view!.fullHeight && 401 / v.camera.lens.view!.height; // the canvas is a px larger than the screen
     return { v, sy };
   };
   const close = (v: InstanceType<typeof Viewer>) => {
@@ -768,8 +768,8 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
     const r = v.renderer as unknown as { resized: number };
     const resized = r.resized;
     const sizes = new Set([sy()]);
-    vi.spyOn(v.camera, 'setViewOffset').mockImplementation(function (this: unknown, ...a) {
-      Object.assign(v.camera.view!, { height: a[5], width: a[4] });
+    vi.spyOn(v.camera.lens, 'setViewOffset').mockImplementation(function (this: unknown, ...a) {
+      Object.assign(v.camera.lens.view!, { height: a[5], width: a[4] });
       sizes.add(sy());
     });
     v[step]();
@@ -851,10 +851,10 @@ describe('Viewer: opening and closing end exactly where the open and the closed 
     /** Where the camera shows the Board or the Page from `x0` to `x1` (in Pages from the spine), `rim` past the Page above and below. */
     const seen = (x0: number, x1: number, rim: number) => {
       const { pageH } = v['view'];
-      const { w, h, left, top } = v['window'];
-      v.camera.updateMatrixWorld(); // the renderer would
+      const { w, h, left, top } = v.camera.window;
+      v.camera.lens.updateMatrixWorld(); // the renderer would
       const at = (x: number, y: number) => {
-        const p = new Vector3(x, y, 0).project(v.camera);
+        const p = new Vector3(x, y, 0).project(v.camera.lens);
         return [((p.x + 1) / 2) * w - left, ((1 - p.y) / 2) * h - top] as const;
       };
       const [[x, y], [right, bottom]] = [at(x0, pageH + rim), at(x1, -rim)];

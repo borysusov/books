@@ -153,8 +153,10 @@ export function bookPlaces(
   return { fit, front: closed(coverAspect, false), back: closed(backAspect, true) };
 }
 
+export type Places = ReturnType<typeof bookPlaces>;
+
 /** The places of a Book whose Page (or Spread) fills `box` edge to edge, with no Board: a phone's (crop.ts). */
-export function fullPlaces(box: Box, spread: boolean): ReturnType<typeof bookPlaces> {
+export function fullPlaces(box: Box, spread: boolean): Places {
   const pageW = Math.ceil(box.w / (spread ? 2 : 1));
   const h = Math.ceil(box.h);
   const w = spread ? 2 * pageW : pageW;
@@ -187,7 +189,7 @@ export type Closed = { front: number; back: number };
 /**
  * The zoom of a Book closed so far, as its Board Turns: size and place go with the Board (#426).
  */
-export function zoomAt(places: ReturnType<typeof bookPlaces>, { front, back }: Closed): Zoom {
+export function zoomAt(places: Places, { front, back }: Closed): Zoom {
   const shut = ({ flat, large }: ClosedPlace) => zoomTo(flat, large);
   const z = front ? mixZoom(NO_ZOOM, shut(places.front), front) : NO_ZOOM;
   if (!back) return z;

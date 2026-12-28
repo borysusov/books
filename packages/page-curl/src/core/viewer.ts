@@ -1,15 +1,16 @@
 // The page-turn viewer: three.js renderer, meshes, layout, on-demand loop and pointer input.
 // Framework-free; the React wrapper is a thin host around it.
-import { PerspectiveCamera, Vector2, WebGLRenderer, type Texture } from 'three';
+import { Vector2, WebGLRenderer, type Texture } from 'three';
 import { BookInput } from './book-input';
+import { BookCamera } from './book-camera';
 import { BookDrawing } from './book-drawing';
 import { BookOrder } from './book-order';
 import { DEFAULTS } from './config';
-import { fadeOf, type Strip } from './crop';
-import { bookPlaces, fullPlaces, zoomAt, type Box, type Closed, type Rect, type Zoom } from './frame';
+import { bookPlaces, fullPlaces, type Box, type Places, type Rect } from './frame';
 import { prime, takeRenderer } from './gpu-setup';
 import { boardAngle } from './math';
 import { TurnController, type VerticalDrag } from './gesture';
+import { placingOf, type Full } from './full';
 import type { PageSource } from './pick';
 import { isSpread, type Layout, type Stage } from './stage';
 import { PageTextures, type TextureSize } from './textures';
@@ -17,17 +18,6 @@ import { turnSwipe } from './wheel';
 import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
 export type EndPose = { transform: string; hidden: boolean };
-
-/**
- * A Book whose Pages fill the container edge to edge, with no Board, no Cover and no Back cover (a phone's, crop.ts): the
- * first image of `setPages` stands for the Cover and is never shown.
- */
-export type Full = {
-  /** Where image `i`'s picture lies on a Page `size` large, CSS px; it may reach past the Page, or leave some of it to strips. */
-  place(i: number, size: { w: number; h: number }): Rect;
-  /** The strips where that leaves the Page bare, over the picture (`stripsAt`). */
-  strips(i: number, size: { w: number; h: number }): Strip[];
-};
 
 export type ViewerOptions = {
   /** The viewer fills this element; its size is the host's job. */
@@ -70,14 +60,10 @@ export class Viewer {
   private readonly ctrl: TurnController;
   private readonly input: BookInput;
   readonly renderer: WebGLRenderer;
-  readonly camera = new PerspectiveCamera(DEFAULTS.fov, 1, 0.1, 100);
+  readonly camera: BookCamera;
   readonly textures: PageTextures;
-  /** `boxW` × `boxH`: the part of the container the camera frames, the Page (or Spread) centred in it. */
+  /** The Book's sizes in Page widths (`BookShape`), and in px of its textures. */
   readonly view = {
-    cssW: 0,
-    cssH: 0,
-    boxW: 1,
-    boxH: 1,
     pageH: 1.333,
     dpr: 1,
     pagePx: [0, 0] as [number, number],
@@ -88,15 +74,6 @@ export class Viewer {
     backW: 1,
     backPx: [0, 0] as [number, number],
   };
-  /** Where the Book lies open and closed (`layout`), and how the camera is zoomed for how far it is closed now (#426). */
-  private places: ReturnType<typeof bookPlaces> | undefined;
-  private zoom: Zoom = { sx: 1, sy: 1, x: 0, y: 0 };
-  private aimed = '';
-  /** The canvas's place and size, px: the camera's window (`aim`). */
-  private window = { left: 0, top: 0, w: 1, h: 1 };
-  /** A closed Book reaches past the container: this takes the presses on it there. */
-  private readonly press: HTMLElement | undefined;
-  private pressed = '';
   /**
    * A Page's width / height, the original image's; 3:4 until the host tells it. Never a loaded copy's: that is rounded to
    * whole px, and `fitPage` could round the Book a px apart from the host's own still image (#187).
@@ -125,6 +102,8 @@ export class Viewer {
   private readonly order: BookOrder;
   private readonly drawing: BookDrawing;
   private readonly ro: ResizeObserver;
+  /** It has a place on the screen: until then, and once disposed, it draws nothing. */
+  private laidOut = false;
   private raf = 0;
   private lastT = 0;
   private lastIndex = -1;
@@ -166,37 +145,29 @@ export class Viewer {
       zIndex: '1',
     });
     c.append(this.canvas);
-    if (opts.room) {
-      this.press = document.createElement('div');
-      Object.assign(this.press.style, { position: 'absolute', zIndex: '0', display: 'none' });
-      c.append(this.press);
-    }
+    this.camera = new BookCamera(c, !!opts.room);
     this.textures = new PageTextures(this.renderer);
     void prime(this.renderer).then(() => {
       this.primed = true;
       if (!this.opening && !this.disposed) this.draw();
     });
 
-    const camera = this.camera;
-    const view = this.view;
     this.stage = {
       layout: 'single',
       pageH: this.view.pageH,
       nSheets: 0,
-      project: (cx, cy, h, closed) => {
-        const r = c.getBoundingClientRect();
-        const z = closed ? this.zoomFor(closed) : this.zoom;
-        const nx = ((cx - r.left - z.x) / z.sx / view.boxW) * 2 - 1;
-        const ny = 1 - ((cy - r.top - z.y) / z.sy / view.boxH) * 2;
-        const tan = Math.tan((camera.fov * Math.PI) / 360);
-        const dist = camera.position.z - h;
-        return { x: camera.position.x + nx * tan * camera.aspect * dist, y: camera.position.y + ny * tan * dist };
-      },
+      project: (cx, cy, h, closed) => this.camera.project(cx, cy, h, closed),
     };
     this.order = new BookOrder(this.stage, this.textures);
     this.ctrl = new TurnController(this.stage, opts.onVerticalDrag && ((d) => opts.onVerticalDrag?.(d)));
-    const { renderer, ctrl, order } = this;
-    this.drawing = new BookDrawing({ renderer, camera, ctrl, order, shape: view, tex: (i) => this.tex(i) });
+    this.drawing = new BookDrawing({
+      renderer: this.renderer,
+      camera: this.camera.lens,
+      ctrl: this.ctrl,
+      order: this.order,
+      shape: this.view,
+      tex: (i) => this.tex(i),
+    });
 
     this.ctrl.swipe = turnSwipe;
     this.ctrl.mayTurn = (sheet, dir, press) => {
@@ -304,22 +275,7 @@ export class Viewer {
       full &&
       ((i) => {
         const fit = this.measure()?.places.fit;
-        const size = { w: fit?.pageW ?? 1, h: fit?.h ?? 1 };
-        const share = ({ x, y, w, h }: Rect) =>
-          [x / size.w, y / size.h, w / size.w, h / size.h] as [number, number, number, number];
-        const at = full.place(i, size);
-        const strips = full.strips(i, size).map((strip) => {
-          const r = share(strip.r);
-          const [x, y, w, h] = r;
-          const line = {
-            right: [x, y, x + w, y],
-            left: [x + w, y, x, y],
-            bottom: [x, y, x, y + h],
-            top: [x, y + h, x, y],
-          };
-          return { r, line: line[strip.to] as [number, number, number, number], stops: fadeOf(strip) };
-        });
-        return { r: share(at), strips };
+        return placingOf(full, i, { w: fit?.pageW ?? 1, h: fit?.h ?? 1 });
       });
   }
 
@@ -534,7 +490,7 @@ export class Viewer {
 
   /** The long side, CSS px, each image is shown at: the Cover's and the Back cover's closed. Measured at the first call. */
   private longs(): (i: number) => number {
-    let places: ReturnType<typeof bookPlaces> | undefined;
+    let places: Places | undefined;
     return (i) => {
       places ??= this.measure()?.places;
       if (!places) return 0;
@@ -633,13 +589,13 @@ export class Viewer {
     this.ro.disconnect();
     for (const f of this.off) f();
     this.textures.dispose();
-    this.view.cssW = 0; // draw() is a no-op from now on, for an image upgrade that lands late
+    this.laidOut = false; // draw() is a no-op from now on, for an image upgrade that lands late
     this.drawing.dispose();
     this.reportTurning(false);
     this.renderer.dispose();
     this.renderer.forceContextLoss(); // free the context now: React Strict Mode mounts twice
     this.canvas.remove();
-    this.press?.remove();
+    this.camera.dispose();
   }
 
   // ---------- layout ----------
@@ -658,58 +614,15 @@ export class Viewer {
     return { spread, places };
   }
 
-  private zoomFor(closed: Closed): Zoom {
-    return this.places ? zoomAt(this.places, closed) : this.zoom;
-  }
-
-  /**
-   * Points the camera at the Book as far as it is closed now. Its view is moved and scaled, and the canvas keeps its
-   * size: a new drawing buffer in the middle of a motion would cost frames (#254).
-   */
-  private aim(): void {
-    const closed = this.ctrl.closed();
-    const { sx, sy, x, y } = (this.zoom = this.zoomFor(closed));
-    const { boxW, boxH } = this.view;
-    const { left, top, w, h } = this.window;
-    const at = [boxW, boxH, (-left - x) / sx, (-top - y) / sy, w / sx, h / sy] as const;
-    const key = at.join();
-    if (key !== this.aimed) {
-      this.aimed = key;
-      this.camera.setViewOffset(...at); // sets the aspect and the projection
-    }
-    if (!this.press || !this.places) return;
-    const shut = closed.front ? this.places.front : closed.back ? this.places.back : null;
-    const display = shut ? 'block' : 'none';
-    if (this.press.style.display !== display) this.press.style.display = display;
-    if (!shut) return;
-    // no further than the screen
-    const { large } = shut;
-    const [x0, y0] = [Math.max(large.x, -left), Math.max(large.y, -top)];
-    const [x1, y1] = [Math.min(large.x + large.w, w - 1 - left), Math.min(large.y + large.h, h - 1 - top)];
-    const place = `${y0}px ${x1}px ${y1}px ${x0}px`;
-    if (place === this.pressed) return;
-    this.pressed = place;
-    Object.assign(this.press.style, {
-      left: `${x0}px`,
-      top: `${y0}px`,
-      width: `${x1 - x0}px`,
-      height: `${y1 - y0}px`,
-    });
-  }
-
   layout(): void {
     const m = this.measure();
     if (!m) return;
     const { spread, places } = m;
     const { w, h, x: ox, y: oy, pageW: pageCssW, board } = places.fit;
-    this.places = places;
-    // The camera frames the container with the Page (or Spread) centred in it; whole-px offsets keep the Page on the
-    // pixel grid. The canvas covers the screen and shows its part of that view, so a lifted Sheet is drawn over
-    // whatever is round the Book, up to the screen edges (#70); at rest everything outside the Page stays transparent.
-    // The canvas starts a whole number of px up and left of the container, so it keeps the container's fraction of a
-    // px and the Page lands on the same device pixels as in a container-sized canvas; the extra px covers that fraction.
-    const bw = w + 2 * ox;
-    const bh = h + 2 * oy;
+    this.laidOut = w > 0;
+    // The canvas covers the screen, so a lifted Sheet is drawn over whatever is round the Book, up to the screen edges
+    // (#70); at rest everything outside the Page stays transparent. It starts a whole number of px up and left of the
+    // container, so the Page lands on the same device pixels as in a canvas of the container's size.
     const rect = this.opts.container.getBoundingClientRect();
     // a phone's Page is the screen, and moves with the page: scrolled or zoomed in, the canvas stays on it
     const [left, top] = this.full ? [0, 0] : [Math.ceil(rect.left), Math.ceil(rect.top)];
@@ -721,10 +634,6 @@ export class Viewer {
       height: `${screenH}px`,
     });
     const v = this.view;
-    v.cssW = w;
-    v.cssH = h;
-    v.boxW = bw;
-    v.boxH = bh;
     v.dpr = Math.min(window.devicePixelRatio || 1, DEFAULTS.dprCap) * this.detail;
     // only when they change: each call makes the canvas a new drawing buffer (~10 ms for a screen, #254)
     const size = this.renderer.getSize(new Vector2());
@@ -765,14 +674,8 @@ export class Viewer {
       this.ctrl.dropLifts(); // posed on the Page's old shape
       this.drawing.reshape();
     }
-    const cam = this.camera;
-    const dist = bh / pageCssW / 2 / Math.tan((DEFAULTS.fov * Math.PI) / 360);
-    cam.position.set(spread ? 0 : 0.5, H / 2, dist);
-    cam.near = dist * 0.05;
-    cam.far = dist * 3;
-    this.window = { left, top, w: screenW, h: screenH };
-    this.aimed = ''; // the camera itself changed
-    this.aim();
+    this.camera.place(places, spread, { left, top, w: screenW, h: screenH });
+    this.camera.aim(this.ctrl.closed());
     this.opts.onLayout?.({ x: spread ? ox + pageCssW : ox, y: oy, w: pageCssW, h });
     this.draw();
     this.upgrade();
@@ -830,9 +733,9 @@ export class Viewer {
   // ---------- render ----------
 
   draw(): void {
-    if (!this.view.cssW || !this.primed || this.waitsForFirst) return;
-    this.aim();
-    this.drawing.draw(this.zoom);
+    if (!this.laidOut || !this.primed || this.waitsForFirst) return;
+    this.camera.aim(this.ctrl.closed());
+    this.drawing.draw(this.camera.zoom);
     this.moveEnd(this.ctrl.closing);
     this.reportTurning();
   }
@@ -843,23 +746,11 @@ export class Viewer {
    * then, but not where the last Page Turns before the Cover has settled (quick presses), as nothing else lies there.
    */
   private moveEnd(closing: number): void {
-    const { cssW, cssH, boxH } = this.view;
     const angle = boardAngle(closing);
-    let transform = '';
     const { front } = this.ctrl.closed();
     const bare = this.ctrl.underSheets().right > this.order.lastPaper; // no Page over it but one that Turns
-    if (((closing > 0 && closing < 1) || (front > 0 && bare)) && this.places) {
-      const { fit } = this.places;
-      const { spread } = this;
-      const [left, top] = [spread ? fit.x + fit.pageW : fit.x, fit.y];
-      // the camera looks at the box's middle: the spine of a Spread, the middle of one Page
-      const x = spread ? 0 : cssW / 2;
-      const y = cssH / 2;
-      const far = boxH / 2 / Math.tan((DEFAULTS.fov * Math.PI) / 360);
-      const { sx, sy, x: mx, y: my } = this.zoom;
-      const zoom = `translate(${mx + (sx - 1) * left}px, ${my + (sy - 1) * top}px) scale(${sx}, ${sy})`;
-      transform = `${zoom} translate(${x}px, ${y}px) perspective(${far}px) translate(${-x}px, ${-y}px) rotateY(${-angle}rad)`;
-    }
+    const turns = (closing > 0 && closing < 1) || (front > 0 && bare);
+    const transform = turns ? this.camera.turned(angle) : '';
     const hidden = angle >= Math.PI / 2 || (!!this.opts.room && front > 0 && !bare);
     if (transform === this.endPose.transform && hidden === this.endPose.hidden) return;
     this.endPose = { transform, hidden };
