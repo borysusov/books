@@ -34,6 +34,13 @@ const skipped = [
   ...(release ? [/@edit/] : []),
 ];
 
+const copyStore = real
+  ? `node scripts/real-store.mjs '${real}' ${placeholders} ${store}`
+  : `rm -rf ${store} && cp -R ${placeholders} ${store}`;
+const buildAndServe = release
+  ? `node scripts/release.mjs --build-only && node scripts/static-serve.mjs out ${port}`
+  : `next build && next start -p ${port}`;
+
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
@@ -67,7 +74,7 @@ export default defineConfig({
   webServer: {
     // a fresh copy of the placeholder Books (`pnpm --filter @books/books placeholders` regenerates them), then a
     // production build with the pseudo-language switched on
-    command: `${real ? `node scripts/real-store.mjs '${real}' ${placeholders} ${store}` : `rm -rf ${store} && cp -R ${placeholders} ${store}`} && ${release ? `node scripts/release.mjs --build-only && node scripts/static-serve.mjs out ${port}` : `next build && next start -p ${port}`}`,
+    command: `${copyStore} && ${buildAndServe}`,
     // a throwaway session secret and a placeholder Allow-list, so e2e can seal its own session; no Google client;
     // a placeholder contact address (baked into the static build, which fails without one, #503);
     // always the placeholder store, even when .env.local points BOOKS_STORE at the Owner's private Books

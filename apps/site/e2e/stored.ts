@@ -1,26 +1,8 @@
+import type { Book } from '@books/books';
 import { readFileSync } from 'node:fs';
 
-type Size = { w: number; h: number };
-type Crop = { from: number; to: number; spareAbove?: number; column?: object; skip?: true };
-type Image = Size & {
-  hash: string;
-  crops?: Crop[];
-  bars?: [string, string][];
-  sides?: [string, string];
-  alt?: Partial<Record<'ru' | 'be' | 'pl' | 'en', string>>;
-  words?: string;
-};
-type StoredBook = {
-  slug: string;
-  language: 'ru' | 'be';
-  tone: string;
-  backTone?: string;
-  spine?: { colour: string; width: number };
-  cover: Image;
-  pages: Image[];
-  pastedown?: Image;
-  backCover?: Image & { variants: { webp: string; w: number }[] };
-};
+/** A Book as the seed writes it: always with its tone. */
+type StoredBook = Book & { tone: string };
 
 /** A Book, by its slug or its path, as the web server's store holds it (`E2E_STORE`: the placeholder Books, or on `pnpm e2e:real` the real ones). */
 export const stored = (book: string) =>
