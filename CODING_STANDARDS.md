@@ -6,7 +6,7 @@ Read at review time, by `code-review` and by the owner. Each rule is a judgement
 
 A listener on `window` or `document` (`keydown`, `resize`, `visibilitychange`, …) is added in an effect with no dependencies and removed in its cleanup. The handler reads props and state that change through `useEffectEvent`, and checks them when the event comes.
 
-Why: an effect that depends on changing state tears the listener down and adds it again in a passive effect, after paint. An event in that gap reaches no listener and is lost. In the Switch (#9) a Turn key pressed right after the cube went did nothing, which showed up only as a flaky e2e under load. See `BookViewer.tsx` for the pattern.
+Why: an effect that depends on changing state tears the listener down and adds it again in a passive effect, after paint. An event in that gap reaches no listener and is lost. In the Switch (#9) a Turn key pressed right after the cube went did nothing, which showed up only as a flaky e2e under load. `useWindowEvent` (`apps/site/src/use-window-event.ts`) is the pattern.
 
 ## An e2e test waits on an observable state
 

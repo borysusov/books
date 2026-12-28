@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { loadCurl, PHONE, REDUCE } from '../opening/Opening';
 import { openBook, shelfShown } from '../opening/book-opens';
-import { glass } from '../opening/phone';
+import { glass } from '../opening/safari-bars';
 import { coverFor } from '../opening/Picture';
 import { cameFrom } from '../opening/position-memory';
 import { playEarlyTap, tapOnLift } from './shelf-early';
