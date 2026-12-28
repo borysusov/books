@@ -118,8 +118,8 @@ describe('PageTextures', () => {
   it('a Page shows its blur as its picture would lie, then its picture once that is handed to the GPU', async () => {
     const { t, blurs, onDrawn, shown, url } = make();
     there.add(url(0, 400));
-    t.want(0, spec());
-    t.want(0, spec());
+    t.want([0], () => spec());
+    t.want([0], () => spec());
     expect([t.settled(0), shown(0)]).toEqual([false, undefined]);
     await flush();
     expect(onDrawn).toHaveBeenCalled();
@@ -133,42 +133,59 @@ describe('PageTextures', () => {
   it('a larger Page keeps its texture until the larger copy is there; sizes in between are never drawn', async () => {
     const { t, shown, url } = make();
     there.add(url(0, 400)).add(url(0, 800));
-    t.want(0, spec());
+    t.want([0], () => spec());
     await flush();
     t.uploadOne();
-    const before = t.get(0)!.image as FakeBitmap;
+    const freed = vi.fn();
+    t.get(0)!.addEventListener('dispose', freed);
     drawn.length = 0;
-    for (const h of [500, 600, 700, 800]) t.want(0, spec((h * 3) / 4, h));
+    for (const h of [500, 600, 700, 800]) t.want([0], () => spec((h * 3) / 4, h));
     expect(shown(0)).toBe(url(0, 400));
     await flush();
     t.uploadOne();
-    expect([shown(0), before.closed]).toEqual([url(0, 800), true]);
+    expect(shown(0)).toBe(url(0, 800));
+    expect(freed).toHaveBeenCalledOnce();
     expect(drawn).toHaveLength(1);
   });
 
   it('a picture that failed keeps its blur, and is asked for again when it is next wanted (#450)', async () => {
     const { t, blurs, shown, url } = make();
-    t.want(1, spec());
+    t.want([1], () => spec());
     await flush();
     expect([t.settled(1), shown(1), t.uploadOne()]).toEqual([true, blurs[1], false]);
     there.add(url(1, 400));
-    t.want(1, spec());
+    t.want([1], () => spec());
     await flush();
     t.uploadOne();
     expect(shown(1)).toBe(url(1, 400));
   });
 
-  it('another Book, or Pages far away, let go of theirs; what comes in late for them is dropped', async () => {
-    const { t, blurs, shown, url } = make();
+  it('the Page needed first is drawn and handed over first, also when that changes on the way', async () => {
+    const { t, shown, url } = make();
     there.add(url(0, 400)).add(url(1, 400));
-    t.want(0, spec());
-    t.want(1, spec());
+    t.want([0, 1], () => spec());
+    t.want([1, 0], () => spec());
+    await flush();
+    expect(drawn.map((d) => d.url).filter((u) => !u.startsWith('data:'))).toHaveLength(2);
+    expect(t.uploadOne([])).toBe(false);
+    t.uploadOne();
+    expect([t.settled(1), t.settled(0)]).toEqual([true, false]);
+    t.uploadOne();
+    expect([shown(0), shown(1)]).toEqual([url(0, 400), url(1, 400)]);
+  });
+
+  it('a picture is let go of once the GPU has it, or another Book is opened; what comes in late is dropped', async () => {
+    const { t, url } = make();
+    there.add(url(0, 400)).add(url(1, 400));
+    t.want([0, 1], () => spec());
     await flush();
     t.uploadOne();
-    const first = t.get(0)!.image as FakeBitmap;
-    t.keep([1]);
-    expect([first.closed, shown(0)]).toEqual([true, blurs[0]]);
+    const first = t.get(0)!;
+    expect((first.image as FakeBitmap).closed).toBe(true);
+    const freed = vi.fn();
+    first.addEventListener('dispose', freed);
     t.open([]);
+    expect(freed).toHaveBeenCalledOnce();
     expect([t.uploadOne(), t.count, t.get(0)]).toEqual([false, 0, null]);
   });
 });
