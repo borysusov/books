@@ -20,7 +20,7 @@ pnpm install && pnpm dev
 
 The site shows the Books from `BOOKS_STORE` in `apps/site/.env.local` (copy `.env.example`). Without it, run `pnpm --filter @books/books seed` once for placeholder Books (a copy of the committed `features/books/placeholder-store`; `pnpm --filter @books/books placeholders` regenerates that after a change to the placeholder Books or the image pipeline). Adding a real Book: [`docs/books.md`](docs/books.md).
 
-Add `?edit=1` to any page in `pnpm dev` to open Edit mode as a placeholder Owner, `?edit=0` to leave it. `SESSION_SECRET` and `OWNER_EMAILS` are optional in dev; a production build needs both. `CONTACT_EMAIL`, the address on the End card, is needed in dev too: without it a Book is an error, never an End card with no address (#503). `CONTACT_EMAIL=contact@example.com pnpm dev` is enough.
+In `pnpm dev`, `/en/edit` opens Edit mode as a placeholder Owner while `GOOGLE_CLIENT_ID` is unset; its account menu signs out. `SESSION_SECRET` and `OWNER_EMAILS` are optional in dev; a production build needs both. `CONTACT_EMAIL`, the address on the End card, is needed in dev too: without it a Book is an error, never an End card with no address (#503). `CONTACT_EMAIL=contact@example.com pnpm dev` is enough.
 
 To judge speed or smoothness, use a production build: `pnpm build && pnpm start`. The dev server compiles each screen on first visit and runs React in debug mode, so it is slower than the live site. `pnpm frames` builds the site with placeholder Books, plays the Opening, the Cover Turn (a one-Page Book and a Spread Book), a Page Turn each way, Switches, also from the last Book to the first and back, and saves a strip of frames of each to `apps/site/screenshots/frames/`, labelled in ms from the click or key press.
 
