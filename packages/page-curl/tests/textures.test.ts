@@ -94,14 +94,7 @@ describe('PageTextures.load (#241)', () => {
     const onLate = vi.fn();
     let done = false;
     const pages = ['p0.webp', 'p1.webp', 'p2.webp', 'p3.webp', 'p4.webp'];
-    const loading = t
-      .load(
-        pages,
-        () => 600,
-        (i) => i < 3,
-        onLate,
-      )
-      .then(() => (done = true));
+    const loading = t.load(pages, () => 600, { first: (i) => i < 3, onLate }).then(() => (done = true));
     await Promise.resolve();
     expect(requested.map((r) => r.fetchPriority)).toEqual(['high', 'high', 'high', 'low', 'low']);
 
@@ -225,18 +218,12 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
     return new PageTextures({ capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } } as never);
   };
   const again = (t: PageTextures) =>
-    t.upgrade(
-      () => 400,
-      () => [300, 400, false, 1],
-      still,
-      undefined,
-      true,
-    );
+    t.upgrade({ longCss: () => 400, size: () => [300, 400, false, 1], still, retry: true });
 
   it('shows its blur, over the whole Page, and says one is missing', async () => {
     const t = make();
     up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    await t.load(pages, () => 400, { blurs });
     expect(t.count).toBe(3);
     expect(t.failed).toEqual([1]);
     expect(t.get(1, 300, 400)).not.toBeNull();
@@ -247,7 +234,7 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
   it('is asked for again until it is in, and takes the blur’s place', async () => {
     const t = make();
     up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    await t.load(pages, () => 400, { blurs });
     const blur = t.get(1, 300, 400);
     expect(await again(t)).toBe(false);
     expect(t.failed).toEqual([1]);
@@ -268,7 +255,7 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
     const get = vi.fn(async () => new Response());
     vi.stubGlobal('fetch', get);
     up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    await t.load(pages, () => 400, { blurs });
     expect(get).not.toHaveBeenCalled();
     await again(t);
     expect(get.mock.calls).toEqual([['p1.webp', { cache: 'reload' }]]);
@@ -298,14 +285,7 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
         }
       },
     );
-    await t.load(
-      pages,
-      () => 400,
-      (i) => i < 2,
-      undefined,
-      undefined,
-      blurs,
-    );
+    await t.load(pages, () => 400, { first: (i) => i < 2, blurs });
     await vi.waitFor(() => expect(t.get(2, 300, 400)).not.toBeNull());
     expect(t.failed).toEqual([]); // it has not failed
     expect(drawn).toEqual([['data:b2', 0, 0, 300, 400]]);
@@ -319,13 +299,9 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
   it('is not asked for by a layout, and a Turn to it does not wait while it is asked for again', async () => {
     const t = make();
     up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
+    await t.load(pages, () => 400, { blurs });
     const before = asked.length;
-    await t.upgrade(
-      () => 400,
-      () => [300, 400, false, 1],
-      still,
-    );
+    await t.upgrade({ longCss: () => 400, size: () => [300, 400, false, 1], still });
     expect(asked).toHaveLength(before);
     const trying = again(t);
     expect(t.failed).toEqual([]);
@@ -351,32 +327,13 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
         }
       },
     );
-    await t.load(
-      [pages[0]!, two],
-      () => 400,
-      (i) => i < 1,
-      undefined,
-      undefined,
-      blurs,
-    );
-    await t.upgrade(
-      () => 800,
-      () => [600, 800, false, 1],
-      still,
-    ); // the screen turned meanwhile
+    await t.load([pages[0]!, two], () => 400, { first: (i) => i < 1, blurs });
+    await t.upgrade({ longCss: () => 800, size: () => [600, 800, false, 1], still }); // the screen turned meanwhile
     arrive();
     await Promise.resolve();
     expect(t.failed).toEqual([1]);
     up.add('a-800.webp');
-    expect(
-      await t.upgrade(
-        () => 800,
-        () => [600, 800, false, 1],
-        still,
-        undefined,
-        true,
-      ),
-    ).toBe(true);
+    expect(await t.upgrade({ longCss: () => 800, size: () => [600, 800, false, 1], still, retry: true })).toBe(true);
     expect(t.failed).toEqual([]);
   });
 });

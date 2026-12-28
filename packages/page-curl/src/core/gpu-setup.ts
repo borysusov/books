@@ -6,7 +6,7 @@ import { DEFAULTS } from './config';
 import { fadeOf } from './crop';
 import { setLook } from './look-textures';
 import { sheetMesh, underMesh, uniformsOf } from './sheet-meshes';
-import { raster } from './textures';
+import { raster } from './raster-worker';
 
 // MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
 // rate, while from 2× up the silhouette's steps are too fine to see (#159)

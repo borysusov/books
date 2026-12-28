@@ -1,3 +1,6 @@
+// The Pages' pictures and their textures: which copy of a picture to load, when to swap in a larger one, and what a Page
+// shows until its own is in.
+
 import {
   CanvasTexture,
   LinearFilter,
@@ -8,6 +11,7 @@ import {
 } from 'three';
 import { fillsPage } from './frame';
 import { keptPicture } from './pictures';
+import { drawStrips, raster, type Area, type Fade } from './raster-worker';
 import { long, pickForDevice, type ImageVariant, type PageSource } from './pick';
 
 async function loadImage(
@@ -17,8 +21,8 @@ async function loadImage(
 ): Promise<HTMLImageElement> {
   const kept = await keptPicture(url);
   if (kept) return kept;
-  // a file missing as a Release goes out is "not found" in the HTTP cache for as long as the file would be kept (#453)
-  // read to its end, or it is not kept
+  // the HTTP cache may keep a "not found" for as long as it would the file (#453): ask past it, and read the answer to
+  // its end, or it is not kept
   if (again)
     await fetch(url, { cache: 'reload' })
       .then((r) => r.blob())
@@ -31,20 +35,43 @@ async function loadImage(
   return img;
 }
 
-type Rect = [x: number, y: number, w: number, h: number];
-/** One colour over a part of a Page's texture, fading along `line`: its stops as a canvas gradient takes them. */
-type Fade = { r: Rect; line: [x0: number, y0: number, x1: number, y1: number]; stops: [number, string][] };
 /** Where a Page's picture lies on its texture, all in shares of it, and the strips over it: a Page that fills the screen (crop.ts). */
-export type Placing = { r: Rect; strips?: Fade[] };
+export type Placing = { r: Area; strips?: Fade[] };
 /** A texture's px, whether its image fills it, and the px it has per CSS px. */
 export type TextureSize = [w: number, h: number, fill: boolean, dpr: number];
+
+type LoadOptions = {
+  /** The Pages `load` waits for: all, unless told. */
+  first?: (i: number) => boolean;
+  /** Runs as each of the others comes in, or fails. */
+  onLate?: (i: number) => void;
+  /** Loaded only once all others are in. */
+  last?: (i: number) => boolean;
+  /** A tiny copy of each Page, shown while its picture is not in. */
+  blurs?: string[];
+};
+
+type UpgradeOptions = {
+  /** The long side, CSS px, each Page is shown at. */
+  longCss: (i: number) => number;
+  /** The size of each Page's texture. */
+  size: (i: number) => TextureSize;
+  /** Resolves in a frame in which nothing moves; false when the viewer closed. */
+  still: () => Promise<boolean>;
+  /** The Pages looked at: all, unless told. */
+  which?: (i: number) => boolean;
+  /** Also those whose picture failed. */
+  retry?: boolean;
+};
+
+const keyOf = (w: number, h: number) => `${w}x${h}`;
 
 /**
  * Where a Page's `iw`×`ih` image goes on its `w`×`h` px texture: fitted inside on white ("contain"), stretched when it
  * has the Page's shape (`fillsPage`), or filling it (`fill`, the Cover's "cover"); its inner edges on whole CSS px, where the
  * browser puts an <img> drawn by object-fit: the Switch's static face (#187).
  */
-export function place(iw: number, ih: number, w: number, h: number, fill: boolean, dpr: number): Rect {
+export function place(iw: number, ih: number, w: number, h: number, fill: boolean, dpr: number): Area {
   const s = (fill ? Math.max : Math.min)(w / iw, h / ih);
   const [dw, dh] = !fill && fillsPage(iw / ih, w / h) ? [w, h] : [iw * s, ih * s];
   // an edge at the texture's own stays there: snapped, it could round inside and leave a white strip, at a fractional
@@ -54,73 +81,6 @@ export function place(iw: number, ih: number, w: number, h: number, fill: boolea
   const x = snap((w - dw) / 2, w);
   const y = snap((h - dh) / 2, h);
   return [x, y, snap((w + dw) / 2, w) - x, snap((h + dh) / 2, h) - y];
-}
-
-/** Draws `strips`; the Worker below runs it from its source, so it may use nothing from outside. */
-function drawStrips(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, strips: Fade[] = []) {
-  for (const { r, line, stops } of strips) {
-    const fade = ctx.createLinearGradient(...line);
-    for (const [at, colour] of stops) fade.addColorStop(at, colour);
-    ctx.fillStyle = fade;
-    ctx.fillRect(...r);
-  }
-}
-
-// A Worker that fetches a Page's copy (from the HTTP cache: it is in already) and draws its texture as `get` does,
-// upside down, as WebGL wants it (an ImageBitmap ignores `flipY`). Inline, so no bundler has to find a worker file.
-const RASTER = `onmessage = async ({ data: { id, url, w, h, r, strips } }) => {
-  try {
-    const img = await createImageBitmap(await (await fetch(url)).blob());
-    const c = new OffscreenCanvas(w, h);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.translate(0, h);
-    ctx.scale(1, -1);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, r[0], r[1], r[2], r[3]);
-    (${drawStrips})(ctx, strips);
-    img.close();
-    const bm = c.transferToImageBitmap();
-    postMessage({ id, bm }, [bm]);
-  } catch {
-    postMessage({ id });
-  }
-};`;
-let worker: Worker | null | undefined;
-const waiting = new Map<number, (bm: ImageBitmap | null) => void>();
-let lastId = 0;
-const stop = () => {
-  worker = null;
-  for (const done of waiting.values()) done(null);
-  waiting.clear();
-};
-
-/** Page `url` drawn on a `w`×`h` texture at `r`, `strips` over it, made in the Worker; null where there is none, or it failed. */
-export function raster(url: string, w: number, h: number, r: Rect, strips?: Fade[]): Promise<ImageBitmap | null> {
-  if (worker === undefined) {
-    try {
-      worker =
-        typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined'
-          ? null
-          : new Worker(URL.createObjectURL(new Blob([RASTER], { type: 'text/javascript' })));
-    } catch {
-      worker = null; // a Content Security Policy without blob: workers
-    }
-    worker?.addEventListener('message', ({ data }: MessageEvent<{ id: number; bm?: ImageBitmap }>) => {
-      waiting.get(data.id)?.(data.bm ?? null);
-      waiting.delete(data.id);
-    });
-    worker?.addEventListener('error', stop);
-  }
-  if (!worker) return Promise.resolve(null);
-  const id = ++lastId;
-  const w0 = worker;
-  return new Promise((done) => {
-    waiting.set(id, done);
-    w0.postMessage({ id, url, w, h, r, strips });
-  });
 }
 
 /** In `chosen`, a Page whose picture failed to load: until `upgrade` is told to ask for it again. */
@@ -134,10 +94,8 @@ const drop = (tex: Texture) => {
 };
 
 /**
- * Page textures rasterised at the exact device-pixel size of the page, so a page at rest maps one
- * texel to one pixel (sharp), with mipmaps and anisotropy for the curved part. A Page's image is fitted
- * inside the sheet ("contain") on white, as Books shows a fixed-layout page, or fills it when it has the Page's
- * shape (`fillsPage`); the Cover's fills its Board ("cover").
+ * Each Page's texture is as large as the Page in device px, so at rest one texel is one pixel (sharp); mipmaps and
+ * anisotropy serve the curved part. Where the picture lies on it: `place`.
  */
 export class PageTextures {
   private imgs: (HTMLImageElement | null)[] = [];
@@ -165,13 +123,20 @@ export class PageTextures {
   private at(i: number, iw: number, ih: number, [w, h, fill, dpr]: TextureSize): Placing {
     const own = this.placing?.(i);
     if (!own) return { r: place(iw, ih, w, h, fill, dpr) };
-    const px = ([x, y, rw, rh]: Rect): Rect => [x * w, y * h, rw * w, rh * h];
+    const px = ([x, y, rw, rh]: Area): Area => [x * w, y * h, rw * w, rh * h];
     const strips = own.strips?.map(({ r, line: [x0, y0, x1, y1], stops }) => ({
       r: px(r),
       line: [x0 * w, y0 * h, x1 * w, y1 * h] as Fade['line'],
       stops,
     }));
     return { r: px(own.r), strips };
+  }
+
+  /** Draws Page `i`'s picture `img` in the Worker, where it can. */
+  private raster(i: number, img: HTMLImageElement, size: TextureSize): Promise<ImageBitmap | null> {
+    const [w, h] = size;
+    const { r, strips } = this.at(i, img.naturalWidth || w, img.naturalHeight || h, size);
+    return raster(img.src, w, h, r, strips);
   }
 
   /** Draws a Page's picture as `at` says on a `w`×`h` canvas. */
@@ -189,19 +154,14 @@ export class PageTextures {
   }
 
   /**
-   * Load the Pages, each as the copy that is sharp for a Page whose long side is `longCss(i)` CSS px. Resolves once
-   * the Pages `first` picks are in (those the viewer opens at and its next Turn shows, #241); the others load
-   * behind them, at low priority, and `onLate` runs as each one comes in. `count` covers them all from then on:
-   * a Page not in yet shows its blur (`blurs`, one a Page), and without one the viewer draws it blank. So does one whose
-   * picture failed, until an `upgrade` gets it (`failed`). `last`: only once all others are in.
+   * Loads the Pages, each as the copy that is sharp for a Page whose long side is `longCss(i)` CSS px. Resolves once the
+   * `first` ones are in; the others load behind them, at low priority. `count` covers them all from then on: a Page not
+   * in yet, or failed, shows its blur, or is drawn blank.
    */
   async load(
     pages: PageSource[],
     longCss: (i: number) => number,
-    first: (i: number) => boolean = () => true,
-    onLate?: (i: number) => void,
-    last: (i: number) => boolean = () => false,
-    blurs: string[] = [],
+    { first = () => true, onLate, last = () => false, blurs = [] }: LoadOptions = {},
   ): Promise<void> {
     this.dispose();
     this.loading = true;
@@ -241,18 +201,11 @@ export class PageTextures {
   }
 
   /**
-   * Swap in a larger copy where the Page grew past the one shown, keeping the shown one until it is in;
-   * never a smaller one; only the Pages `which` picks; those whose picture failed only with `retry`. A texture the Page already has is made anew in the Worker, of the size `size(i)`, and takes its
-   * place once `still` resolves: drawn on the main thread, or in the middle of a Turn, it would cost frames (#426).
-   * `still` resolves false when the viewer closed. Resolves true when a Page changed.
+   * Swaps in a larger copy where a Page grew past the one shown, never a smaller one; the shown one stays until it is in.
+   * A texture the Page already has is made anew in the Worker, and takes its place once `still` resolves: drawn on the
+   * main thread, or in the middle of a Turn, it would cost frames (#426). Resolves true when a Page changed.
    */
-  async upgrade(
-    longCss: (i: number) => number,
-    size: (i: number) => TextureSize,
-    still: () => Promise<boolean>,
-    which: (i: number) => boolean = () => true,
-    retry = false,
-  ): Promise<boolean> {
+  async upgrade({ longCss, size, still, which = () => true, retry = false }: UpgradeOptions): Promise<boolean> {
     if (this.loading) return false; // the viewer lays out, and so upgrades, again once `load` is done
     const ups = this.sources.flatMap((v, i) => {
       if (!which(i) || (this.chosen[i] === FAILED && !retry)) return [];
@@ -273,10 +226,8 @@ export class PageTextures {
         let drawn: { key: string; bm: ImageBitmap } | undefined;
         if (this.cache.has(i) || this.blurred.has(i)) {
           const px = size(i);
-          const [w, h] = px;
-          const { r, strips } = this.at(i, img.naturalWidth || w, img.naturalHeight || h, px);
-          const bm = await raster(img.src, w, h, r, strips);
-          if (bm) drawn = { key: `${w}x${h}`, bm };
+          const bm = await this.raster(i, img, px);
+          if (bm) drawn = { key: keyOf(px[0], px[1]), bm };
         }
         if (!(await still()) || this.chosen[i] !== c) {
           drawn?.bm.close();
@@ -304,16 +255,14 @@ export class PageTextures {
   }
 
   /**
-   * Page i's texture for a `w`×`h` px Page, made off the main thread (fetched, decoded and drawn in a Worker), so `get`
-   * only uploads it: drawn on the main thread, each costs a host's animation a frame (the Opening's grow, #254).
-   * Where there is no Worker or OffscreenCanvas, or it fails, `get` draws it as before.
+   * Makes Page i's texture for a `w`×`h` px Page in the Worker, so `get` only uploads it. Where there is no Worker, or it
+   * fails, `get` draws it itself.
    */
   async prepare(i: number, w: number, h: number, fill = false, dpr = 1): Promise<void> {
     const img = this.imgs[i];
-    const key = `${w}x${h}`;
+    const key = keyOf(w, h);
     if (!img || w < 1 || h < 1 || this.cache.get(i)?.key === key) return;
-    const { r, strips } = this.at(i, img.naturalWidth || w, img.naturalHeight || h, [w, h, fill, dpr]);
-    const bm = await raster(img.src, w, h, r, strips);
+    const bm = await this.raster(i, img, [w, h, fill, dpr]);
     if (!bm) return;
     // a later load or upgrade took over, or `get` drew it meanwhile
     if (this.imgs[i] !== img || this.cache.get(i)?.key === key) return bm.close();
@@ -346,11 +295,12 @@ export class PageTextures {
     this.cache.set(i, { key, tex });
   }
 
+  /** Page i's texture for a `w`×`h` px Page, made now if `prepare` has not; its blur while its picture is not in. */
   get(i: number, w: number, h: number, fill = false, dpr = 1): Texture | null {
     const img = this.imgs[i];
     if (w < 1 || h < 1) return null;
     if (!img) return this.blur(i, w, h, fill);
-    const key = `${w}x${h}`;
+    const key = keyOf(w, h);
     const hit = this.cache.get(i);
     if (hit?.key === key) return hit.tex;
     if (hit) drop(hit.tex);
@@ -369,7 +319,7 @@ export class PageTextures {
   private blur(i: number, w: number, h: number, fill: boolean): Texture | null {
     const img = this.blurs[i];
     if (!img) return null;
-    const key = `${w}x${h}`;
+    const key = keyOf(w, h);
     const hit = this.blurred.get(i);
     if (hit?.key === key) return hit.tex;
     this.unblur(i);

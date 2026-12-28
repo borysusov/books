@@ -232,11 +232,9 @@ export class Viewer {
     this.stopRetries();
     try {
       // a later Page drawn as it comes in, not while the first textures are made one a frame
-      await this.textures.load(
-        back ? [...pages, back] : pages,
-        this.shownSizes(),
-        near,
-        (i) => {
+      await this.textures.load(back ? [...pages, back] : pages, this.shownSizes(), {
+        first: near,
+        onLate: (i) => {
           if (this.opening) return;
           this.draw();
           this.scheduleRetry();
@@ -246,9 +244,9 @@ export class Viewer {
           if (this.detail === 1 && ((i >= at - 3 && i < at + 3) || (i === this.order.pages && at >= i - 3)))
             void this.prepareImages(i, i + 1);
         },
-        (i) => i === pages.length,
+        last: (i) => i === pages.length,
         blurs,
-      );
+      });
       if (id !== this.loadId) return; // a later setPages started meanwhile: it opens the Book (#354)
       this.loading = false;
       if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
@@ -678,13 +676,13 @@ export class Viewer {
     const which = retry !== undefined ? (i: number) => i === retry : this.detail === 1 ? undefined : this.inSight(at);
     const long = this.shownSizes();
     void this.textures
-      .upgrade(
-        (i) => long(i) * this.detail,
-        (i) => this.textureSize(i),
-        () => this.stillFrame(),
+      .upgrade({
+        longCss: (i) => long(i) * this.detail,
+        size: (i) => this.textureSize(i),
+        still: () => this.stillFrame(),
         which,
-        retry !== undefined,
-      )
+        retry: retry !== undefined,
+      })
       .then((changed) => {
         this.scheduleRetry();
         if (!changed) return;
