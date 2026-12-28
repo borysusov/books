@@ -17,16 +17,15 @@ export const DEFAULTS = {
   omega: 16, // a Turn's spring: its speed
   paper: [1, 1, 1] as [number, number, number], // the see-through back's colour, in linear light
   backWhite: 0.8, // how much of it covers the picture that shows through
-  backShade: 0.04,
-  highlight: 0.1,
+  backShade: 0.04, // and how much darker it is
+  highlight: 0.1, // the light on the bend: its strength, and its middle and width as shares of the half turn (π)
   hlPos: 0.8,
   hlWidth: 0.12,
-  selfShadow: 0.2,
-  shadow: 0.5,
-  shadowSigma: 1,
+  selfShadow: 0.2, // the shade across the bend
+  shadow: 0.5, // the curl's on the Page below
   boardShadow: 0.25, // the Cover's and the back Board's: a whole Board's shadow at a Page's strength was far too dark
-  flapShadow: 0.2, // much more is a grey patch on a white Page
-  flapSigma: 0.8,
+  flapShadow: 0.2, // the turned-over flap's; much more is a grey patch on a white Page
+  flapSigma: 0.8, // its softness, × R
   fov: 25,
   dprCap: 3,
 };
