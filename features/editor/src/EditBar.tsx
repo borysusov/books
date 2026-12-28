@@ -7,6 +7,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
   Button,
+  buttonVariants,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -120,7 +121,7 @@ function SaveStatus() {
     // a new tab, so the typed text stays here; leaving the field after signing in saves it
     return t.rich('unauthorized', {
       link: (label) => (
-        <a href={`/${locale}/sign-in`} target="_blank">
+        <a href={`/${locale}/sign-in`} target="_blank" className={buttonVariants({ variant: 'link' })}>
           {label}
         </a>
       ),

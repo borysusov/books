@@ -1,3 +1,4 @@
+import { buttonVariants } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 
@@ -7,7 +8,9 @@ export default function NotFound() {
     <main className="screen message">
       <h1>{t('title')}</h1>
       <p className="secondary">{t('body')}</p>
-      <Link href={`/${useLocale()}`}>{t('home')}</Link>
+      <Link href={`/${useLocale()}`} className={buttonVariants({ variant: 'link' })}>
+        {t('home')}
+      </Link>
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { buttonVariants } from '@books/ui';
 import type { Metadata } from 'next';
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
@@ -16,7 +17,9 @@ export default function DeniedScreen({ params }: ScreenProps<LocaleParams>) {
   return (
     <main className="screen message">
       <h1>{t('denied')}</h1>
-      <Link href={`/${locale}`}>{t('home')}</Link>
+      <Link href={`/${locale}`} className={buttonVariants({ variant: 'link' })}>
+        {t('home')}
+      </Link>
     </main>
   );
 }

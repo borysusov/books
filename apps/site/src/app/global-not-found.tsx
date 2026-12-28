@@ -1,3 +1,4 @@
+import { buttonVariants } from '@books/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import en from '../../messages/en.json';
@@ -13,7 +14,9 @@ export default function GlobalNotFound() {
         <main className="screen message">
           <h1>{en.NotFound.title}</h1>
           <p className="secondary">{en.NotFound.body}</p>
-          <Link href="/">{en.NotFound.home}</Link>
+          <Link href="/" className={buttonVariants({ variant: 'link' })}>
+            {en.NotFound.home}
+          </Link>
         </main>
       </body>
     </html>
