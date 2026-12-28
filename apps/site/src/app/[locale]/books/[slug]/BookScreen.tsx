@@ -1,50 +1,46 @@
 'use client';
 
-import type { Box } from '@books/page-curl/frame';
-import type { VerticalDrag } from '@books/page-curl/react';
+import { bookPlaces, openAt, type Box } from '@books/page-curl/frame';
+import type { PageCurlHandle } from '@books/page-curl/react';
 import { onZoom, zoomed } from '@books/page-curl/zoom';
 import { EditBar, useLatestText } from '@books/editor';
 import { Button, buttonVariants, ChevronLeftIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
-  type ReactNode,
+  type CSSProperties,
+  type MouseEvent,
 } from 'react';
 import { BookInfo } from '../../../../components/BookInfo';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { ownerLocale } from '../../../../i18n/routing';
-import { boxOf } from '../../../../opening/face';
 import { PHONE, REDUCE, ScreenFade, useMedia, WIDE } from '../../../../opening/Opening';
-import { pageOf, registerScreen } from '../../../../opening/position-memory';
+import { openedFromShelf, pageOf, rememberPage, shelfSeen } from '../../../../opening/position-memory';
+import { BookCurl } from './BookCurl';
+import { BookDrum } from './BookDrum';
 import { BookTitles } from './BookTitles';
-import { BookViewer } from './BookViewer';
-import { Face } from './Face';
-import { pendingTurn } from './pending-turn';
+import { BookTurns } from './BookTurns';
+import { closedSide, useCoveredControls } from './covered-controls';
+import type { Side } from './drum';
+import { useTurnKeys } from './keys';
+import { PageTexts } from './PageTexts';
 import { PhoneBook } from './PhoneBook';
-import type { ScreenBook } from './screen-books';
-import type { Side } from './switch';
-import { SwitchController, type Switching } from './switch-controller';
-import { useCubePress, useSwitchKeysAndWheel } from './switch-input';
-import { useCube } from './use-cube';
-import { usePreparedFaces } from './use-prepared-faces';
-
-/** How long after a landing the viewer gets its Book: with another press by then, the cube turns on with no viewer built between, ms. */
-const NO_PRESS_MS = 100;
-/** How long the cube's face stays under the viewer that takes over from it, ms. */
-const LANDING_MS = 150;
+import { PullHint } from './PullHint';
+import { shapeOf, type ScreenBook } from './screen-books';
+import { useSwitchKeysAndWheel } from './switch-input';
+import { useTurns } from './turns';
+import { useBox } from './use-box';
+import { useSwitch } from './use-switch';
 
 /**
  * The Book screen: top bar, Title rows, the Book, and the Book dots; in a small window the Title rows are for screen readers
  * only and the dots stand beside ‹ n / m › (globals.css, #437). A Switch (dots, ↑/↓, a vertical drag or wheel) moves to
- * another Book in place, like a cube turning on a spring, and replaces the URL, so Back still returns to the home screen.
+ * another Book in place, on a drum that turns on a spring, and replaces the URL, so Back still returns to the home screen.
  *
  * A phone has a screen of its own (PhoneBook.tsx), except in Edit mode.
  *
@@ -59,10 +55,8 @@ export function BookScreen(props: ComponentProps<typeof FullBookScreen>) {
 }
 
 /**
- * A Switch, step by step: the controller (switch-controller.ts) decides, `sync` shows what it says.
- * 1. `switching`: the cube stands in for the viewer and turns (use-cube.ts); `index` is already the new Book.
- * 2. It has settled: the viewer gets the Book (`shown`) and loads it, still under the cube.
- * 3. `onReady`: the viewer shows, the cube's face lies under it a moment longer (`landing`).
+ * What lies where the Book is, from the bottom: the drum with each Book's still picture, then the canvas its Pages Turn on.
+ * The drum turns to another Book; as it lands the canvas gets that Book, and shows once it has drawn it.
  */
 function FullBookScreen({
   books,
@@ -76,227 +70,122 @@ function FullBookScreen({
   const locale = useLocale();
   const { routeLocale } = useLocaleSwitch();
   const reduce = useMedia(REDUCE);
-  const spread = useMedia(WIDE);
-  const [ctl] = useState(() => new SwitchController({ count: books.length, start }));
-  const [pending] = useState(pendingTurn);
-  /** The Book the screen is on (Title rows, dots, URL). */
-  const [index, setIndex] = useState(start);
-  /** The Book in the viewer: it changes only once the cube has settled, so the rest of a Book loads after it. */
-  const [shown, setShown] = useState(start);
-  const [switching, setSwitching] = useState<Switching | null>(null);
-  /** The Switch the viewer has just taken over: its face stays under the canvas till that has been on the screen. */
-  const [landing, setLanding] = useState<Switching | null>(null);
-  /** The Book of the URL and title, and the Book in the viewer, as last written. */
-  const written = useRef({ index: start, shown: start });
-  /** The viewer has its Book's Pages in: a Switch back to that Book has nothing to wait for. */
-  const viewerReady = useRef(false);
-  /** Gives the viewer its Book, NO_PRESS_MS after the landing. */
-  const viewerTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** A finger moved the cube last: the viewer gets its Book at once, as a drag that starts before it is ready is skipped. */
-  const dragged = useRef(false);
+  const spread = useMedia(WIDE); // every Book is a Spread on wide screens, one Page on narrow ones
+  const zoomedIn = useSyncExternalStore(onZoom, zoomed, () => false);
   const screen = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
+  const { box, measure } = useBox();
+  const [pagesShown, setPagesShown] = useState(() => books.map(({ slug }) => pageOf(slug)));
 
-  // back on the Book of its URL whenever the Shelf shows (showShelf); in render, as a hidden Screen has no effects
-  const [reset] = useState(() => () => {
-    ctl.reset();
-    written.current = { index: start, shown: start };
-    viewerReady.current = false;
-    clearTimeout(viewerTimer.current);
-    pending.cancel();
-    setIndex(start);
-    setShown(start);
-    setSwitching(null);
-    setLanding(null);
-  });
-  registerScreen(reset);
-  useEffect(() => ctl.setReduce(reduce), [ctl, reduce]);
-
-  // the Book's still image lies in its box from the viewer's first render on, before there is a canvas (#291)
-  const bookElement = () => main.current?.querySelector('.book-still, .book-closed');
-  const bookBox = (): Box => {
-    const el = bookElement();
-    return el ? boxOf(el) : { w: 0, h: 0 };
+  /** The Switch goes to another Book. */
+  const showBook = (i: number) => {
+    const { slug, title } = books[i]!;
+    nameScreen(`/${locale}${edit ? '/edit' : ''}/books/${slug}`, title);
+    turns.forget();
   };
-  /** The Pages Book `i` shows: as its reader left it. A Switch never opens or closes a Book (#426). */
-  const shows = (i: number) => pageOf(books[i]!.slug);
-  const closed = (i: number) => shows(i) === 0 || shows(i) > books[i]!.pages.length;
-  /** The cube's side with Book `i` on it: a closed Book's fills the screen, as the Book does, an open one's the box. */
-  const sideOf = (i: number, { box: { w, h, room } }: Switching): Side =>
-    closed(i) && room ? { x: room.x + room.w / 2, y: room.y + room.h / 2, h: room.h } : { x: w / 2, y: h / 2, h };
-
-  const cube = useCube(ctl, switching, sideOf);
-  const faceOnScreen = useRef(false);
-  const { prepared, prepareSoon, loadNow } = usePreparedFaces({
-    ...{ books, shows, spread, main, bookBox, ctl, faceOnScreen },
-    faces: cube.faces,
-  });
-
-  // The controls the large closed Book covered as the Switch began (`data-large`) stay faded while the cube turns to
-  // another closed one. The viewer marks them, and takes its mark away for a Switch
-  const stage = () => main.current?.querySelector<HTMLElement>('.book-stage');
-  const [covered, setCovered] = useState<string>();
-  const coveredControls = switching && closed(switching.from) && closed(switching.to) ? covered : undefined;
-  useLayoutEffect(() => {
-    if (coveredControls !== undefined) stage()?.setAttribute('data-large', coveredControls);
-  }, [switching, coveredControls]);
-
-  /** Shows what the controller says: the URL and title, the Books, the cube; Next.js keeps its router in step. */
-  const sync = () => {
-    if (ctl.switching?.settled && ctl.shown === written.current.shown && viewerReady.current) {
-      // round to the Book the viewer never left: it takes over at once
-      setLanding(ctl.switching);
-      ctl.ready();
-      prepareSoon();
-    }
-    if (ctl.index !== written.current.index) {
-      written.current.index = ctl.index;
-      const book = books[ctl.index]!;
-      history.replaceState(null, '', `/${locale}${edit ? '/edit' : ''}/books/${book.slug}`);
-      document.title = book.title;
-    }
-    if (ctl.switching && !switching) setCovered(stage()?.dataset.large);
-    setIndex(ctl.index);
-    setSwitching(ctl.switching);
-    if (ctl.switching) setLanding(null);
-    clearTimeout(viewerTimer.current);
-    if (ctl.shown === written.current.shown) return;
-    const showInViewer = () => {
-      written.current.shown = ctl.shown;
-      viewerReady.current = false;
-      setShown(ctl.shown);
-    };
-    if (!ctl.switching || dragged.current || pending.waits()) showInViewer();
-    else if (!ctl.moving) viewerTimer.current = setTimeout(showInViewer, NO_PRESS_MS);
-  };
-
-  /**
-   * Switch to Book `to`, or one Book down (`{ step: 1 }`) or up (-1) from the controller's own Book, which React's
-   * `index` may lag (#351), round from the last to the first (switch-controller.ts).
-   */
-  const switchTo = (to: number | { step: 1 | -1 }) => {
-    dragged.current = false;
-    pending.cancel(); // it was for the Book the screen now leaves
-    if (typeof to === 'number') ctl.request(to, bookBox());
-    else ctl.step(to.step, bookBox());
-    cube.redirect();
-    sync();
-    cube.run(sync);
-  };
-  const onVerticalDrag = (drag: VerticalDrag) => {
-    dragged.current = true;
-    pending.cancel();
-    ctl.drag(drag, bookBox());
-    sync();
-    if (drag.phase === 'move') cube.follow();
-    cube.run(sync);
-  };
-  const input = {
-    onCube: () => !!(ctl.switching ?? switching),
-    step: (step: 1 | -1) => switchTo({ step }),
-    pending,
-  };
-  useSwitchKeysAndWheel({ ...input, main });
-  const cubePress = useCubePress({
-    ...input,
-    clickTurns(x) {
-      if (closed(ctl.index)) return shows(ctl.index) === 0 ? 1 : -1;
-      const book = bookElement()?.getBoundingClientRect();
-      if (!book || x <= book.left || x >= book.right) return 0;
-      return x > book.left + book.width / 2 ? 1 : -1;
-    },
-  });
-
-  // zoomed in, one finger or a wheel moves the view (globals.css `[data-zoomed]`, #440)
-  useEffect(() => {
-    const mark = () => void screen.current?.toggleAttribute('data-zoomed', zoomed());
-    mark();
-    return onZoom(mark);
-  }, []);
-
-  // a Turn right after a landing: the cube's face would show through it
-  const onTurn = useCallback(() => {
-    setLanding(null);
-    prepareSoon(); // the Book's face shows another Page now: drawn once it lies still, not as the cube turns
-  }, [prepareSoon]);
-  useEffect(() => {
-    if (!landing) return;
-    const timer = setTimeout(() => setLanding(null), LANDING_MS);
-    return () => clearTimeout(timer);
-  }, [landing]);
-  const { faces } = cube;
-  useLayoutEffect(() => {
-    faceOnScreen.current = !!(switching || landing);
-    if (faceOnScreen.current) return;
-    for (const el of faces.current.values()) el.style.opacity = '0';
-  }, [switching, landing, faces]);
-
-  // the viewer has the incoming Book's pages in: the curl takes over from the cube's static face
-  const onReady = useCallback(() => {
-    viewerReady.current = true;
-    // one still up while the next Book waits for it (NO_PRESS_MS): not this Book's
-    if (written.current.shown !== ctl.shown) return;
-    const was = ctl.switching;
-    ctl.ready();
-    if (was && !ctl.switching) setLanding(was);
-    setSwitching(ctl.switching);
-    loadNow(); // a Switch may come before the Book has lain still
-    prepareSoon();
-  }, [ctl, prepareSoon, loadNow]);
-
+  /** Where each Book stands on the drum: a closed one fills the screen, as it does off it, an open one the Book's box. */
+  const sides = (): Side[] =>
+    books.map((book, i) => {
+      const { w, h, room } = box!;
+      const { x, y, w: width, h: height } = (closedSide(book, pagesShown[i]!) && room) || { x: 0, y: 0, w, h };
+      return { x: x + width / 2, y: y + height / 2, h: height };
+    });
+  const drum = useSwitch({ count: books.length, start, height: box?.h ?? 1, sides, reduce, onGo: showBook });
+  const { index, landed, turning } = drum;
   const book = books[index]!;
-  const face = (i: number, box: Box) => <Face book={books[i]!} shown={shows(i)} spread={spread} box={box} />;
-  const onCube = switching ?? landing;
-  const cubeBox = onCube?.box ?? prepared?.box;
-  /** The Books on the cube: the two that turn, and those that wait, as they would come from the Book the screen is on. */
-  const booksOnCube = cubeBox
-    ? [...books.keys()].filter((i) => i === onCube?.from || i === onCube?.to || (prepared && i < prepared.faces))
-    : [];
+  const shown = pagesShown[index]!;
+
+  const curl = useRef<PageCurlHandle>(null);
+  const [painted, setPainted] = useState(shelfSeen);
+  /** The Book the canvas has drawn last. */
+  const [drawn, setDrawn] = useState<number>();
+  /** A Sheet is in flight. */
+  const [sheetTurns, setSheetTurns] = useState(false);
+  const up = drawn === landed && !turning;
+  // after an Opening, always onto the Cover, the Cover Turns by itself (#161)
+  const [opened] = useState(() => openedFromShelf(books[start]!.slug));
+  const turns = useTurns(curl, up, opened ? 1 : 0);
+  const { turn } = turns;
+  const liesStill = up && !sheetTurns && !turns.waiting;
+  const [rested, setRested] = useState(false);
+  if (liesStill && !rested) setRested(true);
+
+  useTurnKeys(turn);
+  useSwitchKeysAndWheel({ main, up, step: drum.step, turn });
+  /** A click where the canvas is hidden: the Book Turns as it would on the canvas. */
+  const clickBook = (e: MouseEvent) => {
+    if (up || e.target !== e.currentTarget || zoomed()) return; // else for the canvas, or a control
+    const { left, width } = e.currentTarget.getBoundingClientRect();
+    const side = closedSide(book, shown);
+    turn(side === 'front' || (!side && e.clientX > left + width / 2) ? 1 : -1);
+  };
+
+  useCoveredControls(screen, book, shown, spread);
+  const open = openAt(shown, book.pages.length, spread, !!book.back);
   return (
     <ScreenFade>
-      <main ref={screen} className="book-screen" data-edit={edit ? '' : undefined}>
+      <main
+        ref={screen}
+        className="book-screen"
+        data-edit={edit ? '' : undefined}
+        data-zoomed={zoomedIn ? '' : undefined} // one finger or a wheel moves the view then (#440)
+      >
         {/* the route's Site language: a link to the other one would rebuild every Screen (LocaleProvider) */}
         <TopBar book={book} home={`/${routeLocale}${edit ? '/edit' : ''}`} edit={edit} />
         <BookTitles book={book} edit={!!edit} />
-        <div ref={main} className="book-main" data-switching={switching ? '' : undefined} {...cubePress}>
-          {cubeBox && (
-            <CubeStage at={bookElement} box={cubeBox} standsIn={!!onCube}>
-              {booksOnCube.map((i) => (
-                <div
-                  key={books[i]!.slug}
-                  ref={(el) => {
-                    if (!el) return;
-                    faces.current.set(i, el);
-                    return () => void faces.current.delete(i);
-                  }}
-                  className="cube-face"
-                  data-face={i === onCube?.to ? 'to' : i === onCube?.from ? 'from' : undefined}
-                >
-                  {face(i, cubeBox)}
-                </div>
-              ))}
-            </CubeStage>
-          )}
-          <BookViewer
-            key={books[shown]!.slug}
-            book={books[shown]!}
-            switching={!!switching}
-            coveredControls={coveredControls}
-            counterBook={
-              switching ? { shown: shows(index), pages: book.pages.length, hasBack: !!book.back } : undefined
-            }
-            onReady={onReady}
-            onVerticalDrag={onVerticalDrag}
-            pending={pending}
-            onTurn={onTurn}
-            face={(box) => face(shown, box)}
+        <div ref={main} className="book-main" data-switching={turning ? '' : undefined} onClick={clickBook}>
+          <BookDrum
+            {...{ books, index, pagesShown, spread, box, measure, turning, sheetTurns, liesStill }}
+            faces={drum.faces}
+            onPainted={() => setPainted(true)}
           />
-          <BookDots books={books} index={index} onPick={switchTo} />
+          <BookCurl
+            {...{ curl, spread, reduce, painted, up, rested }}
+            book={books[landed]!}
+            pagesShown={pagesShown[landed]!}
+            paused={turning}
+            onReady={() => setDrawn(landed)}
+            onPageChange={(n) => {
+              rememberPage(books[landed]!.slug, n);
+              setPagesShown((was) => was.with(landed, n));
+            }}
+            onTurning={setSheetTurns}
+            onVerticalDrag={drum.drag}
+          />
+          {!edit && box && (
+            <PullHint
+              // of the Book that was opened: a Switch is no opening
+              lying={liesStill && landed === start && shown > 0 && !open.end && !open.back}
+              curl={curl}
+              className="book-hint"
+              style={hintPlace(book, box, spread)}
+            />
+          )}
+          <BookTurns
+            book={{ shown, pages: book.pages.length, hasBack: !!book.back }}
+            spread={spread}
+            known={!!box} // the server cannot know if one Page or a Spread shows
+            turn={turn}
+          />
+          <PageTexts texts={book.pageTexts} open={open} lastBack={book.lastBack} language={book.language} />
+          <BookDots books={books} index={index} onPick={drum.pick} />
         </div>
       </main>
     </ScreenFade>
   );
 }
+
+/** Next.js keeps its router in step with the URL. */
+const nameScreen = (address: string, title: string) => {
+  history.replaceState(null, '', address);
+  document.title = title;
+};
+
+/** The open Book's right Page, which the pull hint's words are placed by (book-screen.css `.book-hint`). */
+const hintPlace = (book: ScreenBook, box: Box, spread: boolean) => {
+  const { x, y, w, h, pageW, board } = bookPlaces(shapeOf(book), box, spread).fit;
+  return { left: x + w - pageW, top: y, width: pageW, height: h, '--board': `${board}px` } as CSSProperties;
+};
 
 /** Back to the Shelf (`home`), ⓘ and the language switcher; the edit bar in Edit mode. */
 function TopBar({
@@ -355,38 +244,5 @@ function BookDots({ books, index, onPick }: { books: ScreenBook[]; index: number
         </Button>
       ))}
     </nav>
-  );
-}
-
-/** The cube's place: over the Book's box, whose element `at` finds. `.cube` only while it `standsIn` for the viewer. */
-function CubeStage({
-  at,
-  box,
-  standsIn,
-  children,
-}: {
-  at: () => Element | null | undefined;
-  box: Box;
-  standsIn: boolean;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const place = useEffectEvent(() => {
-    const [el, book] = [ref.current, at()];
-    if (!el || !book) return;
-    const [r, main] = [book.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
-    Object.assign(el.style, { left: `${r.left - main.left}px`, top: `${r.top - main.top}px` });
-  });
-  useLayoutEffect(() => place(), [box]);
-  return (
-    <div
-      ref={ref}
-      className={standsIn ? 'cube-stage cube' : 'cube-stage'}
-      style={{ width: box.w, height: box.h }}
-      aria-hidden
-      inert
-    >
-      {children}
-    </div>
   );
 }

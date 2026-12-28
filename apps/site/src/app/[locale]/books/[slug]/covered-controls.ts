@@ -1,8 +1,10 @@
 import { bookPlaces, type Box, type Rect } from '@books/page-curl/frame';
-import { useLayoutEffect, type RefObject } from 'react';
+import { useEffectEvent, useLayoutEffect, type RefObject } from 'react';
 import { boxOf, roomOf } from '../../../../opening/face';
+import { useWindowEvent } from '../../../../use-window-event';
+import { shapeOf, type ScreenBook } from './screen-books';
 
-/** The controls a large closed Book may cover, by their names in `data-large` (globals.css). */
+/** The controls a large closed Book may cover, by their names in `data-large` (book-screen.css). */
 const CONTROLS = {
   bar: '.book-bar > *',
   titles: '.book-titles',
@@ -11,10 +13,9 @@ const CONTROLS = {
 };
 
 /** Which controls the closed Book that `place` gives covers, or comes closer to than 4 px. */
-function covered(stage: HTMLElement, place: (box: Box) => Rect): string {
-  const screen = stage.closest('.book-screen');
-  const el = stage.querySelector('.book-still, .book-closed');
-  if (!screen || !el || !roomOf(el)) return '';
+function covered(screen: HTMLElement, place: (box: Box) => Rect): string {
+  const el = screen.querySelector('.book-drum');
+  if (!el || !roomOf(el)) return '';
   const from = el.getBoundingClientRect();
   const { x, y, w, h } = place(boxOf(el));
   const [left, top] = [from.left + x - 4, from.top + y - 4];
@@ -29,29 +30,27 @@ function covered(stage: HTMLElement, place: (box: Box) => Rect): string {
     .join(' ');
 }
 
+/** Which side of a Book closed at `pagesShown` shows; undefined while it is open. */
+export const closedSide = ({ pages }: ScreenBook, pagesShown: number) =>
+  pagesShown === 0 ? 'front' : pagesShown > pages.length ? 'back' : undefined;
+
 /**
- * A closed Book is large (#426): marks the controls it covers on `stage`, which fade (`data-large`). `closed`: the Book's
- * side that shows, null while it is open or the cube stands in for it.
+ * A closed Book is large (#426): marks the controls it covers on the Book screen, which fade (`data-large`). The mark is
+ * changed in place, never taken away between, or the controls would blink as one closed Book follows another.
  */
 export function useCoveredControls(
-  stage: RefObject<HTMLElement | null>,
-  closed: 'front' | 'back' | null,
-  shape: { aspect: number; coverAspect: number; backAspect?: number },
+  screen: RefObject<HTMLElement | null>,
+  book: ScreenBook,
+  pagesShown: number,
   spread: boolean,
 ) {
-  const { aspect, coverAspect, backAspect } = shape;
-  useLayoutEffect(() => {
-    const el = stage.current;
-    if (!closed || !el) return;
-    const mark = () => {
-      const place = (box: Box) => bookPlaces({ aspect, coverAspect, backAspect }, box, spread)[closed].large;
-      el.setAttribute('data-large', covered(el, place));
-    };
-    mark();
-    window.addEventListener('resize', mark);
-    return () => {
-      window.removeEventListener('resize', mark);
-      el.removeAttribute('data-large');
-    };
-  }, [stage, closed, aspect, coverAspect, backAspect, spread]);
+  const side = closedSide(book, pagesShown);
+  const mark = () => {
+    const large = side && covered(screen.current!, (box) => bookPlaces(shapeOf(book), box, spread)[side].large);
+    if (large === undefined) screen.current!.removeAttribute('data-large');
+    else screen.current!.setAttribute('data-large', large);
+  };
+  const onBook = useEffectEvent(mark);
+  useLayoutEffect(() => onBook(), [book, side, spread]);
+  useWindowEvent('resize', mark);
 }

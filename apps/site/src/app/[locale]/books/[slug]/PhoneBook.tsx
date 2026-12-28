@@ -17,7 +17,6 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { useEndCardFontWhen } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
 import { clickOnLift, watchPinch } from '../../../../opening/back-button';
@@ -32,7 +31,7 @@ import {
   stripsBeside,
 } from '../../../../opening/phone';
 import { loadPicture } from '../../../../opening/picture-store';
-import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
+import { rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
 import { rememberPulled } from '../../../../opening/pulled';
 import { glassBars } from '../../../../opening/safari-bars';
 import { isPlainClick } from '../../../../plain-click';
@@ -44,6 +43,7 @@ import { useBarColours, usePhoneSize, useZoomedView } from './phone-screen';
 import { PhonePage } from './PhonePage';
 import { PullHint } from './PullHint';
 import { PageTexts } from './PageTexts';
+import { useTurns } from './turns';
 
 /**
  * The Book on a phone (docs/plan.md "Book on a phone"): the Page over the whole screen, each upright in its Crop, and a
@@ -61,9 +61,6 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const [veiled] = useState(shelfSeen); // a direct visit has no Opening to hide
 
   const [position, setPosition] = useState(FIRST_PAGE);
-  const [reset] = useState(() => () => setPosition(FIRST_PAGE));
-  // in render, as BookViewer: the Shelf puts a hidden Screen back at Page 1
-  registerViewer(book.slug, reset);
   const shown = pagesShownAt(position, stops);
   const open = openAt(shown, stops.length, spread);
 
@@ -74,13 +71,11 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const curlLoaded = useCurlLoaded();
   const afterOpening = useAfterOpening();
   const [turning, setTurning] = useState(false);
-  /** The curl made for the screen as it is held now has drawn: another one is made when the phone is turned. */
+  /** The way round the curl has drawn the Book for last: turned round, the phone shows other Pages. */
   const [drawn, setDrawn] = useState<boolean>();
-  const ready = drawn === sideways;
-  // Next keeps a Screen it hides, and disposes its curl
-  useEffect(() => () => setDrawn(undefined), []);
+  const up = drawn === sideways;
 
-  /** The Book for the curl. Only the phone's way round decides which Pages show, so any size of that shape does here: by the real one the curl would be made anew on every resize. */
+  /** The Book for the curl. Only the phone's way round decides which Pages show, so any size of that shape does here: by the real one the curl would open it anew on every resize. */
   const curlBook = useMemo(() => {
     const { stops } = phoneView(book, sideways ? { w: 2, h: 1 } : { w: 1, h: 2 });
     const full: Full = {
@@ -97,9 +92,8 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
 
   const onPageChange = useCallback(
     (n: number) => {
-      setDrawn(sideways);
       const stop = n >= stops.length ? undefined : stops[spread ? n - 1 : n];
-      // in printed Pages, as BookViewer counts them: a window made larger shows that one
+      // in printed Pages, as BookScreen counts them: a window made larger shows that one
       rememberPage(book.slug, stop?.page ?? book.pages.length);
       setPosition((was) => {
         // where the phone was only turned round, the Page stays the printed one
@@ -108,10 +102,10 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         return !stop ? { page: book.pages.length, part: 0 } : { page: stop.page, part: stop.part };
       });
     },
-    [book, stops, spread, sideways],
+    [book, stops, spread],
   );
 
-  const turn = (dir: 1 | -1) => (dir > 0 ? curl.current?.next() : curl.current?.prev());
+  const { turn, waiting } = useTurns(curl, up);
   useTurnKeys(turn);
 
   const main = useRef<HTMLElement>(null);
@@ -125,23 +119,18 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   };
   const leave = useEffectEvent(goBack);
   useLayoutEffect(() => {
-    const el = main.current!;
-    if (!matchMedia(REDUCE).matches) void bookShown(el, () => leave());
-    return () => {
-      delete el.querySelector<HTMLElement>('.phone-back')?.dataset.pressed; // Next keeps the Screen
-    };
+    if (!matchMedia(REDUCE).matches) void bookShown(main.current!, () => leave());
   }, []);
 
-  // the End card's font and pictures, once the Page lies still (#392, #424)
   const { pastedown } = book.end;
-  const lying = ready && afterOpening && !turning;
-  useEndCardFontWhen(lying && !open.end);
+  const lying = up && !turning && !waiting;
   // and the Cover the Page shrinks into: after a direct visit no Shelf has loaded it, and Safari would show its blur (#486)
   useEffect(() => {
     if (lying) void loadPicture(shelfCover(book.cover));
   }, [lying, book.cover]);
-  const [endPictures, setEndPictures] = useState(false);
-  if (lying && !endPictures) setEndPictures(true);
+  /** The Page has lain still once: what comes later loads from then on. */
+  const [rested, setRested] = useState(false);
+  if (lying && !rested) setRested(true);
 
   const page = (i: number) => {
     const stop = stops[i]!;
@@ -164,11 +153,12 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
       key="end"
       still={still}
       hidden={!open.end}
+      rested={rested}
       background={
         pastedown && (
           <PhonePage
             place={endPlace}
-            copy={endPictures ? phoneCopy(pastedown.copies, endPlace) : undefined}
+            copy={rested ? phoneCopy(pastedown.copies, endPlace) : undefined}
             blur={pastedown.blur}
             strips={stripsBeside(endPlace, size, pastedown.bars?.[0], pastedown.sides)}
           />
@@ -209,7 +199,6 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         </Opening>
         {afterOpening && curlLoaded && (
           <PageCurl
-            key={sideways ? 'sideways' : 'upright'}
             ref={curl}
             className="phone-view"
             pages={curlBook.pages}
@@ -219,10 +208,12 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             layout={spread ? 'spread' : 'single'}
             openAt={shown}
             reducedMotion={reduce}
+            onReady={() => setDrawn(sideways)}
             onPageChange={onPageChange}
             onTurning={setTurning}
             onPull={rememberPulled}
             aspect={book.aspect}
+            style={up ? undefined : { visibility: 'hidden' }}
             end={endCard(false)}
           />
         )}
@@ -246,22 +237,15 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         >
           <ChevronLeftIcon aria-hidden />
         </Link>
-        <PullHint
-          lying={lying && !open.end}
-          turning={turning}
-          here={afterOpening}
-          reduce={reduce}
-          curl={curl}
-          className="phone-hint"
-        />
+        <PullHint lying={lying && !open.end} curl={curl} className="phone-hint" />
         <div className="phone-turns" lang={locale}>
-          <Button variant="ghost" onClick={() => turn(-1)} disabled={!ready || open.turned === 1} focusableWhenDisabled>
+          <Button variant="ghost" onClick={() => turn(-1)} disabled={open.turned === 1} focusableWhenDisabled>
             {t('prev')}
           </Button>
           <p aria-live="polite" className="sr-only">
             {spokenPlace()}
           </p>
-          <Button variant="ghost" onClick={() => turn(1)} disabled={!ready || open.end} focusableWhenDisabled>
+          <Button variant="ghost" onClick={() => turn(1)} disabled={open.end} focusableWhenDisabled>
             {t('next')}
           </Button>
         </div>

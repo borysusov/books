@@ -33,6 +33,13 @@ export type ScreenBook = {
   end: End;
 };
 
+/** The shapes (width / height) `bookPlaces` and the curl draw a Book by: its Pages', its Cover's and its Back cover's. */
+export const shapeOf = ({ aspect, cover, back }: ScreenBook) => ({
+  aspect,
+  coverAspect: cover.w / cover.h,
+  backAspect: back?.aspect,
+});
+
 /**
  * The Page on the last Sheet's back, beside the End card (#459): the endpaper's left half. A Print PDF has one endpaper
  * for the Book's first Spread and its last, so where the Pastedown is the very picture of the first Spread's right Page,

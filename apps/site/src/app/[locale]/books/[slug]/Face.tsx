@@ -5,10 +5,10 @@ import { bookPlaces, fillsPage, openAt, type Box, type ClosedPlace } from '@book
 import { pickForDevice } from '@books/page-curl/pick';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { copyUrl } from '../../../../opening/face';
-import { Linen } from '../../../../opening/Opening';
+import { CoverPicture, Linen } from '../../../../opening/Opening';
 import { Picture } from '../../../../opening/Picture';
 import { EndCard } from './EndCard';
-import type { ScreenBook } from './screen-books';
+import { shapeOf, type ScreenBook } from './screen-books';
 import { boardColours } from './tone';
 
 /** A linear-light value (0–1) as an sRGB channel (0–255). */
@@ -18,7 +18,7 @@ const srgb = (v: number) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055
  * A Page seen through its Sheet, mirrored, as the curl's shader draws it: `mix(page, white, backWhite) × (1 − backShade)`
  * in linear light, here by an SVG filter, which computes in linear light too (an sRGB opacity did not match, #188).
  * Round a Page that does not fill its half, the shader's white through the same mix: `1 − backShade`. The filter's id
- * is its own: Next keeps other Screens mounted, hidden, with their own faces.
+ * is its own, as each Book has a face.
  */
 function SeeThrough({ children }: { children: ReactNode }) {
   const id = useId();
@@ -63,13 +63,24 @@ const leaves = (book: ScreenBook, shown: number, spread: boolean) => {
 };
 
 /**
- * A static image of what the viewer shows of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box` as the
- * curl places it: its root is the Board's outline. A cube face, or the Book's still image under the curl: one drawing.
+ * A still picture of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box`
+ * as the curl places it: its root is the Board's outline. `shelfCover`: the Cover in the copy the Shelf has.
  */
-export function Face({ book, shown, spread, box }: { book: ScreenBook; shown: number; spread: boolean; box: Box }) {
+export function Face({
+  book,
+  shown,
+  spread,
+  box,
+  shelfCover,
+}: {
+  book: ScreenBook;
+  shown: number;
+  spread: boolean;
+  box: Box;
+  shelfCover?: boolean;
+}) {
   const { left, right, seeThrough, back } = leaves(book, shown, spread);
-  const shapes = { aspect: book.aspect, coverAspect: book.cover.w / book.cover.h, backAspect: book.back?.aspect };
-  const places = bookPlaces(shapes, box, spread);
+  const places = bookPlaces(shapeOf(book), box, spread);
   const { w, h, x, y, board, pageW } = places.fit;
   // the Cover: as tall as the Board's outline, the whole image across from the spine (#198), never short of the Board (#295)
   const coverW = places.front.small.w;
@@ -86,6 +97,12 @@ export function Face({ book, shown, spread, box }: { book: ScreenBook; shown: nu
       </span>
     );
   }
+  if (right === 0 && shelfCover)
+    return (
+      <span className="book-closed" style={standing(places.front)}>
+        <CoverPicture cover={book.cover} spine={book.end.spine} />
+      </span>
+    );
   if (right === 0)
     return (
       <span className="face-cover" style={standing(places.front)}>

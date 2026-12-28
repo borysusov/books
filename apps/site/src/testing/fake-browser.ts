@@ -172,9 +172,12 @@ const makeStyle = () => {
 class Run {
   playState = 'running';
   finished: Promise<void>;
+  onfinish: (() => void) | null = null;
   private finish!: () => void;
   private timer?: ReturnType<typeof setTimeout>;
   private startTime = performance.now();
+  /** The time it was put at. */
+  private putAt?: number;
   constructor(
     readonly frames: Keyframe[],
     readonly duration: number,
@@ -188,9 +191,15 @@ class Run {
     this.timer = setTimeout(() => {
       this.playState = 'finished';
       this.finish();
+      this.onfinish?.();
     }, ms);
   }
-  currentTime = 0;
+  get currentTime() {
+    return this.putAt ?? Math.min(this.duration, performance.now() - this.startTime);
+  }
+  set currentTime(ms: number) {
+    this.putAt = ms;
+  }
   pause() {
     this.playState = 'paused';
     clearTimeout(this.timer);

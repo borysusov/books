@@ -4,7 +4,6 @@ import { BookInfo } from '../components/BookInfo';
 import { pageAspect, viewerCopies } from '../opening/face';
 import { CoverPicture, Opening } from '../opening/Opening';
 import { openingPages } from '../opening/phone';
-import { releaseBuild } from '../release';
 import type { CSSProperties } from 'react';
 import { ForgetPositions } from './ForgetPositions';
 import { earlyScript } from './shelf-early';
@@ -41,10 +40,7 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           return (
             <li key={id} style={{ '--aspect': cover.w / cover.h } as CSSProperties}>
               {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
-              {/* the whole Book screen ahead of a tap (#197). Under Cache Components that takes `prefetch`; the release
-                  build has none, where `prefetch` asks the page's own URL, which a static host answers with HTML and
-                  the tap then hangs. There the default reads the screen's static files, and they are all of it. */}
-              <Link prefetch={releaseBuild ? undefined : true} href={href} aria-label={title} lang={language}>
+              <Link href={href} aria-label={title} lang={language}>
                 <Opening slug={slug} layered={!edit}>
                   {/* above the fold on the home screen */}
                   <CoverPicture cover={cover} spine={spine} fetchPriority="high" />

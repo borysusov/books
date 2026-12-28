@@ -1,76 +1,31 @@
-/**
- * Position memory (docs/plan.md "Position memory") and the Opening hand-off from the Shelf, in memory for this tab
- * only: a reload or a new tab starts over. No React: viewers and Book screens register during render, as Next keeps a
- * Screen it leaves hidden, with no effects, and it is a hidden one the Shelf must reach.
- */
+// Where the Visitor has been (docs/plan.md "Position memory"), in memory for this tab only: a reload or a new tab starts over.
 
 /** Pages shown per Book (0 = the Cover, the page count = the End card); a Book not in it is on its Cover. */
 const pages = new Map<string, number>();
-/**
- * Puts each Book's viewers back at the Cover. Next shows a Book screen it kept hidden as it was: the Shelf resets every
- * viewer while still hidden, so the Opening lands on the Cover. Reset later, after it is shown, the closed Book would
- * change under the running View Transition, which skips it (#157). One entry per viewer ever mounted in the tab.
- */
-const viewers = new Map<string, Set<() => void>>();
-/**
- * Puts each Book screen back on the Book of its URL. A Switch moves a screen to another Book in place
- * (`replaceState`), but Next keeps that screen under its first URL: shown again by a tap on that first Book's Cover, it
- * would show the other Book (#209). One entry per Book screen ever mounted in the tab.
- */
-const screens = new Set<() => void>();
 /** The Shelf has been on screen in this tab, so the browser has its Cover copies: the closed Book costs no download. */
 let seen = false;
-/** The Visitor has just left the Shelf, and no viewer has taken the Opening yet. */
-let pending = false;
 /** The Book opened last on a phone: the Shelf, which scrolls sideways there, comes back to its Cover. */
 let opened: string | undefined;
 
-/** The Pages shown `slug` reopens on: 0 (its Cover) unless the Visitor Turned it in this tab. */
+/** The Pages shown `slug` reopens on: 0 (its Cover) unless the Visitor Turned it since the Shelf last showed. */
 export const pageOf = (slug: string) => pages.get(slug) ?? 0;
 
-/** The Visitor has Turned `slug` in this tab (its viewer reported a Page), so its counter shows from the first frame. */
-export const hasPage = (slug: string) => pages.has(slug);
-
-/** A viewer reports `slug` at `pagesShown`. */
+/** The Visitor has `slug` open at `pagesShown`. */
 export const rememberPage = (slug: string, pagesShown: number) => void pages.set(slug, pagesShown);
 
-/** A viewer of `slug`: `reset` puts it back on the Cover. Call in render; calling again with the same `reset` is a no-op. */
-export function registerViewer(slug: string, reset: () => void) {
-  const set = viewers.get(slug) ?? new Set();
-  viewers.set(slug, set.add(reset));
-}
-
-/** A Book screen: `reset` puts it back on the Book of its URL. Call in render; calling again is a no-op. */
-export const registerScreen = (reset: () => void) => void screens.add(reset);
-
-/** The Shelf shows: every Book back on its Cover, every Book screen back on its URL's Book, and no Opening pending. */
+/** The Shelf shows: every Book is back on its Cover. */
 export function showShelf() {
   seen = true;
-  pending = false;
-  for (const [slug, n] of pages) if (n > 0) for (const reset of viewers.get(slug) ?? []) reset();
   pages.clear();
-  for (const reset of screens) reset();
-}
-
-/** A phone's Book screen shows `slug`. */
-export const rememberOpened = (slug: string) => void (opened = slug);
-/** The Book the Visitor comes back from, if they do. */
-export const cameFrom = () => opened;
-
-/** The Visitor left the Shelf: the next Book screen came by an Opening. */
-export function leaveShelf() {
-  pending = true;
 }
 
 /** The Shelf has been on screen in this tab. */
 export const shelfSeen = () => seen;
 
-/**
- * True for the first viewer to ask after the Visitor left the Shelf: it alone Turns the Cover (docs/plan.md "Opening",
- * #161). A Switch never does.
- */
-export function takeOpening() {
-  const was = pending;
-  pending = false;
-  return was;
-}
+/** The Screen that shows `slug` came by an Opening from the Shelf, on its Cover, which then Turns by itself. */
+export const openedFromShelf = (slug: string) => seen && !pages.has(slug);
+
+/** A phone's Book screen shows `slug`. */
+export const rememberOpened = (slug: string) => void (opened = slug);
+/** The Book the Visitor comes back from, if they do. */
+export const cameFrom = () => opened;

@@ -28,10 +28,11 @@ const SERVER_ONLY = /(^|\/)(edit|sign-in|api)(\/|$)|^books\/\[\.\.\.key\]/;
 
 afterEach(() => vi.unstubAllEnvs());
 
-test('the release build is a static export without Cache Components (static export refuses them)', async () => {
-  const c = await config(true);
-  expect(c.output).toBe('export');
-  expect(c.cacheComponents).toBeFalsy();
+test('only the release build is a static export; neither has Cache Components, so both behave alike', async () => {
+  const [release, server] = [await config(true), await config(false)];
+  expect([release.output, server.output]).toEqual(['export', undefined]);
+  expect([release.cacheComponents, server.cacheComponents]).toEqual([undefined, undefined]);
+  expect([release.experimental?.useCache, server.experimental?.useCache]).toEqual([true, true]);
 });
 
 test('the release build has no Edit mode, sign-in or api route, nor the Web copies’ Route Handler', async () => {
@@ -45,10 +46,7 @@ test('the release build has no Edit mode, sign-in or api route, nor the Web copi
 });
 
 test('the server build (dev, e2e) keeps them all, each route once', async () => {
-  const c = await config(false);
-  expect(c.cacheComponents).toBe(true);
-  expect(c.output).toBeUndefined();
-  const server = routes(c.pageExtensions!);
+  const server = routes((await config(false)).pageExtensions!);
   for (const r of ['[locale]/edit/page', '[locale]/sign-in/route', 'api/auth/callback/route', 'books/[...key]/route'])
     expect(server).toContain(r);
   expect(new Set(server).size).toBe(server.length);
