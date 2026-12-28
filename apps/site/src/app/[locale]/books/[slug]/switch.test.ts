@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { BOUNCE, completes, stepSwitch, wheelSwitch, type Spring, cubeFaces, cubePath } from './switch';
-import { wheelGesture } from '@books/page-curl/wheel';
+import { BOUNCE, completes, stepSwitch, WHEEL_THRESHOLD, type Spring, cubeFaces, cubePath } from './switch';
+import { wheelGesture, wheelStep } from '@books/page-curl/wheel';
 import recordings from './wheel-recordings.json';
 
 /** Run the spring at 60 fps until it settles; the peak and the time it took. */
@@ -44,17 +44,16 @@ test('a release completes the Switch past the threshold or on a flick towards th
 
 test('a vertical wheel gesture Switches once past the threshold; its momentum is ignored until the wheel goes idle', () => {
   const w = wheelGesture();
-  const at = (dy: number, t: number, dx = 0) => wheelSwitch(w, dx, dy, t);
+  const at = (dy: number, t: number) => wheelStep(w, dy, t, WHEEL_THRESHOLD);
   expect(at(20, 0)).toBe(0);
   expect(at(30, 16)).toBe(1); // down: the next Book
   expect([at(24, 32), at(18, 100), at(10, 240)]).toEqual([0, 0, 0]); // momentum, gaps under the idle time
   expect(at(-50, 500)).toBe(-1); // a new gesture after the wheel went idle: up
-  expect(at(-50, 1000, 100)).toBe(0); // mostly horizontal: a Turn, not a Switch
 });
 
 test('a reversal starts a new gesture at once, within the idle time; momentum the same way stays ignored', () => {
   const w = wheelGesture();
-  const at = (dy: number, t: number) => wheelSwitch(w, 0, dy, t);
+  const at = (dy: number, t: number) => wheelStep(w, dy, t, WHEEL_THRESHOLD);
   expect([at(30, 0), at(30, 16)]).toEqual([0, 1]); // down
   expect([at(40, 32), at(20, 48)]).toEqual([0, 0]); // its momentum
   expect([at(-30, 64), at(-30, 80)]).toEqual([0, -1]); // up, no idle gap: the Switch back
@@ -66,7 +65,7 @@ test("a second swipe during the first one's momentum Switches again, with no idl
   let t = 0;
   const swipe = [2, 6, 14, 24, 30, 30, 24];
   const momentum = [20, 16, 13, 13, 14, 10, 8, 6, 5, 4, 3, 3, 2];
-  const steps = [...swipe, ...momentum, ...swipe, ...momentum].map((d) => wheelSwitch(w, 0, d, (t += 16)));
+  const steps = [...swipe, ...momentum, ...swipe, ...momentum].map((d) => wheelStep(w, d, (t += 16), WHEEL_THRESHOLD));
   expect(steps.filter((s) => s !== 0)).toEqual([1, 1]);
 });
 
@@ -74,7 +73,7 @@ test('a long, jittery momentum tail Switches only once', () => {
   const w = wheelGesture();
   let t = 0;
   const tail = Array.from({ length: 150 }, (_, i) => Math.max(0, Math.round(30 * Math.exp(-i / 25)) + ((i % 3) - 1)));
-  const steps = [2, 6, 14, 24, 30, ...tail].map((d) => wheelSwitch(w, 0, d, (t += 16)));
+  const steps = [2, 6, 14, 24, 30, ...tail].map((d) => wheelStep(w, d, (t += 16), WHEEL_THRESHOLD));
   expect(steps.filter((s) => s !== 0)).toEqual([1]);
 });
 
@@ -87,7 +86,7 @@ test('one fast flick, still speeding up past the threshold, Switches once (#187)
     [2, 6, 15, 30, 40, 100, 160, 120, 60, 30, 10, 5, 2], // still speeding up two events after the step
   ]) {
     w.t = -Infinity;
-    const steps = flick.map((d) => wheelSwitch(w, 0, d, (t += 50)));
+    const steps = flick.map((d) => wheelStep(w, d, (t += 50), WHEEL_THRESHOLD));
     expect(steps.filter((s) => s !== 0)).toEqual([1]);
   }
 });
@@ -106,7 +105,7 @@ test('one fast flick with long momentum Switches once while Chromium merges even
   merge(150, 180); // a 240 ms stall, longer than the idle gap
   merge(60, 64);
   merge(20, 26);
-  const steps = events.map((e) => wheelSwitch(w, 0, e.d, e.t));
+  const steps = events.map((e) => wheelStep(w, e.d, e.t, WHEEL_THRESHOLD));
   expect(steps.filter((s) => s !== 0)).toEqual([1]);
 });
 
@@ -114,16 +113,16 @@ test("a swipe the same way after the last one's momentum ended Switches again", 
   const w = wheelGesture();
   let t = 0;
   const swipe = [2, 6, 14, 24, 30, 30, 24, 16, 10, 6, 3, 1];
-  const first = swipe.map((d) => wheelSwitch(w, 0, d, (t += 16)));
+  const first = swipe.map((d) => wheelStep(w, d, (t += 16), WHEEL_THRESHOLD));
   t += 1000; // the wheel went idle
-  const second = swipe.map((d) => wheelSwitch(w, 0, d, (t += 16)));
+  const second = swipe.map((d) => wheelStep(w, d, (t += 16), WHEEL_THRESHOLD));
   expect([...first, ...second].filter((s) => s !== 0)).toEqual([1, 1]);
 });
 
 test('a short swipe made while the cube still turns Switches again: its distance counts from its first event', () => {
   const w = wheelGesture();
-  const first = [30, 30, 30].map((d, i) => wheelSwitch(w, 0, d, i * 16));
-  const second = [30, 30, 30].map((d, i) => wheelSwitch(w, 0, d, 200 + i * 16));
+  const first = [30, 30, 30].map((d, i) => wheelStep(w, d, i * 16, WHEEL_THRESHOLD));
+  const second = [30, 30, 30].map((d, i) => wheelStep(w, d, 200 + i * 16, WHEEL_THRESHOLD));
   expect([...first, ...second].filter((s) => s !== 0)).toEqual([1, 1]);
 });
 
@@ -142,7 +141,7 @@ test.each([
   ['two-swipes', [1, 1]], // the second during the first one's momentum (#172)
 ] as const)('a recorded %s Switches %j (#196)', (name, expected) => {
   const w = wheelGesture();
-  const steps = recordings[name].map(([t, dy]) => wheelSwitch(w, 0, dy!, t!));
+  const steps = recordings[name].map(([t, dy]) => wheelStep(w, dy!, t!, WHEEL_THRESHOLD));
   expect(steps.filter((s) => s !== 0)).toEqual(expected);
 });
 

@@ -2,7 +2,7 @@
 // Book's Pastedown (#392, #424). The live card, the still image and the cube's face take
 // each at the same moment: the font only while no End card shows, the Pastedown as soon as it is in.
 import { PT_Sans } from 'next/font/google';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { loadFont } from './load-font';
 import { WIDE } from './opening/Opening';
 import { loadPicture, pictureIn } from './opening/Picture';
@@ -35,20 +35,33 @@ const subscribe = (update: () => void) => {
 const updateCards = () => cards.forEach((update) => update());
 
 /** Loads the End card's font: true once it is in, false when it fails or takes over a second. */
-export const loadEndCardFont = () =>
+const loadEndCardFont = () =>
   // a letter of each file the Site languages need: Latin, Polish, Cyrillic
   loadFont(
     ['400', '700'].map((weight) => `${weight} 16px ${ptSans.style.fontFamily}`),
     'ałя',
   );
 
-/** Sets every End card in its font at once. */
-export function showEndCardFont() {
-  fontIn = true;
-  updateCards();
+/**
+ * Loads the End card's font once an open Book lies still, and sets every card in it: only while `when` holds, so while
+ * none shows. A card the reader is on, or turning to, keeps the font it has (#392).
+ */
+export function useEndCardFontWhen(when: boolean) {
+  useEffect(() => {
+    if (!when) return;
+    let still = true;
+    void loadEndCardFont().then((loaded) => {
+      if (!loaded || !still) return;
+      fontIn = true;
+      updateCards();
+    });
+    return () => {
+      still = false;
+    };
+  }, [when]);
 }
 
-/** The End card's font class: none, so the site's own font, until `showEndCardFont`. */
+/** The End card's font class: none, so the site's own font, until the font is in. */
 export const useEndCardFont = () =>
   useSyncExternalStore(
     subscribe,

@@ -1,5 +1,3 @@
-import { wheelStep, type WheelGesture } from '@books/page-curl/wheel';
-
 /**
  * The Switch's spring: the cube's turn in quarter turns (0 = the current face, ±1 = the neighbouring one).
  * Underdamped for a slight overshoot; ω and ζ give ~8 % of it (7° past the face), there
@@ -46,15 +44,8 @@ export function completes(x: number, v: number): boolean {
   return toward > FLICK || (Math.abs(x) > COMPLETE_AT && toward >= -FLICK);
 }
 
-const WHEEL_THRESHOLD = 40; // CSS px, as for a horizontal wheel Turn
-
-/**
- * A wheel / trackpad event (CSS px, ms): ±1 (down: the next Book) once per mostly vertical swipe, when |ΣdeltaY| passes
- * the threshold; momentum gives 0. Turns and Switches share one "new swipe" rule (`wheelStep`).
- */
-export function wheelSwitch(w: WheelGesture, dx: number, dy: number, time: number): -1 | 0 | 1 {
-  return Math.abs(dy) > Math.abs(dx) ? wheelStep(w, dy, time, WHEEL_THRESHOLD) : 0;
-}
+/** A vertical wheel swipe Switches once it has gone this far, CSS px: as a sideways one Turns. */
+export const WHEEL_THRESHOLD = 40;
 
 /** Where a Book's side of the cube lies when it faces front, CSS px in the Book's box: its middle and its height. */
 export type Side = { x: number; y: number; h: number };

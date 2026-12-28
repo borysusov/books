@@ -77,49 +77,21 @@ describe('when the Shelf shows', () => {
   });
 });
 
-describe('the Opening hand-off', () => {
-  test('only the first viewer after the Visitor leaves the Shelf Turns the Cover; a Switch never does', () => {
-    const first = {};
-    const switchedTo = {};
-    const later = {};
+test('only the first viewer after the Visitor leaves the Shelf Turns the Cover; a Switch never does', () => {
+  // a fresh visit straight to a Book screen: no Opening, no Turn
+  expect(pm.takeOpening()).toBe(false);
 
-    // a fresh visit straight to a Book screen: no Opening, no Turn
-    expect(pm.takeOpening(first)).toBe(false);
+  pm.showShelf();
+  // still on the Shelf: nothing to take
+  expect(pm.takeOpening()).toBe(false);
 
-    pm.showShelf();
-    // still on the Shelf: nothing to take
-    expect(pm.takeOpening(first)).toBe(false);
+  pm.leaveShelf();
+  expect(pm.takeOpening()).toBe(true);
+  // a Switch to another Book's viewer afterwards never Turns its Cover
+  expect(pm.takeOpening()).toBe(false);
 
-    pm.leaveShelf();
-    expect(pm.takeOpening(first)).toBe(true);
-    // a Switch to another Book's viewer afterwards never Turns its Cover
-    expect(pm.takeOpening(switchedTo)).toBe(false);
-    expect(pm.takeOpening(later)).toBe(false);
-
-    // back to the Shelf and out again: a new Opening, taken by the first viewer once more
-    pm.showShelf();
-    pm.leaveShelf();
-    expect(pm.takeOpening(later)).toBe(true);
-    expect(pm.takeOpening(switchedTo)).toBe(false);
-  });
-
-  test('Strict Mode’s second run keeps the first answer', () => {
-    const viewer = {};
-    const other = {};
-    pm.showShelf();
-    pm.leaveShelf();
-    // Strict Mode runs the viewer's effect twice: the same viewer asking again gets the same answer
-    expect(pm.takeOpening(viewer)).toBe(true);
-    expect(pm.takeOpening(viewer)).toBe(true);
-    // and the Opening is still taken: no other viewer Turns
-    expect(pm.takeOpening(other)).toBe(false);
-    expect(pm.takeOpening(other)).toBe(false);
-
-    // the answer holds for that Opening only: a viewer Next kept hidden and shows again after a new Opening takes it
-    pm.showShelf();
-    pm.leaveShelf();
-    expect(pm.takeOpening(viewer)).toBe(true);
-    expect(pm.takeOpening(viewer)).toBe(true);
-    expect(pm.takeOpening(other)).toBe(false);
-  });
+  // back to the Shelf and out again: a new Opening
+  pm.showShelf();
+  pm.leaveShelf();
+  expect(pm.takeOpening()).toBe(true);
 });

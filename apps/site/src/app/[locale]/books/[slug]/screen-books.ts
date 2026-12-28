@@ -1,7 +1,37 @@
-import type { Book, Manifest, PageImage } from '@books/books';
+import type { Book, Crop, Manifest, PageImage } from '@books/books';
+import type { ImageVariant } from '@books/page-curl/pick';
+import type { BackBand } from '@books/page-curl/react';
 import { pageAspect, viewerCopies } from '../../../../opening/face';
-import type { ScreenBook } from './BookScreen';
+import type { End } from './EndCard';
 import type { PageText } from './PageTexts';
+
+/** What the Book screen needs of a Book; the server sends every Book on the Shelf, in Shelf order. */
+export type ScreenBook = {
+  slug: string;
+  /** The printed Title, in the Book language (ADR-0005). */
+  title: string;
+  language: 'be' | 'ru';
+  /** The Owner text in every Site language: the screen shows the Site language's, and switches it in place (#188). */
+  texts: Pick<Book, 'titleTranslation' | 'description'>;
+  /** The Cover as the Shelf shows it: the closed Book (#11). */
+  cover: PageImage;
+  /** Page images, Cover first, each as its web copies (smallest first), and the blur placeholder of each. */
+  pages: ImageVariant[][];
+  blurs: string[];
+  /** The Back cover, which the Book closes on after the End card (#425): its web copies, blur placeholder and shape; none in a store seeded before it. */
+  back?: { copies: ImageVariant[]; blur: string; aspect: number; band?: BackBand };
+  /** A Page's width / height (the Cover may differ a little, and is fitted inside). */
+  aspect: number;
+  /** The Page beside the End card in a Spread: the endpaper's left half (#459). */
+  lastBack?: number;
+  /** Each Page's Crops, `bars` and `sides`, the Cover's place empty: what a phone shows (PhoneBook.tsx). */
+  crops: (Crop[] | undefined)[];
+  bars: ([string, string][] | undefined)[];
+  sides: ([string, string] | undefined)[];
+  /** Each picture's text for a screen reader (#438), by `openAt`'s numbers: the Cover, the Pages, none for the End card, the Back cover. */
+  pageTexts: (PageText | undefined)[];
+  end: End;
+};
 
 /**
  * The Page on the last Sheet's back, beside the End card (#459): the endpaper's left half. A Print PDF has one endpaper
