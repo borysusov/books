@@ -5,7 +5,8 @@ import type { Storage } from './storage.ts';
 export const PUBLISHED_KEY = 'published.json';
 export const DRAFT_KEY = 'draft.json';
 
-const json = (m: Manifest) => JSON.stringify(m, null, 2) + '\n';
+/** A content document as its file's text. */
+export const manifestJson = (m: Manifest) => JSON.stringify(m, null, 2) + '\n';
 
 /** The Owner text Edit mode sets on the site (`setSiteText`) and on a Book (`setBookText`). */
 export const SITE_FIELDS = ['siteTitle', 'intro', 'endNote', 'copyright', 'podcasts'] as const;
@@ -43,7 +44,7 @@ export async function setSiteText(
   const texts = { ...current[field], [locale]: value.trim() };
   if (!texts[locale]) delete texts[locale];
   const draft = manifestSchema.parse({ ...current, [field]: texts });
-  return content.putIfMatch(DRAFT_KEY, json(draft), etag);
+  return content.putIfMatch(DRAFT_KEY, manifestJson(draft), etag);
 }
 
 /**
@@ -60,13 +61,13 @@ export async function readDraftShelf(
 
 /** Publish: the published document becomes a copy of the Draft (Edit mode, ADR-0003). */
 export async function publishDraft(content: Storage): Promise<void> {
-  await content.put(PUBLISHED_KEY, json(await readDraft(content)));
+  await content.put(PUBLISHED_KEY, manifestJson(await readDraft(content)));
 }
 
 /** Discard changes: the Draft becomes a copy of the published document again; that Draft and its new ETag. */
 export async function discardDraft(content: Storage): Promise<{ draft: Manifest; etag: string }> {
   const draft = await readPublished(content);
-  await content.put(DRAFT_KEY, json(draft));
+  await content.put(DRAFT_KEY, manifestJson(draft));
   return { draft, etag: (await content.getVersioned(DRAFT_KEY))!.etag };
 }
 
@@ -96,7 +97,7 @@ export async function setBookText(
     return { ...b, [field]: texts };
   });
   const draft = manifestSchema.parse({ ...current, books });
-  return content.putIfMatch(DRAFT_KEY, json(draft), etag);
+  return content.putIfMatch(DRAFT_KEY, manifestJson(draft), etag);
 }
 
 /** The Books on the Shelf: only published ones, in Shelf order. */

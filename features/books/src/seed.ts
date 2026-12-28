@@ -14,9 +14,19 @@ import {
   type PageImage,
   type SiteJson,
 } from './manifest.ts';
-import { DRAFT_KEY, PUBLISHED_KEY, readDraft, readPublished, unreferencedPublicFiles } from './published.ts';
-import { backSpine, mainColour, multiply, processImage, spineBand } from './images.ts';
+import {
+  DRAFT_KEY,
+  manifestJson,
+  PUBLISHED_KEY,
+  readDraft,
+  readPublished,
+  unreferencedPublicFiles,
+} from './published.ts';
+import type { EdgeLine } from './edges.ts';
+import { processImage } from './images.ts';
+import { backSpine, mainColour, multiply, spineBand } from './picture-colours.ts';
 import { openStore } from './r2.ts';
+import { SITE_TEXT } from './site-text.ts';
 import type { Storage } from './storage.ts';
 
 /** Names in a folder, in name order, without hidden files such as `.DS_Store`. */
@@ -25,33 +35,6 @@ const visible = async (dir: string, dirs: boolean) =>
     .filter((e) => !e.name.startsWith('.') && e.isDirectory() === dirs)
     .map((e) => e.name)
     .sort();
-
-/**
- * The site text a store gets when it has none: the site title and intro the dictionaries held before #78, and a
- * placeholder End card note (#73), © line (#151) and Podcasts link text (#156) until the Owners write theirs in Edit mode.
- */
-const SITE_TEXT = {
-  siteTitle: { ru: 'Книги', be: 'Кнігі', pl: 'Książki', en: 'Books' },
-  intro: {
-    ru: 'Иллюстрированные книги для детей.',
-    be: 'Ілюстраваныя кнігі для дзяцей.',
-    pl: 'Ilustrowane książki dla dzieci.',
-    en: 'Illustrated picture books for children.',
-  },
-  endNote: {
-    ru: 'Каждая книга сначала была нарисована и написана, а потом напечатана в твёрдой обложке.',
-    be: 'Кожная кніга спачатку была намаляваная і напісаная, а потым надрукаваная ў цвёрдай вокладцы.',
-    pl: 'Każda książka została najpierw narysowana i napisana, a potem wydrukowana w twardej oprawie.',
-    en: 'Each Book was drawn and written first, then printed as a hardcover.',
-  },
-  copyright: {
-    ru: '© Издательство · Автор',
-    be: '© Выдавецтва · Аўтар',
-    pl: '© Wydawnictwo · Autor',
-    en: '© Publisher · Author',
-  },
-  podcasts: { ru: 'Подкасты ↗', be: 'Падкасты ↗', pl: 'Podcasty ↗', en: 'Podcasts ↗' },
-};
 
 /**
  * `doc` with the imported Books, each keeping the Title, Translated titles and description `doc` already
@@ -93,8 +76,6 @@ function checkCrops(name: string, crops: Crop[]): void {
   }
 }
 
-const write = (content: Storage, key: string, doc: Manifest) => content.put(key, JSON.stringify(doc, null, 2) + '\n');
-
 /** `<originals>/site.json`, the site-wide settings; none when the file is missing. */
 async function readSiteJson(originalsDir: string): Promise<SiteJson> {
   const file = join(originalsDir, 'site.json');
@@ -106,130 +87,173 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
   return parsed.data;
 }
 
+/** The Book folders in `originalsDir`. `details` go into the manifest as they are; the rest is for the seed only. */
+async function readBookFolders(originalsDir: string) {
+  const folders = [];
+  for (const name of await visible(originalsDir, true)) {
+    const dir = join(originalsDir, name);
+    const file = join(dir, 'book.json');
+    const parsed = bookJsonSchema.safeParse(JSON.parse(await readFile(file, 'utf8')));
+    if (!parsed.success) throw new Error(`invalid ${file}:\n${z.prettifyError(parsed.error)}`);
+    const { paperTint, crops = {}, sides = {}, texts = {}, ...details } = parsed.data;
+    folders.push({ dir, details, paperTint, crops, sides, texts });
+  }
+  return folders;
+}
+type BookFolder = Awaited<ReturnType<typeof readBookFolders>>[number];
+
+/** A Book's folder gone from the originals would drop it, and its edited text, from the site: stop instead. */
+function refuseLostBooks(stored: Book[], folders: BookFolder[], originalsDir: string): void {
+  const imported = new Set(folders.map((f) => f.details.slug));
+  const missing = [...new Set(stored.map((b) => b.slug))].filter((slug) => !imported.has(slug));
+  if (missing.length) throw new Error(`the store has Books with no folder in ${originalsDir}: ${missing.join(', ')}`);
+}
+
+/** Says what was done about a thin line along an edge of a picture: paper is filled, any other colour is the Owner's to look at. */
+function reportEdgeLine(name: string, { side, width, colour, paper }: EdgeLine): void {
+  const line = `${name}: a line of ${width} px in ${colour} along the ${side} edge`;
+  if (paper) console.log(`${line}: paper past the art, filled with the art beside it`);
+  else console.warn(`warning: ${line}. Look at it on the site before a Release: is it the art's own?`);
+}
+
+/** Cuts a picture's Web copies into the public store. `id` is its name in `book.json`'s texts, `name` its name in a warning. */
+async function addPicture(
+  { details, paperTint, texts }: BookFolder,
+  publicStore: Storage,
+  original: Buffer,
+  { id, name, ...extra }: { id: string; name: string; thumbs?: boolean; phone?: Pick<Crop, 'from' | 'to'>[] },
+): Promise<PageImage> {
+  const image = await processImage(original, {
+    id,
+    slug: details.slug,
+    store: publicStore,
+    ...extra,
+    tint: paperTint,
+    onEdgeLine: (line) => reportEdgeLine(`${details.slug}, ${name}`, line),
+  });
+  return { ...image, ...texts[id] };
+}
+
+/** The Preview Pages with their Crops and side colours. Page files past the Preview are never opened (ADR-0004). */
+async function addPages(folder: BookFolder, publicStore: Storage, pageFiles: string[]): Promise<PageImage[]> {
+  const { dir, details, paperTint, crops, sides, texts } = folder;
+  const pages = [];
+  for (const [i, file] of pageFiles.slice(0, previewPageLimit(details)).entries()) {
+    const n = i + 1;
+    const name = `${details.slug}, Page ${n}`;
+    const own = crops[n];
+    if (own) checkCrops(name, own);
+    else console.warn(`warning: ${name} has no Crop: a phone shows it whole`);
+    if (own && texts[`p${n}`]?.words && !own.some((c) => c.wordsAt))
+      console.warn(`warning: ${name} has words and no Crop's \`wordsAt\`: a browser's bar may cover them`);
+
+    const original = await readFile(join(dir, 'pages', file));
+    const page = await addPicture(folder, publicStore, original, {
+      id: `p${n}`,
+      name: `Page ${n}`,
+      phone: own ?? [WHOLE],
+    });
+    // a side colour chosen by eye goes before the one seen in the picture, which has the Paper tint already
+    const [left, right] = (sides[n] ?? [null, null]).map((c) => c && multiply(c, paperTint ?? '#ffffff'));
+    const [leftSeen, rightSeen] = page.sides!;
+    pages.push({
+      ...page,
+      sides: [left ?? leftSeen, right ?? rightSeen] as [string, string],
+      ...(own && { crops: own }),
+    });
+  }
+  return pages;
+}
+
+/** The picture beside the Pages folder (`<id>.*`); without one, a warning that says what the Book then lacks. */
+async function readBeside({ dir, details }: BookFolder, id: string, name: string, lacks: string) {
+  const file = (await visible(dir, false)).find((f) => f.startsWith(`${id}.`));
+  if (file) return readFile(join(dir, file));
+  console.warn(`warning: ${details.slug} has no ${name}, so ${lacks}: import its Print PDF again`);
+}
+
+/** The Board's colours and spine bands: found on the Originals, then multiplied by the Paper tint, as the Web copies are. */
+async function boardLook(cover: Buffer, back: Buffer | undefined, paperTint: string | undefined) {
+  const tinted = (colour: string) => (paperTint ? multiply(colour, paperTint) : colour);
+  const main = await mainColour(cover);
+  const band = await spineBand(cover, main);
+  const backBand = back && (await backSpine(back, main));
+  return {
+    tone: tinted(main),
+    ...(back && { backTone: tinted(await mainColour(back)) }),
+    ...(band && { spine: { ...band, colour: tinted(band.colour) } }),
+    ...(backBand && { backSpineWidth: backBand.width }),
+    ...(backBand?.side === 'left' && { backSpineSide: 'left' as const }),
+  };
+}
+
+/** Names the pictures without a description for a screen reader in every Site language (#438). */
+function warnUndescribed(slug: string, cover: PageImage, pages: PageImage[], backCover?: PageImage): void {
+  const described = (p: PageImage) => LOCALES.every((l) => p.alt?.[l]);
+  const undescribed = [];
+  if (!described(cover)) undescribed.push('Cover');
+  for (const [i, page] of pages.entries()) if (!described(page)) undescribed.push(`Page ${i + 1}`);
+  if (backCover && !described(backCover)) undescribed.push('Back cover');
+  if (undescribed.length)
+    console.warn(
+      `warning: ${slug}'s book.json has no description for a screen reader in every Site language: ${undescribed.join(', ')}`,
+    );
+}
+
+/** Cuts all of a Book's pictures into the public store; the Book for the manifest. */
+async function buildBook(folder: BookFolder, publicStore: Storage, updatedAt: string): Promise<Book> {
+  const { dir, details, paperTint } = folder;
+  const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
+  if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
+
+  const pages = await addPages(folder, publicStore, pageFiles);
+
+  const pastedownFile = await readBeside(folder, 'pastedown', 'Pastedown', 'its End card is plain');
+  const pastedown =
+    pastedownFile &&
+    (await addPicture(folder, publicStore, pastedownFile, { id: 'pastedown', name: 'Pastedown', phone: [WHOLE] }));
+
+  const backFile = await readBeside(folder, 'back-cover', 'Back cover', 'it does not close at the end');
+  const backCover =
+    backFile && (await addPicture(folder, publicStore, backFile, { id: 'back-cover', name: 'Back cover' }));
+
+  const original = await readFile(join(dir, 'pages', coverFile));
+  const look = await boardLook(original, backFile, paperTint);
+  const cover = await addPicture(folder, publicStore, original, { id: 'cover', name: 'Cover', thumbs: true });
+
+  warnUndescribed(details.slug, cover, pages, backCover);
+  return {
+    ...details,
+    cover,
+    pages,
+    ...(pastedown && { pastedown }),
+    ...(backCover && { backCover }),
+    updatedAt,
+    ...look,
+  };
+}
+
 /**
- * Fill a store (`openStore`: a folder or `r2`) from Book folders (`<originals>/<slug>/book.json` + `pages/`, the first
- * Page file being the Cover, + `pastedown.*` and `back-cover.*`) and the optional `<originals>/site.json` (`siteJsonSchema`): web copies of
- * the Cover, the Preview Pages, the Pastedown and the Back cover into `<store>/public`, and the Draft and the published manifest into
- * `<store>/content`, each merged with the text already there (`withStoreText`).
- * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
- * with no folder stops the seed before anything is written. A thin line of another colour along an edge of a Page, the
- * Cover included, is a warning (#410), as is a picture without a description (#438), or filled when it is a hair of paper (`EdgeLine`). Page files past the Preview are never opened (ADR-0004).
+ * Fills a store (`openStore`: a folder or `r2`) from the Book folders in `originalsDir`: `<slug>/book.json`, `<slug>/pages/`
+ * with the Cover first, `<slug>/pastedown.*` and `<slug>/back-cover.*`; and from its optional `site.json`.
+ * The Web copies go into the public store, the Draft and the published manifest into the content store. The store keeps
+ * its own text (`withStoreText`), and Web copies that nothing uses any more are removed.
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
   const [published, draft] = [await readPublished(content), await readDraft(content)];
   const updatedAt = new Date().toISOString();
   const site = await readSiteJson(originalsDir);
+  const folders = await readBookFolders(originalsDir);
+  refuseLostBooks([...published.books, ...draft.books], folders, originalsDir);
+
   const books: Book[] = [];
-
-  const folders = [];
-  for (const folder of await visible(originalsDir, true)) {
-    const dir = join(originalsDir, folder);
-    const parsed = bookJsonSchema.safeParse(JSON.parse(await readFile(join(dir, 'book.json'), 'utf8')));
-    if (!parsed.success) throw new Error(`invalid ${join(dir, 'book.json')}:\n${z.prettifyError(parsed.error)}`);
-    folders.push({ dir, details: parsed.data });
-  }
-
-  // A Book's folder gone from the originals would drop it, and its edited text, from the site: refuse instead.
-  const imported = new Set(folders.map((f) => f.details.slug));
-  const missing = [...new Set([...published.books, ...draft.books].map((b) => b.slug))].filter((s) => !imported.has(s));
-  if (missing.length) throw new Error(`the store has Books with no folder in ${originalsDir}: ${missing.join(', ')}`);
-
-  for (const {
-    dir,
-    details: { paperTint, crops = {}, sides = {}, texts = {}, ...details },
-  } of folders) {
-    const [coverFile, ...pageFiles] = await visible(join(dir, 'pages'), false);
-    if (!coverFile) throw new Error(`no Page files in ${join(dir, 'pages')}`);
-    const read = (file: string) => readFile(join(dir, 'pages', file));
-    const image = async (
-      original: Buffer,
-      id: string,
-      name: string,
-      extra: { thumbs?: boolean; phone?: Pick<Crop, 'from' | 'to'>[] } = {},
-    ) => ({
-      ...(await processImage(original, {
-        id,
-        slug: details.slug,
-        store: publicStore,
-        ...extra,
-        tint: paperTint,
-        onEdgeLine: ({ side, width, colour, paper }) => {
-          const line = `${details.slug}, ${name}: a line of ${width} px in ${colour} along the ${side} edge`;
-          if (paper) console.log(`${line}: paper past the art, filled with the art beside it`);
-          else console.warn(`warning: ${line}. Look at it on the site before a Release: is it the art's own?`);
-        },
-      })),
-      ...texts[id],
-    });
-
-    const pages = [];
-    for (const [i, f] of pageFiles.slice(0, previewPageLimit(details)).entries()) {
-      const n = i + 1;
-      const own = crops[n];
-      if (own) checkCrops(`${details.slug}, Page ${n}`, own);
-      else console.warn(`warning: ${details.slug}, Page ${n} has no Crop: a phone shows it whole`);
-      if (own && texts[`p${n}`]?.words && !own.some((c) => c.wordsAt))
-        console.warn(
-          `warning: ${details.slug}, Page ${n} has words and no Crop's \`wordsAt\`: a browser's bar may cover them`,
-        );
-      const page = await image(await read(f), `p${n}`, `Page ${n}`, { phone: own ?? [WHOLE] });
-      const [left, right] = (sides[n] ?? [null, null]).map((c) => c && multiply(c, paperTint ?? '#ffffff'));
-      const [leftSeen, rightSeen] = page.sides!;
-      pages.push({
-        ...page,
-        sides: [left ?? leftSeen, right ?? rightSeen] as [string, string],
-        ...(own && { crops: own }),
-      });
-    }
-    /** The image beside the Pages folder (`<id>.*`); without one, a warning that says what the Book then lacks. */
-    const fileBeside = async (id: string) => (await visible(dir, false)).find((f) => f.startsWith(`${id}.`));
-    const beside = async (id: string, name: string, lacks: string) => {
-      const file = await fileBeside(id);
-      if (file) return image(await readFile(join(dir, file)), id, name, id === 'pastedown' ? { phone: [WHOLE] } : {});
-      console.warn(`warning: ${details.slug} has no ${name}, so ${lacks}: import its Print PDF again`);
-    };
-    const pastedown = await beside('pastedown', 'Pastedown', 'its End card is plain');
-    const backCover = await beside('back-cover', 'Back cover', 'it does not close at the end');
-    const original = await read(coverFile);
-    // Tones and spine band as the tinted Cover and Back cover show them: found on the Originals, then multiplied by the tint.
-    const main = await mainColour(original);
-    const band = await spineBand(original, main);
-    const backFile = await fileBeside('back-cover');
-    const back = backFile && (await readFile(join(dir, backFile)));
-    const backBand = back && (await backSpine(back, main));
-    const tinted = (c: string) => (paperTint ? multiply(c, paperTint) : c);
-    const tone = tinted(main);
-    const backTone = back && tinted(await mainColour(back));
-    const spine = band && { ...band, colour: tinted(band.colour) };
-    const cover = await image(original, 'cover', 'Cover', { thumbs: true });
-    const described = (p: PageImage) => LOCALES.every((l) => p.alt?.[l]);
-    const undescribed = [
-      ...[cover, ...pages].flatMap((p, n) => (described(p) ? [] : n ? `Page ${n}` : 'Cover')),
-      ...(backCover && !described(backCover) ? ['Back cover'] : []),
-    ];
-    if (undescribed.length)
-      console.warn(
-        `warning: ${details.slug}'s book.json has no description for a screen reader in every Site language: ${undescribed.join(', ')}`,
-      );
-    books.push({
-      ...details,
-      cover,
-      pages,
-      ...(pastedown && { pastedown }),
-      ...(backCover && { backCover }),
-      updatedAt,
-      tone,
-      ...(backTone && { backTone }),
-      ...(spine && { spine }),
-      ...(backBand && { backSpineWidth: backBand.width }),
-      ...(backBand && backBand.side === 'left' && { backSpineSide: 'left' as const }),
-    });
-  }
+  for (const folder of folders) books.push(await buildBook(folder, publicStore, updatedAt));
 
   const next = withStoreText(published, books, site);
-  await write(content, PUBLISHED_KEY, next);
-  await write(content, DRAFT_KEY, withStoreText(draft, books, site));
+  await content.put(PUBLISHED_KEY, manifestJson(next));
+  await content.put(DRAFT_KEY, manifestJson(withStoreText(draft, books, site)));
+
   const kept = referencedKeys(next);
   for (const key of new Set([...referencedKeys(published), ...referencedKeys(draft)]))
     if (!kept.has(key)) await publicStore.delete(key);

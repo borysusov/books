@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { backSpine, spineBand } from '../src/images.ts';
+import { backSpine, spineBand } from '../src/picture-colours.ts';
 import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson, type Manifest } from '../src/index.ts';
 import {
   DRAFT_KEY,
