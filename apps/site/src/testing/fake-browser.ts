@@ -312,7 +312,8 @@ export class FakeElement extends FakeNode {
   }
   getContext() {
     const drawImage = (img: { src: string }) => (this.picture = img.src);
-    return { fillRect: noop, drawImage, clearRect: noop, scale: noop, translate: noop };
+    const getImageData = () => ({ data: { picture: this.picture } });
+    return { fillRect: noop, drawImage, getImageData, clearRect: noop, scale: noop, translate: noop };
   }
   /** React makes a `<script>` this way; its code never runs. */
   set innerHTML(html: string) {
@@ -374,9 +375,8 @@ class FakeImage extends FakeElement {
 const arrival = async (address: string) => {
   for (const [part, come] of held) if (address.includes(part)) await come;
 };
-/** Of a picture's Blob, or of a canvas it is drawn on. */
-const createImageBitmap = async (from: { url: string } | FakeElement) =>
-  from instanceof FakeElement ? { picture: from.picture, close: noop } : { src: from.url, close: noop };
+/** Of a picture's Blob. */
+const createImageBitmap = async ({ url }: { url: string }) => ({ src: url, close: noop });
 const fetchPicture = async (url: string) => {
   fetched.push(url);
   await arrival(url);
@@ -552,7 +552,7 @@ export const onCanvas = () =>
       const { uTex, uHasTex, uFront, uBack, uHasBack } = material!.uniforms;
       return [uHasTex!.value ? uTex : null, uFront, uHasBack!.value ? uBack : null];
     })
-    .flatMap((u) => (u?.value as { image: FakeElement } | null)?.image.picture ?? []);
+    .flatMap((u) => (u?.value as { sourceTexture: { picture?: string } } | null)?.sourceTexture.picture ?? []);
 
 /** `three` with a renderer that draws nothing, for `vi.mock('three', …)`. */
 export const threeWithoutGpu = (three: Record<string, unknown>) => ({
@@ -567,8 +567,19 @@ export const threeWithoutGpu = (three: Record<string, unknown>) => ({
       renderers.push(this);
     }
     getContext() {
-      return { isContextLost: () => this.lost };
+      return {
+        isContextLost: () => this.lost,
+        createTexture: () => ({}),
+        deleteTexture: noop,
+        // the pixels come last; the bound texture is then the picture they were drawn from
+        texImage2D: (...all: unknown[]) => Object.assign(this.bound, all.at(-1)),
+        generateMipmap: noop,
+        texParameteri: noop,
+        getExtension: () => null,
+      };
     }
+    private bound = {};
+    state = { bindTexture: (_: unknown, texture: object) => void (this.bound = texture), pixelStorei: noop };
     compileAsync() {
       return Promise.resolve();
     }
@@ -587,7 +598,6 @@ export const threeWithoutGpu = (three: Record<string, unknown>) => ({
     setScissorTest() {}
     setScissor() {}
     setClearColor() {}
-    initTexture() {}
     clearDepth() {}
     render(what: Drawn) {
       drawing.push(what);

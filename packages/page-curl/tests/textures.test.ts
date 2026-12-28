@@ -75,19 +75,16 @@ describe('place (#279)', () => {
 const there = new Set<string>();
 const asked: string[] = [];
 const drawn: { url: string; at: number[] }[] = [];
-class FakeBitmap {
-  closed = false;
-  constructor(readonly url: string) {}
-  close() {
-    this.closed = true;
-  }
-}
 vi.mock('../src/core/raster-worker', () => ({
   raster: async ({ url }: { url: string }, _w: number, _h: number, at: number[]) => {
     drawn.push({ url, at: at.map(Math.round) });
-    return new FakeBitmap(url);
+    return { url };
   },
 }));
+vi.mock('../src/core/page-texture', async () => {
+  const { Texture } = await import('three');
+  return { pageTexture: (_: unknown, { url }: { url: string }) => Object.assign(new Texture(), { url }) };
+});
 
 describe('PageTextures', () => {
   const spec = (w = 300, h = 400) => ({ w, h, dpr: 1, longCss: h, fill: false });
@@ -105,11 +102,11 @@ describe('PageTextures', () => {
     const copy = (name: string, h: number) => ({ w: (h * 3) / 4, h, url: `${slug}/${name}-${h}` });
     const pages = ['p0', 'p1'].map((name) => [copy(name, 400), copy(name, 800)]);
     const onDrawn = vi.fn();
-    const renderer = { capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 }, initTexture: vi.fn() };
+    const renderer = { capabilities: { maxTextureSize: 4096 } };
     const t = new PageTextures(renderer as never, onDrawn);
     const blurs = [`data:${slug}/b0`, `data:${slug}/b1`];
     t.open(pages, blurs);
-    const shown = (i: number) => (t.get(i)?.image as FakeBitmap | undefined)?.url;
+    const shown = (i: number) => (t.get(i) as unknown as { url: string } | null)?.url;
     const url = (i: number, h: number) => pages[i]!.find((c) => c.h === h)!.url;
     return { t, pages, blurs, onDrawn, shown, url };
   };
@@ -174,14 +171,13 @@ describe('PageTextures', () => {
     expect([shown(0), shown(1)]).toEqual([url(0, 400), url(1, 400)]);
   });
 
-  it('a picture is let go of once the GPU has it, or another Book is opened; what comes in late is dropped', async () => {
+  it('another Book lets go of the textures, and drops what comes in late', async () => {
     const { t, url } = make();
     there.add(url(0, 400)).add(url(1, 400));
     t.want([0, 1], () => spec());
     await flush();
     t.uploadOne();
     const first = t.get(0)!;
-    expect((first.image as FakeBitmap).closed).toBe(true);
     const freed = vi.fn();
     first.addEventListener('dispose', freed);
     t.open([]);

@@ -1,7 +1,8 @@
 // The Pages' textures: from a picture's web copy to the GPU, and what a Page shows until its own is there.
 
-import { LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Texture, type WebGLRenderer } from 'three';
+import type { Texture, WebGLRenderer } from 'three';
 import { fillsPage } from './frame';
+import { pageTexture } from './page-texture';
 import { pickForDevice, type ImageVariant, type PageSource } from './pick';
 import { keepPicture } from './pictures';
 import { raster, type Area, type Fade } from './raster-worker';
@@ -41,7 +42,7 @@ export function place(iw: number, ih: number, w: number, h: number, fill: boolea
 }
 
 /** `picture` drawn as `spec` says. `shape`: the Page's copy, as a blur is only a few px round. */
-function draw(picture: Blob, shape: ImageVariant, { w, h, fill, dpr, placing }: TextureSpec): Promise<ImageBitmap> {
+function draw(picture: Blob, shape: ImageVariant, { w, h, fill, dpr, placing }: TextureSpec): Promise<ImageData> {
   // a plain URL tells no size: its picture has the Page's shape
   if (!placing) return raster(picture, w, h, place(shape.w || w, shape.h || h, w, h, fill, dpr));
   const px = ([x, y, rw, rh]: Area): Area => [x * w, y * h, rw * w, rh * h];
@@ -59,16 +60,6 @@ const blurSpec = (spec: TextureSpec): TextureSpec => {
   const k = Math.min(1, BLUR_PX / Math.max(spec.w, spec.h));
   return { ...spec, w: Math.ceil(spec.w * k), h: Math.ceil(spec.h * k), dpr: spec.dpr * k };
 };
-
-function textureOf(bitmap: ImageBitmap): Texture<ImageBitmap> {
-  const texture = new Texture(bitmap);
-  texture.colorSpace = SRGBColorSpace;
-  texture.flipY = false; // drawn upside down already
-  texture.minFilter = texture.magFilter = LinearFilter;
-  texture.generateMipmaps = false;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 /** A Page's texture as `want` asked for it: its `key` is the copy and the size, by which a later one takes its place. */
 type Asked = { key: string; copy: ImageVariant; spec: TextureSpec };
@@ -94,10 +85,10 @@ export class PageTextures {
   private readonly loaded = new Map<number, Asked & { picture: Blob }>();
   private drawing = false;
   /** Drawn, and not on the GPU yet. */
-  private readonly drawn = new Map<number, { key: string; bitmap: ImageBitmap }>();
+  private readonly drawn = new Map<number, { key: string; pixels: ImageData }>();
   private readonly made = new Map<number, { key: string; texture: Texture }>();
   /** Each Page's blur; null while it is on its way. */
-  private readonly blurred = new Map<number, Texture<ImageBitmap> | null>();
+  private readonly blurred = new Map<number, Texture | null>();
 
   constructor(renderer: WebGLRenderer, onDrawn: () => void) {
     this.renderer = renderer;
@@ -153,14 +144,13 @@ export class PageTextures {
     const { key, copy, spec, picture } = this.loaded.get(i)!;
     this.loaded.delete(i);
     this.drawing = true;
-    const bitmap = await draw(picture, copy, spec).catch(() => null);
+    const pixels = await draw(picture, copy, spec).catch(() => null);
     this.drawing = false;
-    if (this.wanted.get(i) !== key) bitmap?.close();
-    else if (!bitmap) this.fail(i);
-    else {
-      this.drawn.get(i)?.bitmap.close();
-      this.drawn.set(i, { key, bitmap });
-      this.onDrawn();
+    if (this.wanted.get(i) === key) {
+      if (pixels) {
+        this.drawn.set(i, { key, pixels });
+        this.onDrawn();
+      } else this.fail(i);
     }
     void this.drawNext();
   }
@@ -177,10 +167,9 @@ export class PageTextures {
     if (!url || this.blurred.has(i)) return;
     this.blurred.set(i, null);
     const picture = await keepPicture(url, 'high');
-    const bitmap = picture && (await draw(picture, copy, blurSpec(spec)).catch(() => null));
-    if (!bitmap) return;
-    if (this.sources !== sources) return bitmap.close();
-    this.blurred.set(i, textureOf(bitmap));
+    const pixels = picture && (await draw(picture, copy, blurSpec(spec)).catch(() => null));
+    if (!pixels || this.sources !== sources) return;
+    this.blurred.set(i, pageTexture(this.renderer, pixels));
     this.onDrawn();
   }
 
@@ -188,18 +177,12 @@ export class PageTextures {
   uploadOne(pages = this.order): boolean {
     const i = pages.find((i) => this.drawn.has(i));
     if (i === undefined) return false;
-    const { key, bitmap } = this.drawn.get(i)!;
+    const { key, pixels } = this.drawn.get(i)!;
     this.drawn.delete(i);
     if (this.wanted.get(i) === key) {
-      const texture = textureOf(bitmap);
-      texture.generateMipmaps = true;
-      texture.minFilter = LinearMipmapLinearFilter;
-      texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-      this.renderer.initTexture(texture);
       this.made.get(i)?.texture.dispose();
-      this.made.set(i, { key, texture });
+      this.made.set(i, { key, texture: pageTexture(this.renderer, pixels) });
     }
-    bitmap.close(); // the GPU has its own: kept, each Page would take its memory twice
     return true;
   }
 
@@ -219,14 +202,10 @@ export class PageTextures {
     this.order = [];
     this.wanted.clear();
     this.loaded.clear();
-    for (const { bitmap } of this.drawn.values()) bitmap.close();
     this.drawn.clear();
     for (const { texture } of this.made.values()) texture.dispose();
     this.made.clear();
-    for (const blur of this.blurred.values()) {
-      blur?.dispose();
-      blur?.image.close();
-    }
+    for (const blur of this.blurred.values()) blur?.dispose();
     this.blurred.clear();
   }
 }

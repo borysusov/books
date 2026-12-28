@@ -44,7 +44,6 @@ vi.mock('three', async (actual) => ({
       this.size = [w, h];
       this.resized++;
     }
-    initTexture = vi.fn();
     clearDepth() {}
     render() {
       if (this.lost) throw new Error('drawn on a released WebGL context');
@@ -60,8 +59,21 @@ vi.mock('three', async (actual) => ({
 /** The pictures: `held` ones come in when the test says so, `missing` ones fail. */
 const pictures = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), missing: new Set<string>() }));
 vi.mock('../src/core/raster-worker', () => ({
-  raster: async ({ url }: { url: string }) => ({ url, close() {} }),
+  raster: async ({ url }: { url: string }) => ({ url }),
 }));
+/** The pictures handed to each renderer's GPU; and what else happens then. */
+const handed = vi.hoisted(() => new Map<unknown, string[]>());
+const onHanded = vi.hoisted(() => ({ call: (url: string) => void url }));
+vi.mock('../src/core/page-texture', async () => {
+  const { Texture } = await import('three');
+  return {
+    pageTexture: (renderer: unknown, { url }: { url: string }) => {
+      handed.set(renderer, [...(handed.get(renderer) ?? []), url]);
+      onHanded.call(url);
+      return new Texture();
+    },
+  };
+});
 const asked: string[] = [];
 vi.stubGlobal('fetch', async (url: string) => {
   asked.push(url);
@@ -145,8 +157,7 @@ const opened = async (book: ReturnType<typeof bookOf>, index = 0, opts: Options 
   return v;
 };
 /** The pictures on the GPU. */
-const uploaded = (v: InstanceType<typeof Viewer>) =>
-  vi.mocked(v.renderer.initTexture).mock.calls.map(([t]) => (t.image as { url: string }).url);
+const uploaded = (v: InstanceType<typeof Viewer>) => handed.get(v.renderer) ?? [];
 
 type Handler = (e: Partial<PointerEvent>) => void;
 /** A container for a viewer made after it, and what sends the pointer events the viewer hears there and on the window. */
@@ -345,8 +356,7 @@ describe('Viewer: pictures', () => {
     await new Promise((done) => setTimeout(done, 50));
     expect(uploaded(v)).toHaveLength(3);
     const taken: { page: number; moving: boolean }[] = [];
-    vi.mocked(v.renderer.initTexture).mockImplementation((t) => {
-      const { url } = t.image as { url: string };
+    vi.spyOn(onHanded, 'call').mockImplementation((url) => {
       taken.push({ page: book.pages.indexOf(url), moving: v['ctrl'].animating });
     });
     v.next();

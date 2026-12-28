@@ -5,8 +5,9 @@ import { NoToneMapping, PerspectiveCamera, PlaneGeometry, Scene, WebGLRenderer }
 import { DEFAULTS } from './config';
 import { fadeOf } from './crop';
 import { setLook } from './look-textures';
+import { pageTexture } from './page-texture';
 import { sheetMesh, underMesh, uniformsOf } from './sheet-meshes';
-import { raster } from './raster-worker';
+import { raster, type Fade } from './raster-worker';
 
 /** Drawing pixels per CSS px. */
 export const pixelRatio = () => Math.min(window.devicePixelRatio || 1, DEFAULTS.dprCap);
@@ -30,20 +31,15 @@ const primed = new WeakMap<WebGLRenderer, Promise<void>>();
  * Makes one texture as a phone's Page is made, of a picture that has to be enlarged with a strip over it (crop.ts), and
  * hands it to the GPU: the browser's own drawing needs GPU programs for those too, built only once the texture is used.
  */
-async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
+async function primeTexture(r: WebGLRenderer): Promise<void> {
   const from = document.createElement('canvas');
   from.width = from.height = 300; // a small canvas is not drawn on the GPU
   from.getContext('2d')?.fillRect(0, 0, 300, 300);
   const picture = await new Promise<Blob | null>((done) => from.toBlob(done, 'image/jpeg'));
   if (!picture) return;
-  const stops = fadeOf({ colour: '#ffffff', solid: 0.5 });
-  const bm = await raster(picture, 400, 400, [0, 0, 400, 400], [{ r: [0, 0, 400, 80], line: [0, 0, 0, 80], stops }]);
-  if (gl.isContextLost()) return;
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
-  gl.deleteTexture(tex);
-  bm.close();
+  const strip: Fade = { r: [0, 0, 400, 80], line: [0, 0, 0, 80], stops: fadeOf({ colour: '#ffffff', solid: 0.5 }) };
+  const pixels = await raster(picture, 400, 400, [0, 0, 400, 400], [strip]);
+  if (!r.getContext().isContextLost()) pageTexture(r, pixels).dispose();
 }
 
 /**
@@ -64,8 +60,7 @@ async function compileAndDraw(r: WebGLRenderer): Promise<void> {
   const camera = new PerspectiveCamera();
   camera.position.z = 1;
   await r.compileAsync(scene, camera);
-  const gl = r.getContext() as WebGL2RenderingContext; // three.js makes no other
-  if (gl.isContextLost()) return;
+  if (r.getContext().isContextLost()) return;
   // one pixel, cleared at once: the canvas stays see-through
   r.setScissorTest(true);
   r.setScissor(0, 0, 1, 1);
@@ -73,8 +68,7 @@ async function compileAndDraw(r: WebGLRenderer): Promise<void> {
   r.clear();
   r.setScissorTest(false);
   if (!(globalThis.devicePixelRatio > 2)) return; // a phone's Pages are enlarged, a laptop's are not
-  await primeTexture(gl).catch(() => {});
-  r.resetState(); // three.js did not see the texture bound
+  await primeTexture(r).catch(() => {});
 }
 
 /** A renderer made ahead (`warmUp`), its shaders compiled; the next viewer takes it. */
