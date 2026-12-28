@@ -1,5 +1,7 @@
-// The page-turn viewer: three.js renderer, meshes, layout, on-demand loop and pointer input.
-// Framework-free; the React wrapper is a thin host around it.
+// The viewer: a Book on a canvas whose Pages Turn. It loads the pictures, lays the Book out, and draws a frame only while
+// something moves. Input, camera, drawing and the Turns themselves are in files of their own. No framework here: the React
+// component is a thin host around it.
+
 import { Vector2, WebGLRenderer, type Texture } from 'three';
 import { BookInput } from './book-input';
 import { BookCamera } from './book-camera';
@@ -47,14 +49,14 @@ export type ViewerOptions = {
   onPull?(): void;
 };
 
-/** A closed Cover is drawn from at most so many texture px per CSS px: its copy has no more (`pickVariant`), and a phone's memory is small. */
+/** A closed Cover has at most so many texture px per CSS px: its copy has no more, and a phone's memory is small. */
 const COVER_DPR = 2;
 /** The hint that a Page can be pulled (`lift`): its corner is up for so long, seconds, so about 1.5 s with its way down. */
 const HINT_UP = 0.95;
-/** The back Board waits this long for its pictures (`boardReady`), ms: one that never comes in must not lock the Book. */
+/** The back Board waits this long, ms, for its pictures: one that never comes in must not lock the Book. */
 const BOARD_CAP = 3000;
 /** A Page's picture that failed to load is asked for again after so many seconds, one after another (#450). */
-const AGAIN = [1, 2, 4, 8, 15, 30, 60];
+const RETRY_AFTER = [1, 2, 4, 8, 15, 30, 60];
 
 export class Viewer {
   private readonly ctrl: TurnController;
@@ -121,8 +123,8 @@ export class Viewer {
   /** The host moves something over the Book (`setPaused`). */
   private paused = false;
   /** The wait before failed pictures are asked for again, and how often they were. */
-  private againTimer: ReturnType<typeof setTimeout> | undefined;
-  private agains = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retries = 0;
 
   constructor(opts: ViewerOptions) {
     this.opts = opts;
@@ -187,18 +189,16 @@ export class Viewer {
     const relayout = () => this.layout();
     window.addEventListener('resize', relayout);
     this.off.push(() => window.removeEventListener('resize', relayout));
-    const online = () => {
-      this.askAnew(0);
-    };
+    const online = () => this.restartRetries(0);
     window.addEventListener('online', online);
     this.off.push(() => {
       window.removeEventListener('online', online);
-      this.stopAgain();
+      this.stopRetries();
     });
     const zoom = () => {
       c.style.touchAction = touchAction();
       if (zoomed()) this.input.hover(null);
-      this.sharpen();
+      this.redrawForZoom();
     };
     this.off.push(onZoom(zoom), () => clearTimeout(this.zoomTimer));
     if (zoomed()) zoom();
@@ -229,22 +229,22 @@ export class Viewer {
     this.opening = true;
     this.loading = true;
     this.openIndex = index;
-    this.stopAgain();
+    this.stopRetries();
     try {
       // a later Page drawn as it comes in, not while the first textures are made one a frame
       await this.textures.load(
         back ? [...pages, back] : pages,
-        this.longs(),
+        this.shownSizes(),
         near,
         (i) => {
           if (this.opening) return;
           this.draw();
-          this.again();
-          // after a quick way there, a Page near the one shown may come in only now (`nearby` found nothing to make): made
+          this.scheduleRetry();
+          // after a quick way there, a Page near the one shown may come in only now (`prepareNearby` found nothing to make): made
           // ready for the next Turn, or the Back cover would not open while the Page under it is missing (#456)
-          const at = this.order.imageAt(this.ctrl.index);
+          const at = this.imageShown;
           if (this.detail === 1 && ((i >= at - 3 && i < at + 3) || (i === this.order.pages && at >= i - 3)))
-            void this.ahead(i, i + 1);
+            void this.prepareImages(i, i + 1);
         },
         (i) => i === pages.length,
         blurs,
@@ -253,7 +253,7 @@ export class Viewer {
       this.loading = false;
       if (this.disposed) return; // closed while its Pages loaded: its WebGL context is gone (#210)
       this.ctrl.reset(this.sheetCount, this.within(this.openIndex));
-      if (!(await this.ahead(at - 1, at + 3, at)) || id !== this.loadId) return;
+      if (!(await this.prepareImages(at - 1, at + 3, at)) || id !== this.loadId) return;
       await prime(this.renderer);
       if (this.disposed || id !== this.loadId) return;
       this.opening = false;
@@ -334,12 +334,12 @@ export class Viewer {
   }
 
   /** The Sheet a waiting Turn is of. */
-  private wished(dir: 1 | -1): [sheet: number, dir: 1 | -1] {
+  private sheetToTurn(dir: 1 | -1): [sheet: number, dir: 1 | -1] {
     return [dir > 0 ? this.ctrl.index : this.ctrl.index - 1, dir];
   }
 
   private get boardReady(): boolean {
-    // zoomed in, textures are made only as they show (`nearby`)
+    // zoomed in, textures are made only as they show (`prepareNearby`)
     const end = this.order.pages;
     const made = [end - 2, end - 1, end, ...this.order.endpaper(end)].every((i) => i < 0 || this.textures.has(i));
     return this.endReady && (this.detail > 1 || made);
@@ -353,7 +353,7 @@ export class Viewer {
   /** Makes the back Board's Turn that was asked for; `ifReady`: only when its pictures are in. */
   private turnWaiting(ifReady = false): void {
     const wish = this.waiting;
-    if (!wish || this.disposed || (ifReady && !this.readyFor(...this.wished(wish.dir)))) return;
+    if (!wish || this.disposed || (ifReady && !this.readyFor(...this.sheetToTurn(wish.dir)))) return;
     const may = this.ctrl.mayTurn;
     this.stopWaiting();
     this.ctrl.mayTurn = undefined;
@@ -411,7 +411,7 @@ export class Viewer {
     this.emitPage();
     // the same place after `setLayout` (reduced motion switched), which dropped every texture: a closed Back cover would
     // not open under a drag until the Pages next to it are made again (#456)
-    if (this.lastIndex === told && !this.opening) this.nearby();
+    if (this.lastIndex === told && !this.opening) this.prepareNearby();
   }
 
   /** The number of Sheets, the back Board included. */
@@ -431,14 +431,14 @@ export class Viewer {
   }
 
   /**
-   * Pages `from` to `to` (not included), and the `endpaper` of a Book at `at`: their textures drawn off the main
-   * thread, then uploaded one a frame while no Turn moves. Made on it, or in one task, they would cost a host's animation (the Opening, which the viewer starts
-   * under, #239, #254) or a Turn (#285) frames. False when the viewer closed meanwhile.
+   * The textures of images `from` to `to` (not included) and of the `endpaper` of a Book at `at`: drawn off the main
+   * thread, then uploaded one a frame while no Turn moves, or they would cost the Opening (#254) or a Turn (#285)
+   * frames. False when the viewer closed meanwhile.
    */
-  private async ahead(from: number, to: number, at = from): Promise<boolean> {
+  private async prepareImages(from: number, to: number, at = from): Promise<boolean> {
     const pages = this.order.endpaper(at).filter((i) => i < from || i >= to);
     for (let i = Math.max(0, from); i < Math.min(this.textures.count, to); i++) pages.push(i);
-    await Promise.all(pages.map((i) => this.prepare(i)));
+    await Promise.all(pages.map((i) => this.textures.prepare(i, ...this.textureSize(i))));
     if (this.disposed) {
       this.textures.dispose(); // the ones that came in after it closed
       return false;
@@ -489,7 +489,7 @@ export class Viewer {
   private lastStill: Promise<unknown> = Promise.resolve();
 
   /** The long side, CSS px, each image is shown at: the Cover's and the Back cover's closed. Measured at the first call. */
-  private longs(): (i: number) => number {
+  private shownSizes(): (i: number) => number {
     let places: Places | undefined;
     return (i) => {
       places ??= this.measure()?.places;
@@ -501,11 +501,6 @@ export class Viewer {
       const closed = i === 0 ? places.front : this.stage.back && i === this.textures.last ? places.back : null;
       return closed ? Math.max(closed.large.w, closed.large.h) : places.fit.pageLong;
     };
-  }
-
-  /** Makes `tex(page)` off the main thread. */
-  private prepare(page: number): Promise<void> {
-    return this.textures.prepare(page, ...this.textureSize(page));
   }
 
   /** The size a Page's texture has, and whether its image fills it: the Cover (0) and the Back cover fill their Boards. */
@@ -531,11 +526,11 @@ export class Viewer {
    * Draws the Book as fine as the zoom shows it, and as at first once back at normal size: not during the pinch or a
    * Turn, as it makes a new drawing buffer and new textures (#440).
    */
-  private sharpen(): void {
+  private redrawForZoom(): void {
     clearTimeout(this.zoomTimer);
     this.zoomTimer = setTimeout(() => {
       if (this.disposed) return;
-      if (this.opening || this.moving) return this.sharpen();
+      if (this.opening || this.moving) return this.redrawForZoom();
       const { w, h } = this.screen();
       const dpr = Math.min(window.devicePixelRatio || 1, DEFAULTS.dprCap);
       const scale = zoomed() ? window.visualViewport!.scale : 1;
@@ -544,7 +539,7 @@ export class Viewer {
       if (detail === this.detail || (detail > 1 && Math.abs(detail / this.detail - 1) < 0.1)) return;
       this.detail = detail;
       this.layout();
-      this.nearby();
+      this.prepareNearby();
     }, 200);
   }
 
@@ -559,6 +554,11 @@ export class Viewer {
     };
   }
 
+  /** The image the Book is open at: right of the spine once all in flight has landed. */
+  private get imageShown(): number {
+    return this.order.imageAt(this.ctrl.index);
+  }
+
   /** Which Pages show, or are one Turn away, with the Book at image `at`. */
   private inSight(at: number): (i: number) => boolean {
     const end = this.order.endpaper(at);
@@ -566,17 +566,17 @@ export class Viewer {
   }
 
   /** The Pages the next Turn either way shows are made ahead; zoomed in, their textures are too large to keep several. */
-  private nearby(): void {
-    const at = this.order.imageAt(this.ctrl.index);
+  private prepareNearby(): void {
+    const at = this.imageShown;
     if (this.full) {
       // as large as a phone's screen each, and its memory is small: a Turn or two either way
       const step = this.spread ? 2 : 1;
       const near = (i: number) => (i > at - 2 * step && i <= at + 2 * step) || this.order.endpaper(at).includes(i);
       if (this.detail > 1) return this.textures.keep(this.inSight(at));
-      void this.ahead(at - 2 * step + 1, at + 2 * step + 1, at).then(
-        (open) => open && at === this.order.imageAt(this.ctrl.index) && !this.moving && this.textures.keep(near),
+      void this.prepareImages(at - 2 * step + 1, at + 2 * step + 1, at).then(
+        (open) => open && at === this.imageShown && !this.moving && this.textures.keep(near),
       );
-    } else if (this.detail === 1) void this.ahead(at - 3, at + 3, at);
+    } else if (this.detail === 1) void this.prepareImages(at - 3, at + 3, at);
     else this.textures.keep(this.inSight(at));
   }
 
@@ -674,9 +674,9 @@ export class Viewer {
 
   /** Larger copies where the Book needs them; zoomed in, only of the Pages in sight. `retry`: this Page's failed picture. */
   private upgrade(retry?: number): void {
-    const at = this.order.imageAt(this.ctrl.index);
+    const at = this.imageShown;
     const which = retry !== undefined ? (i: number) => i === retry : this.detail === 1 ? undefined : this.inSight(at);
-    const long = this.longs();
+    const long = this.shownSizes();
     void this.textures
       .upgrade(
         (i) => long(i) * this.detail,
@@ -686,39 +686,39 @@ export class Viewer {
         retry !== undefined,
       )
       .then((changed) => {
-        this.again();
+        this.scheduleRetry();
         if (!changed) return;
         if (this.disposed) return this.textures.dispose();
         this.draw();
-        if (!this.opening) this.nearby(); // uploaded now, not in a Turn
+        if (!this.opening) this.prepareNearby(); // uploaded now, not in a Turn
       });
   }
 
   /** While Pages miss their picture, asks for it again in a while, with nothing moving; each comes in by itself. */
-  private again(wait = AGAIN[this.agains]): void {
-    if (this.disposed || this.againTimer || wait === undefined || !this.textures.failed.length) return;
-    this.againTimer = setTimeout(async () => {
+  private scheduleRetry(wait = RETRY_AFTER[this.retries]): void {
+    if (this.disposed || this.retryTimer || wait === undefined || !this.textures.failed.length) return;
+    this.retryTimer = setTimeout(async () => {
       if (!(await this.stillFrame())) return;
-      this.againTimer = undefined;
+      this.retryTimer = undefined;
       // zoomed in, pictures are large: only those in sight, and with none there this was no try
-      const seen = this.detail === 1 ? () => true : this.inSight(this.order.imageAt(this.ctrl.index));
+      const seen = this.detail === 1 ? () => true : this.inSight(this.imageShown);
       const pages = this.textures.failed.filter(seen);
-      if (!pages.length) return this.again();
-      this.agains++;
+      if (!pages.length) return this.scheduleRetry();
+      this.retries++;
       for (const i of pages) this.upgrade(i);
     }, wait * 1000);
   }
 
   /** The waits start over: the browser is online again, or the Visitor turned to another Page. */
-  private askAnew(wait?: number): void {
-    this.stopAgain();
-    this.again(wait);
+  private restartRetries(wait?: number): void {
+    this.stopRetries();
+    this.scheduleRetry(wait);
   }
 
-  private stopAgain(): void {
-    clearTimeout(this.againTimer);
-    this.againTimer = undefined;
-    this.agains = 0;
+  private stopRetries(): void {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.retries = 0;
   }
 
   // ---------- render ----------
@@ -774,8 +774,10 @@ export class Viewer {
     else this.lastT = 0;
   }
 
-  /** A Turn counts when committed: report it now, not after the next frame draws (slow in software WebGL). Not
-   *  before the first report, which waits for a drawn frame (#68). */
+  /**
+   * A Turn counts when committed: report it now, not after the next frame draws (slow in software WebGL). Not before the
+   * first report, which waits for a drawn frame (#68).
+   */
   private committed(): void {
     this.reportTurning(); // with the commit, before the next frame: the host hides its picture in the same render
     if (this.lastIndex >= 0) this.emitPage();
@@ -787,8 +789,8 @@ export class Viewer {
     this.lastIndex = i;
     this.opts.onPageChange?.(i);
     // the Pages the next Turn either way shows: a Turn that met them here would draw and upload them in its frames
-    if (!this.opening) this.nearby();
-    this.askAnew();
+    if (!this.opening) this.prepareNearby();
+    this.restartRetries();
     if (this.detail > 1) this.upgrade();
   }
 }
