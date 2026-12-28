@@ -1,6 +1,6 @@
 // A press: where it lands on the Book, and which Sheet it takes, by which point.
 
-import { ONE_PAGE } from './config';
+import { DEFAULTS, ONE_PAGE } from './config';
 import { boardToCatch, grabBoard } from './boards';
 import type { Vec2 } from './math';
 import { countLeft, firstRight, lastLeft } from './sheets';
@@ -21,7 +21,8 @@ export type Hit = {
 };
 
 export function hit(book: Book, cx: number, cy: number): Hit {
-  const { stage, params } = book;
+  const { stage } = book;
+  const { grabZone } = DEFAULTS;
   const raw = stage.project(cx, cy, 0);
   // a closed Book is its Board: as wide, and past the Page above and below
   const shutBack = isBack(stage, lastLeft(book));
@@ -38,7 +39,7 @@ export function hit(book: Book, cx: number, cy: number): Hit {
     raw,
     f,
     outside: f.x !== raw.x || f.y !== raw.y,
-    edge: f.x > 1 - params.grabZone || f.x < left + params.grabZone,
+    edge: f.x > 1 - grabZone || f.x < left + grabZone,
     forward: f.x >= forwardFrom(stage, shutBack),
   };
 }

@@ -59,12 +59,12 @@ export function partOver({ stage, turned, turns }: Book, j: number): number {
 }
 
 /**
- * How far the Book is closed at either end, as its Boards lie, or with Sheet `j` `part` of the way over. With
- * `jumpZoom` a Board counts by its side (`sideOf`).
+ * How far the Book is closed at either end, as its Boards lie, or with Sheet `j` `part` of the way over. Under
+ * reduced motion a Board counts by its side (`sideOf`).
  */
 export function closedAt(book: Book, j = -1, part = 0): Closed {
   const over = (k: number) => {
-    if (book.params.jumpZoom) return Number(sideOf(book, k) === 'L');
+    if (book.stage.reducedMotion) return Number(sideOf(book, k) === 'L');
     return k === j ? part : partOver(book, k);
   };
   const last = book.stage.nSheets - 1;
@@ -84,9 +84,9 @@ export function drawOrder({ stage, turns }: Book): Turn[] {
 }
 
 /** Lays the Sheet's fold (`axis`, `lift`) where its grab point's image is now. */
-export function computeAxis({ stage, params }: Book, t: Turn): void {
+export function computeAxis({ stage }: Book, t: Turn): void {
   const spine = spineOf(stage);
-  t.axis = axisFromPointer(t.g, t.s.x, foldRadius(stage, params), spine, MIN_R, t.rCap);
+  t.axis = axisFromPointer(t.g, t.s.x, foldRadius(stage), spine, MIN_R, t.rCap);
   if (t.axis) {
     const lMax = spineLimit(t.g, t.axis.n, spine);
     t.lift = Math.sin(Math.PI * Math.min(1, Math.max(0, t.axis.l / lMax)));

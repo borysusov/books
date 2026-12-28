@@ -2,6 +2,7 @@
 
 import type { Closed } from './frame';
 import { boardVelocity } from './boards';
+import { DEFAULTS } from './config';
 import { fingerOn } from './follow';
 import { anchorAtEdge, type Vec2 } from './math';
 import { lastWay, type Sample } from './samples';
@@ -23,8 +24,8 @@ export function velocity(stage: Stage, samples: Sample[], closed?: Closed): Vec2
 }
 
 /** Release rule: a flick wins (`vf`, the finger's speed); otherwise the progress of the pose decides (`x`, the grab point's image). */
-export function decide({ stage, params }: Book, t: Turn, vf: Vec2, x: number): Target {
-  const { flickVelocity, completeAt } = params;
+export function decide({ stage }: Book, t: Turn, vf: Vec2, x: number): Target {
+  const { flickVelocity, completeAt } = DEFAULTS;
   if (vf.x < -flickVelocity) return 'turned';
   if (vf.x > flickVelocity) return 'flat';
   if (t.dir === 1) {
@@ -90,9 +91,9 @@ export function settleTo(book: Book, t: Turn, target: Target): void {
 }
 
 /** The frame of a Sheet on its way to `target`; false once it has landed there. */
-export function stepLanding({ stage, params }: Book, t: Turn, target: Target, dt: number): boolean {
+export function stepLanding({ stage }: Book, t: Turn, target: Target, dt: number): boolean {
   const goal = target === 'turned' ? t.gEnd : t.g;
-  stepSpring(t.s, goal, landingSpeed(stage, params, t.sheet), params.zeta, dt);
+  stepSpring(t.s, goal, landingSpeed(stage, t.sheet), dt);
   return !isSettled(t.s, goal);
 }
 

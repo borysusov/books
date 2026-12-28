@@ -1,7 +1,7 @@
 // How a held Sheet follows the finger, frame by frame. A Board and a Spread's Page: `setHeld`. A paper Page where one
 // Page is shown: `take`, then `pose` (#506), with the fold's tilt from pull.ts.
 
-import { ONE_PAGE } from './config';
+import { DEFAULTS, ONE_PAGE } from './config';
 import { boardUnder } from './boards';
 import { axisFromPointer, deformPoint, type Vec2 } from './math';
 import { edgeTilt, tipFold } from './pull';
@@ -23,7 +23,7 @@ export function startDrag(book: Book, ptr: Pointer, t: Turn): void {
     setHeld(book, t, ptr.x, ptr.y);
     ptr.lag = {
       s: { x: { x: from.x - t.s.x.x, y: from.y - t.s.x.y }, v: { x: 0, y: 0 } },
-      left: book.params.catchUp,
+      left: DEFAULTS.catchUp,
     };
     t.s.x = from;
   }
@@ -37,7 +37,7 @@ export function follow(book: Book, ptr: Pointer, t: Turn, dt: number): void {
     ptr.lag.left -= dt;
     if (ptr.lag.left <= 1e-6)
       ptr.lag = null; // 1e-6: frame times summing to catchUp end it
-    else stepSpring(ptr.lag.s, ORIGIN, CATCH_UP_OMEGA_T / book.params.catchUp, 1, dt);
+    else stepSpring(ptr.lag.s, ORIGIN, CATCH_UP_OMEGA_T / DEFAULTS.catchUp, dt);
   }
   hold(book, ptr, t, ptr.x, ptr.y, dt);
 }
@@ -51,7 +51,7 @@ export function hold(book: Book, ptr: Pointer, t: Turn, cx: number, cy: number, 
 
 /** Held pose from the finger (client px): a Board's, and a Spread's Page's. */
 function setHeld(book: Book, t: Turn, cx: number, cy: number): void {
-  const { stage, params } = book;
+  const { stage } = book;
   if (isBoard(stage, t.sheet)) {
     t.s.x = { x: t.g.x * (1 - 2 * boardUnder(book, t, cx, cy)), y: t.g.y };
     return;
@@ -62,7 +62,7 @@ function setHeld(book: Book, t: Turn, cx: number, cy: number): void {
       x: t.anchorP.x + f.x - t.anchorF.x,
       y: t.anchorP.y + f.y - t.anchorF.y,
     };
-    t.s.x = steady(t.g, base, stage.pageH, params.grabZone);
+    t.s.x = steady(t.g, base, stage.pageH, DEFAULTS.grabZone);
     return;
   }
   // Perspective: the image of G is lifted, so put it on the finger's ray at its own height.
@@ -70,13 +70,13 @@ function setHeld(book: Book, t: Turn, cx: number, cy: number): void {
   for (let i = 0; i < 6; i++) {
     const P = stage.project(cx, cy, h);
     t.s.x = P;
-    const a = axisFromPointer(t.g, P, foldRadius(stage, params), spineOf(stage), MIN_R, t.rCap);
+    const a = axisFromPointer(t.g, P, foldRadius(stage), spineOf(stage), MIN_R, t.rCap);
     if (!a) break;
     const nh = deformPoint(t.g, a).z;
     if (Math.abs(nh - h) < 1e-7) break;
     h = nh;
   }
-  t.s.x = steady(t.g, t.s.x, stage.pageH, params.grabZone);
+  t.s.x = steady(t.g, t.s.x, stage.pageH, DEFAULTS.grabZone);
 }
 
 /**
@@ -111,7 +111,7 @@ export function take(book: Book, ptr: Pointer, t: Turn, cx: number, cy: number):
   ptr.held = { y: from.y, off, lean: tilt ?? 0, tilt, tipFrom: tip ? { ...t.s.x } : null };
   // the way it is behind eases away
   const behind = tip ? 1 : x - at.x - off;
-  ptr.lag = { s: { x: { x: behind, y: 0 }, v: { x: 0, y: 0 } }, left: book.params.catchUp };
+  ptr.lag = { s: { x: { x: behind, y: 0 }, v: { x: 0, y: 0 } }, left: DEFAULTS.catchUp };
 }
 
 /** Where the finger is, at the height above the Book of the point it holds. */

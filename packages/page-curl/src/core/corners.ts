@@ -31,7 +31,7 @@ export function stepPeek(t: Turn, peek: Peek, dt: number): boolean {
   const goal = up
     ? { x: t.dir * (1 - peek.how.dx), y: Math.abs(flat.y - peek.how.dy) } // towards the middle from either end
     : flat;
-  stepSpring(t.s, goal, up ? peek.how.up : peek.how.down, 1, dt);
+  stepSpring(t.s, goal, up ? peek.how.up : peek.how.down, dt);
   peek.left -= dt;
   // a fraction of a px from its goal, and slower than an eye sees
   const there = isSettled(t.s, goal, 4e-4, 4e-3);

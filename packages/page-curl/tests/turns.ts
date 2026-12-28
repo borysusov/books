@@ -1,5 +1,4 @@
 // A Book with Sheets in flight, for the tests of the Page Turn's rules.
-import { DEFAULTS } from '../src/core/config';
 import type { Stage } from '../src/core/stage';
 import { newTurn, type Book, type Turn } from '../src/core/turn';
 
@@ -13,11 +12,10 @@ export const stageOf = (over: Partial<Stage>): Stage => ({
 });
 
 /** That Book with `turned` Sheets turned and `turns` in flight. */
-export const bookOf = (over: Partial<Stage>, turned = 0, turns: Turn[] = [], params = {}): Book => {
+export const bookOf = (over: Partial<Stage>, turned = 0, turns: Turn[] = []): Book => {
   const stage = stageOf(over);
   return {
     stage,
-    params: { ...DEFAULTS, ...params },
     turned: Array.from({ length: stage.nSheets }, (_, j) => j < turned),
     turns,
   };

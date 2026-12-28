@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, ONE_PAGE } from '../src/core/config';
+import { DEFAULTS, INSTANT, ONE_PAGE } from '../src/core/config';
 import {
   extent,
   foldRadius,
@@ -72,13 +72,13 @@ describe('where one Page and a Spread differ', () => {
     expect([forwardFrom(spread, false), forwardFrom(spread, true)]).toEqual([0, 0]);
   });
 
-  it('one Page rolls larger and lands faster, unless reduced motion is faster still; its Boards land as a Spread’s', () => {
+  it('one Page rolls larger and lands faster, unless motion is reduced; its Boards land as a Spread’s', () => {
     const { k, rMin, rMax, rSoft, omega } = DEFAULTS;
-    expect(foldRadius(spread, DEFAULTS)).toEqual({ k, rMin, rMax, rSoft });
-    expect(foldRadius(single, DEFAULTS)).toEqual({ k: ONE_PAGE.k, rMin, rMax: ONE_PAGE.rMax, rSoft });
-    expect(landingSpeed(single, DEFAULTS, 1)).toBe(ONE_PAGE.omega);
-    expect(landingSpeed(single, { ...DEFAULTS, omega: 60 }, 1)).toBe(60);
-    expect(landingSpeed(single, DEFAULTS, 0)).toBe(omega);
-    expect(landingSpeed(spread, DEFAULTS, 1)).toBe(omega);
+    expect(foldRadius(spread)).toEqual({ k, rMin, rMax, rSoft });
+    expect(foldRadius(single)).toEqual({ k: ONE_PAGE.k, rMin, rMax: ONE_PAGE.rMax, rSoft });
+    expect(landingSpeed(single, 1)).toBe(ONE_PAGE.omega);
+    expect(landingSpeed({ ...single, reducedMotion: true }, 1)).toBe(INSTANT);
+    expect(landingSpeed(single, 0)).toBe(omega);
+    expect(landingSpeed(spread, 1)).toBe(omega);
   });
 });

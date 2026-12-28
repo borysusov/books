@@ -71,9 +71,3 @@ export function useNextFrame() {
   }, []);
   return next;
 }
-
-/**
- * The viewer's params under reduced motion: the spring settles within a frame, so a Turn is an instant change (the automatic
- * one too), the Book is large or not, with no zoom between, under a finger too (#426), and no corner lifts (#477, #478).
- */
-export const REDUCED = { omega: 1000, jumpZoom: true, lifts: false };

@@ -63,7 +63,6 @@ vi.mock('three', async (actual) => ({
 }));
 
 const { Viewer, warmUp } = await import('../src/core/viewer');
-const { DEFAULTS } = await import('../src/core/config');
 const { bookPlaces } = await import('../src/core/frame');
 const three = await import('three');
 const { Vector3 } = three;
@@ -293,14 +292,13 @@ describe('Viewer: a Turn (#285)', () => {
   });
 });
 
-describe('Viewer.setParams (#457)', () => {
-  it('a setting no longer given goes back to its own value', () => {
-    const v = new Viewer({ container: container(), params: { ...DEFAULTS, zeta: 0.9 } });
-    const now = () => (v as unknown as { params: typeof DEFAULTS }).params;
-    v.setParams({ omega: 1000, jumpZoom: true }, 'spread');
-    expect(now()).toMatchObject({ omega: 1000, jumpZoom: true, zeta: 0.9, layout: 'spread' });
-    v.setParams(undefined, 'spread');
-    expect(now()).toEqual({ ...DEFAULTS, zeta: 0.9, layout: 'spread' });
+describe('Viewer.setLayout (#457)', () => {
+  it('reduced motion ends when it is switched off again', () => {
+    const v = new Viewer({ container: container() });
+    v.setLayout('spread', true);
+    expect(v['stage']).toMatchObject({ layout: 'spread', reducedMotion: true });
+    v.setLayout('spread', false);
+    expect(v['stage']).toMatchObject({ layout: 'spread', reducedMotion: false });
     v.dispose();
   });
 });
@@ -659,7 +657,8 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
   });
   /** A Book open at `index` that Turns `step`, on the first frame of that Turn. */
   const turned = async (index: number, layout: 'single' | 'spread', step: 'next' | 'prev' = 'next') => {
-    const v = new Viewer({ container: container(), params: { ...DEFAULTS, layout } });
+    const v = new Viewer({ container: container() });
+    v.setLayout(layout, false);
     v.setAspect(0.75, 0.75, 0.8);
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
       v.textures.count = pages.length;
@@ -836,7 +835,8 @@ describe('Viewer: opening and closing end exactly where the open and the closed 
     };
     resize(screen);
     const room = () => ({ x: -now.box[0], y: -now.box[1], w: now.w, h: now.h });
-    const v = new Viewer({ container: el, room, params: { ...DEFAULTS, layout } });
+    const v = new Viewer({ container: el, room });
+    v.setLayout(layout, false);
     const shape = shapes[name];
     v.setAspect(shape.aspect, shape.coverAspect, shape.backAspect);
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, ONE_PAGE } from '../src/core/config';
+import { ONE_PAGE } from '../src/core/config';
 import { TurnController } from '../src/core/gesture';
 import { chooseSheet, grab, grabPoint, hit, startTurn, takesTip, type Hit } from '../src/core/press';
 import { at, bookOf, stageOf, turnOf } from './turns';
@@ -136,7 +136,7 @@ describe('takesTip', () => {
 
 describe('what a press does where one Page is shown', () => {
   const make = (over = {}, turned = 1) => {
-    const c = new TurnController({ ...DEFAULTS }, stageOf({ layout: 'single', ...over }));
+    const c = new TurnController(stageOf({ layout: 'single', ...over }));
     c.reset(4, turned);
     return c;
   };

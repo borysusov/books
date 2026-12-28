@@ -10,10 +10,10 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { DEFAULTS, type Params } from '../core/config';
 import { openAt as openFrame, pagesShown, type Rect } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
 import type { PageSource } from '../core/pick';
+import type { Layout } from '../core/stage';
 import { Viewer, type BackBand, type EndPose, type Full } from '../core/viewer';
 
 export type PageCurlHandle = {
@@ -38,16 +38,16 @@ export type PageCurlProps = {
   lastBack?: number;
   /** A tiny copy of each Page, then of the Back cover: it stands in while the picture loads, or if it fails (#450). */
   blurs?: string[];
-  layout?: Params['layout'];
+  layout?: Layout;
   /** The Pages fill the container edge to edge, with no Board and no Cover (`Viewer.setFull`). The same object as long as `pages` is. */
   full?: Full;
   /**
    * Where the Book opens. A new value, other than the one last reported, makes the curl jump there with no animation;
-   * new pages, another layout or other params open it here again.
+   * new pages, another layout or reduced motion switched open it here again.
    */
   openAt?: PagesShown;
-  /** Overrides of the tuned defaults. Pass a stable object (memoise it) to avoid re-applying. */
-  params?: Partial<Params>;
+  /** A Turn is an instant change, and no corner lifts by itself. */
+  reducedMotion?: boolean;
   /** The Book's new place, told when a Turn is committed, not when it lands. */
   onPageChange?(shown: PagesShown): void;
   /** A Sheet is in flight, or all lie flat again (`ViewerOptions.onTurning`). */
@@ -99,7 +99,7 @@ export function PageCurl({
   layout = 'single',
   full,
   openAt = 0,
-  params,
+  reducedMotion = false,
   onPageChange,
   onTurning,
   onVerticalDrag,
@@ -169,7 +169,6 @@ export function PageCurl({
     const getRoom = roomOf.current;
     const v = new Viewer({
       container: box.current!,
-      params: { ...DEFAULTS },
       room: getRoom && ((el) => getRoom(el)),
       onLayout: setEndRect,
       onEndMove: (pose) => {
@@ -211,9 +210,9 @@ export function PageCurl({
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
-    v.setParams(params, layout);
+    v.setLayout(layout, reducedMotion);
     v.goTo(sheets(start.current));
-  }, [layout, params]);
+  }, [layout, reducedMotion]);
 
   useEffect(() => {
     const v = viewer.current;
