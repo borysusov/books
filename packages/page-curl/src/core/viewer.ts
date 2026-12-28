@@ -14,6 +14,7 @@ import {
   type Texture,
 } from 'three';
 import { BookInput } from './book-input';
+import { BookOrder } from './book-order';
 import { DEFAULTS, ONE_PAGE } from './config';
 import { fadeOf, type Strip } from './crop';
 import {
@@ -131,10 +132,6 @@ export class Viewer {
   private coverAspect: number | undefined;
   /** The Back cover's, by the same rule. */
   private backAspect: number | undefined;
-  /** The Book has a back Board, its last Sheet: the Back cover's image is the last of `textures` (#425). */
-  private hasBack = false;
-  /** The Page on the back of a Spread Book's last Sheet, where no Page of its own lies: the endpaper's left half (#459). */
-  private lastBack: number | undefined;
   /** The Pages fill the container (`setFull`). */
   private full: Full | undefined;
   private endPose: EndPose = { transform: '', hidden: false };
@@ -151,6 +148,7 @@ export class Viewer {
   private readonly opts: ViewerOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: Stage;
+  private readonly order: BookOrder;
   private readonly underScene = new Scene();
   private readonly underRight: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly underLeft: Mesh<PlaneGeometry, ShaderMaterial>;
@@ -234,6 +232,7 @@ export class Viewer {
         return { x: camera.position.x + nx * tan * camera.aspect * dist, y: camera.position.y + ny * tan * dist };
       },
     };
+    this.order = new BookOrder(this.stage, this.textures);
     this.ctrl = new TurnController(this.stage, opts.onVerticalDrag && ((d) => opts.onVerticalDrag?.(d)));
 
     this.ctrl.swipe = turnSwipe;
@@ -290,11 +289,11 @@ export class Viewer {
     lastBack?: number,
     blurs?: string[],
   ): Promise<void> {
-    this.hasBack = this.stage.back = !!back;
-    this.lastBack = lastBack;
+    this.stage.back = !!back;
+    this.order.lastBack = lastBack;
     // the Pages shown at `index` and those a Turn either way shows: the Cover and first Spread on an Opening, so the
     // Cover Turns without waiting for the rest (#241)
-    const at = this.imageAt(index, pages.length);
+    const at = this.order.imageAt(index, pages.length);
     const near = (i: number) => Math.abs(i - at) <= 2 || (i === lastBack && at + 2 >= pages.length);
     const id = ++this.loadId;
     this.opening = true;
@@ -313,8 +312,8 @@ export class Viewer {
           this.again();
           // after a quick way there, a Page near the one shown may come in only now (`nearby` found nothing to make): made
           // ready for the next Turn, or the Back cover would not open while the Page under it is missing (#456)
-          const at = this.imageAt(this.ctrl.index);
-          if (this.detail === 1 && ((i >= at - 3 && i < at + 3) || (i === this.pageCount && at >= i - 3)))
+          const at = this.order.imageAt(this.ctrl.index);
+          if (this.detail === 1 && ((i >= at - 3 && i < at + 3) || (i === this.order.pages && at >= i - 3)))
             void this.ahead(i, i + 1);
         },
         (i) => i === pages.length,
@@ -415,8 +414,7 @@ export class Viewer {
    */
   private readyFor(sheet: number, dir: 1 | -1): boolean {
     if (this.ctrl.isBack(sheet)) return this.boardReady;
-    const last = this.sheetCount - 1 - Number(this.hasBack);
-    return this.endReady || dir < 0 || sheet === 0 || sheet !== last;
+    return this.endReady || dir < 0 || sheet === 0 || sheet !== this.order.lastPaper;
   }
 
   /** The Sheet a waiting Turn is of. */
@@ -426,8 +424,8 @@ export class Viewer {
 
   private get boardReady(): boolean {
     // zoomed in, textures are made only as they show (`nearby`)
-    const end = this.pageCount;
-    const made = [end - 2, end - 1, end, ...this.endpaper(end)].every((i) => i < 0 || this.textures.has(i));
+    const end = this.order.pages;
+    const made = [end - 2, end - 1, end, ...this.order.endpaper(end)].every((i) => i < 0 || this.textures.has(i));
     return this.endReady && (this.detail > 1 || made);
   }
 
@@ -478,9 +476,9 @@ export class Viewer {
   /** A corner of Sheet `sheet` may lift: all it shows is in, so nothing is loaded for it, and the view is not zoomed in. */
   private mayLift(sheet: number): boolean {
     if (this.loading || this.opening || this.paused || this.stage.reducedMotion || zoomed()) return false;
-    const [front, back] = [this.frontPage(sheet), this.backPage(sheet)];
-    const shows = [front, back, this.frontPage(sheet + 1), sheet > 0 ? this.backPage(sheet - 1) : -1];
-    return this.readyFor(sheet, 1) && shows.every((i) => i < 0 || i >= this.pageCount || this.textures.has(i));
+    const [front, back] = [this.order.front(sheet), this.order.back(sheet)];
+    const shows = [front, back, this.order.front(sheet + 1), sheet > 0 ? this.order.back(sheet - 1) : -1];
+    return this.readyFor(sheet, 1) && shows.every((i) => i < 0 || i >= this.order.pages || this.textures.has(i));
   }
 
   /** Jump to a position without animation; while the Pages load, where they open. */
@@ -500,20 +498,9 @@ export class Viewer {
     if (this.lastIndex === told && !this.opening) this.nearby();
   }
 
+  /** The number of Sheets, the back Board included. */
   get sheetCount(): number {
-    const n = this.spread ? Math.ceil(this.pageCount / 2) : this.pageCount;
-    return n && this.hasBack ? n + 1 : n;
-  }
-
-  /** The Pages, Cover included; the Back cover is none. */
-  private get pageCount(): number {
-    return Math.max(0, this.textures.count - Number(this.hasBack));
-  }
-
-  /** The image at the front of Sheet `index`: the Back cover's from the end card on, where there is one. */
-  private imageAt(index: number, count = this.pageCount): number {
-    const i = this.spread ? 2 * index : index;
-    return this.hasBack ? Math.min(i, count) : i;
+    return this.order.sheets;
   }
 
   /**
@@ -535,20 +522,13 @@ export class Viewer {
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
-  /** The Page on the last Sheet's back (`lastBack`), once the Book at image `at` is a Turn or two from showing it. */
-  private endpaper(at: number): number[] {
-    const own = this.pageCount % 2 === 0; // the last Sheet's back is a Page of its own
-    if (this.lastBack === undefined || own || !this.spread || at + 3 < this.pageCount) return [];
-    return [this.lastBack];
-  }
-
   /**
    * Pages `from` to `to` (not included), and the `endpaper` of a Book at `at`: their textures drawn off the main
    * thread, then uploaded one a frame while no Turn moves. Made on it, or in one task, they would cost a host's animation (the Opening, which the viewer starts
    * under, #239, #254) or a Turn (#285) frames. False when the viewer closed meanwhile.
    */
   private async ahead(from: number, to: number, at = from): Promise<boolean> {
-    const pages = this.endpaper(at).filter((i) => i < from || i >= to);
+    const pages = this.order.endpaper(at).filter((i) => i < from || i >= to);
     for (let i = Math.max(0, from); i < Math.min(this.textures.count, to); i++) pages.push(i);
     await Promise.all(pages.map((i) => this.prepare(i)));
     if (this.disposed) {
@@ -610,7 +590,7 @@ export class Viewer {
         const { w, h } = this.full.place(i, { w: places.fit.pageW, h: places.fit.h });
         return Math.max(w, h);
       }
-      const closed = i === 0 ? places.front : this.hasBack && i === this.textures.last ? places.back : null;
+      const closed = i === 0 ? places.front : this.stage.back && i === this.textures.last ? places.back : null;
       return closed ? Math.max(closed.large.w, closed.large.h) : places.fit.pageLong;
     };
   }
@@ -623,7 +603,7 @@ export class Viewer {
   /** The size a Page's texture has, and whether its image fills it: the Cover (0) and the Back cover fill their Boards. */
   private textureSize(page: number): TextureSize {
     const { coverPx, backPx, pagePx, dpr } = this.view;
-    const back = this.hasBack && page === this.pageCount;
+    const back = !!this.stage.back && page === this.order.pages;
     const cover = !this.full && (page === 0 || back);
     return [...(page === 0 ? coverPx : back ? backPx : pagePx), cover, cover ? this.coverDpr(dpr) : dpr];
   }
@@ -673,20 +653,20 @@ export class Viewer {
 
   /** Which Pages show, or are one Turn away, with the Book at image `at`. */
   private inSight(at: number): (i: number) => boolean {
-    const end = this.endpaper(at);
+    const end = this.order.endpaper(at);
     return (i) => Math.abs(i - at) <= 1 || end.includes(i);
   }
 
   /** The Pages the next Turn either way shows are made ahead; zoomed in, their textures are too large to keep several. */
   private nearby(): void {
-    const at = this.imageAt(this.ctrl.index);
+    const at = this.order.imageAt(this.ctrl.index);
     if (this.full) {
       // as large as a phone's screen each, and its memory is small: a Turn or two either way
       const step = this.spread ? 2 : 1;
-      const near = (i: number) => (i > at - 2 * step && i <= at + 2 * step) || this.endpaper(at).includes(i);
+      const near = (i: number) => (i > at - 2 * step && i <= at + 2 * step) || this.order.endpaper(at).includes(i);
       if (this.detail > 1) return this.textures.keep(this.inSight(at));
       void this.ahead(at - 2 * step + 1, at + 2 * step + 1, at).then(
-        (open) => open && at === this.imageAt(this.ctrl.index) && !this.moving && this.textures.keep(near),
+        (open) => open && at === this.order.imageAt(this.ctrl.index) && !this.moving && this.textures.keep(near),
       );
     } else if (this.detail === 1) void this.ahead(at - 3, at + 3, at);
     else this.textures.keep(this.inSight(at));
@@ -855,7 +835,7 @@ export class Viewer {
 
   /** Larger copies where the Book needs them; zoomed in, only of the Pages in sight. `retry`: this Page's failed picture. */
   private upgrade(retry?: number): void {
-    const at = this.imageAt(this.ctrl.index);
+    const at = this.order.imageAt(this.ctrl.index);
     const which = retry !== undefined ? (i: number) => i === retry : this.detail === 1 ? undefined : this.inSight(at);
     const long = this.longs();
     void this.textures
@@ -882,7 +862,7 @@ export class Viewer {
       if (!(await this.stillFrame())) return;
       this.againTimer = undefined;
       // zoomed in, pictures are large: only those in sight, and with none there this was no try
-      const seen = this.detail === 1 ? () => true : this.inSight(this.imageAt(this.ctrl.index));
+      const seen = this.detail === 1 ? () => true : this.inSight(this.order.imageAt(this.ctrl.index));
       const pages = this.textures.failed.filter(seen);
       if (!pages.length) return this.again();
       this.agains++;
@@ -927,18 +907,6 @@ export class Viewer {
   }
 
   // ---------- render ----------
-
-  /** The Page on the front of Sheet j; none (-1) on the back Board, where the end card lies. */
-  private frontPage(j: number): number {
-    if (this.ctrl.isBack(j)) return -1;
-    return this.spread ? 2 * j : j;
-  }
-
-  private backPage(j: number): number {
-    if (this.ctrl.isBack(j)) return this.pageCount;
-    if (!this.spread) return -1;
-    return 2 * j + 1 < this.pageCount ? 2 * j + 1 : (this.lastBack ?? -1);
-  }
 
   private sheetMesh(i: number) {
     while (this.sheetPool.length <= i) {
@@ -1007,11 +975,11 @@ export class Viewer {
     // the closed Cover is a Sheet at rest (drawn below, as it Turns), over the Page under it
     const closed = right === 0 && n > 0;
     const below = closed ? 1 : right;
-    const rt = below < n ? this.tex(this.frontPage(below)) : null;
+    const rt = below < n ? this.tex(this.order.front(below)) : null;
     ur.uTex.value = rt;
     ur.uHasTex.value = rt ? 1 : 0;
     // not before the Pages are in: the closed Book's Cover shows under the canvas; nor once the back Board has left it
-    ur.uFrame.value = !this.full && n > 0 && (!this.hasBack || right < n) ? 1 : 0;
+    ur.uFrame.value = !this.full && n > 0 && (!this.stage.back || right < n) ? 1 : 0;
     ur.uPageX.value = 0;
 
     const ul = this.underLeft.material.uniforms as unknown as U;
@@ -1021,12 +989,14 @@ export class Viewer {
     const closedBack = n > 0 && left === n - 1 && this.ctrl.isBack(left);
     const under = closedBack ? left - 1 : left;
     // a left Sheet with no back Page (the last of an odd count) shows its front see-through, as in flight
-    const seeThrough = under >= 0 && this.backPage(under) < 0;
+    const seeThrough = under >= 0 && this.order.back(under) < 0;
     // where one Page is shown, the turned ones come into view only as the Book moves over: no pop beside it
     this.underLeft.visible = spread || closing > 0;
     ul.uFade.value = spread ? 1 : Math.min(1, 4 * closing);
     const lt =
-      this.underLeft.visible && under >= 0 ? this.tex(seeThrough ? this.frontPage(under) : this.backPage(under)) : null;
+      this.underLeft.visible && under >= 0
+        ? this.tex(seeThrough ? this.order.front(under) : this.order.back(under))
+        : null;
     ul.uTex.value = lt;
     ul.uHasTex.value = lt ? 1 : 0;
     ul.uSeeThrough.value = seeThrough ? 1 : 0;
@@ -1058,8 +1028,8 @@ export class Viewer {
           : this.ctrl.isBack(sheet)
             ? this.backGeo[inside ? 'inside' : 'back']
             : this.sheetGeo;
-      u.uFront.value = this.tex(this.frontPage(sheet));
-      const bp = this.backPage(sheet);
+      u.uFront.value = this.tex(this.order.front(sheet));
+      const bp = this.order.back(sheet);
       u.uBack.value = bp >= 0 ? this.tex(bp) : null;
       u.uHasBack.value = bp >= 0 ? 1 : 0;
       // a paper Page where one Page is shown is warm paper (#509); a Board (`uStiff`) and a Spread's Pages keep the params
@@ -1086,8 +1056,7 @@ export class Viewer {
     const angle = boardAngle(closing);
     let transform = '';
     const { front } = this.ctrl.closed();
-    const last = this.sheetCount - 1 - Number(this.hasBack);
-    const bare = this.ctrl.underSheets().right > last; // no Page over it but one that Turns
+    const bare = this.ctrl.underSheets().right > this.order.lastPaper; // no Page over it but one that Turns
     if (((closing > 0 && closing < 1) || (front > 0 && bare)) && this.places) {
       const { fit } = this.places;
       const { spread } = this;
