@@ -44,7 +44,7 @@ vi.mock('three', async (actual) => ({
       this.size = [w, h];
       this.resized++;
     }
-    initTexture() {}
+    initTexture = vi.fn();
     clearDepth() {}
     render() {
       if (this.lost) throw new Error('drawn on a released WebGL context');
@@ -56,6 +56,23 @@ vi.mock('three', async (actual) => ({
     }
   },
 }));
+
+/** The pictures: `held` ones come in when the test says so, `missing` ones fail. */
+const pictures = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), missing: new Set<string>() }));
+vi.mock('../src/core/raster-worker', () => ({
+  raster: async ({ url }: { url: string }) => ({ url, close() {} }),
+}));
+const asked: string[] = [];
+vi.stubGlobal('fetch', async (url: string) => {
+  asked.push(url);
+  await pictures.held.get(url);
+  return { ok: !pictures.missing.has(url), status: 404, blob: async () => ({ url }) };
+});
+const hold = (url: string) => {
+  let comes!: () => void;
+  pictures.held.set(url, new Promise((done) => (comes = done)));
+  return comes;
+};
 
 const { Viewer } = await import('../src/core/viewer');
 const { warmUp } = await import('../src/core/gpu-setup');
@@ -71,9 +88,12 @@ const container = () =>
     append: noop,
     addEventListener: noop,
     removeEventListener: noop,
+    toggleAttribute: noop,
     getBoundingClientRect: () => ({ width: 300, height: 400, left: 0, top: 0 }),
   }) as unknown as HTMLElement;
 
+const endCard = () => ({ style: {} as CSSStyleDeclaration }) as HTMLElement;
+vi.stubGlobal('screen', { width: 1280, height: 800 });
 vi.stubGlobal('window', {
   devicePixelRatio: 1,
   innerWidth: 300,
@@ -91,9 +111,42 @@ vi.stubGlobal(
   },
 );
 vi.stubGlobal('requestAnimationFrame', () => 1);
-vi.stubGlobal('cancelAnimationFrame', noop);
+vi.stubGlobal('cancelAnimationFrame', (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
 
-afterEach(() => vi.restoreAllMocks());
+/** Frames come by the clock, or, stopped, never. */
+const stopFrames = () => vi.stubGlobal('requestAnimationFrame', () => 1);
+const runFrames = () =>
+  vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => setTimeout(() => f(performance.now()), 0));
+afterEach(() => {
+  vi.restoreAllMocks();
+  stopFrames();
+  pictures.held.clear();
+  pictures.missing.clear();
+  asked.length = 0;
+});
+
+type Options = Partial<ConstructorParameters<typeof Viewer>[0]>;
+const makeViewer = (opts: Options = {}) => new Viewer({ container: container(), end: endCard(), ...opts });
+let books = 0;
+/** A Book of `n` Pages, whose pictures no other test has loaded. */
+const bookOf = (n: number, more: object = {}) => {
+  const slug = `book${++books}`;
+  const pages = Array.from({ length: n }, (_, i) => `/${slug}/p${i}`);
+  return { pages, aspect: 0.75, coverAspect: 0.75, backAspect: 0.8, layout: 'single' as const, ...more };
+};
+const withBack = (n: number, more: object = {}) => bookOf(n, { back: `/back${books}`, ...more });
+/** A viewer of `book`, shown at `index` with its first pictures in. */
+const opened = async (book: ReturnType<typeof bookOf>, index = 0, opts: Options = {}) => {
+  runFrames();
+  const ready = vi.fn();
+  const v = makeViewer({ ...opts, onReady: ready });
+  v.open(book, index);
+  await vi.waitFor(() => expect(ready).toHaveBeenCalled());
+  return v;
+};
+/** The pictures on the GPU. */
+const uploaded = (v: InstanceType<typeof Viewer>) =>
+  vi.mocked(v.renderer.initTexture).mock.calls.map(([t]) => (t.image as { url: string }).url);
 
 type Handler = (e: Partial<PointerEvent>) => void;
 /** A container for a viewer made after it, and what sends the pointer events the viewer hears there and on the window. */
@@ -130,22 +183,6 @@ const touched = (scale = 1) => {
 const plain = window;
 afterEach(() => void vi.stubGlobal('window', plain));
 
-describe('Viewer.setPages (#210)', () => {
-  it('does nothing once the viewer is closed while its Pages load', async () => {
-    const onPageChange = vi.fn();
-    const v = new Viewer({ container: container(), onPageChange });
-    let loaded!: () => void;
-    vi.spyOn(v.textures, 'load').mockReturnValue(new Promise<void>((r) => (loaded = r)));
-
-    const opening = v.setPages(['p0.webp', 'p1.webp']);
-    v.dispose(); // Strict Mode's unmount, or a Visitor leaving the Book before it loads
-    loaded();
-
-    await expect(opening).resolves.toBeUndefined();
-    expect(onPageChange).not.toHaveBeenCalled();
-  });
-});
-
 describe('a new browser: the shaders are ready before a Book is drawn (#384)', () => {
   const later = (ms = 30) => new Promise((r) => setTimeout(r, ms));
   afterEach(() => void (gpu.busy = false));
@@ -159,30 +196,24 @@ describe('a new browser: the shaders are ready before a Book is drawn (#384)', (
     gpu.busy = false;
     await warm;
     expect(ready).toHaveBeenCalledOnce();
-    new Viewer({ container: container() }).dispose(); // takes the spare one
+    makeViewer().dispose(); // takes the spare one
   });
 
   it('a viewer opened before that draws nothing, then opens its Book', async () => {
-    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+    runFrames();
     gpu.busy = true;
-    const onPageChange = vi.fn();
-    const v = new Viewer({ container: container(), onPageChange });
-    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.count = 2;
-    });
-    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    vi.spyOn(v.textures, 'get').mockReturnValue(null);
-    const drawn = vi.spyOn(v.renderer, 'clearDepth'); // before each Sheet of a drawn frame
-    const opening = v.setPages(['p0.webp', 'p1.webp']);
-    v.layout();
+    const onReady = vi.fn();
+    const v = makeViewer({ onReady });
+    const drawn = vi.spyOn(v.renderer, 'render');
+    v.open(bookOf(2), 0);
     await later();
-    expect(drawn).not.toHaveBeenCalled();
-    expect(onPageChange).not.toHaveBeenCalled();
+    drawn.mockClear(); // `prime` draws once itself
+    await later();
+    expect([drawn.mock.calls.length, onReady.mock.calls.length]).toEqual([0, 0]);
     gpu.busy = false;
-    await opening;
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalledOnce());
     expect(drawn).toHaveBeenCalled();
-    expect(onPageChange).toHaveBeenCalledWith(0);
-    vi.stubGlobal('requestAnimationFrame', () => 1);
+    stopFrames();
     v.dispose();
   });
 });
@@ -192,389 +223,190 @@ describe('warmUp (#239)', () => {
     warmUp();
     const made = WebGLRenderer.made;
     warmUp(); // the Shelf shown again keeps the one it has
-    new Viewer({ container: container() });
+    makeViewer();
     expect(WebGLRenderer.made).toBe(made);
-    new Viewer({ container: container() }); // no spare left: a viewer still gets one
+    makeViewer(); // no spare left: a viewer still gets one
     expect(WebGLRenderer.made).toBe(made + 1);
   });
 
   it('also makes the GPU query and the screen-sized drawing buffer, so the first layout and texture wait on neither (#254)', () => {
     warmUp();
-    const v = new Viewer({ container: container() });
+    const v = makeViewer();
     const r = v['renderer'] as unknown as { queries: number; resized: number };
     expect(r.queries).toBe(1);
     const resized = r.resized;
-    v.layout();
+    v.open(bookOf(2), 0);
     v.layout();
     expect(r.resized).toBe(resized);
   });
 });
 
-describe('Viewer.setPages (#254)', () => {
-  it('has the first Pages drawn off the main thread, and only then uploads each, one a frame', async () => {
-    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
-    const v = new Viewer({ container: container() });
-    v.layout();
-    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.count = 5;
-    });
-    const ready = new Set<number>();
-    const prepare = vi.spyOn(v.textures, 'prepare').mockImplementation(async (i) => {
-      await new Promise((r) => setTimeout(r, 5));
-      ready.add(i);
-    });
-    const drawnBefore: number[] = [];
-    vi.spyOn(v.textures, 'get').mockImplementation((i) => {
-      if (!ready.has(i)) drawnBefore.push(i);
-      return null;
-    });
+describe('Viewer.open', () => {
+  it('shows the Book once the Pages of its first Turn are on the GPU, one a frame, and says so', async () => {
+    const book = bookOf(5);
+    const comes = hold(book.pages[2]!);
+    runFrames();
+    const told: unknown[] = [];
+    const v = makeViewer({ onPageChange: (n) => told.push(n), onReady: () => told.push('ready') });
+    const drawn = vi.spyOn(v['drawing'], 'draw');
+    v.open(book, 0);
+    await vi.waitFor(() => expect(uploaded(v)).toEqual(book.pages.slice(0, 2)));
+    expect([told, drawn.mock.calls.length, asked.length]).toEqual([[], 0, 3]);
+    comes();
+    await vi.waitFor(() => expect(told).toEqual([0, 'ready']));
+    expect(drawn).toHaveBeenCalled();
+    await vi.waitFor(() => expect(new Set(asked)).toEqual(new Set(book.pages))); // the others only now
+    stopFrames();
+    v.dispose();
+  });
 
-    await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4']);
+  it('a second Book takes the place of the first at once, in the same canvas; only its own pictures show it', async () => {
+    const [first, second] = [bookOf(5), bookOf(5)];
+    const late = hold(first.pages[2]!);
+    const comes = hold(second.pages[3]!);
+    runFrames();
+    const told: unknown[] = [];
+    const v = makeViewer({ onPageChange: (n) => told.push(n), onReady: () => told.push('ready') });
+    v.open(first, 0);
+    const cleared = vi.spyOn(v.renderer, 'clear');
+    v.open(second, 1);
+    expect(cleared).toHaveBeenCalled();
+    const drawn = vi.spyOn(v['drawing'], 'draw');
+    late();
+    await vi.waitFor(() => expect(uploaded(v)).toContain(second.pages[1]));
+    v.goTo(2);
+    expect([told, drawn.mock.calls.length]).toEqual([[], 0]);
+    comes();
+    await vi.waitFor(() => expect(told).toEqual([2, 'ready']));
+    expect(uploaded(v)).not.toContain(first.pages[2]);
+    stopFrames();
+    v.dispose();
+  });
 
-    expect(new Set(prepare.mock.calls.map(([i]) => i))).toEqual(new Set([0, 1, 2])); // the Cover and the next Turn's Pages
-    expect(drawnBefore).toEqual([]); // `get` would draw a Page not prepared on the main thread
-    vi.stubGlobal('requestAnimationFrame', () => 1);
+  it('a Turn waits for no picture: the Book shows with it', async () => {
+    const book = bookOf(5);
+    hold(book.pages[1]!);
+    runFrames();
+    const told: unknown[] = [];
+    const v = makeViewer({ onPageChange: (n) => told.push(n), onReady: () => told.push('ready') });
+    v.open(book, 0);
+    v.next();
+    await vi.waitFor(() => expect(told).toEqual([1, 'ready']));
+    stopFrames();
+    v.dispose();
+  });
+
+  it('does nothing once the viewer is closed while its pictures load (#210)', async () => {
+    const book = bookOf(2);
+    const comes = hold(book.pages[0]!);
+    runFrames();
+    const onReady = vi.fn();
+    const v = makeViewer({ onReady });
+    v.open(book, 0);
+    v.dispose(); // Strict Mode's unmount, or a Visitor leaving the Book before it loads
+    comes();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(onReady).not.toHaveBeenCalled();
+    expect(uploaded(v)).toEqual([]);
+  });
+
+  it('reduced motion ends when the Book opens without it (#457)', () => {
+    const v = makeViewer();
+    v.open(bookOf(2, { reducedMotion: true }), 0);
+    expect(v['stage'].reducedMotion).toBe(true);
+    v.open(bookOf(2, { reducedMotion: false }), 0);
+    expect(v['stage'].reducedMotion).toBe(false);
     v.dispose();
   });
 });
 
-describe('Viewer: a Turn (#285)', () => {
-  it('a frame that comes meanwhile draws no Page itself and reports none (#425)', async () => {
-    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
-    const onPageChange = vi.fn();
-    const v = new Viewer({ container: container(), onPageChange });
-    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.count = 3;
+describe('Viewer: pictures', () => {
+  it('no picture goes to the GPU while a Page Turns (#285), nor while the host moves something over the Book', async () => {
+    const v = await opened(bookOf(9), 1);
+    await vi.waitFor(() => expect(uploaded(v)).toHaveLength(4)); // Pages 0 to 3
+    const moving: boolean[] = [];
+    vi.mocked(v.renderer.initTexture).mockImplementation(() => void moving.push(v['ctrl'].animating || v['paused']));
+    v.next();
+    v.next();
+    await vi.waitFor(() => expect(moving).toHaveLength(2), { timeout: 3000 });
+    v.setPaused(true);
+    v.goTo(6);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(moving).toHaveLength(2);
+    v.setPaused(false);
+    await vi.waitFor(() => expect(moving.length).toBeGreaterThan(2));
+    expect(moving).not.toContain(true);
+    stopFrames();
+    v.dispose();
+  });
+
+  it('one that failed holds nothing up, and is asked for again at a Turn and when the browser is online (#450)', async () => {
+    const book = bookOf(4);
+    pictures.missing.add(book.pages[1]!);
+    const on: Record<string, () => void> = {};
+    vi.spyOn(window, 'addEventListener').mockImplementation((type: string, f: unknown) => {
+      on[type] = f as () => void;
     });
-    let made!: () => void;
-    vi.spyOn(v.textures, 'prepare').mockReturnValue(new Promise<void>((r) => (made = r)));
-    const get = vi.spyOn(v.textures, 'get').mockReturnValue(null);
-    v.layout();
-    const opening = v.setPages(['p0', 'p1', 'p2']);
-    v.wake(); // as the layout and the params of a new viewer do
-    await new Promise((r) => setTimeout(r, 30));
-    expect(get).not.toHaveBeenCalled();
-    expect(onPageChange).not.toHaveBeenCalled();
-    made();
-    await opening;
-    expect(get).toHaveBeenCalled();
-    expect(onPageChange).toHaveBeenCalledOnce();
+    const v = await opened(book);
+    const tries = () => asked.filter((url) => url === book.pages[1]).length;
+    await vi.waitFor(() => expect(v['textures'].settled(1)).toBe(true));
+    const before = tries();
+    v.next();
+    await vi.waitFor(() => expect(tries()).toBeGreaterThan(before));
+    await vi.waitFor(() => expect(v['ctrl'].turns).toHaveLength(0), { timeout: 3000 });
+    pictures.missing.clear();
+    on.online!();
+    await vi.waitFor(() => expect(uploaded(v)).toContain(book.pages[1]));
+    stopFrames();
     v.dispose();
-  });
-
-  it("has the next Turn's Pages drawn off the main thread, and uploads them only once the Turn has settled", async () => {
-    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
-    const v = new Viewer({ container: container() });
-    v.layout();
-    vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.count = 7;
-    });
-    const prepare = vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
-    const ctrl = v['ctrl'] as unknown as { animating: boolean };
-    const uploads: boolean[] = []; // whether a Turn was moving at each upload
-    vi.spyOn(v['renderer'], 'initTexture').mockImplementation(() => void uploads.push(ctrl.animating));
-    await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
-    await vi.waitFor(() => expect(uploads).toHaveLength(6)); // the Opening's, then the same again once it reports
-    prepare.mockClear();
-    uploads.length = 0;
-
-    v.next(); // a committed Turn reports its Page at once
-    expect(prepare.mock.calls.map(([i]) => i)).toEqual([0, 1, 2, 3]); // Page 1 shown: back to 0, on to 2 and 3
-    await vi.waitFor(() => expect(uploads).toHaveLength(4), { timeout: 3000 });
-    expect(uploads).not.toContain(true);
-    vi.stubGlobal('requestAnimationFrame', () => 1);
-    v.dispose();
-  });
-});
-
-describe('Viewer.setLayout (#457)', () => {
-  it('reduced motion ends when it is switched off again', () => {
-    const v = new Viewer({ container: container() });
-    v.setLayout('spread', true);
-    expect(v['stage']).toMatchObject({ layout: 'spread', reducedMotion: true });
-    v.setLayout('spread', false);
-    expect(v['stage']).toMatchObject({ layout: 'spread', reducedMotion: false });
-    v.dispose();
-  });
-});
-
-describe('Viewer: the TurnController is private (#352)', () => {
-  it('cannot be reached from outside the Viewer except through bracket access', () => {
-    const v = new Viewer({ container: container() });
-    // typecheck fails with "unused @ts-expect-error" while `ctrl` is still public
-    // @ts-expect-error `ctrl` is private
-    const direct = v.ctrl;
-    expect(direct).toBe(v['ctrl']);
-    v.dispose();
-  });
-});
-
-describe('Viewer.setPages: overlapping loads (#354)', () => {
-  const PAGES = Array.from({ length: 12 }, (_, i) => `p${i}`);
-
-  /** A viewer whose `textures.load` calls each wait until the test lets them finish, in any order. */
-  function overlapping() {
-    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
-    const onPageChange = vi.fn();
-    const v = new Viewer({ container: container(), onPageChange });
-    v.layout();
-    const finish: (() => void)[] = [];
-    const fail: ((e: Error) => void)[] = [];
-    vi.spyOn(v.textures, 'load').mockImplementation(
-      () =>
-        new Promise<void>((r, no) => {
-          fail.push(no);
-          finish.push(() => {
-            v.textures.count = PAGES.length;
-            r();
-          });
-        }),
-    );
-    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
-    const ctrl = v['ctrl'] as unknown as { index: number };
-    const done = () => {
-      vi.stubGlobal('requestAnimationFrame', () => 1);
-      v.dispose();
-    };
-    return { v, onPageChange, finish, fail, ctrl, done };
-  }
-
-  it('opens where the last goTo said, when the goTo comes after the first of two loads finishes', async () => {
-    const { v, onPageChange, finish, ctrl, done } = overlapping();
-    const a = v.setPages(PAGES, 1);
-    const b = v.setPages(PAGES, 2); // an aspect change while the first load runs
-    finish[0]!();
-    await a;
-    v.goTo(4); // the second load is still running
-    finish[1]!();
-    await b;
-
-    expect(ctrl.index).toBe(4);
-    expect(onPageChange).toHaveBeenLastCalledWith(4);
-    done();
-  });
-
-  it('an earlier load finishing first leaves the open position, the Page change and the opening alone', async () => {
-    const { v, onPageChange, finish, ctrl, done } = overlapping();
-    const start = ctrl.index;
-    const a = v.setPages(PAGES, 1);
-    const b = v.setPages(PAGES, 3);
-    finish[0]!();
-    await a;
-
-    expect(ctrl.index).toBe(start);
-    expect(onPageChange).not.toHaveBeenCalled();
-    expect(v['opening']).toBe(true);
-
-    finish[1]!();
-    await b;
-    expect(ctrl.index).toBe(3);
-    expect(onPageChange.mock.calls).toEqual([[3]]);
-    expect(v['opening']).toBe(false);
-    done();
-  });
-
-  it('an earlier load finishing after the latest one changes nothing', async () => {
-    const { v, onPageChange, finish, ctrl, done } = overlapping();
-    const a = v.setPages(PAGES, 1);
-    const b = v.setPages(PAGES, 3);
-    finish[1]!();
-    await b;
-    expect(ctrl.index).toBe(3);
-    expect(onPageChange.mock.calls).toEqual([[3]]);
-    v.goTo(5); // the Visitor moves on in the opened Book
-
-    finish[0]!();
-    await a;
-    expect(ctrl.index).toBe(5);
-    expect(onPageChange.mock.calls).toEqual([[3], [5]]);
-    expect(v['opening']).toBe(false);
-    done();
-  });
-
-  it('a load that rejects says so and leaves the viewer free: a goTo is applied, and the next setPages opens the Book (#376)', async () => {
-    const { v, onPageChange, finish, fail, ctrl, done } = overlapping();
-    const a = v.setPages(PAGES, 1);
-    finish[0]!();
-    await a;
-
-    const error = new Error('no picture');
-    const b = v.setPages(PAGES, 2);
-    fail[1]!(error);
-    await expect(b).rejects.toBe(error);
-    expect(v['opening']).toBe(false);
-    v.goTo(4);
-    expect(ctrl.index).toBe(4);
-
-    const c = v.setPages(PAGES, 3);
-    finish[2]!();
-    await c;
-    expect(ctrl.index).toBe(3);
-    expect(onPageChange).toHaveBeenLastCalledWith(3);
-    done();
-  });
-
-  it('an earlier load that rejects leaves the later one loading, and it opens where the last goTo said (#376)', async () => {
-    const { v, finish, fail, ctrl, done } = overlapping();
-    const start = ctrl.index;
-    const a = v.setPages(PAGES, 1);
-    const b = v.setPages(PAGES, 3);
-    fail[0]!(new Error('no picture'));
-    await expect(a).rejects.toThrow('no picture');
-    expect(v['opening']).toBe(true);
-    v.goTo(5);
-    expect(ctrl.index).toBe(start); // kept for the load that still runs
-
-    finish[1]!();
-    await b;
-    expect(ctrl.index).toBe(5);
-    expect(v['opening']).toBe(false);
-    done();
-  });
-
-  it('a texture that cannot be made after the load leaves the viewer not opening, and the next setPages opens the Book (#376)', async () => {
-    const { v, finish, ctrl, done } = overlapping();
-    vi.mocked(v.textures.prepare).mockRejectedValueOnce(new Error('no texture'));
-    const a = v.setPages(PAGES, 1);
-    finish[0]!();
-    await expect(a).rejects.toThrow('no texture');
-    expect(v['opening']).toBe(false);
-
-    const b = v.setPages(PAGES, 3);
-    finish[1]!();
-    await b;
-    expect(ctrl.index).toBe(3);
-    done();
   });
 });
 
 describe('Viewer: a Book with a Back cover (#425)', () => {
-  const open = async (index: number, opts: Partial<ConstructorParameters<typeof Viewer>[0]> = {}) => {
-    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => setTimeout(() => f(performance.now()), 0));
-    const v = new Viewer({ container: container(), ...opts });
-    v.setAspect(0.75, 0.75, 0.8);
-    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.count = pages.length;
-    });
-    vi.spyOn(v.textures, 'has').mockReturnValue(true);
-    const prepare = vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    const get = vi.spyOn(v.textures, 'get').mockReturnValue(null);
-    await v.setPages(['p0', 'p1', 'p2', 'p3'], index, 'back');
-    return { v, prepare, get };
-  };
-  const close = (v: InstanceType<typeof Viewer>) => {
-    vi.stubGlobal('requestAnimationFrame', () => 1);
-    v.dispose();
-  };
-
   it('has one more step than its Pages, and closes on the Back cover, which fills its Board', async () => {
     const onPageChange = vi.fn();
-    const { v, get } = await open(4, { onPageChange });
+    const v = await opened(withBack(4), 4, { onPageChange });
     expect(v.sheetCount).toBe(5); // four Pages, one at a time, and the back Board
     v.goTo(5);
     expect(onPageChange).toHaveBeenLastCalledWith(5);
-    const [, w, h, fill] = get.mock.calls.findLast(([i]) => i === 4)!;
+    const { w, h, fill } = v['textureOf'](4, v['places']!);
     expect(fill).toBe(true);
     expect(w / h).toBeCloseTo(0.8, 1);
-    close(v);
+    stopFrames();
+    v.dispose();
   });
 
-  it('makes the Back cover ready before the Turn that shows it, not at the Cover', async () => {
-    const near = await open(4);
-    expect(near.prepare.mock.calls.map(([i]) => i)).toContain(4);
-    close(near.v);
-    const far = await open(0);
-    expect(far.prepare.mock.calls.map(([i]) => i)).not.toContain(4);
-    close(far.v);
+  it('has the Back cover ready before the Turn that shows it, not at the Cover', async () => {
+    const near = await opened(withBack(4), 4);
+    expect(near['near']).toContain(4);
+    near.dispose();
+    const far = await opened(withBack(4));
+    expect(far['near']).not.toContain(4);
+    stopFrames();
+    far.dispose();
   });
 
-  it.each([
-    ['shows it', 3, 'next', 4],
-    ['closes', 4, 'next', 5],
-    ['opens from the back', 5, 'prev', 4],
-  ] as const)('%s only once the End card is ready, and then by itself (#425)', async (_, index, step, to) => {
-    const { v } = await open(index);
-    v.setEndReady(false);
-    v[step]();
-    expect(v['ctrl'].turns).toHaveLength(0);
-    expect(v['ctrl'].index).toBe(index);
-    v.setEndReady(true);
-    await vi.waitFor(() => expect(v['ctrl'].index).toBe(to));
-    close(v);
-  });
-
-  it('a Turn that waits is dropped for a newer one, and made anyway after 3 s', async () => {
-    const { v } = await open(4);
-    v.setEndReady(false);
-    v.next();
-    expect(v['waiting']).toBeDefined();
-    v.prev();
-    expect(v['ctrl'].index).toBe(3); // an own Page: nothing to wait for
-    expect(v['waiting']).toBeUndefined();
-    v.goTo(4);
-    vi.useFakeTimers();
-    v.next();
-    vi.advanceTimersByTime(3000);
-    vi.useRealTimers();
-    expect(v['ctrl'].index).toBe(5);
-    close(v);
-  });
-
-  /** The closed Back cover, its End card not ready yet, pressed at (150, 200) and moved by (dx, dy). */
-  const pressedEarly = async (dx: number, dy: number, end: 'pointerup' | 'pointercancel') => {
-    const { el, send } = touched();
-    const { v } = await open(5, { container: el, onVerticalDrag: () => {} });
-    v.setEndReady(false);
-    send('pointerdown')({ clientX: 150 });
-    // like a hand's drag, in steps, the first ones small
-    for (const k of [0.02, 0.1, 0.5, 1])
-      send('pointermove')({ clientX: 150 + k * dx, clientY: 200 + k * dy, timeStamp: 400 + 100 * k });
-    send(end)({ clientX: 150 + dx, clientY: 200 + dy, timeStamp: 510 });
-    return v;
-  };
-
-  it.each([
-    ['up or down, drifting sideways (a Switch)', 100, -150, 'pointerup'],
-    ['nowhere, let go late', 0, 0, 'pointerup'],
-    ['nowhere, and taken over by the browser', 0, 0, 'pointercancel'],
-    ['on, away from the Pages', -100, 0, 'pointerup'],
-  ] as const)(
-    'a press before the End card is ready opens nothing once it is, moved %s (#474)',
-    async (_, dx, dy, end) => {
-      const v = await pressedEarly(dx, dy, end);
-      expect(v['waiting']).toBeUndefined();
-      v.setEndReady(true);
-      await vi.waitFor(() => expect(v['endReady']).toBe(true)); // when a Turn that waits is made
-      expect(v['ctrl'].index).toBe(5);
-      close(v);
-    },
-  );
-
-  it('a drag that opens the Back cover before the End card is ready still opens it once it is (#474)', async () => {
-    const v = await pressedEarly(100, 10, 'pointerup');
-    v.setEndReady(true);
-    await vi.waitFor(() => expect(v['ctrl'].index).toBe(4));
-    close(v);
-  });
-
-  it('tells the host how the End card lies: flat, turning with the Board, then hidden under it', async () => {
-    const onEndMove = vi.fn();
-    const { v } = await open(4, { onEndMove });
-    expect(onEndMove).not.toHaveBeenCalled(); // flat, as it began
+  it('lays the End card flat, turns it with the Board, then hides it under it', async () => {
+    const end = endCard();
+    const v = await opened(withBack(4), 4, { end });
+    expect(end.style).toMatchObject({ visibility: '', transform: '', opacity: '' });
+    const angles: number[] = [];
+    const lie = v['end'].lie.bind(v['end']);
+    vi.spyOn(v['end'], 'lie').mockImplementation((transform, covered) => {
+      if (transform) angles.push(Number(/rotateY\((-?[\d.e-]+)rad\)/.exec(transform)![1]));
+      lie(transform, covered);
+    });
     v.next();
     await vi.waitFor(() => expect(v['ctrl'].turns).toHaveLength(0), { timeout: 5000 });
-    const poses = onEndMove.mock.calls.map(([p]) => p as { transform: string; hidden: boolean });
-    const turned = poses
-      .filter((p) => p.transform)
-      .map((p) => Number(/rotateY\((-?[\d.e-]+)rad\)/.exec(p.transform)![1]));
-    expect(turned.length).toBeGreaterThan(3);
-    expect(turned).toEqual([...turned].sort((a, b) => b - a)); // 0 to -π, towards the reader
-    expect(poses.at(-1)).toEqual({ transform: '', hidden: true });
+    expect(angles.length).toBeGreaterThan(3);
+    expect(angles).toEqual([...angles].sort((a, b) => b - a)); // 0 to -π, towards the reader
+    expect(end.style).toMatchObject({ transform: '', opacity: '0.002', pointerEvents: 'none' });
     v.goTo(4);
-    expect(onEndMove).toHaveBeenLastCalledWith({ transform: '', hidden: false });
-    close(v);
+    expect(end.style).toMatchObject({ transform: '', opacity: '', pointerEvents: '' });
+    v.open(withBack(4), 0);
+    expect(end.style.visibility).toBe('hidden'); // the next Book's, until that shows
+    stopFrames();
+    v.dispose();
   });
 });
 
@@ -583,10 +415,9 @@ describe('fingers on the Book (#440)', () => {
   const held = (scale = 1) => {
     const { el, send } = touched(scale);
     const onVerticalDrag = vi.fn();
-    const v = new Viewer({ container: el, onVerticalDrag });
+    const v = makeViewer({ container: el, onVerticalDrag });
     const ctrl = v['ctrl'];
-    v.layout(); // the Page fills the 300 × 400 box
-    ctrl.reset(2, 0);
+    v.open(bookOf(2), 0); // the Page fills the 300 × 400 box
     const phases = () => onVerticalDrag.mock.calls.map(([d]) => (d as { phase: string }).phase);
     return { v, ctrl, el, send, down: send('pointerdown'), move: send('pointermove'), phases };
   };
@@ -606,19 +437,13 @@ describe('fingers on the Book (#440)', () => {
   });
 
   // the Switch's cube waits for the end of a drag: without one it stood still for good
-  it.each([
-    ['the mouse comes back with no button held', 'pointermove', { buttons: 0 }],
-    ['the wheel moves with no button held', 'wheel', { buttons: 0, preventDefault: noop }],
-    ['the mouse is pressed again', 'pointerdown', {}],
-    ['a key is pressed', 'keydown', {}],
-    ["the system's menu opens", 'contextmenu', {}],
-  ] as const)('a vertical drag whose release never came ends when %s', (_, type, e) => {
-    const { v, send, down, move, phases } = held();
+  it('a vertical drag whose release never came ends as the mouse moves with its button up', () => {
+    const { v, down, move, phases } = held();
     down({ clientX: 280, pointerType: 'mouse' });
     move({ clientX: 280, clientY: 100, timeStamp: 50, pointerType: 'mouse' });
     move({ clientX: 280, clientY: 90, timeStamp: 5000, pointerType: 'mouse' }); // held still for long: no end
     expect(phases()).not.toContain('release');
-    send(type)({ pointerType: 'mouse', timeStamp: 6000, ...e });
+    move({ clientX: 280, pointerType: 'mouse', timeStamp: 6000, buttons: 0 });
     expect(phases().filter((p) => p !== 'move')).toEqual(['release']);
     v.dispose();
   });
@@ -653,18 +478,8 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
   });
   /** A Book open at `index` that Turns `step`, on the first frame of that Turn. */
   const turned = async (index: number, layout: 'single' | 'spread', step: 'next' | 'prev' = 'next') => {
-    const v = new Viewer({ container: container() });
-    v.setLayout(layout, false);
-    v.setAspect(0.75, 0.75, 0.8);
-    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.count = pages.length;
-    });
-    vi.spyOn(v.textures, 'has').mockReturnValue(true);
-    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    vi.spyOn(v.textures, 'get').mockReturnValue(null);
-    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => (setTimeout(() => f(performance.now()), 0), 1));
-    await v.setPages(['p0', 'p1', 'p2', 'p3', 'p4'], index, 'back');
-    vi.stubGlobal('requestAnimationFrame', () => 1);
+    const v = await opened(withBack(5, { layout }), index);
+    stopFrames();
     v[step]();
     const render = vi.spyOn(v.renderer, 'render');
     v.draw();
@@ -721,29 +536,20 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
 describe('Viewer: a closed Book is large, and the camera brings it to its place (#426)', () => {
   // a screen of 600 × 400 with the Book's box in the middle of it
   const large = () => ({ x: -50, y: -50, w: 600, h: 500 });
-  const open = async (index: number, opts: Partial<ConstructorParameters<typeof Viewer>[0]> = {}) => {
-    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => (setTimeout(() => f(performance.now()), 0), 1));
-    const v = new Viewer({ container: container(), room: large, ...opts });
-    v.setAspect(0.75, 0.75, 0.8);
-    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.count = pages.length;
-    });
-    vi.spyOn(v.textures, 'has').mockReturnValue(true);
-    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    vi.spyOn(v.textures, 'get').mockReturnValue(null);
-    await v.setPages(['p0', 'p1', 'p2', 'p3'], index, 'back');
+  const open = async (index: number, opts: Options = {}) => {
+    const v = await opened(withBack(4), index, { room: large, ...opts });
     const sy = () => v.camera.lens.view!.fullHeight && 401 / v.camera.lens.view!.height; // the canvas is a px larger than the screen
     return { v, sy };
   };
   const close = (v: InstanceType<typeof Viewer>) => {
-    vi.stubGlobal('requestAnimationFrame', () => 1);
+    stopFrames();
     v.dispose();
   };
 
   it('shows the End card under the last Page also while the Cover has not settled yet: quick presses (#425)', async () => {
-    const onEndMove = vi.fn();
-    const { v } = await open(0, { onEndMove });
-    const hidden = () => (onEndMove.mock.lastCall?.[0] as { hidden: boolean }).hidden;
+    const end = endCard();
+    const { v } = await open(0, { end });
+    const hidden = () => end.style.opacity !== '';
     v.next();
     await vi.waitFor(() => expect(v['ctrl'].closed().front).toBeLessThan(0.9));
     expect(hidden()).toBe(true);
@@ -831,21 +637,14 @@ describe('Viewer: opening and closing end exactly where the open and the closed 
     };
     resize(screen);
     const room = () => ({ x: -now.box[0], y: -now.box[1], w: now.w, h: now.h });
-    const v = new Viewer({ container: el, room });
-    v.setLayout(layout, false);
     const shape = shapes[name];
-    v.setAspect(shape.aspect, shape.coverAspect, shape.backAspect);
-    vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.count = pages.length;
-    });
-    vi.spyOn(v.textures, 'has').mockReturnValue(true);
-    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    vi.spyOn(v.textures, 'get').mockReturnValue(null);
-    await Promise.all([v.setPages(['p0', 'p1', 'p2', 'p3', 'p4'], 0, 'back'), vi.advanceTimersByTimeAsync(1000)]);
+    const v = makeViewer({ container: el, room });
+    v.open(withBack(5, { layout, ...shape }), 0);
+    await vi.advanceTimersByTimeAsync(1000);
 
     /** Where the camera shows the Board or the Page from `x0` to `x1` (in Pages from the spine), `rim` past the Page above and below. */
     const seen = (x0: number, x1: number, rim: number) => {
-      const { pageH } = v['view'];
+      const { pageH } = v['stage'];
       const { w, h, left, top } = v.camera.window;
       v.camera.lens.updateMatrixWorld(); // the renderer would
       const at = (x: number, y: number) => {
@@ -861,7 +660,7 @@ describe('Viewer: opening and closing end exactly where the open and the closed 
         resized();
         const [, , w, h] = to.box;
         const places = bookPlaces(shape, { w, h, room: room() }, layout === 'spread');
-        const { board, coverW, backW } = v['view'];
+        const { board = 0, coverW = 1, backW = 1 } = v['stage'];
         const { fit } = places;
         const left = layout === 'spread' ? fit.x + fit.pageW : fit.x;
         const is = { open: seen(0, 1, 0), front: seen(0, coverW, board), back: seen(-backW, 0, board) }[side];
@@ -886,59 +685,7 @@ describe('Viewer: opening and closing end exactly where the open and the closed 
     lies('closed on the Back cover', 'back');
     await turn('prev');
     lies('open at the End card', 'open');
-    vi.stubGlobal('requestAnimationFrame', () => 1);
+    stopFrames();
     v.dispose();
-  });
-});
-
-describe('Viewer: a picture that failed to load (#450)', () => {
-  it('is asked for again a few times, further and further apart, never in a Turn or a Switch, and once the browser is online', async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 10));
-    const on: Record<string, () => void> = {};
-    vi.spyOn(window, 'addEventListener').mockImplementation((type: string, f: unknown) => {
-      on[type] = f as () => void;
-    });
-    const v = new Viewer({ container: container() });
-    vi.spyOn(v.textures, 'load').mockImplementation(async () => void (v.textures.count = 3));
-    vi.spyOn(v.textures, 'prepare').mockResolvedValue();
-    vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
-    vi.spyOn(v.textures, 'failed', 'get').mockReturnValue([1]);
-    const asked: number[] = [];
-    // only the calls that ask for failed pictures
-    const upgrade = vi
-      .spyOn(v.textures, 'upgrade')
-      .mockImplementation(async ({ retry }) => (retry && asked.push(Date.now()), false));
-    void v.setPages(['p0', 'p1', 'p2']);
-    await vi.advanceTimersByTimeAsync(500);
-    upgrade.mockClear();
-    asked.length = 0;
-
-    const start = Date.now();
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-    const gaps = asked.map((t, i) => t - (asked[i - 1] ?? start));
-    expect(asked.length).toBeGreaterThanOrEqual(5);
-    expect(asked.length).toBeLessThanOrEqual(8); // a few times, not for ever
-    expect(gaps.slice(1).every((g, i) => g >= gaps[i]!)).toBe(true);
-
-    asked.length = 0;
-    const moving = vi.spyOn(v as unknown as { moving: boolean }, 'moving', 'get').mockReturnValue(true);
-    on.online!();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(asked).toEqual([]);
-    moving.mockReturnValue(false);
-    v.setPaused(true); // the Switch's cube turns over it
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(asked).toEqual([]);
-    v.setPaused(false);
-    await vi.advanceTimersByTimeAsync(50);
-    expect(asked).toHaveLength(1);
-
-    v.dispose();
-    asked.length = 0;
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(asked).toEqual([]);
-    vi.useRealTimers();
-    vi.stubGlobal('requestAnimationFrame', () => 1);
   });
 });

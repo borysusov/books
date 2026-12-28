@@ -52,7 +52,7 @@ describe('TurnController gestures', () => {
   it('a slow drag back right after a Turn has the Page under the finger, though the Turn is not quite at rest (#471)', () => {
     const c = make();
     c.next();
-    for (let i = 0; i < 40; i++) c.tick(1 / 60); // off the screen, still coming to rest
+    for (let i = 0; i < 25; i++) c.tick(1 / 60); // off the screen, still coming to rest
     expect(c.turns).toHaveLength(1);
     c.down(1, 110, 75, 0);
     for (let i = 1; i <= 50; i++) {
@@ -620,9 +620,11 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
   };
   const expectClean = (off: number[]) => {
     expect(off.length).toBeGreaterThan(5);
-    // the spring's tail (8 / ω seconds): nothing of the Board stays folded while the rest lies flat
-    for (const d of off.slice(-Math.round((8 / ONE_PAGE.omega) * 60))) expect(d).toBeLessThan(0.5);
-    expect(off.at(-1)!).toBeLessThan(0.01); // the last drawn frame is flat: the hand-over to the still Page changes nothing
+    // nothing of the Board stays folded while the rest lies flat: it comes down with the spring, to a fraction of a px
+    const last = off.slice(-10);
+    expect(last).toEqual([...last].sort((a, b) => b - a));
+    expect(last[0]).toBeLessThan(1);
+    expect(last.at(-1)).toBeLessThan(0.05); // the hand-over to the still Page changes nothing one sees
   };
 
   it('‹ on the Cover: its Board strip unrolls with it, not folded until the last frame', () => {
@@ -1145,7 +1147,7 @@ describe('TurnController: a lifted corner is no Turn (#477, #478)', () => {
     expect([c.index, c.turns.length]).toEqual([2, 0]);
   });
 
-  it('never lifts a Board, or a Page whose other side is not in', () => {
+  it('never lifts a Board, or any Page while the viewer says no', () => {
     const boards = spread(4, 1); // the Cover turned on the left
     boards.stage.coverW = 1.03;
     boards.stage.back = true;
@@ -1420,18 +1422,6 @@ describe('One Page shown: a held Page follows the finger calmly, and its tip pee
     c.up(1, 330, 400, 2300);
     settle(c);
     expect(c.index).toBe(2);
-  });
-
-  it('a steep pull at a corner of a Sheet that may not Turn yet asks for it', () => {
-    const c = phone();
-    let asked = 0;
-    // a press only looks (`press`); a pull asks
-    c.mayTurn = (_sheet, _dir, press) => {
-      if (!press) asked++;
-      return false;
-    };
-    pull(c, [360, 110], [-1.4, 2], 20);
-    expect(asked).toBeGreaterThan(0);
   });
 
   it('coming back from the middle, the roll’s edge comes under the finger and stays there', () => {

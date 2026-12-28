@@ -50,13 +50,12 @@ export function hit(book: Book, cx: number, cy: number): Hit {
  */
 export function chooseSheet(book: Book, forward: boolean): { sheet: number; dir: 1 | -1; caught: Turn | undefined } {
   const sheet = forward ? firstRight(book) : lastLeft(book);
-  const frozen = book.turns.find((t) => t.target === null);
-  const caught = frozen ?? boardToCatch(book, sheet) ?? book.turns.find((t) => t.sheet === sheet);
+  const caught = boardToCatch(book, sheet) ?? book.turns.find((t) => t.sheet === sheet);
   return { sheet, dir: forward ? 1 : -1, caught };
 }
 
 /**
- * The point by which a press takes a Sheet at rest; with `catchUp` its outer edge, which then eases to the finger (#69). A
+ * The point by which a press takes a Sheet at rest; with `catchUp` its outer edge, which then eases to the finger. A
  * turned Sheet shows its back: the point under the finger is `f` mirrored across the spine. Where one Page is shown it
  * lies off the screen, and the finger leads its roll (`pose`).
  */

@@ -71,269 +71,104 @@ describe('place (#279)', () => {
   });
 });
 
-describe('PageTextures.load (#241)', () => {
-  it('resolves once the first Pages are in, and takes the others as they come', async () => {
-    const decodes = new Map<string, () => void>();
-    const requested: { src: string; fetchPriority: string }[] = [];
-    vi.stubGlobal(
-      'Image',
-      class {
-        src = '';
-        naturalWidth = 300;
-        naturalHeight = 400;
-        fetchPriority = 'auto';
-        decode() {
-          requested.push(this);
-          return new Promise<void>((r) => decodes.set(this.src, r));
-        }
-      },
-    );
-    vi.stubGlobal('screen', { width: 1280, height: 800 });
-    vi.stubGlobal('window', { devicePixelRatio: 1 });
-    const t = new PageTextures({ capabilities: { maxTextureSize: 4096 } } as never);
-    const onLate = vi.fn();
-    let done = false;
-    const pages = ['p0.webp', 'p1.webp', 'p2.webp', 'p3.webp', 'p4.webp'];
-    const loading = t.load(pages, () => 600, { first: (i) => i < 3, onLate }).then(() => (done = true));
-    await Promise.resolve();
-    expect(requested.map((r) => r.fetchPriority)).toEqual(['high', 'high', 'high', 'low', 'low']);
+/** The pictures that come in; every other one fails. */
+const there = new Set<string>();
+const asked: string[] = [];
+const drawn: { url: string; at: number[] }[] = [];
+class FakeBitmap {
+  closed = false;
+  constructor(readonly url: string) {}
+  close() {
+    this.closed = true;
+  }
+}
+vi.mock('../src/core/raster-worker', () => ({
+  raster: async ({ url }: { url: string }, _w: number, _h: number, at: number[]) => {
+    drawn.push({ url, at: at.map(Math.round) });
+    return new FakeBitmap(url);
+  },
+}));
 
-    for (const p of pages.slice(0, 3)) decodes.get(p)!();
-    await loading;
-    expect(done).toBe(true);
-    expect(t.count).toBe(5); // the Book has all its Pages, the last two blank until they are in
-    expect(onLate).not.toHaveBeenCalled();
-
-    decodes.get('p4.webp')!();
-    await vi.waitFor(() => expect(onLate).toHaveBeenCalledTimes(1));
-    vi.unstubAllGlobals();
-  });
-});
-
-describe('PageTextures.prepare (#254)', () => {
-  it('draws a Page in a Worker, so `get` only uploads it; where the Worker fails, `get` draws it itself', async () => {
-    let fail = false;
-    const posted: { url: string; w: number; h: number; r: number[] }[] = [];
-    class FakeBitmap {
-      closed = false;
-      close() {
-        this.closed = true;
-      }
-    }
-    vi.stubGlobal('ImageBitmap', FakeBitmap);
-    vi.stubGlobal('OffscreenCanvas', class {});
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:raster' }));
-    vi.stubGlobal(
-      'Worker',
-      class {
-        private on?: (e: { data: unknown }) => void;
-        addEventListener(type: string, f: (e: { data: unknown }) => void) {
-          if (type === 'message') this.on = f;
-        }
-        postMessage(m: { id: number; url: string; w: number; h: number; r: number[] }) {
-          posted.push(m);
-          setTimeout(() => this.on?.({ data: fail ? { id: m.id } : { id: m.id, bm: new FakeBitmap() } }));
-        }
-      },
-    );
-    vi.stubGlobal(
-      'Image',
-      class {
-        src = '';
-        naturalWidth = 300;
-        naturalHeight = 400;
-        decode = () => Promise.resolve();
-      },
-    );
-    const canvases: unknown[] = [];
-    vi.stubGlobal('document', {
-      createElement: () => {
-        const c = { width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage() {} }) };
-        canvases.push(c);
-        return c;
-      },
-    });
-    vi.stubGlobal('screen', { width: 1280, height: 800 });
-    vi.stubGlobal('window', { devicePixelRatio: 1 });
-    const t = new PageTextures({ capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } } as never);
-    await t.load(['https://books.test/p0.webp', 'https://books.test/p1.webp'], () => 600);
-
-    await t.prepare(0, 450, 600, true);
-    expect(posted).toEqual([
-      { id: expect.any(Number), url: 'https://books.test/p0.webp', w: 450, h: 600, r: [0, 0, 450, 600] },
-    ]);
-    const tex = t.get(0, 450, 600, true)!;
-    expect(tex.image).toBeInstanceOf(FakeBitmap);
-    expect(tex.flipY).toBe(false); // the Worker drew it upside down
-    expect(canvases).toEqual([]); // nothing drawn on the main thread
-
-    fail = true;
-    await t.prepare(1, 450, 600);
-    expect(t.get(1, 450, 600)).not.toBeNull();
-    expect(canvases).toHaveLength(1);
-
-    t.dispose();
-    expect((tex.image as FakeBitmap).closed).toBe(true);
-    vi.unstubAllGlobals();
-  });
-});
-
-describe('PageTextures: a picture that fails to load (#450)', () => {
-  const up = new Set<string>(); // the pictures that load; every other one fails
-  const asked: string[] = [];
-  const drawn: unknown[] = [];
-  const small: ImageVariant[] = [{ w: 300, h: 400, url: 'p1.webp' }];
-  const pages = [[{ w: 300, h: 400, url: 'p0.webp' }], small, [{ w: 300, h: 400, url: 'p2.webp' }]];
-  const blurs = ['data:b0', 'data:b1', 'data:b2'];
-  const still = () => Promise.resolve(true);
-
+describe('PageTextures', () => {
+  const spec = (w = 300, h = 400) => ({ w, h, dpr: 1, longCss: h, fill: false });
+  let made = 0;
   const make = () => {
-    up.clear();
+    there.clear();
     asked.length = drawn.length = 0;
-    vi.stubGlobal(
-      'Image',
-      class {
-        src = '';
-        naturalWidth = 300;
-        naturalHeight = 400;
-        decode() {
-          asked.push(this.src);
-          if (this.src.startsWith('data:')) this.naturalWidth = this.naturalHeight = 16;
-          return this.src.startsWith('data:') || up.has(this.src)
-            ? Promise.resolve()
-            : Promise.reject(new Error('404'));
-        }
-      },
-    );
-    vi.stubGlobal('Worker', undefined);
-    vi.stubGlobal('document', {
-      createElement: () => {
-        const drawImage = (img: { src: string }, ...at: number[]) => drawn.push([img.src, ...at.map(Math.round)]);
-        const c = { width: 0, height: 0, getContext: () => ({ fillRect() {}, scale() {}, drawImage }) };
-        return c;
-      },
-    });
     vi.stubGlobal('screen', { width: 1280, height: 800 });
     vi.stubGlobal('window', { devicePixelRatio: 1 });
-    return new PageTextures({ capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } } as never);
-  };
-  const again = (t: PageTextures) =>
-    t.upgrade({ longCss: () => 400, size: () => [300, 400, false, 1], still, retry: true });
-
-  it('shows its blur, over the whole Page, and says one is missing', async () => {
-    const t = make();
-    up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, { blurs });
-    expect(t.count).toBe(3);
-    expect(t.failed).toEqual([1]);
-    expect(t.get(1, 300, 400)).not.toBeNull();
-    expect(drawn).toEqual([['data:b1', 0, 0, 300, 400]]); // as the Page lies, not as the square blur would
-    expect(t.has(1)).toBe(true); // nothing waits for it
-  });
-
-  it('is asked for again until it is in, and takes the blur’s place', async () => {
-    const t = make();
-    up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, { blurs });
-    const blur = t.get(1, 300, 400);
-    expect(await again(t)).toBe(false);
-    expect(t.failed).toEqual([1]);
-    expect(t.get(1, 300, 400)).toBe(blur);
-
-    up.add('p1.webp');
-    expect(await again(t)).toBe(true);
-    expect(t.failed).toEqual([]);
-    expect(t.get(1, 300, 400)).not.toBe(blur);
-    expect(drawn.at(-1)).toEqual(['p1.webp', 0, 0, 300, 400]);
-    expect(asked.filter((u) => u === 'p1.webp')).toHaveLength(3);
-    await again(t); // nothing left to ask for
-    expect(asked.filter((u) => u === 'p1.webp')).toHaveLength(3);
-  });
-
-  it('is asked for again past the browser’s memory, which may keep a "not found" for a year (#453)', async () => {
-    const t = make();
-    const get = vi.fn(async () => new Response());
-    vi.stubGlobal('fetch', get);
-    up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, { blurs });
-    expect(get).not.toHaveBeenCalled();
-    await again(t);
-    expect(get.mock.calls).toEqual([['p1.webp', { cache: 'reload' }]]);
-  });
-
-  it('a plain URL is asked for again too, and without a blur the Page stays blank until then', async () => {
-    const t = make();
-    up.add('a.svg');
-    await t.load(['a.svg', 'b.svg'], () => 400);
-    expect(t.failed).toEqual([1]);
-    expect(t.get(1, 300, 400)).toBeNull();
-    up.add('b.svg');
-    expect(await again(t)).toBe(true);
-    expect(t.get(1, 300, 400)).not.toBeNull();
-  });
-
-  it('a Page still on its way shows its blur too', async () => {
-    const t = make();
-    up.add('p0.webp').add('p1.webp').add('p2.webp');
-    const Img = Image;
-    let arrive!: () => void;
-    vi.stubGlobal(
-      'Image',
-      class extends (Img as unknown as new () => { src: string; decode(): Promise<void> }) {
-        override decode() {
-          return this.src === 'p2.webp' ? new Promise<void>((r) => (arrive = r)) : super.decode();
-        }
-      },
-    );
-    await t.load(pages, () => 400, { first: (i) => i < 2, blurs });
-    await vi.waitFor(() => expect(t.get(2, 300, 400)).not.toBeNull());
-    expect(t.failed).toEqual([]); // it has not failed
-    expect(drawn).toEqual([['data:b2', 0, 0, 300, 400]]);
-    arrive();
-    await vi.waitFor(() => {
-      t.get(2, 300, 400);
-      expect(drawn.at(-1)).toEqual(['p2.webp', 0, 0, 300, 400]);
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return { ok: url.startsWith('data:') || there.has(url), status: 404, blob: async () => ({ url }) };
     });
+    const slug = `t${++made}`; // a picture is kept for good
+    const copy = (name: string, h: number) => ({ w: (h * 3) / 4, h, url: `${slug}/${name}-${h}` });
+    const pages = ['p0', 'p1'].map((name) => [copy(name, 400), copy(name, 800)]);
+    const onDrawn = vi.fn();
+    const renderer = { capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 }, initTexture: vi.fn() };
+    const t = new PageTextures(renderer as never, onDrawn);
+    const blurs = [`data:${slug}/b0`, `data:${slug}/b1`];
+    t.open(pages, blurs);
+    const shown = (i: number) => (t.get(i)?.image as FakeBitmap | undefined)?.url;
+    const url = (i: number, h: number) => pages[i]!.find((c) => c.h === h)!.url;
+    return { t, pages, blurs, onDrawn, shown, url };
+  };
+  const flush = () => new Promise((done) => setTimeout(done, 5));
+
+  it('a Page shows its blur as its picture would lie, then its picture once that is handed to the GPU', async () => {
+    const { t, blurs, onDrawn, shown, url } = make();
+    there.add(url(0, 400));
+    t.want(0, spec());
+    t.want(0, spec());
+    expect([t.settled(0), shown(0)]).toEqual([false, undefined]);
+    await flush();
+    expect(onDrawn).toHaveBeenCalled();
+    expect(shown(0)).toBe(blurs[0]);
+    expect(drawn.find((d) => d.url === blurs[0])!.at).toEqual([0, 0, 192, 256]); // not the square it is
+    expect([t.uploadOne(), t.uploadOne()]).toEqual([true, false]);
+    expect([t.settled(0), shown(0)]).toEqual([true, url(0, 400)]);
+    expect(asked.filter((u) => u === url(0, 400))).toHaveLength(1);
   });
 
-  it('is not asked for by a layout, and a Turn to it does not wait while it is asked for again', async () => {
-    const t = make();
-    up.add('p0.webp').add('p2.webp');
-    await t.load(pages, () => 400, { blurs });
-    const before = asked.length;
-    await t.upgrade({ longCss: () => 400, size: () => [300, 400, false, 1], still });
-    expect(asked).toHaveLength(before);
-    const trying = again(t);
-    expect(t.failed).toEqual([]);
-    expect(t.has(1)).toBe(true);
-    await trying;
-    expect(t.failed).toEqual([1]);
+  it('a larger Page keeps its texture until the larger copy is there; sizes in between are never drawn', async () => {
+    const { t, shown, url } = make();
+    there.add(url(0, 400)).add(url(0, 800));
+    t.want(0, spec());
+    await flush();
+    t.uploadOne();
+    const before = t.get(0)!.image as FakeBitmap;
+    drawn.length = 0;
+    for (const h of [500, 600, 700, 800]) t.want(0, spec((h * 3) / 4, h));
+    expect(shown(0)).toBe(url(0, 400));
+    await flush();
+    t.uploadOne();
+    expect([shown(0), before.closed]).toEqual([url(0, 800), true]);
+    expect(drawn).toHaveLength(1);
   });
 
-  it('a larger copy that took over from the first one while that loaded, and failed, counts as failed too', async () => {
-    const t = make();
-    const two = [
-      { w: 300, h: 400, url: 'a-400.webp' },
-      { w: 600, h: 800, url: 'a-800.webp' },
-    ];
-    up.add('p0.webp').add('a-400.webp');
-    const Img = Image;
-    let arrive!: () => void;
-    vi.stubGlobal(
-      'Image',
-      class extends (Img as unknown as new () => { src: string; decode(): Promise<void> }) {
-        override decode() {
-          return this.src === 'a-400.webp' ? new Promise<void>((r) => (arrive = r)) : super.decode();
-        }
-      },
-    );
-    await t.load([pages[0]!, two], () => 400, { first: (i) => i < 1, blurs });
-    await t.upgrade({ longCss: () => 800, size: () => [600, 800, false, 1], still }); // the screen turned meanwhile
-    arrive();
-    await Promise.resolve();
-    expect(t.failed).toEqual([1]);
-    up.add('a-800.webp');
-    expect(await t.upgrade({ longCss: () => 800, size: () => [600, 800, false, 1], still, retry: true })).toBe(true);
-    expect(t.failed).toEqual([]);
+  it('a picture that failed keeps its blur, and is asked for again when it is next wanted (#450)', async () => {
+    const { t, blurs, shown, url } = make();
+    t.want(1, spec());
+    await flush();
+    expect([t.settled(1), shown(1), t.uploadOne()]).toEqual([true, blurs[1], false]);
+    there.add(url(1, 400));
+    t.want(1, spec());
+    await flush();
+    t.uploadOne();
+    expect(shown(1)).toBe(url(1, 400));
+  });
+
+  it('another Book, or Pages far away, let go of theirs; what comes in late for them is dropped', async () => {
+    const { t, blurs, shown, url } = make();
+    there.add(url(0, 400)).add(url(1, 400));
+    t.want(0, spec());
+    t.want(1, spec());
+    await flush();
+    t.uploadOne();
+    const first = t.get(0)!.image as FakeBitmap;
+    t.keep([1]);
+    expect([first.closed, shown(0)]).toEqual([true, blurs[0]]);
+    t.open([]);
+    expect([t.uploadOne(), t.count, t.get(0)]).toEqual([false, 0, null]);
   });
 });

@@ -297,7 +297,7 @@ export class FakeElement extends FakeNode {
   }
   getContext() {
     const drawImage = (img: { src: string }) => (this.picture = img.src);
-    return { fillRect: noop, drawImage, clearRect: noop, scale: noop };
+    return { fillRect: noop, drawImage, clearRect: noop, scale: noop, translate: noop };
   }
   /** React makes a `<script>` this way; its code never runs. */
   set innerHTML(html: string) {
@@ -359,6 +359,9 @@ class FakeImage extends FakeElement {
 const arrival = async (address: string) => {
   for (const [part, come] of held) if (address.includes(part)) await come;
 };
+/** Of a picture's Blob, or of a canvas it is drawn on. */
+const createImageBitmap = async (from: { url: string } | FakeElement) =>
+  from instanceof FakeElement ? { picture: from.picture, close: noop } : { src: from.url, close: noop };
 const fetchPicture = async (url: string) => {
   fetched.push(url);
   await arrival(url);
@@ -473,6 +476,7 @@ export function installBrowser() {
     visualViewport: viewport,
     localStorage: makeStorage(),
     fetch: fetchPicture,
+    createImageBitmap,
     CSS: { escape: (s: string) => s, supports: () => false },
     getSelection: () => null,
     scrollY: 0,

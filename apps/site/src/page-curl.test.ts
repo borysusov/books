@@ -3,7 +3,7 @@
 // Here rather than in packages/page-curl, as react-dom is the site's. No browser in Node: the shared fake one stands in.
 import { createElement, act, createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeElement, installBrowser, page, pictures, renderers } from './testing/fake-browser';
+import { fetched, FakeElement, installBrowser, page, renderers } from './testing/fake-browser';
 
 vi.mock('three', async (actual) =>
   (await import('./testing/fake-browser')).threeWithoutGpu(await actual<Record<string, unknown>>()),
@@ -74,20 +74,41 @@ describe('PageCurl: a jump in place when "open at" changes (#327)', () => {
     await vi.waitFor(() => expect(onPageChange).toHaveBeenCalled());
     expect(last(onPageChange)).toBe(0);
     const made = renderers.length;
-    const loaded = pictures.length;
-    const canvas = host.firstChild?.firstChild; // the viewer's
+    const loaded = fetched.length;
+    const canvas = host.querySelector('canvas');
     onTurning.mockClear();
 
     await show({ ...props, openAt: 4 }); // the same props but "open at"
 
     expect(renderers).toHaveLength(made); // no new viewer
-    expect(pictures).toHaveLength(loaded); // the Pages are not loaded again
+    expect(fetched).toHaveLength(loaded); // the Pages are not loaded again
     expect(canvas).toBeTruthy();
-    expect(host.firstChild?.firstChild).toBe(canvas); // the same canvas in the same box
+    expect(host.querySelector('canvas')).toBe(canvas); // the same canvas in the same box
     expect(onTurning).not.toHaveBeenCalledWith(true); // no Sheet moved: it jumped
 
     // it stands at 4 Pages shown: the next Turn shows 6
     await act(async () => ref.current!.next());
     expect(last(onPageChange)).toBe(6);
+  });
+});
+
+describe('PageCurl: another Book in place (one WebGL context for all)', () => {
+  it('opens at its own place in the same canvas, and tells when it shows', async () => {
+    const told: unknown[] = [];
+    const props = {
+      aspect: 0.75,
+      layout: 'spread',
+      onPageChange: (n: number) => told.push(n),
+      onReady: () => told.push('ready'),
+    };
+    await show({ ...props, pages: book(9), openAt: 4 });
+    await vi.waitFor(() => expect(told).toEqual([4, 'ready']));
+    const canvas = host.querySelector('canvas');
+    const made = renderers.length;
+
+    await show({ ...props, pages: book(5), openAt: 2 });
+    await vi.waitFor(() => expect(told).toEqual([4, 'ready', 2, 'ready']));
+    expect(host.querySelector('canvas')).toBe(canvas);
+    expect(renderers).toHaveLength(made);
   });
 });

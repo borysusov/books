@@ -13,8 +13,6 @@ export class BookInput {
   private readonly ctrl: TurnController;
   private readonly viewer: { wake(): void; committed(): void };
   private readonly off: (() => void)[] = [];
-  /** The press is a mouse's, whose `buttons` tell whether it is still held. */
-  private mouse = false;
   /** Where the mouse last was over the container, and whether on a control of the End card. */
   private mouseAt: { cx: number; cy: number; control: boolean } | undefined;
 
@@ -49,14 +47,8 @@ export class BookInput {
 
   /** The mouse is at `at`, held up, and may lift a corner there; null: it is not. */
   hover(at: { cx: number; cy: number } | null): void {
-    this.ctrl.hover(zoomed() ? null : at);
+    this.ctrl.hover(at);
     if (this.ctrl.lifted && this.ctrl.animating) this.viewer.wake();
-  }
-
-  /** What a lift shows has come in: the mouse may be waiting at a corner, with no further move. */
-  hoverAgain(): void {
-    this.ctrl.liftHovered();
-    if (this.ctrl.lifted) this.viewer.wake();
   }
 
   private listen(): void {
@@ -78,12 +70,11 @@ export class BookInput {
       } catch {
         /* synthetic or already released pointer */
       }
-      this.mouse = e.pointerType === 'mouse';
       this.ctrl.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.hand(e);
       this.viewer.wake();
     });
-    // under a mouse the Book is there to be taken: an open hand, and near a Page's outer edge its corner lifts (#478)
+    // under a mouse the Book is there to be taken: an open hand, and near a Page's outer edge its corner lifts
     on('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
       this.hand(e);
@@ -108,29 +99,15 @@ export class BookInput {
       window.addEventListener(type, fn, true);
       this.off.push(() => window.removeEventListener(type, fn, true));
     };
-    // The release of a mouse may never come (a system menu, another window): then the cube would wait for it for good.
-    // Any sign that the button is up, or that the Visitor went on to something else, ends the drag.
-    const letGo = () => {
-      this.ctrl.letGo();
-      this.viewer.committed();
-      this.viewer.wake();
-    };
-    const lost = (e: MouseEvent) => this.ctrl.pointer !== null && this.mouse && !(e.buttons & 1);
-    onWindow('pointerdown', (e) => {
-      if (this.mouse && this.ctrl.pointer && e.button === 0) letGo();
-    });
-    onWindow('wheel', (e) => {
-      if (lost(e)) letGo();
-    });
-    onWindow('keydown', () => {
-      if (this.ctrl.pointer?.state === 'vertical') letGo();
-    });
-    onWindow('contextmenu', () => {
-      if (this.mouse && this.ctrl.pointer) letGo();
-    });
     onWindow('pointermove', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;
-      if (lost(e)) return letGo();
+      // the release of a mouse may never come (a system menu, another window): its button is up, so the drag is over
+      if (e.pointerType === 'mouse' && !(e.buttons & 1)) {
+        this.ctrl.letGo();
+        this.viewer.committed();
+        this.viewer.wake();
+        return;
+      }
       this.ctrl.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       this.viewer.wake();
     });

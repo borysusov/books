@@ -6,20 +6,16 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useRef,
-  useState,
   type CSSProperties,
   type ReactNode,
   type Ref,
 } from 'react';
 import type { BackBand } from '../core/book-drawing';
-import { openAt as openFrame, pagesShown, type Rect } from '../core/frame';
-import type { VerticalDrag } from '../core/gesture';
-import type { PageSource } from '../core/pick';
-import type { Layout } from '../core/stage';
-import type { Full } from '../core/full';
-import { Viewer, type EndPose } from '../core/viewer';
+import { openAt as openFrame, pagesShown } from '../core/frame';
+import { Viewer, type ViewerBook, type ViewerOptions } from '../core/viewer';
 
 export type PageCurlHandle = {
+  /** Turn at once, whatever is loaded: a Page whose picture is not in shows its blur. */
   next(): void;
   prev(): void;
   /** The right Page's lower corner lifts once by itself (`Viewer.lift`); false when it cannot now. */
@@ -29,44 +25,26 @@ export type PageCurlHandle = {
 /** A place in the Book: 0 is the Cover, the page count the End card, one more the Back cover. */
 export type PagesShown = number;
 
-export type PageCurlProps = {
-  /** Page images in order, Cover first: a URL, or the web copies (smallest first) to pick from for the device. */
-  pages: PageSource[];
-  /** The Back cover's image: with one, the Book closes on it after the End card (#425). */
-  back?: PageSource;
-  /**
-   * The index of the Page that a Spread Book's last Sheet has on its back when the Pages leave that empty (#459); without
-   * it the back shows the last Page through the paper.
-   */
-  lastBack?: number;
-  /** A tiny copy of each Page, then of the Back cover: it stands in while the picture loads, or if it fails (#450). */
-  blurs?: string[];
-  layout?: Layout;
-  /** The Pages fill the container edge to edge, with no Board and no Cover (`Viewer.setFull`). The same object as long as `pages` is. */
-  full?: Full;
-  /**
-   * Where the Book opens. A new value, other than the one last reported, makes the curl jump there with no animation;
-   * new pages, another layout or reduced motion switched open it here again.
-   */
+/**
+ * The Book (`ViewerBook`): another value of any of it but `blurs` opens it anew at `openAt`, in the same canvas. Nothing
+ * of the Book before shows from then on, and the new one from `onReady` on.
+ */
+export type PageCurlProps = Omit<ViewerBook, 'layout'> & {
+  layout?: ViewerBook['layout'];
+  /** Where the Book opens. A new value, other than where the curl stands, makes it jump there with no animation. */
   openAt?: PagesShown;
-  /** A Turn is an instant change, and no corner lifts by itself. */
-  reducedMotion?: boolean;
-  /** The Book's new place, told when a Turn is committed, not when it lands. */
+  /** The Book given last is drawn: the host may show the canvas in place of its own picture. */
+  onReady?(): void;
+  /** The Book's place: told as a Book shows, just before `onReady`, then as each Turn is committed, not when it lands. */
   onPageChange?(shown: PagesShown): void;
   /** A Sheet is in flight, or all lie flat again (`ViewerOptions.onTurning`). */
   onTurning?(turning: boolean): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. Given from the first render on, or never. */
-  onVerticalDrag?(drag: VerticalDrag): void;
+  onVerticalDrag?: ViewerOptions['onVerticalDrag'];
   /** A drag takes hold of a Page. */
   onPull?(): void;
-  /** A Page's width / height, the original image's, never a copy's (`Viewer.setAspect`). */
-  aspect: number;
-  /** The Cover's width / height, the original image's: the Cover keeps its own shape (`coverWidth`), as the host's. */
-  coverAspect?: number;
-  /** The Back cover's, by the same rule. */
-  backAspect?: number;
-  /** The part of the screen a closed Book fills (`ViewerOptions.room`), or undefined: it keeps the open one's size. A stable function. */
-  room?(container: HTMLElement): Rect | undefined;
+  /** The part of the screen a closed Book fills (`ViewerOptions.room`), or undefined: it keeps the open one's size. The first render's counts. */
+  room?: ViewerOptions['room'];
   /** The host moves something over the Book, or hides it for a motion (`Viewer.setPaused`). */
   paused?: boolean;
   /** The Board's colour (the hard cover round the Pages), a CSS colour: the Cover's. */
@@ -77,21 +55,16 @@ export type PageCurlProps = {
   spine?: { colour: string; width: number };
   /** The band printed on the Back cover (`Viewer.setBoard`); keep the same object between renders. */
   backBand?: BackBand;
-  /** Shown after the last Page (the End card), on the inside of the back Board where there is one; placed once the first Page is drawn. */
+  /** Shown after the last Page (the End card), on the inside of the back Board where there is one. */
   end?: ReactNode;
-  /** `end` is drawn as it will stay: the back Board, which carries it, Turns only then (`Viewer.setEndReady`). */
-  endReady?: boolean;
   className?: string;
   style?: CSSProperties;
   ref?: Ref<PageCurlHandle>;
 };
 
-/** An opacity no eye sees, and yet drawn: Chrome skips a layer under half a step of 255. */
-const HIDDEN = '0.002';
-
 /**
- * The page-turn viewer as a client component. three.js lives only inside the effect, and cleanup
- * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
+ * The page-turn viewer as a client component, which may live on while its Books change. three.js lives only inside the
+ * effect, and cleanup releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
  * Load it with a dynamic import() in an effect, never next/dynamic (docs/plan.md "Pitfalls", App Router).
  */
 export function PageCurl({
@@ -99,17 +72,18 @@ export function PageCurl({
   back,
   lastBack,
   blurs,
+  aspect,
+  coverAspect,
+  backAspect,
   layout = 'single',
   full,
-  openAt = 0,
   reducedMotion = false,
+  openAt = 0,
+  onReady,
   onPageChange,
   onTurning,
   onVerticalDrag,
   onPull,
-  aspect,
-  coverAspect,
-  backAspect,
   room,
   paused = false,
   board,
@@ -117,110 +91,62 @@ export function PageCurl({
   spine,
   backBand,
   end,
-  endReady = true,
   className,
   style,
   ref,
 }: PageCurlProps) {
   const box = useRef<HTMLDivElement>(null);
+  const endCard = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
-  // how the end card lies, put on its element with no render: it changes on every frame of the back Board's Turn
-  const endBox = useRef<HTMLDivElement>(null);
-  const endPose = useRef<EndPose>({ transform: '', hidden: false });
-  const moveEnd = () => {
-    if (!endBox.current) return;
-    const { transform, hidden } = endPose.current;
-    // a layer of its own while it moves: drawn once, not anew at every size. Hidden, it keeps that layer, see-through but
-    // drawn: Safari decodes the card's pictures only when it draws them, which was in the Turn that showed it (#425)
-    const willChange = transform || hidden ? 'transform' : '';
-    const opacity = hidden ? HIDDEN : '';
-    Object.assign(endBox.current.style, { transform, willChange, opacity, pointerEvents: hidden ? 'none' : '' });
-  };
-  // the Pages shown the viewer last reported; null before its first report
-  const reported = useRef<PagesShown | null>(null);
-  const [endRect, setEndRect] = useState<Rect | null>(null);
-  // the canvas is blank (transparent) until the first Page is drawn; the first report comes once it is (#68)
-  const [drawn, setDrawn] = useState(false);
 
   const spread = layout === 'spread';
-  /** The Sheets turned at a number of Pages shown. */
-  const sheets = (shown: PagesShown) => openFrame(shown, pages.length, spread, !!back).turned;
+  /** The Sheets turned at `openAt`. */
+  const opensAt = () => openFrame(openAt, pages.length, spread, !!back).turned;
 
   // what the viewer tells, handed to the props as they are then
-  const pageChanged = useEffectEvent((turned: number) => {
-    setDrawn(true);
-    reported.current = pagesShown(turned, pages.length, spread);
-    onPageChange?.(reported.current);
-  });
-  const turningChanged = useEffectEvent((on: boolean) => onTurning?.(on));
+  const ready = useEffectEvent(() => onReady?.());
+  const pageChanged = useEffectEvent((turned: number) => onPageChange?.(pagesShown(turned, pages.length, spread)));
+  const turningChanged = useEffectEvent((turning: boolean) => onTurning?.(turning));
   const pulled = useEffectEvent(() => onPull?.());
-  const draggedVertically = useEffectEvent((drag: VerticalDrag) => onVerticalDrag?.(drag));
+  const draggedVertically = useEffectEvent<NonNullable<typeof onVerticalDrag>>((drag) => onVerticalDrag?.(drag));
 
+  const openBook = useEffectEvent(() => {
+    const shape = { aspect, coverAspect, backAspect };
+    viewer.current?.open({ pages, back, lastBack, blurs, ...shape, layout, full, reducedMotion }, opensAt());
+  });
   const makeViewer = useEffectEvent(() => {
-    const v: Viewer = new Viewer({
+    viewer.current = new Viewer({
       container: box.current!,
+      end: endCard.current!,
       room,
-      onLayout: setEndRect,
-      onEndMove: (pose) => {
-        endPose.current = pose;
-        moveEnd();
-      },
-      onTurning: (on) => turningChanged(on),
+      onReady: () => ready(),
+      onPageChange: (turned) => pageChanged(turned),
+      onTurning: (turning) => turningChanged(turning),
       onPull: () => pulled(),
       onVerticalDrag: onVerticalDrag && ((drag) => draggedVertically(drag)),
-      onPageChange: (turned) => {
-        if (viewer.current === v) pageChanged(turned); // else disposed while its pages loaded: a newer one reports
-      },
     });
-    v.setPaused(paused);
-    return v;
+    viewer.current.setPaused(paused);
+    openBook();
   });
   useEffect(() => {
-    const v = (viewer.current = makeViewer());
+    makeViewer();
     return () => {
-      v.dispose();
+      viewer.current?.dispose();
       viewer.current = null;
-      reported.current = null;
-      // a hidden <Activity> (Next keeps a Screen it left) keeps the state: the next viewer starts blank again
-      setDrawn(false);
     };
   }, []);
 
-  // before the first layout, which builds the Sheets' geometry to the Page's shape: not twice on a mount (#254)
-  useEffect(() => {
-    viewer.current?.setFull(full);
-    viewer.current?.setAspect(aspect, coverAspect, backAspect);
-  }, [full, aspect, coverAspect, backAspect]);
-
-  // the two that reopen the Book, where `openAt` is then: a change of that alone jumps (below)
-  const openLayout = useEffectEvent(() => {
-    viewer.current?.setLayout(layout, reducedMotion);
-    viewer.current?.goTo(sheets(openAt));
-  });
-  useEffect(() => openLayout(), [layout, reducedMotion]);
-  const openPages = useEffectEvent(() => {
-    void viewer.current?.setPages(pages, sheets(openAt), back, lastBack, blurs);
-  });
-  useEffect(() => openPages(), [pages, back, lastBack, full, aspect, coverAspect, backAspect]);
-
+  // before paint: the canvas never shows the Book before over what the host now shows
+  useLayoutEffect(
+    () => openBook(),
+    [pages, back, lastBack, aspect, coverAspect, backAspect, layout, full, reducedMotion],
+  );
   useLayoutEffect(() => viewer.current?.setPaused(paused), [paused]);
 
-  // a new "open at": jump there in place, no remount and no animation, unless it is where the curl already stands
-  // (the host passing back what it was told, perhaps mid-Turn); while the Pages load, they open there (#327)
-  const jump = useEffectEvent(() => {
-    const at = sheets(openAt);
-    if (reported.current !== null && sheets(reported.current) === at) return;
-    viewer.current?.goTo(at);
-  });
+  const jump = useEffectEvent(() => viewer.current?.goTo(opensAt()));
   useEffect(() => jump(), [openAt]);
 
-  useEffect(() => {
-    if (board) viewer.current?.setBoard(board, boardRight, spine, backBand);
-  }, [board, boardRight, spine, backBand]);
-
-  useEffect(() => {
-    viewer.current?.setEndReady(endReady);
-  }, [endReady]);
+  useEffect(() => viewer.current?.setBoard(board, boardRight, spine, backBand), [board, boardRight, spine, backBand]);
 
   useImperativeHandle(
     ref,
@@ -234,25 +160,10 @@ export function PageCurl({
 
   return (
     <div ref={box} className={className} style={{ position: 'relative', width: '100%', height: '100%', ...style }}>
-      {end && endRect && drawn && (
-        <div
-          ref={(el) => {
-            endBox.current = el;
-            moveEnd(); // the Book may have opened closed on its Back cover
-          }}
-          style={{
-            position: 'absolute',
-            zIndex: 0,
-            transformOrigin: '0 0',
-            left: endRect.x,
-            top: endRect.y,
-            width: endRect.w,
-            height: endRect.h,
-          }}
-        >
-          {end}
-        </div>
-      )}
+      {/* the viewer lays it out and shows it */}
+      <div ref={endCard} style={{ position: 'absolute', visibility: 'hidden' }}>
+        {end}
+      </div>
     </div>
   );
 }

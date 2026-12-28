@@ -1,32 +1,27 @@
-// Pictures a host loads ahead for the next viewer. No three.js here, as in pick.ts.
+// The pictures of the Pages, each loaded once and kept. No three.js here, as in pick.ts: the Shelf loads them ahead too.
 
-const kept = new Map<string, Promise<HTMLImageElement | null>>();
+const kept = new Map<string, Promise<Blob | null>>();
+
+/** A Release may answer "not found" for a few seconds, and the browser keeps that answer: the second try asks past it. */
+async function load(url: string, priority: RequestPriority): Promise<Blob> {
+  const answer = await fetch(url, { priority }).catch(() => null);
+  if (answer?.ok) return answer.blob();
+  const again = await fetch(url, { cache: 'reload' });
+  if (!again.ok) throw new Error(`${again.status}`);
+  return again.blob();
+}
 
 /**
- * Loads the copy at `url` ahead of a viewer and keeps it for the tab's life. The HTTP cache alone is not enough: the
- * viewer needs a picture twice, as an image and in its Worker, and Safari asked for it anew each time, behind the other
- * Pages, so the Book stood closed for seconds after the Opening (#425). Kept as a blob, both read it from memory.
- * Resolves once it is in, or failed (null, and the next call tries again: the viewer then loads it itself).
+ * The picture at `url`, kept for the tab's life: Safari may ask the network anew for one that only the HTTP cache has.
+ * Null when it failed, and the next call tries again.
  */
-export function keepPicture(url: string): Promise<HTMLImageElement | null> {
+export function keepPicture(url: string, priority: RequestPriority = 'low'): Promise<Blob | null> {
   const known = kept.get(url);
   if (known) return known;
-  const load = async () => {
-    const answer = await fetch(url, { priority: 'low' });
-    if (!answer.ok) throw new Error(`${answer.status}`);
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = URL.createObjectURL(await answer.blob()); // ponytail: never revoked; a few pictures a Book
-    await img.decode();
-    return img;
-  };
-  const picture = load().catch(() => {
+  const picture = load(url, priority).catch(() => {
     kept.delete(url);
     return null;
   });
   kept.set(url, picture);
   return picture;
 }
-
-/** The picture `keepPicture` has, or is loading. */
-export const keptPicture = (url: string) => kept.get(url);

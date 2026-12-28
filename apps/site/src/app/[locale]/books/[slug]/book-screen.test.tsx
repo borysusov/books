@@ -4,7 +4,7 @@ import type { Book } from '@books/books';
 import { bookPlaces } from '@books/page-curl/frame';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { bookBox, DESKTOP, openBook, PAGES } from '../../../../testing/book-screen';
-import { held, onCanvas, pictures, url, type FakeElement } from '../../../../testing/fake-browser';
+import { fetched, held, onCanvas, pictures, url, type FakeElement } from '../../../../testing/fake-browser';
 
 type Screen = Awaited<ReturnType<typeof openBook>>;
 const SMALL = { w: 390, h: 844 }; // with a mouse, so no phone: one Page at a time
@@ -257,11 +257,7 @@ describe('while the cube turns', () => {
   const onBookClosed = (s: Screen) => expect([s.title(), s.counter()]).toEqual(['Title 1', `1 / ${LAST}`]);
 });
 
-test.each([
-  ['a mouse move with no button', (s: Screen) => s.pointer('move', 700, 300, { buttons: 0 })],
-  ['a key', (s: Screen) => s.key('Shift')],
-  ['a wheel event', (s: Screen) => s.send(s.find('.book-main'), 'wheel', { deltaX: 0, deltaY: 3, buttons: 0 })],
-])('a drag held near the middle whose release is lost ends on %s, and the next Switch works (#426)', async (_, end) => {
+test('a drag held near the middle whose release is lost ends as the mouse moves with no button, and the next Switch works (#426)', async () => {
   const s = await openBook();
   await s.drag(
     [
@@ -272,7 +268,7 @@ test.each([
   );
   await s.run(1000);
   expect([s.switching(), s.title()]).toEqual([true, 'Title 1']); // nothing has ended the drag yet
-  await end(s);
+  await s.pointer('move', 700, 300, { buttons: 0 });
   await s.settle();
   onBook(s, 1); // past the threshold: it goes on to the next Book
   await s.key('ArrowDown');
@@ -362,7 +358,7 @@ test('the Cover, first Spread, Back cover and Pastedown of the neighbouring Book
   await s.run(3000);
   /** The names of the pictures asked for of Book `i`, once for each copy. */
   const asked = (i: number) =>
-    [...new Set(pictures)]
+    [...new Set([...pictures, ...fetched])]
       .flatMap(
         (address) =>
           address
@@ -724,7 +720,7 @@ describe('a picture that fails to load (#450)', () => {
     return [...new Set(onCanvas().map(own))];
   };
 
-  test('one Page shown: its blur lies over the End card in its place, and it comes in by itself', async () => {
+  test('one Page shown: its blur lies over the End card in its place, and it comes in once the browser is online', async () => {
     const comes = failing('/page1-');
     const s = await openBook({ screen: SMALL });
     await turnTo(s, 2, PAGES + 3);
@@ -732,12 +728,13 @@ describe('a picture that fails to load (#450)', () => {
     await s.run(1500);
     expect(drawn(s)).toContain('data:page1');
     comes();
-    await s.run(40_000);
+    await s.send(null, 'online');
+    await s.run(3000); // once the hint's corner lies still
     expect(drawn(s)).toContain('page1-1024.webp');
     expect(drawn(s)).not.toContain('data:page1');
   });
 
-  test('the Book closes on the Back cover’s blur at once, and the picture comes in by itself', async () => {
+  test('the Book closes on the Back cover’s blur at once, and the picture comes in once the browser is online', async () => {
     const comes = failing('/back-');
     const s = await openBook();
     await turnTo(s, END);
@@ -746,13 +743,14 @@ describe('a picture that fails to load (#450)', () => {
     await s.settle();
     expect(drawn(s)).toContain('data:back');
     comes();
-    await s.run(40_000);
+    await s.send(null, 'online');
+    await s.run(500);
     expect(drawn(s)).toContain('back-1024.webp');
     expect(drawn(s)).not.toContain('data:back');
   });
 });
 
-test('a window made larger loads larger copies of the Pages; made small again, it shows them still', async () => {
+test('a window made larger loads larger copies of the Pages; made small again, it shows the small ones it has', async () => {
   const small = { w: 800, h: 600, reduce: true };
   const s = await openBook({ screen: small });
   await s.run(3000);
@@ -763,7 +761,9 @@ test('a window made larger loads larger copies of the Pages; made small again, i
    * still image under the canvas goes back to them. Of the Pastedown's copies the browser picks one itself.
    */
   const sizes = () => {
-    const own = pictures.filter((a) => a.startsWith(`/books/${s.shelf[0]!.slug}/`) && !a.includes('/pastedown-'));
+    const own = [...pictures, ...fetched].filter(
+      (a) => a.startsWith(`/books/${s.shelf[0]!.slug}/`) && !a.includes('/pastedown-'),
+    );
     const since = own.filter((address) => !had.has(address));
     for (const address of since) had.add(address);
     return new Set(since.map(sizeOf));
@@ -777,5 +777,5 @@ test('a window made larger loads larger copies of the Pages; made small again, i
   expect([sizes(), shown()]).toEqual([new Set(['2048']), new Set(['2048'])]);
   await s.screen(small);
   await s.run(3000);
-  expect([sizes(), shown()]).toEqual([new Set(), new Set(['2048'])]);
+  expect([sizes(), shown()]).toEqual([new Set(), new Set(['1024'])]);
 });

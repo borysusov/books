@@ -1,11 +1,23 @@
-// A corner that lifts a little by itself or under the mouse, and lies down again (#477, #478). It is no Turn.
+// A corner that lifts a little by itself or under the mouse, and lies down again. It is no Turn.
 
 import { isSettled, stepSpring } from './spring';
 import { isSpread, type Stage } from './stage';
 import type { Corner, Lift, Peek, Turn } from './turn';
 
-/** The corner under the mouse (#478). */
+/** The corner under the mouse. */
 export const HOVER: Lift = { dx: 0.13, dy: 0.1, up: 13, down: 12 };
+
+/** The hint that a Page can be pulled: its corner is up for so long, seconds, so about 1.5 s with its way down. */
+export const HINT_UP = 0.95;
+const HINT: Lift = { dx: 0.26, dy: 0.16, up: 8, down: 8 };
+const FULL_HINT = { dx: 0.34, dy: 0.24 };
+
+/** How that corner lifts. A Page that fills a phone (`full`), upright or on its side, lifts about as much on the screen as a desktop's. */
+export function hintLift(full: boolean, pageH: number): Lift {
+  if (!full) return HINT;
+  const size = Math.min(1, pageH);
+  return { ...HINT, dx: FULL_HINT.dx * size, dy: FULL_HINT.dy * size };
+}
 
 const NEAR = 0.8; // how far out on a Page the mouse lifts its corner (page widths)
 
@@ -33,8 +45,7 @@ export function stepPeek(t: Turn, peek: Peek, dt: number): boolean {
     : flat;
   stepSpring(t.s, goal, up ? peek.how.up : peek.how.down, dt);
   peek.left -= dt;
-  // a fraction of a px from its goal, and slower than an eye sees
-  const there = isSettled(t.s, goal, 4e-4, 4e-3);
+  const there = isSettled(t.s, goal);
   peek.rest = there && peek.left === Infinity;
   return up || !there;
 }

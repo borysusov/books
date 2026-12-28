@@ -28,7 +28,7 @@ function drawLook(scale: number) {
   return made;
 }
 // as this code comes in, not in `prime`: a first visit's tap may be waiting for that, and goes on in the middle of it
-// when it takes long (the Shelf's `HOLD`), where the Opening then stops (#423)
+// when it takes long (the Shelf's `HOLD`), where the Opening then stops
 if (typeof window !== 'undefined') drawLook(lookScale());
 
 type LookTextures = { scale: number; edge: DataTexture; linen: DataTexture };

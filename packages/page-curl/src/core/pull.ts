@@ -1,4 +1,4 @@
-// One Page shown: which way the fold of a held Page lies (#506). Lengths are in page widths, angles in radians, 0 upright.
+// One Page shown: which way the fold of a held Page lies. Lengths are in page widths, angles in radians, 0 upright.
 //
 // The fold used to lie square to the line from the grabbed point to the finger. Early in a pull that line is a few px
 // long, so a finger that shakes by 3 px swung it by up to 30°, and a phone's Page, twice as tall as wide, made that a jump

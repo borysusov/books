@@ -16,9 +16,9 @@ import { DEFAULTS } from './config';
 import { cornerAt, HOVER, letDown, stepPeek } from './corners';
 import { follow, hold, startDrag, take } from './follow';
 import type { Closed } from './frame';
-import type { Spine, Vec2 } from './math';
+import type { Spine } from './math';
 import { chooseSheet, grab, hit, startTurn, takesTip } from './press';
-import { decide, goOn, landUnseen, release, settleBack, settleTo, stepLanding } from './release';
+import { goOn, landUnseen, release, settleBack, settleTo, stepLanding } from './release';
 import { lastWay, trim } from './samples';
 import {
   closedAt,
@@ -50,13 +50,8 @@ export class TurnController {
   stage: Stage;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
-  /**
-   * Asked before a new Turn of Sheet `sheet`; false: not now, and the one who said so makes it later. Not for a `press`,
-   * which may yet become a Switch, or nothing: it asks for no Turn (#474).
-   */
-  mayTurn: ((sheet: number, dir: 1 | -1, press?: boolean) => boolean) | undefined;
-  /** Asked before a corner of Sheet `sheet` lifts: false while what lies under it is not in. */
-  mayLift: ((sheet: number) => boolean) | undefined;
+  /** Whether a corner may lift now. */
+  mayLift: () => boolean = () => true;
   /** A drag takes hold of a Page: the Visitor pulls it. */
   onPull: (() => void) | undefined;
   /** Where the mouse is, held up: a corner there lifts once nothing else moves, also when the Book moved under it. */
@@ -154,13 +149,12 @@ export class TurnController {
     if (this.pointer || this.turns.length) return false;
     const { dir, top } = corner;
     const j = dir === 1 ? firstRight(this) : lastLeft(this);
-    if (j < this.least || j >= this.stage.nSheets || isBoard(this.stage, j)) return false;
-    if (this.mayLift && !this.mayLift(j)) return false;
+    if (j < this.least || j >= this.stage.nSheets || isBoard(this.stage, j) || !this.mayLift()) return false;
     const t = newTurn(j, dir, { x: 1, y: top ? this.stage.pageH : 0 });
     t.target = dir === 1 ? 'flat' : 'turned';
     t.peek = { how, corner, left: hold, rest: false };
     this.turns.push(t);
-    this.computeAxis(t); // drawn before the next tick, a left Page without it would show on the right
+    computeAxis(this, t); // drawn before the next tick, a left Page without it would show on the right
     return true;
   }
 
@@ -177,11 +171,12 @@ export class TurnController {
   }
 
   private hoveredCorner(): Corner | null {
-    return this.hovered && cornerAt(this.stage, this.hovered.cx, this.hovered.cy);
+    if (!this.hovered || !this.mayLift()) return null;
+    return cornerAt(this.stage, this.hovered.cx, this.hovered.cy);
   }
 
-  /** Lifts the corner the mouse waits at, if it may now (`mayLift`). */
-  liftHovered(): void {
+  /** Lifts the corner the mouse waits at. */
+  private liftHovered(): void {
     const corner = this.hoveredCorner();
     if (corner) this.lift(corner, HOVER, Infinity);
   }
@@ -214,28 +209,25 @@ export class TurnController {
     const swipesBack = cx < EDGE_PX; // leave the left screen edge to the system back swipe
     this.endLifts(swipesBack ? undefined : caught);
 
-    // away from the outer edge the Page is grabbed by that edge, which then eases to the finger (#69)
+    // away from the outer edge the Page is grabbed by that edge, which then eases to the finger
     let catchUp = !at.edge && !outside;
     let turn: Turn | null = null;
-    let was: Pointer['was'] = null;
-    let waits = false;
+    let beforePress: Pointer['beforePress'] = null;
     if (swipesBack) {
       // nothing is held
     } else if (caught) {
       turn = caught;
-      was = grab(this, turn, lifted ? raw : f, cx, cy); // from the margin too, with no jump
+      beforePress = grab(this, turn, lifted ? raw : f, cx, cy); // from the margin too, with no jump
       // away from its edge a Page whose corner is up comes to the finger as a flat one does
       if (lifted && catchUp) turn.anchorF = { x: turn.anchorP.x, y: f.y };
     } else if (j < this.least || j >= stage.nSheets) {
       // nothing to Turn that way
-    } else if (this.mayTurn && !this.mayTurn(j, dir, true)) {
-      waits = true;
     } else {
       turn = startTurn(this, { sheet: j, dir }, at, catchUp, cx, cy);
       if (isBoard(stage, j) && !followsEdge(stage, turn)) catchUp = false; // held as it lies
     }
 
-    const fresh = !!turn && !was;
+    const fresh = !!turn && !beforePress;
     const ptr: Pointer = {
       id,
       state: 'pressed',
@@ -248,12 +240,11 @@ export class TurnController {
       fresh,
       outside,
       forward,
-      was,
+      beforePress,
       catchUp: catchUp && (fresh || lifted),
-      tip: forward && !outside && (fresh || lifted || waits) && takesTip(stage, f, j, fresh ? null : turn),
+      tip: forward && !outside && (fresh || lifted) && takesTip(stage, f, j, fresh ? null : turn),
       held: null,
       lag: null,
-      waits,
       samples: [{ t: time, cx, cy }],
     };
     this.pointer = ptr;
@@ -279,12 +270,11 @@ export class TurnController {
         if (steep * Math.abs(dx) >= Math.abs(dy)) {
           ptr.state = 'dragging';
           const turns = dx < 0 === ptr.forward; // the way the side pressed Turns
-          if ((ptr.turn || ptr.waits) && (ptr.was || turns)) this.onPull?.();
+          if (ptr.turn && (ptr.beforePress || turns)) this.onPull?.();
           if (ptr.turn) startDrag(this, ptr, ptr.turn);
-          if (ptr.waits && turns) this.ask(ptr);
         } else {
-          // no Turn: a Sheet caught in flight lands where it was going, one only pressed falls back (#474)
-          if (ptr.turn && !goOn(ptr.turn, ptr.was)) settleBack(this, ptr.turn);
+          // no Turn: a Sheet caught in flight lands where it was going, one only pressed falls back
+          if (ptr.turn && !goOn(ptr.turn, ptr.beforePress)) settleBack(this, ptr.turn);
           ptr.turn = null;
           if (!this.onVertical) return this.cancel(id); // and nobody wants the drag
           ptr.state = 'vertical';
@@ -308,12 +298,11 @@ export class TurnController {
     if (ptr.state === 'vertical') return this.reportVertical(ptr, 'release');
     const t = ptr.turn;
     const tap = ptr.state === 'pressed' && time - ptr.downT < 350;
-    if (tap && ptr.waits && !ptr.outside) this.ask(ptr);
     if (!t) return;
     if (tap) {
       // A click on the Page Turns like ‹ ›: forward on the right, back on the left; beside the Page it does nothing.
       // A Sheet in flight caught by the press goes on as before, so quick clicks chain instead of stopping it.
-      if (!goOn(t, ptr.was) && ptr.outside) settleBack(this, t);
+      if (!goOn(t, ptr.beforePress) && ptr.outside) settleBack(this, t);
       if (!ptr.outside) this.ask(ptr);
       return;
     }
@@ -368,32 +357,15 @@ export class TurnController {
     const t = this.turns.find((x) => x.sheet === j);
     this.endLifts(t);
     if (j < this.least) return;
-    if (t) this.settleTo(t, 'flat');
+    if (t) settleTo(this, t, 'flat');
     else this.turnByItself(j, -1, 'flat');
   }
 
   private turnByItself(j: number, dir: 1 | -1, target: Target): void {
-    if (this.mayTurn && !this.mayTurn(j, dir)) return;
-    // by the Sheet's outer edge: anything beyond the grab point would stay folded until the last frame (#186)
+    // by the Sheet's outer edge: anything beyond the grab point would stay folded until the last frame
     const t = newTurn(j, dir, { x: extent(this.stage, j).w, y: 0.5 * this.stage.pageH });
     t.target = target;
     this.turns.push(t);
-  }
-
-  // A Sheet let go.
-
-  /** Which side a Sheet let go at finger speed `vf` goes to (`decide` in release.ts). */
-  decide(t: Turn, vf: Vec2, x = t.s.x.x): Target {
-    return decide(this, t, vf, x);
-  }
-
-  /** Start settling on `target`'s side. */
-  settleTo(t: Turn, target: Target): void {
-    settleTo(this, t, target);
-  }
-
-  computeAxis(t: Turn): void {
-    computeAxis(this, t);
   }
 
   /** Advance one frame. dt in real seconds. */
@@ -403,7 +375,7 @@ export class TurnController {
     for (const t of [...this.turns]) {
       const moving = t.peek ? stepPeek(t, t.peek, dt) : !t.target || stepLanding(this, t, t.target, dt);
       if (moving) {
-        this.computeAxis(t);
+        computeAxis(this, t);
         continue;
       }
       this.turns.splice(this.turns.indexOf(t), 1);

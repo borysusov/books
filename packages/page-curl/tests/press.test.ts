@@ -53,14 +53,12 @@ describe('chooseSheet', () => {
     expect(chooseSheet(bookOf({}, 0), false).sheet).toBe(-1);
   });
 
-  it('catches that Sheet in flight, first of all one that is held still, then a Board that falls back', () => {
+  it('catches that Sheet in flight, first of all a Board that falls back', () => {
     const page = turnOf(1, 1, { target: 'flat' });
     const cover = turnOf(0, 1, { target: 'flat' });
-    const held = turnOf(2, 1);
     expect(chooseSheet(bookOf(boards, 1, [page]), true).caught).toBe(page);
     expect(chooseSheet(bookOf(boards, 1, [page]), false).caught).toBeUndefined();
     expect(chooseSheet(bookOf(boards, 0, [page, cover]), true).caught).toBe(cover);
-    expect(chooseSheet(bookOf(boards, 0, [page, cover, held]), true).caught).toBe(held);
   });
 });
 
@@ -174,22 +172,5 @@ describe('what a press does where one Page is shown', () => {
     pulled.down(1, 90, 10, 0);
     pulled.move(1, 82, 30, 16);
     expect(pulled.pointer?.state).toBe('dragging');
-  });
-
-  it('a click on a Sheet that may not Turn yet asks for it once; one beside the Page does not', () => {
-    for (const [x, times] of [
-      [90, 1],
-      [120, 0],
-    ] as const) {
-      const c = make();
-      let asked = 0;
-      c.mayTurn = (_sheet, _dir, press) => {
-        if (!press) asked++;
-        return false;
-      };
-      c.down(1, x, 75, 0);
-      c.up(1, x, 75, 50);
-      expect(asked).toBe(times);
-    }
   });
 });

@@ -1,75 +1,93 @@
-// Draws a Page's texture in a Worker, off the main thread, where it would cost a motion frames (#254).
+// Draws a Page's texture in a Worker, off the main thread, where it would cost a motion frames.
 
 /** A part of a texture. */
 export type Area = [x: number, y: number, w: number, h: number];
 /** One colour over a part of a Page's texture, fading along `line`: its stops as a canvas gradient takes them. */
 export type Fade = { r: Area; line: [x0: number, y0: number, x1: number, y1: number]; stops: [number, string][] };
 
-/** Draws `strips`; the Worker below runs it from its source, so it may use nothing from outside. */
-export function drawStrips(ctx: CanvasRenderingContext2D, strips: Fade[] = []) {
+type Drawing = { w: number; h: number; r: Area; strips: Fade[] };
+
+/**
+ * Draws `picture` on white, `strips` over it, upside down as WebGL wants it: an ImageBitmap ignores `flipY`. The Worker
+ * below runs it from its source, so it may use nothing from outside.
+ */
+function draw(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  picture: ImageBitmap,
+  { w, h, r, strips }: Drawing,
+): void {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.translate(0, h);
+  ctx.scale(1, -1);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(picture, ...r);
   for (const { r, line, stops } of strips) {
     const fade = ctx.createLinearGradient(...line);
     for (const [at, colour] of stops) fade.addColorStop(at, colour);
     ctx.fillStyle = fade;
     ctx.fillRect(...r);
   }
+  picture.close();
 }
 
-// The Worker's whole code, as text, so no bundler has to find a worker file. It fetches a Page's copy (from the HTTP
-// cache: it is in already) and draws it upside down, as WebGL wants it: an ImageBitmap ignores `flipY`.
-const RASTER = `onmessage = async ({ data: { id, url, w, h, r, strips } }) => {
+// the Worker's whole code, as text, so no bundler has to find a worker file
+const WORKER = `onmessage = async ({ data: { id, blob, drawing } }) => {
   try {
-    const img = await createImageBitmap(await (await fetch(url)).blob());
-    const c = new OffscreenCanvas(w, h);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.translate(0, h);
-    ctx.scale(1, -1);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, r[0], r[1], r[2], r[3]);
-    (${drawStrips})(ctx, strips);
-    img.close();
-    const bm = c.transferToImageBitmap();
-    postMessage({ id, bm }, [bm]);
+    const picture = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(drawing.w, drawing.h);
+    (${draw})(canvas.getContext('2d'), picture, drawing);
+    const bitmap = canvas.transferToImageBitmap();
+    postMessage({ id, bitmap }, [bitmap]);
   } catch {
     postMessage({ id });
   }
 };`;
-let worker: Worker | null | undefined;
-/** Who waits for which drawing, by its id. */
-const waiting = new Map<number, (bm: ImageBitmap | null) => void>();
-let lastId = 0;
-/** The Worker broke: whoever waits for it, or asks later, gets null. */
-const stop = () => {
-  worker = null;
-  for (const done of waiting.values()) done(null);
-  waiting.clear();
-};
 
-/** Page `url` drawn on a `w`×`h` texture at `r`, `strips` over it, made in the Worker; null where there is none, or it failed. */
-export function raster(url: string, w: number, h: number, r: Area, strips?: Fade[]): Promise<ImageBitmap | null> {
-  if (worker === undefined) {
-    try {
-      worker =
-        typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined'
-          ? null
-          : new Worker(URL.createObjectURL(new Blob([RASTER], { type: 'text/javascript' })));
-    } catch {
-      worker = null; // a Content Security Policy without blob: workers
-    }
-    worker?.addEventListener('message', ({ data }: MessageEvent<{ id: number; bm?: ImageBitmap }>) => {
-      waiting.get(data.id)?.(data.bm ?? null);
-      waiting.delete(data.id);
-    });
-    worker?.addEventListener('error', stop);
-  }
+/** Who waits for which drawing, by its id. */
+const waiting = new Map<number, (bitmap: ImageBitmap | null) => void>();
+let lastId = 0;
+/** Made for the first drawing; null: this browser has none. */
+let worker: Worker | null | undefined;
+
+function startWorker(): Worker | null {
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return null; // Safari before 16.4
+  const started = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
+  started.addEventListener('message', ({ data }: MessageEvent<{ id: number; bitmap?: ImageBitmap }>) => {
+    waiting.get(data.id)?.(data.bitmap ?? null);
+    waiting.delete(data.id);
+  });
+  started.addEventListener('error', () => {
+    worker = null;
+    for (const done of waiting.values()) done(null);
+    waiting.clear();
+  });
+  return started;
+}
+
+function drawInWorker(blob: Blob, drawing: Drawing): Promise<ImageBitmap | null> {
+  if (worker === undefined) worker = startWorker();
   if (!worker) return Promise.resolve(null);
   const id = ++lastId;
-  const w0 = worker;
-  return new Promise((done) => {
-    waiting.set(id, done);
-    w0.postMessage({ id, url, w, h, r, strips });
-  });
+  worker.postMessage({ id, blob, drawing });
+  return new Promise((done) => waiting.set(id, done));
+}
+
+async function drawHere(blob: Blob, drawing: Drawing): Promise<ImageBitmap> {
+  const picture = await createImageBitmap(blob);
+  const canvas = document.createElement('canvas');
+  canvas.width = drawing.w;
+  canvas.height = drawing.h;
+  draw(canvas.getContext('2d')!, picture, drawing);
+  return createImageBitmap(canvas);
+}
+
+/**
+ * The picture `blob` drawn at `r` on a `w`×`h` texture, `strips` over it: in the Worker, or on the page where that cannot.
+ * Rejects for a picture the browser cannot read.
+ */
+export async function raster(blob: Blob, w: number, h: number, r: Area, strips: Fade[] = []): Promise<ImageBitmap> {
+  const drawing = { w, h, r, strips };
+  return (await drawInWorker(blob, drawing)) ?? drawHere(blob, drawing);
 }
