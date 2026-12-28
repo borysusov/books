@@ -2,7 +2,7 @@
 @layer base {
   /* the Podcasts link's text spans the row, as the © line's field (#244) */
   .home > .podcasts:has(.editable) {
-    justify-self: stretch;
+    align-self: stretch;
   }
 
   .podcasts .editable {
@@ -48,16 +48,11 @@
 
   /* the edit home screen: the strip is its first row and the site title starts below it */
   .home:has(> .edit-bar) {
-    grid-template-rows: auto auto auto var(--shelf-row) auto auto;
     padding-top: env(safe-area-inset-top);
   }
 
   .home > .edit-bar {
     margin-bottom: 1rem;
-  }
-
-  .home:has(> .edit-bar) > .shelf {
-    grid-row: 4;
   }
 
   /* the account menu's button: the Owner's initial in a circle */

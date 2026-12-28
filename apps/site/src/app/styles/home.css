@@ -12,39 +12,25 @@
    * It scrolls only where a Cover would be smaller than `--least` (#439): a page zoomed to 400%, or very large text.
    */
   .home {
-    --least: 64px; /* a Cover's height; a phone on its side has ~80 px and must not scroll */
-    --shelf-row: minmax(calc(var(--least) + 4.5rem), 1fr); /* with its Title and the Shelf's padding */
+    --least: 80px; /* a Cover's height */
     position: relative; /* the language switcher scrolls with the rest */
     height: 100dvh;
     overflow: hidden auto;
-    display: grid;
-    grid-template-rows: auto auto var(--shelf-row) auto auto;
+    display: flex;
+    flex-direction: column;
     gap: 0.5rem;
     padding-top: max(3.5rem, env(safe-area-inset-top) + 2.5rem);
     text-align: center;
   }
 
-  /* lower than a phone on its side */
-  @media (max-height: 359.98px) {
-    .home {
-      --least: 120px;
-    }
-  }
-
-  /* with the Podcasts link hidden its row goes too, so its gap does not stay above the © line */
-  .home:not(:has(> .podcasts)) {
-    grid-template-rows: auto auto var(--shelf-row) auto;
-  }
-
   .home > p {
-    justify-self: center;
+    align-self: center;
     max-width: 36rem;
   }
 
   /* the Podcasts link: small, quiet and centred, right under the Shelf; a 44 px touch target that takes no more room */
   .home > .podcasts {
-    grid-row: -3;
-    justify-self: center;
+    align-self: center;
   }
 
   .podcasts a {
@@ -63,12 +49,7 @@
     text-decoration: underline;
   }
 
-  /* the © line: small and quiet, always the last row (also without a site title or intro) */
-  .home > footer {
-    grid-row: -2;
-  }
-
-  /* also in Edit mode, where it sits inside its editable field */
+  /* the © line: small and quiet, also in Edit mode, where it sits inside its editable field */
   .home footer {
     font-size: 0.75rem;
     color: var(--muted-foreground);
@@ -112,8 +93,8 @@
    */
   .shelf {
     --tall: max(var(--least), min(60dvh, 100cqh - 2.75rem));
+    flex: 1 0 calc(var(--least) + 4.5rem); /* the room left, at least a Cover with its Title and the padding below */
     container-type: size;
-    grid-row: 3; /* the room left, also without a site title or intro */
     display: grid;
     grid-auto-flow: column;
     align-content: center;
@@ -135,7 +116,7 @@
     scroll-snap-align: start;
   }
 
-  @media (max-width: 40rem) {
+  @media (width < 40rem) {
     .shelf li {
       width: min(var(--tall) * var(--aspect), 75vw);
     }
