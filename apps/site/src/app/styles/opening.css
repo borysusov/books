@@ -1,6 +1,6 @@
 /*
  * The Opening, twice. A computer uses the browser's View Transition (the first part). A phone has a layer of its own
- * (`.book-opens`), as Safari gives a View Transition's pictures wrong sizes (#511).
+ * (`.book-opens`): in Safari a View Transition stands still while the page is busy, then jumps (#511).
  */
 @layer base {
   /*
