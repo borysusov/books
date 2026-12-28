@@ -913,7 +913,7 @@ describe('Viewer: a picture that failed to load (#450)', () => {
     // only the calls that ask for failed pictures
     const upgrade = vi
       .spyOn(v.textures, 'upgrade')
-      .mockImplementation(async (...[, , , , retry]) => (retry && asked.push(Date.now()), false));
+      .mockImplementation(async ({ retry }) => (retry && asked.push(Date.now()), false));
     void v.setPages(['p0', 'p1', 'p2']);
     await vi.advanceTimersByTimeAsync(500);
     upgrade.mockClear();

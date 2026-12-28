@@ -2,6 +2,7 @@
 
 import { fadeOf, type Strip } from './crop';
 import type { Rect } from './frame';
+import type { Area, Fade } from './raster-worker';
 import type { Placing } from './textures';
 
 /**
@@ -15,15 +16,13 @@ export type Full = {
   strips(i: number, size: { w: number; h: number }): Strip[];
 };
 
-type Four = [number, number, number, number];
-
 /** Where `full` lays image `i` and its strips on a Page `size` large, in shares of the Page, as its texture takes them. */
 export function placingOf(full: Full, i: number, size: { w: number; h: number }): Placing {
-  const share = ({ x, y, w, h }: Rect): Four => [x / size.w, y / size.h, w / size.w, h / size.h];
+  const share = ({ x, y, w, h }: Rect): Area => [x / size.w, y / size.h, w / size.w, h / size.h];
   const strips = full.strips(i, size).map((strip) => {
     const r = share(strip.r);
     const [x, y, w, h] = r;
-    const lines: Record<Strip['to'], Four> = {
+    const lines: Record<Strip['to'], Fade['line']> = {
       right: [x, y, x + w, y],
       left: [x + w, y, x, y],
       bottom: [x, y, x, y + h],
