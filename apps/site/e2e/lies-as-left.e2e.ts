@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './test';
 import { counter, visit } from './book';
-import { afterPause, landed, liesStill, pressAt, wheelSwipe } from './cube';
+import { afterPause, landed, liesStill, pressAt, TURNING_DRUM, wheelSwipe } from './drum';
+import { frames } from './pixels';
 import { stepAt, steps } from './stored';
 
 // A Switch never opens or closes a Book: each lies as its reader left it (#426). The Books in Shelf order, left closed on
@@ -18,13 +19,13 @@ test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
  * or closes once it has landed.
  */
 const sampleCounters = async (page: Page) => {
-  await page.evaluate(() => {
+  await page.evaluate((turning) => {
     (window as unknown as { seen: Promise<string[]> }).seen = new Promise<string[]>((done) => {
       const texts = new Set<string>();
       let had = false;
       let after = 0;
       const frame = () => {
-        const cube = !!document.querySelector('.cube');
+        const cube = !!document.querySelector(turning);
         had ||= cube;
         const shown = [...document.querySelectorAll('.book-counter')].find((c) => c.checkVisibility());
         texts.add(shown?.querySelector('[aria-hidden]')?.textContent ?? '');
@@ -34,7 +35,7 @@ const sampleCounters = async (page: Page) => {
       };
       frame();
     });
-  });
+  }, TURNING_DRUM);
   // the watch has begun: a key may overtake an evaluate that is not awaited
   return () => page.evaluate(() => (window as unknown as { seen: Promise<string[]> }).seen);
 };
@@ -75,6 +76,7 @@ for (const [how, go] of [
     await landed(page);
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await frames(page); // the site has heard of it
     let at = 0;
     for (const dir of [1, 1, 1, -1, -1, -1] as const) {
       const to = (at + dir + books.length) % books.length;

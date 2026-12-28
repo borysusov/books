@@ -5,6 +5,7 @@ import { hydrated } from './hydrated';
 const button = (page: Page) => page.getByRole('button', { name: /: / });
 const choose = async (page: Page, locale: (typeof siteLocales)[number]) => {
   await button(page).click();
+  await expect(page.getByRole('menu')).toHaveCSS('opacity', '1'); // it goes only once it has come in
   await page.getByRole('menuitem', { name: endonyms[locale], exact: true }).click();
 };
 
@@ -50,13 +51,17 @@ for (const screen of ['', '/books/placeholder-one']) {
   }) => {
     await page.goto(`/en${screen}`);
     await hydrated(page);
-    // after each pick, until the menu is opened again, note every frame in which a menu is on screen
-    // from each pick until the next click, note every frame in which a menu is on screen
+    // from the frame after each pick until the next press, note every frame in which a menu is on screen
     await page.evaluate(() => {
       const seen: string[] = [];
       let watching = false;
       Object.assign(window, { seen });
-      document.addEventListener('click', (e) => (watching = !!(e.target as Element).closest('[role=menuitem]')), true);
+      document.addEventListener('pointerdown', () => (watching = false), true);
+      const pick = (e: MouseEvent) => {
+        if (!(e.target as Element).closest('[role=menuitem]')) return;
+        requestAnimationFrame(() => requestAnimationFrame(() => (watching = true)));
+      };
+      document.addEventListener('click', pick, true);
       requestAnimationFrame(function frame() {
         const menu = [...document.querySelectorAll('[role=menu]')].find((m) =>
           m.checkVisibility({ opacityProperty: true, visibilityProperty: true }),

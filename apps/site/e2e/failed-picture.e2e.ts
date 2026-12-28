@@ -1,9 +1,10 @@
 import { expect, test, type Page } from './test';
 import { visit } from './book';
+import { landed } from './drum';
 import { pixels } from './pixels';
 import { stored } from './stored';
 
-// A picture that fails to load (#450): its blur stands in, and it is asked for again until it comes.
+// A picture that fails to load (#450): its blur stands in, and it is asked for again at the next Turn, or once the browser is online again.
 const one = '/en/books/placeholder-one';
 const book = () => stored(one); // read in a test: the store may not be there yet when the tests are listed
 
@@ -19,7 +20,7 @@ const failing = async (page: Page, hash: string) => {
 
 /** What the curl alone draws in the middle of the Book: no still image under it. */
 const drawn = async (page: Page) => {
-  const still = await page.addStyleTag({ content: '.book-still { visibility: hidden !important }' });
+  const still = await page.addStyleTag({ content: '.book-drum * { visibility: hidden !important }' });
   const { x, y, width, height } = (await page.locator('.book-view').boundingBox())!;
   const px = (await pixels(page, { x: x + width / 2 - 100, y: y + height / 2 - 100, width: 200, height: 200 })).flat();
   await still.evaluate((style) => (style as Element).remove());
@@ -30,7 +31,7 @@ const mean = (px: number[][]) => [0, 1, 2].map((ch) => px.reduce((sum, p) => sum
 /** The most any px differs, linear light. */
 const differs = (a: number[][], b: number[][]) =>
   a.reduce((max, p, i) => Math.max(max, ...p.map((v, ch) => Math.abs(v - b[i]![ch]!))), 0);
-/** The picture comes in by itself, sharp: the edges in it are no longer the blur's. */
+/** The picture comes in, sharp: the edges in it are no longer the blur's. */
 const comesIn = (page: Page, blurred: number[][]) =>
   expect.poll(async () => differs(await drawn(page), blurred), { timeout: 40_000 }).toBeGreaterThan(0.05);
 
@@ -45,8 +46,10 @@ for (const [name, viewport] of [
     await page.setViewportSize(viewport);
     const comes = await failing(page, book().cover.hash);
     await visit(page, one);
+    await landed(page);
     const blurred = await drawn(page);
     comes();
+    await page.evaluate(() => window.dispatchEvent(new Event('online'))); // or the next Turn
     await comesIn(page, blurred);
     // the blur was the same picture: its mean colour is the sharp one's
     const [soft, sharp] = [mean(blurred), mean(await drawn(page))];

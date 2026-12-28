@@ -4,7 +4,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 import { counter, visit } from './book';
-import { liesStill } from './cube';
+import { liesStill } from './drum';
 import { hydrated } from './hydrated';
 import { frames } from './pixels';
 import { stepAt } from './stored';
@@ -22,25 +22,23 @@ const touch = { hasTouch: true, isMobile: true, viewport: phone };
 
 test.use({ pullHint: true, viewport: desktop, reducedMotion: 'no-preference' });
 
-type Seen = 'lifts' | 'lies flat' | 'words' | 'fading' | 'gone';
+type Seen = 'lifts' | 'lies flat' | 'words' | 'gone';
 /** Writes down what the hint does, from the page's start: a short motion is over before a slow machine can ask. */
 const record = (page: Page) =>
   page.addInitScript(() => {
     const w = window as unknown as { seen: Seen[] };
     w.seen = [];
-    const now = { lifted: false, words: false, leaving: false };
+    const now = { lifted: false, words: false };
     new MutationObserver(() => {
       const is = {
         lifted: !!document.querySelector('[data-lifted]'),
         words: !!document.querySelector('.pull-hint'),
-        leaving: !!document.querySelector('[data-hint=leaving]'),
       };
       if (is.lifted !== now.lifted) w.seen.push(is.lifted ? 'lifts' : 'lies flat');
       if (is.words && !now.words) w.seen.push('words');
-      if (is.leaving && !now.leaving) w.seen.push('fading');
       if (!is.words && now.words) w.seen.push('gone');
       Object.assign(now, is);
-    }).observe(document, { subtree: true, childList: true, attributeFilter: ['data-lifted', 'data-hint'] });
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ['data-lifted'] });
   });
 const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: Seen[] }).seen);
 const words = (page: Page) => page.locator('.pull-hint');
@@ -51,9 +49,9 @@ const count = async (page: Page, what: Seen) => (await seen(page)).filter((s) =>
 /** The words, once they are in, never fade: a slow machine has the time to measure them. */
 const wordsStay = (page: Page) =>
   page.addInitScript(() => {
-    const later = window.setTimeout;
-    const WORDS_MS = 4000; // PullHint.tsx
-    window.setTimeout = ((f: () => void, ms?: number) => (ms === WORDS_MS ? 0 : later(f, ms))) as typeof setTimeout;
+    const words = new CSSStyleSheet();
+    words.replaceSync('.pull-hint { animation: none !important; opacity: 1 !important }');
+    document.adoptedStyleSheets.push(words);
   });
 
 /** By its address, on the Cover, then Turned to the first open Page. */
@@ -69,7 +67,8 @@ const openPhone = async (page: Page, locale = 'en', slug = one) => {
   await expect(page.locator('.phone-turns button').last()).toBeEnabled(slow);
 };
 /** The open Spread's box on the screen: its Pages, without the Board. */
-const spreadBox = async (page: Page) => (await page.locator('.book-still .cube-page').first().boundingBox())!;
+const spreadBox = async (page: Page) =>
+  (await page.locator('.drum-face[data-front] .cube-page').first().boundingBox())!;
 
 test('a press where the words stand reaches what lies under them @release', async ({ page }) => {
   await openByAddress(page);

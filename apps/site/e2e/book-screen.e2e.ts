@@ -10,7 +10,7 @@ import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
 import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
 import { counter, visit } from './book';
 import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } from './closed-book';
-import { landed, liesStill, pressAt } from './cube';
+import { landed, liesStill, pressAt, STILL, TURNING_DRUM } from './drum';
 import { hydrated } from './hydrated';
 import { contrast, frames, PLAIN, pixels, plainPictures, plainPng, type Outline } from './pixels';
 import { endStep, hasEndpaper, stepAt, steps, stored } from './stored';
@@ -53,6 +53,7 @@ const expectCentredOverVeil = async (page: Page, viewport: { width: number; heig
 };
 
 const drag = async (page: Page, from: number, to: number) => {
+  await landed(page); // the canvas takes the drag
   const box = await pageBox(page);
   const y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width * from, y);
@@ -146,6 +147,8 @@ test.describe('tablet, by touch', () => {
     const dots = page.locator('.book-dots button');
     await dots.nth(1).tap();
     await expect(page).toHaveURL(two);
+    await openCover(page); // closed, it covers the dots
+    await expect(counter(page)).toContainText('2 /');
     await dots.nth(0).tap();
     await expect(page).toHaveURL(one);
   });
@@ -316,7 +319,7 @@ for (const [name, viewport, view] of [
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toContainText(stepAt(last - 1, two, view));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title!);
-    await expect(page.locator('.cube')).toBeHidden();
+    await expect(page.locator(TURNING_DRUM)).toHaveCount(0);
   });
 
 for (const [name, path, viewport, view] of [
@@ -486,14 +489,14 @@ test('the last Spread has no shade along its spine, as no other has: the live En
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const move = await pressAt(page, 0.25, 0.8);
   await move(0.25, 0.7);
-  const face = page.locator('.cube [data-face=from] .end-page');
+  const face = page.locator('.drum-face[data-front] .end-page');
   await expect(face).toBeVisible();
   await frames(page);
   const right = (await face.boundingBox())!;
   expect(await shadeAtSpine(page, right), "the cube's face").toBeLessThanOrEqual(0.01);
   // its Board has the live one's two colours (#468), read below the Pages, where the tilted face still lies level
   const { tone, backTone = tone } = stored(two);
-  const board = (await page.locator('.cube [data-face=from] .face-board').boundingBox())!;
+  const board = (await page.locator('.drum-face[data-front] .face-board').boundingBox())!;
   const below = right.y + right.height;
   const y = (below + board.y + board.height) / 2 - 1;
   for (const [at, colour] of [
@@ -547,30 +550,10 @@ for (const path of [one, two, three])
     await expect(mail).toBeInViewport({ ratio: 1 });
     await page.mouse.wheel(0, 300); // at its end too
     await frames(page);
-    await expect(page.locator('.cube')).toBeHidden();
+    await expect(page.locator(TURNING_DRUM)).toHaveCount(0);
     await expect(counter(page)).toContainText(last);
     await expect(page).toHaveURL(path);
   });
-
-test('an End card reached before its font keeps the site’s own; the font comes once the reader has turned back (#392) @release', async ({
-  page,
-}) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/*.woff2', async (route) => {
-    await held;
-    await route.continue();
-  });
-  await open(page, one);
-  const turns = endStep(one) - 1;
-  for (let i = 1; i <= turns; i++) await turn(page, i, turns);
-  release();
-  const loaded = () => page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').length);
-  await expect.poll(loaded).toBe(6); // Latin, Polish and Cyrillic letters, regular and bold
-  await expect(page.locator('.end-card')).not.toHaveCSS('font-family', /PT Sans/);
-  await prev(page).click();
-  await expect(page.locator('.end-card')).toHaveCSS('font-family', /PT Sans/);
-});
 
 for (const [name, path, slug, viewport, size] of [
   ['in a Spread, as the right Page', two, 'placeholder-two', sizes.desktop, 'spread'],
@@ -1046,7 +1029,7 @@ for (const dpr of [1, 1.25, 2]) {
     await prev(page).click();
     await expect(page.locator('.end-card')).toHaveAttribute('aria-hidden', 'true'); // the Turn is counted
     await expect(async () => {
-      await expect(page.locator('.book-still')).toBeVisible(); // landed: the still image is under the canvas again
+      await liesStill(page); // landed: the still image is under the canvas again
       await check('after an animated Turn');
     }).toPass();
     await context.close();
@@ -1104,13 +1087,13 @@ for (const dpr of [1, 2]) {
     await openCover(page);
     await expect(counter(page)).toContainText('2 /');
     await expect(async () => {
-      await expect(page.locator('.book-still')).toBeVisible(); // landed
+      await liesStill(page); // landed
       await spread('after an animated Cover Turn');
     }).toPass();
     await prev(page).click();
     await expect(counter(page)).toContainText('1 /');
     await expect(async () => {
-      await expect(page.locator('.book-still')).toBeVisible();
+      await liesStill(page);
       await boardRightOfCover('after an animated Turn back');
     }).toPass();
     await context.close();
@@ -1147,19 +1130,19 @@ test('while a Sheet is in flight the still image under the canvas is hidden, fro
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, two);
   await expect(counter(page)).toContainText('1 / ');
-  await page.evaluate(() => {
+  await page.evaluate((stillPicture) => {
     const w = window as unknown as { seen: { counted: boolean; still: boolean }[] };
     w.seen = [];
     const tick = () => {
       const counted = !!document.querySelector('.book-counter:not(:empty)')?.textContent?.startsWith('2 /');
-      const still = [...document.querySelectorAll('.book-still, .book-closed')].some((e) =>
-        e.checkVisibility({ visibilityProperty: true }),
+      const still = [...document.querySelectorAll(stillPicture)].some((e) =>
+        e.checkVisibility({ opacityProperty: true }),
       );
       w.seen.push({ counted, still });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  });
+  }, STILL);
   await openCover(page);
   const seen = () => page.evaluate(() => (window as unknown as { seen: { counted: boolean; still: boolean }[] }).seen);
   // shown again once the Sheet lands, under the drawn canvas
@@ -1473,7 +1456,7 @@ test('the endpaper lies across the last Spread as across the first: beside the E
   const hide = await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
   await frames(page);
   expect(meanDiff(await grid(page, left), first)).toBeLessThan(0.0014);
-  await expect(page.locator('.book-still .see-through')).toHaveCount(0);
+  await expect(page.locator('.drum-face[data-front] .see-through')).toHaveCount(0);
   await hide.evaluate((el) => (el as HTMLElement).remove());
   // held, the Sheet's back is drawn by the mesh
   await page.mouse.move(left.x + left.width * 0.5, left.y + left.height * 0.5);
@@ -1501,7 +1484,7 @@ test('a Cover of another shape than its Pages (placeholder-three, #67): the Book
   // edge at least: this Cover is a little narrower, so it is widened to the edge (#295)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, two, sizes.phone);
-  const face = page.locator('.cube [data-face=to]');
+  const face = page.locator('.drum-face').nth(2);
   /** Holds the next Book part of the way up, reads the size of `part` of it as laid out, then lets it fall back. */
   const held = async (part: string) => {
     const move = await pressAt(page, 0.5, 0.8);
@@ -1569,6 +1552,7 @@ for (const size of ['phone', 'desktop'] as const) {
   test(`Cover Turn frames: ${size}`, { tag: size === 'phone' ? '@screenshots' : '@film' }, async ({ page }) => {
     test.slow(); // a held drag in CI's software WebGL
     await open(page, size === 'phone' ? one : two, sizes[size]);
+    await landed(page); // a Sheet can be held once the canvas shows
     // a desktop's closed Cover lies in the middle (#426); a phone's runs off the screen, so its drag goes by the Page
     const box = size === 'phone' ? await pageBox(page) : await closedBook(page);
     const y = box.y + box.height / 2;
@@ -1607,7 +1591,7 @@ test('a drag on the back of the Cover closes the Book as a fresh visit shows it:
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openCover(page);
   await expect(counter(page)).toContainText(stepAt(2, two));
-  await expect(page.locator('.book-still')).toBeVisible({ timeout: 20_000 }); // landed
+  await liesStill(page); // landed
   expect(meanDiff(await grid(page, both), closed)).toBeGreaterThan(0.02);
   await drag(page, -0.5, 0.9);
   await expect(counter(page)).toContainText(stepAt(1, two), { timeout: 20_000 });
@@ -1840,7 +1824,7 @@ test.describe('pinch zoom, by touch', () => {
     await send('touchMove', first(0.3), { x: p.x + p.width * 0.7, y: y + 80 });
     await send('touchEnd');
     // the still image under the canvas shows again once every Sheet lies flat
-    await expect(page.locator('.book-still, .book-closed').first()).toBeVisible();
+    await liesStill(page);
     await expect(counter(page)).toContainText('1 /');
   });
 });

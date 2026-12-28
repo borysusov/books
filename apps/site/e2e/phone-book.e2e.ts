@@ -327,14 +327,14 @@ const toEndByKeys = (page: Page) =>
     await expect(card(page)).toHaveAttribute('aria-hidden', 'false', { timeout: 100 });
   }).toPass({ intervals: [0] });
 
-test('the End card: text of 18 px, the address 24 px in a row 56 px tall, the copy icon 56×56 px, 8 px between them; a press on either never Turns @release', async ({
+test('the End card: text of 18 px, the address too, in a row 56 px tall, the copy icon 56×56 px, 8 px between them; a press on either never Turns @release', async ({
   page,
 }) => {
   await open(page, one);
   await toEnd(page, one);
   await card(page).evaluate((e) => e.addEventListener('click', (c) => c.preventDefault())); // mailto: leaves the browser
   await expect(card(page).locator('.end-text p').first()).toHaveCSS('font-size', '18px');
-  await expect(card(page).locator('.end-email')).toHaveCSS('font-size', '24px');
+  await expect(card(page).locator('.end-email')).toHaveCSS('font-size', '18px');
   const [link, copy] = [card(page).locator('.end-write'), card(page).locator('.end-copy')];
   const [l, c] = [(await link.boundingBox())!, (await copy.boundingBox())!];
   expect(l.height).toBeGreaterThanOrEqual(56);
@@ -615,12 +615,16 @@ test.describe('with motion', () => {
       },
     );
     await shelf(page, one);
-    await moves(page, () => cover(page, one).tap());
     const first = page.locator('.phone-still .phone-page').first();
-    await expect(first).toBeVisible();
-    await expect(first).toHaveCSS('background-image', /^url\("data:image\/webp/);
-    expect(await first.boundingBox()).toEqual({ x: 0, y: 0, ...upright });
-    release();
+    await moves(page, async () => {
+      await cover(page, one).tap();
+      await expect(page).toHaveURL(`/en/books/${one}`);
+      await expect(first).toHaveCSS('background-image', /^url\("data:image\/webp/);
+      expect(await first.boundingBox()).toEqual({ x: 0, y: 0, ...upright });
+      // the same blur in the layer over it, which goes only once the picture is in
+      await expect(page.locator('.book-opens[data-seen]')).toHaveCount(1);
+      release();
+    });
     await expect(next(page)).toBeEnabled({ timeout: 15_000 });
     await expect
       .poll(() =>

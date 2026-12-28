@@ -94,7 +94,8 @@ async function expectSharp(page: Page, frames: string[], rests: string[], box: O
 }
 
 test('a refresh never shows the Cover blurred (#425) @film', async ({ page }) => {
-  await visitSlow(page);
+  await visit(page, '/en/books/placeholder-one'); // no slow line: a routed page has no cache, which a refresh lives on
+  await page.waitForLoadState('networkidle');
   const cover = visible(page, await closedBook(page));
   // the middle of the Cover: the Titles and ‹ › fade away in its place until it is in
   const box = { ...cover, y: cover.y + cover.height / 4, height: cover.height / 2 };
@@ -104,7 +105,7 @@ test('a refresh never shows the Cover blurred (#425) @film', async ({ page }) =>
     () => page.reload(),
     async () => {
       await ready(page);
-      await page.waitForTimeout(2 * AGAIN_MS); // the slow pictures too
+      await page.waitForTimeout(AGAIN_MS);
     },
   );
   await expectSharp(page, frames, [before, await still(page)], box);

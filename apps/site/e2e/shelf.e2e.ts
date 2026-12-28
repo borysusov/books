@@ -239,10 +239,19 @@ test('a Cover has its final size before its image loads and keeps it (#153) @rel
   expect(await width()).toBe(before);
 });
 
+/** The Covers have risen in: nothing on the Shelf moves. */
+const risen = (page: Page) =>
+  expect
+    .poll(() => page.locator('.shelf').evaluate((shelf) => shelf.getAnimations({ subtree: true }).length), {
+      timeout: 10_000,
+    })
+    .toBe(0);
+
 // #255: placeholder-three's landscape Cover is shorter than the others; at the bottom line (#245) it sat ~75 px lower
 test('a shorter Cover is centred vertically in the row with the taller ones @release', async ({ page }) => {
   await page.setViewportSize(desktop);
   await page.goto('/en');
+  await risen(page);
   const boxes = await page
     .getByRole('list', { name: 'Shelf' })
     .locator('picture')
@@ -368,6 +377,7 @@ for (const locale of ['ru', 'be', 'pl', 'en'])
   }) => {
     await page.goto(`/${locale}`);
     await hydrated(page);
+    await risen(page);
     const books = page.locator('.shelf li');
     for (const [width, height] of [
       [320, 568],
@@ -458,6 +468,7 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
       await page.setViewportSize(viewport);
       await page.goto(`/${locale}`);
       await hydrated(page);
+      await risen(page);
       const title = page.locator('.shelf-title a').first();
       await title.evaluate((a) => (a.textContent = 'A long placeholder Title '.repeat(8)));
       expect(await title.evaluate((a) => a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow)).toBe(

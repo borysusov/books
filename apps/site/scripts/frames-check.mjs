@@ -139,7 +139,7 @@ async function switches(page, paths) {
   const out = {};
   for (const { key, at, to } of shelfWalk(paths.length)) {
     out[`${at}→${to}`] = await gaps(page, () => page.keyboard.press(key));
-    await page.waitForFunction(() => !document.querySelector('.cube'), null, { timeout: 10_000 });
+    await page.waitForFunction(switched, null, { timeout: 10_000 });
     await wait(TURN_SETTLE); // the curl in place and idle before the next Switch
   }
   return out;
@@ -179,13 +179,16 @@ async function motions(browser, paths) {
   return out;
 }
 
-/** In the page: the cube stands still on the incoming Book, whose face then lies flat. */
-const cubeRests = () => {
-  const to = document.querySelector('.cube [data-face=to]');
-  return to?.style.opacity === '1' && to.style.transform === 'none' && !to.getAnimations().length;
-};
+/** In the page: the drum has landed on the incoming Book, and the curl does not show over its still picture yet. */
+const drumRests = () =>
+  !document.querySelector('[data-switching]') &&
+  !document.querySelector('.book-view')?.checkVisibility({ visibilityProperty: true });
+/** In the page: the Switch is over, and the curl shows. */
+const switched = () =>
+  !document.querySelector('[data-switching]') &&
+  document.querySelector('.book-view')?.checkVisibility({ visibilityProperty: true });
 
-/** The settled cube face against the curl that takes over from it: the px the Book's box moved. */
+/** The Book the drum has landed on against the curl that takes over from it: the px the Book's box moved. */
 async function settle(browser, count) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
@@ -233,10 +236,10 @@ async function settle(browser, count) {
     for (let walk = 0; walk < WALKS; walk++)
       for (const { key, at, to } of shelfWalk(count)) {
         await page.keyboard.press(key);
-        await page.waitForFunction(cubeRests, null, { polling: 'raf', timeout: 10_000 });
+        await page.waitForFunction(drumRests, null, { polling: 'raf', timeout: 10_000 });
         const face = await page.screenshot();
-        const caught = await page.evaluate(cubeRests);
-        await page.waitForFunction(() => !document.querySelector('.cube'), null, { polling: 'raf', timeout: 10_000 });
+        const caught = await page.evaluate(drumRests);
+        await page.waitForFunction(switched, null, { polling: 'raf', timeout: 10_000 });
         await wait(600);
         const pair = `${locale} ${at}→${to}`;
         if (caught && !out[pair]) out[pair] = await compare(face, await page.screenshot(), await place());
