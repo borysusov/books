@@ -11,6 +11,7 @@ import {
   type Book,
   type Crop,
   type Manifest,
+  type Page,
   type PageImage,
   type SiteJson,
 } from './manifest.ts';
@@ -95,8 +96,8 @@ async function readBookFolders(originalsDir: string) {
     const file = join(dir, 'book.json');
     const parsed = bookJsonSchema.safeParse(JSON.parse(await readFile(file, 'utf8')));
     if (!parsed.success) throw new Error(`invalid ${file}:\n${z.prettifyError(parsed.error)}`);
-    const { paperTint, crops = {}, sides = {}, texts = {}, ...details } = parsed.data;
-    folders.push({ dir, details, paperTint, crops, sides, texts });
+    const { paperTint, crops = {}, phoneCrops = {}, sides = {}, texts = {}, ...details } = parsed.data;
+    folders.push({ dir, details, paperTint, crops, phoneCrops, sides, texts });
   }
   return folders;
 }
@@ -134,8 +135,18 @@ async function addPicture(
   return { ...image, ...texts[id] };
 }
 
+/** A phone's own picture of Page `n`, `phone/<its file>`, where `book.json` has Crops for it. */
+async function addPhonePicture(folder: BookFolder, publicStore: Storage, n: number): Promise<PageImage | undefined> {
+  const crops = folder.phoneCrops[n];
+  if (!crops) return;
+  const name = `Page ${n} on a phone`;
+  checkCrops(`${folder.details.slug}, ${name}`, crops);
+  const original = await readFile(join(folder.dir, 'phone', `${String(n).padStart(3, '0')}.png`));
+  return { ...(await addPicture(folder, publicStore, original, { id: `phone-p${n}`, name, phone: crops })), crops };
+}
+
 /** The Preview Pages with their Crops and side colours. Page files past the Preview are never opened (ADR-0004). */
-async function addPages(folder: BookFolder, publicStore: Storage, pageFiles: string[]): Promise<PageImage[]> {
+async function addPages(folder: BookFolder, publicStore: Storage, pageFiles: string[]): Promise<Page[]> {
   const { dir, details, paperTint, crops, sides, texts } = folder;
   const pages = [];
   for (const [i, file] of pageFiles.slice(0, previewPageLimit(details)).entries()) {
@@ -156,10 +167,12 @@ async function addPages(folder: BookFolder, publicStore: Storage, pageFiles: str
     // a side colour chosen by eye goes before the one seen in the picture, which has the Paper tint already
     const [left, right] = (sides[n] ?? [null, null]).map((c) => c && multiply(c, paperTint ?? '#ffffff'));
     const [leftSeen, rightSeen] = page.sides!;
+    const phone = await addPhonePicture(folder, publicStore, n);
     pages.push({
       ...page,
       sides: [left ?? leftSeen, right ?? rightSeen] as [string, string],
       ...(own && { crops: own }),
+      ...(phone && { phone }),
     });
   }
   return pages;
@@ -235,7 +248,8 @@ async function buildBook(folder: BookFolder, publicStore: Storage, updatedAt: st
 
 /**
  * Fills a store (`openStore`: a folder or `r2`) from the Book folders in `originalsDir`: `<slug>/book.json`, `<slug>/pages/`
- * with the Cover first, `<slug>/pastedown.*` and `<slug>/back-cover.*`; and from its optional `site.json`.
+ * with the Cover first, `<slug>/phone/` with a phone's own
+ * pictures of Pages, `<slug>/pastedown.*` and `<slug>/back-cover.*`; and from its optional `site.json`.
  * The Web copies go into the public store, the Draft and the published manifest into the content store. The store keeps
  * its own text (`withStoreText`), and Web copies that nothing uses any more are removed.
  */

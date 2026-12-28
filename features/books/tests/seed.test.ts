@@ -249,6 +249,20 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/no Crop/));
     });
 
+    it('a Page with `phoneCrops` also gets the picture in `phone/`, for a phone held upright', async () => {
+      const own = [{ from: 0.2, to: 0.8, column: { from: 0.3, to: 0.7 } }];
+      await bookFolder('book-one', { ...crops([{ from: 0, to: 1 }]), phoneCrops: { 1: own } }, await pages());
+      await mkdir(join(originals, 'book-one/phone'));
+      await writeFile(join(originals, 'book-one/phone/001.png'), await png(30));
+      await seed(originals, store);
+      const published = await readPublished(folderStorage(join(store, 'content')));
+      const page = published.books[0]!.pages[0]!;
+      expect(page.phone).toMatchObject({ id: 'phone-p1', crops: own });
+      expect(page.phone!.hash).not.toBe(page.hash);
+      expect(page.crops).toEqual([{ from: 0, to: 1 }]);
+      expect(referencedKeys(published)).toContain(page.phone!.variants[0]!.webp.slice(1)); // or the seed deletes it
+    });
+
     it("a Page's side colours are its own, unless book.json gives one, which takes the Paper tint", async () => {
       const page = await sharp({ create: { width: 300, height: 400, channels: 3, background: '#1f6a6e' } })
         .composite([

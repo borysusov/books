@@ -144,7 +144,7 @@
     gap: 12px;
     width: min(100% - 40px, 25rem);
     max-height: calc(100cqh - 2 * (max(12px, env(safe-area-inset-top)) + 60px)); /* clear of the back button */
-    padding: 24px 20px 12px;
+    padding: 24px 28px 12px; /* its words start where a Page's do, 48 px in (`COLUMN_MARGIN`) */
     border-radius: 16px;
     overflow-wrap: anywhere; /* a long word, or the address, at the browser's largest text */
     /*
@@ -179,7 +179,8 @@
   }
 
   .end-text p {
-    font-size: 1.125rem;
+    font-size: 1.125rem; /* 18 px, as the words of every Page */
+    line-height: 23px;
   }
 
   .end-contact {
@@ -201,7 +202,7 @@
   .end-line {
     align-items: center;
     min-height: 56px;
-    font-size: 1.5rem;
+    font-size: 1.125rem;
   }
 
   .end-copy {
