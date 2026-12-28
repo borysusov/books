@@ -1,5 +1,5 @@
 import type { PageCurlHandle } from '@books/page-curl/react';
-import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
+import { useEffectEvent, useLayoutEffect, useState, type RefObject } from 'react';
 
 /**
  * Turns a Page (1: on, -1: back) at once, or as soon as the curl is `up`: of the Turns asked for before, it makes the last.
@@ -16,7 +16,8 @@ export function useTurns(curl: RefObject<PageCurlHandle | null>, up: boolean, fi
     setNext(0);
     if (next) turn(next);
   });
-  useEffect(() => {
+  // before paint: the Cover Turns in the very frame the canvas takes over from the still picture
+  useLayoutEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the curl is outside React, and has just come up
     if (up) makeNext();
   }, [up]);
