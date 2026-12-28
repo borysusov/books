@@ -56,8 +56,8 @@ export type PageCurlProps = {
   onVerticalDrag?(drag: VerticalDrag): void;
   /** A drag takes hold of a Page. */
   onPull?(): void;
-  /** A Page's width / height, the original image's: pass it when the host draws the Book itself too (`fitPage`). */
-  aspect?: number;
+  /** A Page's width / height, the original image's, never a copy's (`Viewer.setAspect`). */
+  aspect: number;
   /** The Cover's width / height, the original image's: the Cover keeps its own shape (`coverWidth`), as the host's. */
   coverAspect?: number;
   /** The Back cover's, by the same rule. */

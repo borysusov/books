@@ -412,10 +412,10 @@ export class Viewer {
   private readonly press: HTMLElement | undefined;
   private pressed = '';
   /**
-   * A Page's width / height as the host knows it (the original image's). Without it, the loaded copy's, which is
-   * rounded to whole px and can make `fitPage` round the Book a px apart from the host's own static image (#187).
+   * A Page's width / height, the original image's; 3:4 until the host tells it. Never a loaded copy's: that is rounded to
+   * whole px, and `fitPage` could round the Book a px apart from the host's own still image (#187).
    */
-  private aspect: number | undefined;
+  private aspect = 0.75;
   /** The Cover's width / height, the original image's: it keeps its own shape (`coverWidth`). Without it, the Board's outline. */
   private coverAspect: number | undefined;
   /** The Back cover's, by the same rule. */
@@ -658,7 +658,7 @@ export class Viewer {
   }
 
   /** A Page's, the Cover's and the Back cover's width / height, the original images': applied at the next layout. */
-  setAspect(aspect: number | undefined, coverAspect: number | undefined, backAspect?: number): void {
+  setAspect(aspect: number, coverAspect?: number, backAspect?: number): void {
     this.aspect = aspect;
     this.coverAspect = coverAspect;
     this.backAspect = backAspect;
@@ -1022,7 +1022,7 @@ export class Viewer {
     const { coverAspect, backAspect } = this;
     const places = this.full
       ? fullPlaces(box, spread)
-      : bookPlaces({ aspect: this.aspect ?? this.textures.aspect, coverAspect, backAspect }, box, spread);
+      : bookPlaces({ aspect: this.aspect, coverAspect, backAspect }, box, spread);
     return { spread, places };
   }
 

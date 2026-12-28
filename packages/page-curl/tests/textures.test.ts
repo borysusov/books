@@ -233,7 +233,7 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
       true,
     );
 
-  it('shows its blur, over the whole Page, and says one is missing', async () => {
+  it('shows its blur, over the whole Page, and waits for nothing', async () => {
     const t = make();
     up.add('p0.webp').add('p2.webp');
     await t.load(pages, () => 400, undefined, undefined, undefined, blurs);
@@ -242,7 +242,6 @@ describe('PageTextures: a picture that fails to load (#450)', () => {
     expect(t.get(1, 300, 400)).not.toBeNull();
     expect(drawn).toEqual([['data:b1', 0, 0, 300, 400]]); // as the Page lies, not as the square blur would
     expect(t.has(1)).toBe(true); // nothing waits for it
-    expect(t.aspect).toBe(0.75);
   });
 
   it('is asked for again until it is in, and takes the blur’s place', async () => {
