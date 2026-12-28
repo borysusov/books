@@ -1,12 +1,11 @@
 import type { MetadataRoute } from 'next';
-
-const site = process.env.SITE_URL ?? 'http://localhost:3000';
+import { SITE_URL } from '../site-url';
 
 /** Everything but Edit mode, sign-in and the API. */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: { userAgent: '*', allow: '/', disallow: ['/*/edit', '/*/sign-in', '/api'] },
-    sitemap: `${site}/sitemap.xml`,
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }
 

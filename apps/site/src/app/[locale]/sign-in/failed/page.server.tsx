@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import { use } from 'react';
+import type { Locale } from '../../../../i18n/routing';
 import type { LocaleParams, ScreenProps } from '../../../screen-props';
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -9,7 +10,7 @@ export const metadata: Metadata = { robots: { index: false } };
 /** Where the callback sends a sign-in that broke off: expired, refused at Google, or a `state` mismatch. */
 export default function FailedScreen({ params }: ScreenProps<LocaleParams>) {
   const { locale } = use(params);
-  setRequestLocale(locale as Parameters<typeof setRequestLocale>[0]);
+  setRequestLocale(locale as Locale);
   const t = useTranslations('SignIn');
   return (
     <main className="screen message">
