@@ -24,8 +24,7 @@ import { useEditor } from './Editor.tsx';
 /**
  * The strip across the top of every edit Screen. Left: `back` (the Book screen's back control), "Edit mode" and the save
  * status. Right: Discard behind a confirm and Publish, both inactive while the Draft equals the published document, then
- * `children` (ⓘ, the language switcher) and the account menu. On a phone the status is a dot and Discard is in the
- * account menu (`.edit-bar` in the app's edit.css).
+ * `children` (ⓘ, the language switcher) and the account menu (`.edit-bar` in the app's edit.css).
  */
 export function EditBar({
   email,
@@ -47,15 +46,13 @@ export function EditBar({
     <header className="edit-bar">
       <div>
         {back}
-        <span className="edit-title">{t('title')}</span>
+        <span>{t('title')}</span>
         <span role="status" className="secondary" data-status={status}>
-          <span>
-            <SaveStatus />
-          </span>
+          <SaveStatus />
         </span>
       </div>
       <div>
-        <Button variant="ghost" className="edit-discard" disabled={!differs} onClick={() => setConfirming(true)}>
+        <Button variant="ghost" disabled={!differs} onClick={() => setConfirming(true)}>
           {t('discard')}
         </Button>
         <AlertDialog open={confirming} onOpenChange={setConfirming}>
@@ -91,9 +88,6 @@ export function EditBar({
               <DropdownMenuLinkItem closeOnClick render={<a href={publicPath} />}>
                 {t('viewSite')}
               </DropdownMenuLinkItem>
-              <DropdownMenuItem className="edit-discard-item" disabled={!differs} onClick={() => setConfirming(true)}>
-                {t('discard')}
-              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => void signOut()}>{t('signOut')}</DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

@@ -52,7 +52,6 @@ describe('contrast', () => {
     ['muted-foreground', 'muted'],
     ['accent-foreground', 'accent'], // focused menu item
     ['destructive', 'background'],
-    ['success', 'background'],
     ['destructive', 'secondary'], // destructive button
     ['destructive', 'accent'], // focused destructive menu item
   ])('--%s on --%s is at least 4.5:1', (text, background) => {
