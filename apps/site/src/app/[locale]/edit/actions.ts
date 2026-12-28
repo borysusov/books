@@ -7,7 +7,7 @@ import { updateTag } from 'next/cache';
 import { content } from '../../../books';
 import { routing } from '../../../i18n/routing';
 
-/** Autosave of one piece of Owner text to the Draft; `saveText` checks the Owner's session and the input. */
+/** Saves one piece of Owner text to the Draft; `saveText` checks the Owner's session and the input. */
 export async function saveDraftText(input: SaveInput) {
   return saveText(content, input);
 }
@@ -15,7 +15,7 @@ export async function saveDraftText(input: SaveInput) {
 /** Publish; `publish` checks the session. `updateTag`, not `revalidateTag`: the next Visitor gets the new text, not a stale page. */
 export async function publishDraft() {
   const result = await publish(content);
-  if (result === 'ok') updateTag('published');
+  if ('ok' in result) updateTag('published');
   return result;
 }
 

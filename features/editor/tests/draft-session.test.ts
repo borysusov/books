@@ -4,11 +4,12 @@
 //   session.save(text) → Promise<boolean>   (text: SaveInput without `etag`)
 //   session.publish() / session.discard() → Promise<void>
 //   session.retry()                         ("Try again": repeats the last refused save, Publish or Discard)
-//   session.status                          ('idle' | 'saving' | 'saved' | 'conflict' | 'unauthorized' | 'failed')
-//   session.differs
-//   session.text({ field, slug?, locale })  (the text last left in a field, or after a Discard the published one)
+//   session.state()                         (a new object on every change)
+//     .status                               ('idle' | 'saving' | 'saved' | 'conflict' | 'unauthorized' | 'failed')
+//     .differs
+//   textIn(state, { field, slug?, locale }) (the text last left in a field, or after a Discard the published one)
 import { expect, it } from 'vitest';
-import { createDraftSession } from '../src/draft-session.ts';
+import { createDraftSession, textIn } from '../src/draft-session.ts';
 import type { DiscardResult, DoneResult, SaveInput, SaveResult } from '../src/server.ts';
 
 /** A promise the test settles by hand. */
@@ -79,7 +80,7 @@ it('saves run one at a time, each with the latest ETag', async () => {
 
   fake.saves[2]!.answer({ etag: 'e3' });
   expect(await Promise.all([first, second, third])).toEqual([true, true, true]);
-  expect(session.differs).toBe(true);
+  expect(session.state().differs).toBe(true);
 
   // a refused save keeps the latest ETag for the next one
   const refused = session.save(intro('four'));
@@ -110,9 +111,9 @@ it('Publish and Discard wait behind earlier saves', async () => {
   await flush();
   expect(fake.log).toEqual(['save one @e0', 'save two @e1', 'publish']);
 
-  fake.publishes[0]!('ok');
+  fake.publishes[0]!({ ok: true });
   await published;
-  expect(session.differs).toBe(false);
+  expect(session.state().differs).toBe(false);
   await flush();
   expect(fake.log).toEqual(['save one @e0', 'save two @e1', 'publish', 'discard']);
 
@@ -129,26 +130,26 @@ it('"Try again" repeats the refused save, Publish or Discard', async () => {
   await flush();
   fake.saves[0]!.answer({ error: 'failed' });
   await flush();
-  expect(session.status).toBe('failed');
+  expect(session.state().status).toBe('failed');
   session.retry();
   await flush();
   expect(fake.log).toEqual(['save one @e0', 'save one @e0']);
   fake.saves[1]!.answer({ etag: 'e1' });
   await flush();
-  expect(session.status).toBe('saved');
+  expect(session.state().status).toBe('saved');
 
   // Publish
   void session.publish();
   await flush();
-  fake.publishes[0]!('failed');
+  fake.publishes[0]!({ error: 'failed' });
   await flush();
-  expect(session.status).toBe('failed');
+  expect(session.state().status).toBe('failed');
   session.retry();
   await flush();
   expect(fake.log.slice(2)).toEqual(['publish', 'publish']);
-  fake.publishes[1]!('ok');
+  fake.publishes[1]!({ ok: true });
   await flush();
-  expect(session.differs).toBe(false);
+  expect(session.state().differs).toBe(false);
 
   // Discard
   void session.save(intro('two'));
@@ -156,15 +157,15 @@ it('"Try again" repeats the refused save, Publish or Discard', async () => {
   fake.saves[2]!.answer({ etag: 'e2' });
   void session.discard();
   await flush();
-  fake.discards[0]!('unauthorized');
+  fake.discards[0]!({ error: 'unauthorized' });
   await flush();
-  expect(session.status).toBe('unauthorized');
+  expect(session.state().status).toBe('unauthorized');
   session.retry();
   await flush();
   expect(fake.log.slice(4)).toEqual(['save two @e1', 'discard', 'discard']);
   fake.discards[1]!({ etag: 'e3', texts: { books: [] } });
   await flush();
-  expect(session.status).toBe('idle');
+  expect(session.state().status).toBe('idle');
 });
 
 it('only the last save’s status shows', async () => {
@@ -173,17 +174,17 @@ it('only the last save’s status shows', async () => {
 
   void session.save(intro('one'));
   void session.save(intro('two'));
-  expect(session.status).toBe('saving');
+  expect(session.state().status).toBe('saving');
   await flush();
 
   // the first save fails, but a later one is still on its way: its result is not shown
   fake.saves[0]!.answer({ error: 'failed' });
   await flush();
-  expect(session.status).toBe('saving');
+  expect(session.state().status).toBe('saving');
 
   fake.saves[1]!.answer({ etag: 'e1' });
   await flush();
-  expect(session.status).toBe('saved');
+  expect(session.state().status).toBe('saved');
 
   // and the other way round: an earlier success does not show over the last save's conflict
   void session.save(intro('three'));
@@ -191,10 +192,10 @@ it('only the last save’s status shows', async () => {
   await flush();
   fake.saves[2]!.answer({ etag: 'e2' });
   await flush();
-  expect(session.status).toBe('saving');
+  expect(session.state().status).toBe('saving');
   fake.saves[3]!.answer({ error: 'conflict' });
   await flush();
-  expect(session.status).toBe('conflict');
+  expect(session.state().status).toBe('conflict');
 });
 
 it('Discard resets every text to the published one, with the Draft’s new ETag', async () => {
@@ -214,11 +215,11 @@ it('Discard resets every text to the published one, with the Draft’s new ETag'
   await flush();
 
   // what the Owner left in each field; the printed Title is one for every Site language
-  expect(session.text(title('en'))).toBe('Typed title');
-  expect(session.text(title('ru'))).toBe('Typed title');
-  expect(session.text({ field: 'description', slug: 'one', locale: 'ru' })).toBe('Typed description');
-  expect(session.text({ field: 'intro', locale: 'en' })).toBe('Typed intro');
-  expect(session.differs).toBe(true);
+  expect(textIn(session.state(), title('en'))).toBe('Typed title');
+  expect(textIn(session.state(), title('ru'))).toBe('Typed title');
+  expect(textIn(session.state(), { field: 'description', slug: 'one', locale: 'ru' })).toBe('Typed description');
+  expect(textIn(session.state(), { field: 'intro', locale: 'en' })).toBe('Typed intro');
+  expect(session.state().differs).toBe(true);
 
   void session.discard();
   await flush();
@@ -231,14 +232,14 @@ it('Discard resets every text to the published one, with the Draft’s new ETag'
   });
   await flush();
 
-  expect(session.text(title('en'))).toBe('Placeholder title');
-  expect(session.text(title('ru'))).toBe('Placeholder title');
-  expect(session.text({ field: 'intro', locale: 'en' })).toBe('Placeholder intro');
-  expect(session.text({ field: 'titleTranslation', slug: 'one', locale: 'en' })).toBe('One');
+  expect(textIn(session.state(), title('en'))).toBe('Placeholder title');
+  expect(textIn(session.state(), title('ru'))).toBe('Placeholder title');
+  expect(textIn(session.state(), { field: 'intro', locale: 'en' })).toBe('Placeholder intro');
+  expect(textIn(session.state(), { field: 'titleTranslation', slug: 'one', locale: 'en' })).toBe('One');
   // a field with no published text in that Site language is empty, not the Owner's old text
-  expect(session.text({ field: 'description', slug: 'one', locale: 'ru' })).toBe('');
-  expect(session.differs).toBe(false);
-  expect(session.status).toBe('idle');
+  expect(textIn(session.state(), { field: 'description', slug: 'one', locale: 'ru' })).toBe('');
+  expect(session.state().differs).toBe(false);
+  expect(session.state().status).toBe('idle');
 
   // the next save goes with the Draft's new ETag
   void session.save(intro('After'));

@@ -37,7 +37,8 @@ export function EditBar({
   back?: ReactNode;
   children?: ReactNode;
 }) {
-  const { status, differs, publish, discard } = useEditor();
+  const { session, state } = useEditor();
+  const { status, differs } = state;
   const t = useTranslations('Edit');
   const [confirming, setConfirming] = useState(false);
   // follows the Book screen's Switch too: Next syncs history.replaceState into it
@@ -64,7 +65,7 @@ export function EditBar({
                 variant="destructive"
                 onClick={() => {
                   setConfirming(false);
-                  void discard();
+                  void session.discard();
                 }}
               >
                 {t('discard')}
@@ -72,7 +73,7 @@ export function EditBar({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <Button disabled={!differs} onClick={() => void publish()}>
+        <Button disabled={!differs} onClick={() => void session.publish()}>
           {t('publish')}
         </Button>
         {children}
@@ -99,14 +100,15 @@ export function EditBar({
 
 /** The save status in words; an error has its way out: "Try again", or a link to sign in. */
 function SaveStatus() {
-  const { status, retry } = useEditor();
+  const { session, state } = useEditor();
+  const { status } = state;
   const t = useTranslations('Edit');
   const locale = useLocale();
   if (status === 'idle') return null;
   if (status === 'failed')
     return t.rich('failed', {
       retry: (label) => (
-        <Button variant="link" onClick={retry}>
+        <Button variant="link" onClick={session.retry}>
           {label}
         </Button>
       ),
