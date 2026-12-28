@@ -65,6 +65,16 @@ test('a tap opens the Book, and the Screens change once it is open', async () =>
   expect(s.phoneCounter()).toContain('1');
 });
 
+test('the Book moves only once its first frame is painted', async () => {
+  const s = await shelf();
+  await s.press(0);
+  await s.until(() => !!layer());
+  const [run] = part('cover').animations;
+  expect(run!.playState).toBe('paused');
+  await s.run(40); // two frames
+  expect(run!.playState).toBe('running');
+});
+
 describe.each([
   ['a tall Book', 0],
   ['a wide Book', 2],

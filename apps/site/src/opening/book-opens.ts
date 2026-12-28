@@ -110,12 +110,22 @@ function landed() {
   leaveBars();
 }
 
-/** Runs `motion` of the layer, and of the home screen behind it; resolves once it is over. */
-function move(layer: Layer, motion: Motion) {
+const nextFrame = () => new Promise(requestAnimationFrame);
+
+/**
+ * Runs `motion` of the layer, and of the home screen behind it; resolves once it is over. Its first frame is painted
+ * before it starts: Safari takes up to 0.1 s for that, and its clock would run meanwhile, so the Book would leap.
+ */
+async function move(layer: Layer, motion: Motion) {
   for (const a of layer.anims) a.cancel();
   const parts = [...layer.parts(placeOf(layer.link)), homePart(document.querySelector('.home')!)];
   layer.anims = parts.map((part) => animate(part, motion));
-  return Promise.allSettled(layer.anims.map((a) => a.finished));
+  for (const a of layer.anims) a.pause();
+  await nextFrame();
+  await nextFrame();
+  if (current !== layer) return;
+  for (const a of layer.anims) a.play();
+  await Promise.allSettled(layer.anims.map((a) => a.finished));
 }
 
 /** Opens the Book of `link`; `changeScreens` runs once its Page has the whole screen. */

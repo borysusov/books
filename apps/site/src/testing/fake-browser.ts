@@ -204,6 +204,11 @@ class Run {
     this.playState = 'paused';
     clearTimeout(this.timer);
   }
+  play() {
+    this.playState = 'running';
+    this.startTime = performance.now();
+    this.endIn(this.duration);
+  }
   /** Back to the start, in the time it has run. */
   reverse() {
     this.endIn(performance.now() - this.startTime);
