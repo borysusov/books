@@ -110,7 +110,7 @@ describe('landUnseen', () => {
   const book = (right: number, target: 'turned' | 'flat' = 'turned', sheet = 1) => {
     const t = turnOf(sheet, 1, {
       target,
-      axis: { p0: { x: right - 0.1, y: 0 }, n: { x: 1, y: 0 }, r: 0.1, d: 1, l: 1 },
+      axis: { p0: { x: right - 0.1, y: 0 }, n: { x: 1, y: 0 }, r: 0.1, l: 1 },
     });
     const b = bookOf({ layout: 'single', coverW: 1.05 }, sheet, [t]);
     landUnseen(b);

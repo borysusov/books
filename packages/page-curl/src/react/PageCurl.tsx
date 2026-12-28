@@ -13,7 +13,7 @@ import {
 import { DEFAULTS, type Params } from '../core/config';
 import { openAt as openFrame, pagesShown, type Rect } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
-import type { PageSource } from '../core/textures';
+import type { PageSource } from '../core/pick';
 import { Viewer, type BackBand, type EndPose, type Full } from '../core/viewer';
 
 export type PageCurlHandle = {
@@ -21,8 +21,6 @@ export type PageCurlHandle = {
   prev(): void;
   /** The right Page's lower corner lifts once by itself (`Viewer.lift`); false when it cannot now. */
   lift(): boolean;
-  /** Jump without animation to a number of Pages shown: 0 = the Cover, the page count = the End card, one more = the Back cover. */
-  goTo(shown: number): void;
 };
 
 export type PageCurlProps = {
@@ -247,7 +245,6 @@ export function PageCurl({
       next: () => viewer.current?.next(),
       prev: () => viewer.current?.prev(),
       lift: () => viewer.current?.lift() ?? false,
-      goTo: (shown) => viewer.current?.goTo(sheets(shown)),
     }),
     [],
   );

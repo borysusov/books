@@ -42,7 +42,8 @@ import { edgeImage, linenTile, toneBytes } from './look';
 import { boardAngle } from './math';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
-import { PageTextures, raster, type PageSource, type TextureSize } from './textures';
+import type { PageSource } from './pick';
+import { PageTextures, raster, type TextureSize } from './textures';
 import { scrollsText, swipeAxis, turnSwipe } from './wheel';
 import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
@@ -1598,7 +1599,9 @@ export class Viewer {
       const { axis, d } = swipeAxis(e);
       if (axis ? axis === 'y' : Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
       e.preventDefault(); // no browser back/forward swipe
-      if (axis && this.ctrl.wheel(d, 0, e.timeStamp)) this.wake();
+      if (!axis || !d) return;
+      this.ctrl.wheel(d, e.timeStamp);
+      this.wake();
     });
     onWindow('pointercancel', (e) => {
       if (this.ctrl.pointer?.id !== e.pointerId) return;

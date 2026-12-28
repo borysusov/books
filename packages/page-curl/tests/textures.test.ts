@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PageTextures, pickVariant, place, type ImageVariant } from '../src/core/textures';
+import { pickVariant, type ImageVariant } from '../src/core/pick';
+import { PageTextures, place } from '../src/core/textures';
 
 // a 3:4 portrait Page cut at long side 1024 / 2048 / 4096
 const copies: ImageVariant[] = [1024, 2048, 4096].map((h) => ({ w: (h * 3) / 4, h, url: `p-${h}.webp` }));

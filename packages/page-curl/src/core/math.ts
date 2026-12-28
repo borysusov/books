@@ -11,8 +11,6 @@ export type Axis = {
   p0: Vec2;
   n: Vec2;
   r: number;
-  /** distance from the axis to the grab point G along n */
-  d: number;
   /** effective |G − P| after the spine constraint */
   l: number;
 };
@@ -156,12 +154,12 @@ export function axisFromPointer(
   // the spine limit) so the last frame is exact: never above L, never above what the spine allows.
   r = Math.max(r, clampRadiusToSpine(l, Math.min(minR, l), c.lMax));
   const d = foldDistance(l, r);
-  return { p0: { x: g.x - d * n.x, y: g.y - d * n.y }, n, r, d, l };
+  return { p0: { x: g.x - d * n.x, y: g.y - d * n.y }, n, r, l };
 }
 
 /** Cylinder curl with arc length preserved. Mirrors the vertex shader. */
-export function deformPoint(v: Vec2, axis: Axis, r = axis.r): Vec3 & { t: number } {
-  const { p0, n } = axis;
+export function deformPoint(v: Vec2, axis: Axis): Vec3 & { t: number } {
+  const { p0, n, r } = axis;
   const d = (v.x - p0.x) * n.x + (v.y - p0.y) * n.y;
   if (d <= 0) return { x: v.x, y: v.y, z: 0, t: 0 };
   if (r <= 0) return { x: v.x - 2 * d * n.x, y: v.y - 2 * d * n.y, z: 0, t: PI };
