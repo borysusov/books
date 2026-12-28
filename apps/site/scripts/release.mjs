@@ -3,8 +3,10 @@
 // reads cloudflare.config.ts. Between the two it opens the finished build in a browser, and uploads nothing if a Book or
 // its contact address is missing (#503, finished-build.mjs). `--build-only` stops after the build (e2e and
 // `frames:check` serve it with scripts/static-serve.mjs). CI runs only `--build-only`, on the placeholder store (#380): the real Books stay here.
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 import { booksStore, contactEmail } from './books-store.mjs';
 
@@ -75,6 +77,33 @@ export async function carry({ out = OUT, from = SITE_URL, get = fetch } = {}) {
   return carried;
 }
 
+/** What the pages ask for: files whose names change with their content. All else in a Release is pages and lists. */
+const ASKED_FOR = [`${CODE}/`, 'books/', '_headers'];
+
+/**
+ * A copy of the finished Release `out` with the live site's pages in place of its own; returns the folder. It goes live
+ * first: for up to a minute some of Cloudflare's servers have a Release and others do not, and a new page asking one of
+ * those for its code would get "not found", which Chrome keeps for a year, past a reload too (#453, ADR-0010).
+ */
+export async function withLivePages({ out = OUT, from = SITE_URL, get = fetch } = {}) {
+  const first = join(mkdtempSync(join(tmpdir(), 'books-release-')), 'out');
+  cpSync(out, first, { recursive: true });
+  const files = readdirSync(first, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+  const pages = files
+    .map((f) => join(f.parentPath, f.name))
+    .filter((f) => {
+      const path = f.slice(first.length + 1);
+      return !ASKED_FOR.some((start) => path.startsWith(start));
+    });
+  await Promise.all(
+    pages.map(async (page) => {
+      const live = await get(`${from}/${page.slice(first.length + 1)}`);
+      if (live.ok) writeFileSync(page, Buffer.from(await live.arrayBuffer())); // else a new page, which none links to yet
+    }),
+  );
+  return first;
+}
+
 /** Deploys `out` with the project's pinned `cf` (a dev dependency, docs/plan.md, Versions). `run` is `execFileSync`. */
 export function upload(run, out = OUT) {
   // nothing about the Release leaves this machine but the upload itself
@@ -83,10 +112,18 @@ export function upload(run, out = OUT) {
 }
 
 /**
- * `pnpm release`: builds, brings the live code files, checks that folder and uploads that same folder (#503). `check`
- * throws when a Visitor would miss something, and then nothing is uploaded.
+ * `pnpm release`: builds, brings the live code files, checks that folder and uploads that same folder (#503), its files a
+ * minute before its pages. `check` throws when a Visitor would miss something, and then nothing is uploaded.
  */
-export async function release({ run, check, buildOnly = false, bring = carry, out = OUT }) {
+export async function release({
+  run,
+  check,
+  buildOnly = false,
+  bring = carry,
+  filesFirst = withLivePages,
+  everywhere = () => wait(60_000),
+  out = OUT,
+}) {
   const [store, email] = [resolve(SITE, booksStore()), contactEmail()];
   const env = { ...process.env, CONTACT_EMAIL: email };
   if (!buildOnly) {
@@ -100,6 +137,9 @@ export async function release({ run, check, buildOnly = false, bring = carry, ou
   if (buildOnly) return;
   console.log(`Code files kept from the live Release: ${await bring({ out })}`);
   await check({ out, store, email });
+  upload(run, await filesFirst({ out }));
+  console.log('The new files are up. In a minute, once every server has them, the new pages follow.');
+  await everywhere();
   upload(run, out);
 }
 

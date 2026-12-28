@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { build, carry, firstVisitPage, HEADERS, OUT, release, SITE, upload } from './release.mjs';
+import { build, carry, firstVisitPage, HEADERS, OUT, release, SITE, upload, withLivePages } from './release.mjs';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 
 // `pnpm release` (#365): the build around Next's export, the live code files it brings along, and the upload
@@ -79,6 +79,18 @@ describe('carry: a page opened before a Release still finds its code (#453)', ()
   });
 });
 
+it('withLivePages: the new Release’s files with the pages that are live now, a page only the new one has as it is', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'release-out-'));
+  mkdirSync(join(out, '_next/static'), { recursive: true });
+  const files = { 'en.html': 'new', 'fresh.html': 'fresh', _headers: 'new', '_next/static/a.js': 'new' };
+  for (const [f, text] of Object.entries(files)) writeFileSync(join(out, f), text);
+  const get = async (url) => (url.endsWith('/fresh.html') ? new Response('', { status: 404 }) : new Response('live'));
+  const first = await withLivePages({ out, from: 'https://live', get });
+  const now = (dir) => Object.keys(files).map((f) => readFileSync(join(dir, f), 'utf8'));
+  expect(now(first)).toEqual(['live', 'fresh', 'new', 'new']);
+  expect(now(out)).toEqual(Object.values(files)); // the checked build itself is untouched
+});
+
 describe('firstVisitPage', () => {
   it('is an empty page in the site’s background whose first script is the language rule', () => {
     const page = firstVisitPage();
@@ -91,7 +103,7 @@ describe('firstVisitPage', () => {
 });
 
 describe('release: what goes live is the build that was checked (#503)', () => {
-  let out, happened, run, bring, check;
+  let out, happened, run, bring, check, filesFirst, everywhere;
   beforeEach(() => {
     out = join(mkdtempSync(join(tmpdir(), 'release-out-')), 'out');
     happened = [];
@@ -117,16 +129,19 @@ describe('release: what goes live is the build that was checked (#503)', () => {
       return 1;
     };
     check = vi.fn(async ({ out }) => void happened.push(['check', out, files()]));
+    filesFirst = async () => 'files first';
+    everywhere = async () => void happened.push('a minute');
   });
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
-  it('checks the folder last of all, the live code files in it, then uploads that folder as it is', async () => {
-    await release({ run, check, bring, out });
-    const [built, [, checked, seen], [, uploaded, sent], ...more] = happened;
+  it('checks the folder last of all, the live code files in it, then uploads its files, and a minute later that folder as it is', async () => {
+    await release({ run, check, bring, filesFirst, everywhere, out });
+    const [built, [, checked, seen], [, first], waited, [, uploaded, sent], ...more] = happened;
     expect([built, more]).toEqual(['build', []]); // one build, none after the check
+    expect([first, waited]).toEqual(['files first', 'a minute']);
     expect([checked, uploaded]).toEqual([out, out]);
     expect(sent).toEqual(seen);
     expect(seen).toContainEqual(['carried.js', 'live']);
@@ -134,12 +149,12 @@ describe('release: what goes live is the build that was checked (#503)', () => {
 
   it('uploads nothing when the check fails', async () => {
     check.mockRejectedValue(new Error('no contact address'));
-    await expect(release({ run, check, bring, out })).rejects.toThrow('no contact address');
+    await expect(release({ run, check, bring, filesFirst, everywhere, out })).rejects.toThrow('no contact address');
     expect(run.mock.calls.filter(([, args]) => args.includes('cf'))).toEqual([]);
   });
 
   it('builds with the address it then looks for, without the pseudo-language and with pictures of its own', async () => {
-    await release({ run, check, bring, out });
+    await release({ run, check, bring, filesFirst, everywhere, out });
     expect(readFileSync(join(out, 'address.txt'), 'utf8')).toBe('made-up@books.test');
     expect(check.mock.calls[0][0]).toMatchObject({ email: 'made-up@books.test' });
     expect(run.mock.calls[0][2].env).toMatchObject({ NEXT_PUBLIC_PSEUDO_LOCALE: '', PUBLIC_FILES_URL: '' });
@@ -147,12 +162,14 @@ describe('release: what goes live is the build that was checked (#503)', () => {
 
   it('refuses the made-up address of .env.example before it builds', async () => {
     vi.stubEnv('CONTACT_EMAIL', 'contact@example.com');
-    await expect(release({ run, check, bring, out })).rejects.toThrow(/CONTACT_EMAIL is a made-up address/);
+    await expect(release({ run, check, bring, filesFirst, everywhere, out })).rejects.toThrow(
+      /CONTACT_EMAIL is a made-up address/,
+    );
     expect(run).not.toHaveBeenCalled();
   });
 
   it('with --build-only neither checks nor uploads, and keeps the pseudo-language', async () => {
-    await release({ run, check, bring, out, buildOnly: true });
+    await release({ run, check, bring, filesFirst, everywhere, out, buildOnly: true });
     expect(happened).toEqual(['build']);
     expect(run.mock.calls[0][2].env.NEXT_PUBLIC_PSEUDO_LOCALE).toBe('1');
   });
