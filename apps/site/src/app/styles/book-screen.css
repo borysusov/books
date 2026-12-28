@@ -75,7 +75,8 @@
     display: grid;
     align-content: start;
     gap: 0.125rem;
-    min-height: calc(3 * 1.3 * 0.875rem + 2 * 0.125rem + 0.5rem);
+    /* a whole px, or the End card's words would stand a px apart on the canvas and in the still picture */
+    min-height: round(up, 3 * 1.3 * 0.875rem + 2 * 0.125rem + 0.5rem, 1px);
     padding: 0 1rem 0.5rem;
     text-align: center;
   }
