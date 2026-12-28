@@ -8,14 +8,14 @@
 
   /*
    * Each face is one layer. A Switch animates only its `transform` and `opacity` (use-drum.ts), and on the face itself: a
-   * variable on the drum would make Safari paint all of it on every frame. The faces not in front are unseen but not at
-   * opacity 0, at which a browser draws nothing, and would in the middle of the turn.
+   * variable on the drum would make Safari paint all of it on every frame. The faces not in front are unseen (under half a
+   * step of any colour) but not at opacity 0, at which a browser draws nothing, and would in the middle of the turn.
    */
   .drum-face {
     position: absolute;
     inset: 0;
     transform-origin: 0 0;
-    opacity: 0.004;
+    opacity: 0.001;
     will-change: transform;
 
     &[data-front] {
@@ -23,8 +23,9 @@
     }
   }
 
+  /* not `visibility`: going back would have no picture to shrink into the Shelf */
   .book-drum[data-sheet-turns] > [data-front] {
-    visibility: hidden;
+    opacity: 0;
   }
 
   /* the Cover in the Shelf's own copy, placed by ArrivingCover */
