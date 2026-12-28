@@ -28,7 +28,6 @@ const { base: BASE, firstVisits: MANY, server: SERVER } = options(process.argv.s
 const BUILD = framesBuild(SERVER);
 const SLOW = PORT + 1; // the throttled line in front of the server, for the first visit's Opening (#384)
 const TURN_SETTLE = 1000; // ms after a Turn's counter moves before the next: its spring at rest
-const WALKS = 4; // round the Shelf, to photograph every pair's settled cube
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -179,16 +178,12 @@ async function motions(browser, paths) {
   return out;
 }
 
-/** In the page: the drum has landed on the incoming Book, and the curl does not show over its still picture yet. */
-const drumRests = () =>
-  !document.querySelector('[data-switching]') &&
-  !document.querySelector('.book-view')?.checkVisibility({ visibilityProperty: true });
 /** In the page: the Switch is over, and the curl shows. */
 const switched = () =>
   !document.querySelector('[data-switching]') &&
   document.querySelector('.book-view')?.checkVisibility({ visibilityProperty: true });
 
-/** The Book the drum has landed on against the curl that takes over from it: the px the Book's box moved. */
+/** The still picture the drum has landed on against the curl that takes over from it: the px the Book's box moved. */
 async function settle(browser, count) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
@@ -231,20 +226,19 @@ async function settle(browser, count) {
   for (const locale of LOCALES) {
     await page.goto(`${URL}/${locale}${(await books(page))[0].replace(/^\/en/, '')}`);
     await wait(3000);
-    // round the Shelf and back: every neighbouring pair, both ways; again for a pair whose cube face went to the viewer
-    // while it was photographed (a Book already loaded takes over at once)
-    for (let walk = 0; walk < WALKS; walk++)
-      for (const { key, at, to } of shelfWalk(count)) {
-        await page.keyboard.press(key);
-        await page.waitForFunction(drumRests, null, { polling: 'raf', timeout: 10_000 });
-        const face = await page.screenshot();
-        const caught = await page.evaluate(drumRests);
-        await page.waitForFunction(switched, null, { polling: 'raf', timeout: 10_000 });
-        await wait(600);
-        const pair = `${locale} ${at}→${to}`;
-        if (caught && !out[pair]) out[pair] = await compare(face, await page.screenshot(), await place());
-        await wait(800);
-      }
+    for (const { key, at, to } of shelfWalk(count)) {
+      await page.keyboard.press(key);
+      await page.waitForFunction(() => document.querySelector('[data-switching]'), null, { polling: 'raf' });
+      await page.waitForFunction(switched, null, { timeout: 10_000 });
+      await wait(600);
+      const live = await page.screenshot();
+      // the curl takes over within a frame or two: the still picture lies on under it
+      const hide = await page.addStyleTag({ content: '.book-view { visibility: hidden !important }' });
+      const still = await page.screenshot();
+      await hide.evaluate((style) => style.remove());
+      out[`${locale} ${at}→${to}`] = await compare(still, live, await place());
+      await wait(800);
+    }
   }
   await ctx.close();
   return out;

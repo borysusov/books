@@ -1443,6 +1443,7 @@ test('the endpaper lies across the last Spread as across the first: beside the E
   await openCover(page);
   const right = await pageBox(page);
   const left = { ...right, x: right.x - right.width };
+  await liesStill(page);
   await frames(page);
   const first = await grid(page, left);
   const end = endStep(three);
