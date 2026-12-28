@@ -231,19 +231,9 @@ export class Viewer {
     this.openIndex = index;
     this.stopRetries();
     try {
-      // a later Page drawn as it comes in, not while the first textures are made one a frame
       await this.textures.load(back ? [...pages, back] : pages, this.shownSizes(), {
         first: near,
-        onLate: (i) => {
-          if (this.opening) return;
-          this.draw();
-          this.scheduleRetry();
-          // after a quick way there, a Page near the one shown may come in only now (`prepareNearby` found nothing to make): made
-          // ready for the next Turn, or the Back cover would not open while the Page under it is missing (#456)
-          const at = this.imageShown;
-          if (this.detail === 1 && ((i >= at - 3 && i < at + 3) || (i === this.order.pages && at >= i - 3)))
-            void this.prepareImages(i, i + 1);
-        },
+        onLate: (i) => this.cameIn(i),
         last: (i) => i === pages.length,
         blurs,
       });
@@ -262,6 +252,18 @@ export class Viewer {
       if (id === this.loadId) this.loading = this.opening = false;
       throw e;
     }
+  }
+
+  /** Image `i`'s picture is in, or failed, after the first ones; while their textures are made it waits for the layout. */
+  private cameIn(i: number): void {
+    if (this.opening) return;
+    this.draw();
+    this.scheduleRetry();
+    // near the Page shown, after a quick way there: `prepareNearby` found no picture yet. Made ready now, or the Back
+    // cover would not open while the Page under it is missing (#456)
+    const at = this.imageShown;
+    const near = (i >= at - 3 && i < at + 3) || (i === this.order.pages && at >= i - 3);
+    if (this.detail === 1 && near) void this.prepareImages(i, i + 1);
   }
 
   /** The Pages fill the container, each laid as `full` says; undefined: a Book in its Board. Before `setPages`. */
