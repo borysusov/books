@@ -24,7 +24,7 @@
     z-index: 2;
   }
 
-  /* the Page or Spread, sized and placed inline by Face in BookScreen.tsx */
+  /* the Page or Spread, sized and placed inline by Face in Face.tsx */
   .cube-page {
     position: absolute;
     display: grid;
@@ -106,7 +106,7 @@
     object-fit: cover;
   }
 
-  /* a Page seen through its Sheet, mirrored and paler (SeeThrough in BookScreen.tsx) */
+  /* a Page seen through its Sheet, mirrored and paler (SeeThrough in Face.tsx) */
   .see-through img {
     scale: -1 1;
     filter: var(--see-through);

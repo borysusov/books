@@ -17,7 +17,7 @@
 @import './styles/opening.css';
 @import './styles/edit.css';
 
-/* a phone's window, or one as small, such as a laptop's zoomed in; widgets/shelf-order.ts has the same query */
+/* a phone's window, or one as small, such as a laptop's zoomed in; widgets/shelf-preload.ts has the same query */
 @custom-variant small-window {
   @media (width < 40rem), (max-height: 499.98px) {
     @slot;

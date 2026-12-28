@@ -23,7 +23,7 @@ export const riseOver = (ul: Element): Promise<unknown> =>
  * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): in a small
  * window the Book has the screen less its side padding and a row of controls above and below (#437), on its side less the row
  * below and the back arrow's room; elsewhere less the bar, the Title rows and the Turn row too.
- * ponytail: measured at 1280×800 (52 × 171 px), a small window's from the CSS; a longer Title or a safe area changes it a
+ * Known limit: measured at 1280×800 (52 × 171 px), a small window's from the CSS; a longer Title or a safe area changes it a
  * little, so a copy is missed only when the Book's size sits at a copy's edge. Measure the Book screen if that matters.
  */
 export const guessBox = (): Box => {
