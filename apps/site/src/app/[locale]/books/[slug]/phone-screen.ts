@@ -1,6 +1,8 @@
 import { onZoom, zoomed } from '@books/page-curl/zoom';
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type RefObject } from 'react';
-import { fadeBars, holdBars, showBars } from '../../../../opening/bar-colours';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useSyncExternalStore, type RefObject } from 'react';
+import { leaveBars, takeBars } from '../../../../opening/bar-colours';
+import { bookLeaves } from '../../../../opening/book-opens';
+import { watchEarlyTurns } from '../../../../opening/early-turns';
 import { glass, glassBars, type Size } from '../../../../opening/safari-bars';
 
 // What a phone's Book screen needs of the browser: the window's size, Safari's bars, and a zoom.
@@ -28,38 +30,26 @@ export function usePhoneSize(): Size {
 }
 
 /**
- * Safari's bars take the open Page's colours (globals.css `[data-bars]`), from the first frame of the Opening on, and go
- * back to the site's with the Page. With nothing `position: fixed` on the screen, Safari paints its top bar in the
- * root's background colour, on every frame of a transition too, and shows what the page paints below the window under its
- * bottom bar. A fixed element would give both bars its own colour, looked up once. Seen in Safari 27.0.
+ * Safari's bars take the open Page's colours (phone-book.css `[data-bars]`), and the page lies under them, from the Opening
+ * on; the Shelf gives them back once the Book lies there again. With nothing `position: fixed` on the screen, Safari paints
+ * its top bar in the root's background colour where the page does not reach, and shows what the page paints below the
+ * window under its bottom bar. A fixed element would give both bars its own colour, looked up once. Seen in Safari 27.0.
  */
-export function useBarColours([top, bottom]: [string, string] | [] = []) {
-  useLayoutEffect(() => {
-    if (top && bottom) showBars([top, bottom]); // or the last ones stay
-  }, [top, bottom]);
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    holdBars();
-    // scrolled down by the status bar's height, the Page itself lies under it: above the page's top Safari shows only a colour
-    const hold = () => {
-      if (zoomed()) return;
-      const { top } = glassBars(); // none once the phone is on its side
-      root.toggleAttribute('data-glass', top > 0);
-      if (Math.abs(scrollY - top) > 0.5) window.scrollTo({ top, behavior: 'instant' });
-    };
-    hold(); // the home screen may have been scrolled
-    addEventListener('scroll', hold);
-    addEventListener('resize', hold);
-    const stop = onZoom(hold); // zoomed out again
-    return () => {
-      removeEventListener('scroll', hold);
-      removeEventListener('resize', hold);
-      stop();
-      window.scrollTo({ top: 0, behavior: 'instant' }); // while `data-glass` still lets it
-      delete root.dataset.glass;
-      fadeBars(); // and the Shelf, once the Book lies there, takes them back (`shelfShown`)
-    };
-  }, []);
+export function useBarColours(colours: [top: string, bottom: string] | undefined) {
+  const [top, bottom] = colours ?? [];
+  useLayoutEffect(() => takeBars(top && bottom ? [top, bottom] : undefined), [top, bottom]); // or the last ones stay
+  useLayoutEffect(
+    () => () => {
+      if (!bookLeaves()) leaveBars();
+    },
+    [],
+  );
+}
+
+/** A tap or a swipe on the Page before the curl draws it: `turn` keeps it. */
+export function useEarlyTurns(main: RefObject<HTMLElement | null>, turn: (dir: 1 | -1) => void) {
+  const asked = useEffectEvent(turn);
+  useEffect(() => watchEarlyTurns(main.current!, (dir) => asked(dir)), [main]);
 }
 
 /**

@@ -2,7 +2,6 @@
 
 import type { PageCurl as PageCurlType } from '@books/page-curl/react';
 import { createElement, useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
-import { bookGone } from '../../../../opening/book-opens';
 import { loadCurl, loadedCurl } from '../../../../opening/Opening';
 
 // The page-turning code as both Book screens use it: loaded in its own time, and started around the Opening.
@@ -28,8 +27,11 @@ export function PageCurl(props: ComponentProps<typeof PageCurlType>) {
 
 /** The Opening has its pictures of both Screens, and moves; or there is none. */
 const openingMoves = () => Promise.allSettled([document.activeViewTransition?.ready]);
-/** The Opening is over, or there was none: the browser's View Transition, and on a phone the layer (book-opens.ts). */
-const openingOver = () => Promise.allSettled([document.activeViewTransition?.finished, bookGone()]);
+/**
+ * The Opening is over, or there was none: the browser's View Transition. A phone's Book has come to rest before its screen
+ * is there (book-opens.ts).
+ */
+const openingOver = () => Promise.allSettled([document.activeViewTransition?.finished]);
 
 /** True once `moment` has come for this Screen. A layout effect: React holds the others back until a View Transition ends. */
 function usePast(moment: () => Promise<unknown>) {

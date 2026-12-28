@@ -127,13 +127,15 @@ test('on an iPhone the Page grows to the whole glass, under Safari’s bars too,
   expect([width, height]).toEqual([`${PHONE.w}px`, `${PHONE.h + TOP + BOTTOM}px`]);
   expect(h * frames('cover').at(-1)!.scale[0]!).toBeCloseTo(PHONE.h + TOP + BOTTOM, 0);
   expect(w).toBeLessThan(PHONE.w);
-  // under the clock the bar's colour, and at the end the Page
-  const clock = part('clock').animations[0]!.frames.map(({ opacity }) => opacity);
-  expect([clock[0], clock.at(-1)]).toEqual([1, 0]);
+  expect(scrollY).toBe(TOP); // the page itself lies under the clock, all the way
   await landed(s);
+  expect(scrollY).toBe(TOP);
   await s.click(back(s));
   await s.until(() => !!layer()?.hasAttribute('data-closing') && url() === '/en');
   expect(frames('cover').at(-1)).toMatchObject({ x, y: y + TOP, scale: [1] });
+  expect(scrollY).toBe(TOP);
+  await landed(s);
+  expect(scrollY).toBe(0);
 });
 
 test('a Book whose first Pages a phone skips opens on the first one it shows, in that Page’s colours', async () => {
@@ -202,6 +204,49 @@ test('the back button in the middle of the opening closes the Book again, and th
   expect(link(s, 0).style.visibility).toBe('');
 });
 
+describe('a finger on the Page before its Turns can be drawn', () => {
+  const RIGHT = PHONE.w * 0.8;
+  const LEFT = PHONE.w * 0.2;
+  const finger = async (s: Screen, on: FakeElement, from: number, to = from) => {
+    const at = (clientX: number) => ({ clientX, clientY: 400 });
+    await s.send(on, 'touchstart', { touches: [at(from)] });
+    await s.send(on, 'touchend', { touches: [], changedTouches: [at(to)] });
+  };
+  const turned = async (s: Screen) => {
+    await s.until(() => !layer() && s.canvasShows());
+    await s.settle();
+    return s.phoneCounter();
+  };
+
+  test.each([
+    ['a tap on the right half', RIGHT, RIGHT, 'Page 2 of 10'],
+    ['a swipe to the left', LEFT * 2, LEFT, 'Page 2 of 10'],
+    ['a tap on the left half', LEFT, LEFT, 'Page 1 of 10'],
+  ])('while the Book opens: %s', async (_, from, to, place) => {
+    const s = await shelf();
+    await tap(s, 0);
+    await s.run(500);
+    await finger(s, part('frame'), from, to);
+    expect(await turned(s)).toBe(place);
+  });
+
+  test('on the Book screen, before the canvas is up', async () => {
+    const s = (open = await openShelf({ screen: PHONE }));
+    await s.press(0);
+    await s.until(() => !!s.find('.phone-screen'));
+    expect(s.canvasShows()).toBe(false);
+    await finger(s, s.find('.phone-screen')!, RIGHT);
+    expect(await turned(s)).toBe('Page 2 of 10');
+  });
+
+  test('a press on the Cover as it swings open Turns nothing', async () => {
+    const s = await shelf();
+    await tap(s, 0);
+    await finger(s, part('cover'), RIGHT);
+    expect(await turned(s)).toBe('Page 1 of 10');
+  });
+});
+
 describe('the Book screen comes late', () => {
   const copy = (name: string) => [{ w: 800, h: 1000, url: `/${name}.webp` }];
   const look = {
@@ -220,7 +265,7 @@ describe('the Book screen comes late', () => {
     await s.run(700);
     await s.click(part('back'));
     let closed = 0;
-    bookShown(page() as unknown as HTMLElement, () => closed++);
+    void bookShown(page() as unknown as HTMLElement, { goBack: () => closed++, turn: () => {} });
     expect(closed).toBe(1);
     await s.act(() => void send(null, 'popstate'));
   });

@@ -1,8 +1,9 @@
 import { clickOnLift, watchPinch } from './back-button';
-import { fadeBars, leaveBars, showBars } from './bar-colours';
+import { fadeBars, leaveBars, takeBars } from './bar-colours';
 import {
   animate,
   CLOSING,
+  copyOfStill,
   coverOf,
   drawLayer,
   firstPage,
@@ -13,6 +14,7 @@ import {
   type Look,
   type Motion,
 } from './book-layer';
+import { watchEarlyTurns } from './early-turns';
 import { phoneView } from './phone';
 import { glass } from './safari-bars';
 
@@ -31,9 +33,13 @@ type Layer = ReturnType<typeof drawLayer> & {
   anims: Animation[];
   /** The back button was pressed: the Book closes, or will as soon as its Screen is there. */
   goingBack?: boolean;
-  /** Closes the Book once its Screen is there. */
-  goBack?: () => void;
+  /** The Turn asked for on the Page before its Screen is there. */
+  asked?: 1 | -1;
+  /** What the Book screen does with a press on the layer, once it is there. */
+  screen?: Pressed;
 };
+/** `goBack` closes the Book, `turn` Turns its Page as soon as it can. */
+export type Pressed = { goBack: () => void; turn: (dir: 1 | -1) => void };
 /** The layer over the Screens, if there is one. */
 let current: Layer | undefined;
 /** The layers of the Shelf's Books, by slug, each painted ahead. */
@@ -118,10 +124,13 @@ export async function openBook(slug: string, link: HTMLElement, book: Look, chan
   prepared.delete(slug);
   put(layer);
   listenToBack(layer);
+  watchEarlyTurns(layer.frame, (dir) => {
+    layer.asked = dir;
+    layer.screen?.turn(dir);
+  });
   const { spread, stops } = phoneView(book, glass());
   const first = stops[spread ? 2 : 1]; // the right one of a Spread, as PhoneBook
-  const colours = first && book.bars[first.page]?.[first.part];
-  if (colours) showBars(colours);
+  takeBars(first && book.bars[first.page]?.[first.part]);
   await move(layer, OPENING);
   if (current !== layer) return;
   if (layer.goingBack) landed();
@@ -136,23 +145,27 @@ function listenToBack(layer: Layer) {
     if (layer.goingBack) return;
     layer.goingBack = true;
     back.dataset.pressed = '';
-    if (layer.goBack) return layer.goBack();
+    if (layer.screen) return layer.screen.goBack();
     if (layer.anims.every((a) => a.playState === 'finished')) return; // the Screens change: `bookShown` closes it
     fadeBars();
     for (const a of layer.anims) a.reverse();
   });
 }
 
-/** The Book screen is there, under the layer, which goes once the same pictures show there; `goBack` closes the Book. */
-export async function bookShown(screen: HTMLElement, goBack: () => void) {
+/** The Book screen is there, under the layer, which goes once the same pictures show there. */
+export async function bookShown(screen: HTMLElement, { goBack, turn }: Pressed) {
   leaving = undefined;
   const layer = current;
   if (!layer) return;
-  layer.goBack = () => {
-    removeLayer();
-    goBack();
+  layer.screen = {
+    goBack: () => {
+      removeLayer();
+      goBack();
+    },
+    turn,
   };
-  if (layer.goingBack) return layer.goBack();
+  if (layer.goingBack) return layer.screen.goBack();
+  if (layer.asked) turn(layer.asked);
   await picturesIn(screen);
   if (current === layer) removeLayer();
 }
@@ -160,18 +173,21 @@ export async function bookShown(screen: HTMLElement, goBack: () => void) {
 /** Closes the open Book, `still` its Page as it lies: `changeScreens` brings the Shelf. */
 export function closeBook(still: HTMLElement, changeScreens: () => void) {
   if (leaving) return; // pressed twice
-  leaving = still.cloneNode(true) as HTMLElement;
-  leaving.style.visibility = '';
+  leaving = copyOfStill(still);
   changeScreens();
 }
+/** The Book closes, and the Shelf is not there yet. */
+export const bookLeaves = () => !!leaving;
 
 /** The Shelf shows; `link` is the Cover of the Book the Visitor comes back from, which closes onto it. */
 export async function shelfShown(link: HTMLElement) {
-  if (!leaving) return leaveBars(); // by the browser's own Back
+  if (!leaving) return; // by the browser's own Back
   const layer = newLayer(link, leaving);
   leaving = undefined;
   layer.stage.dataset.closing = '';
   put(layer);
+  takeBars();
+  fadeBars();
   await Promise.all([move(layer, CLOSING), picturesIn(link)]);
   if (current === layer) landed();
 }

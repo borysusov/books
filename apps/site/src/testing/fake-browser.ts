@@ -495,7 +495,7 @@ export function installBrowser() {
     CSS: { escape: (s: string) => s, supports: () => false },
     getSelection: () => null,
     scrollY: 0,
-    scrollTo: noop,
+    scrollTo: ({ top }: { top: number }) => void Object.assign(globalThis, { scrollY: top }),
     getComputedStyle: () => ({ position: 'relative', paddingTop: '0px', paddingBottom: '0px', overflowY: 'visible' }),
     history: { replaceState: (_: unknown, __: string, url: string) => (address = url), state: null },
     matchMedia: (query: string) => ({
