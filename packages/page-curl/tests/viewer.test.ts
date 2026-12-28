@@ -62,7 +62,8 @@ vi.mock('three', async (actual) => ({
   },
 }));
 
-const { Viewer, warmUp } = await import('../src/core/viewer');
+const { Viewer } = await import('../src/core/viewer');
+const { warmUp } = await import('../src/core/gpu-setup');
 const { bookPlaces } = await import('../src/core/frame');
 const three = await import('three');
 const { Vector3 } = three;

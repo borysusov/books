@@ -1,28 +1,16 @@
 // The page-turn viewer: three.js renderer, meshes, layout, on-demand loop and pointer input.
 // Framework-free; the React wrapper is a thin host around it.
 import {
-  AddEquation,
   Color,
   CustomBlending,
-  DataTexture,
-  DoubleSide,
-  LinearFilter,
-  LinearMipmapLinearFilter,
   Mesh,
   NormalBlending,
-  NoToneMapping,
-  OneFactor,
   PerspectiveCamera,
   PlaneGeometry,
-  RGFormat,
-  RepeatWrapping,
   Scene,
   ShaderMaterial,
-  SrcAlphaFactor,
   Vector2,
-  Vector3,
   WebGLRenderer,
-  ZeroFactor,
   type Texture,
 } from 'three';
 import { DEFAULTS, ONE_PAGE } from './config';
@@ -38,13 +26,14 @@ import {
   type Rect,
   type Zoom,
 } from './frame';
-import { edgeImage, linenTile, toneBytes } from './look';
+import { prime, takeRenderer } from './gpu-setup';
+import { setLook } from './look-textures';
 import { boardAngle } from './math';
+import { sheetMesh, underMesh, type U } from './sheet-meshes';
 import { TurnController, type Turn, type VerticalDrag } from './gesture';
-import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import type { PageSource } from './pick';
 import { isSpread, type Layout, type Stage } from './stage';
-import { PageTextures, raster, type TextureSize } from './textures';
+import { PageTextures, type TextureSize } from './textures';
 import { scrollsText, swipeAxis, turnSwipe } from './wheel';
 import { detailAt, onZoom, touchAction, zoomed } from './zoom';
 
@@ -91,283 +80,6 @@ export type ViewerOptions = {
   /** A drag takes hold of a Page: the Visitor pulls it. */
   onPull?(): void;
 };
-
-const uniforms = () => ({
-  uP0: { value: new Vector2(1e4, 0) },
-  uN: { value: new Vector2(1, 0) },
-  uR: { value: 0.1 },
-  uSize: { value: new Vector2(1, 1) },
-  uLift: { value: 0 },
-  uStiff: { value: -1 },
-  uFront: { value: null as Texture | null },
-  uBack: { value: null as Texture | null },
-  uHasBack: { value: 0 },
-  uPaper: { value: new Vector3(1, 1, 1) },
-  uBackWhite: { value: 0 },
-  uSelfShadow: { value: 0 },
-  uHighlight: { value: 0 },
-  uTex: { value: null as Texture | null },
-  uHasTex: { value: 0 },
-  uActive: { value: 0 },
-  uSeeThrough: { value: 0 },
-  uBoard: { value: new Color() },
-  uSpineColour: { value: new Color() },
-  uSpineW: { value: 0 },
-  uCorner: { value: new Vector2() },
-  uRect: { value: new Vector3() },
-  uCoverW: { value: 1 },
-  uInsideW: { value: 1 },
-  uBackSpineW: { value: 0 },
-  uBackLeft: { value: 0 },
-  uBackBoard: { value: 0 },
-  uPx: { value: 1 },
-  uEdge: { value: null as Texture | null },
-  uLinen: { value: null as Texture | null },
-  uSpine: { value: 0 },
-  uFrame: { value: 0 },
-  uPageX: { value: 0 },
-  uFade: { value: 1 },
-});
-type U = ReturnType<typeof uniforms>;
-
-/** The look's pictures as texture bytes, by density. */
-const lookBytes = new Map<number, Record<'edge' | 'linen', { size: number; bytes: Uint8Array }>>();
-/** The screen's density, 1 to 3 as the CSS images' (globals.css). */
-const lookScale = () => Math.min(Math.max(Math.ceil(globalThis.devicePixelRatio || 1), 1), 3);
-function drawLook(scale: number) {
-  const known = lookBytes.get(scale);
-  if (known) return known;
-  const packed = ({ size, tones }: { size: number; tones: Float32Array }) => {
-    const bytes = new Uint8Array(2 * tones.length);
-    tones.forEach((tone, i) => bytes.set(toneBytes(tone), 2 * i));
-    return { size, bytes };
-  };
-  const made = { edge: packed(edgeImage(scale)), linen: packed(linenTile(scale)) };
-  lookBytes.set(scale, made);
-  return made;
-}
-// as this code comes in, not in `prime`: a first visit's tap may be waiting for that, and goes on in the middle of it
-// when it takes long (the Shelf's `HOLD`), where the Opening then stops (#423)
-if (typeof window !== 'undefined') drawLook(lookScale());
-
-type LookTextures = { scale: number; edge: DataTexture; linen: DataTexture };
-/** Each renderer's pictures of the look (`lookTextures`): made as its shaders are, not at a Book's first draw. */
-const looks = new WeakMap<WebGLRenderer, LookTextures>();
-function toneTexture({ size, bytes }: { size: number; bytes: Uint8Array }): DataTexture {
-  const t = new DataTexture(bytes, size, size, RGFormat);
-  t.magFilter = t.minFilter = LinearFilter; // no mip levels: the edge is only ever drawn at about its own size
-  t.unpackAlignment = 1;
-  t.needsUpdate = true;
-  return t;
-}
-/** The Board's raised edge and the spine band's linen at the screen's density, so they land as the CSS's do. */
-function lookTextures(r: WebGLRenderer): LookTextures {
-  const scale = lookScale();
-  const known = looks.get(r);
-  if (known?.scale === scale) return known;
-  known?.edge.dispose(); // the page was zoomed, or moved to another screen
-  known?.linen.dispose();
-  const drawn = drawLook(scale);
-  const linen = toneTexture(drawn.linen);
-  linen.wrapS = linen.wrapT = RepeatWrapping;
-  // the Cover Turns on edge: its threads get closer than the screen's px, and would flicker
-  linen.minFilter = LinearMipmapLinearFilter;
-  linen.generateMipmaps = true;
-  linen.anisotropy = 8;
-  const made = { scale, edge: toneTexture(drawn.edge), linen };
-  looks.set(r, made);
-  return made;
-}
-function setLook(u: U, r: WebGLRenderer): void {
-  const { edge, linen } = lookTextures(r);
-  u.uEdge.value = edge;
-  u.uLinen.value = linen;
-}
-
-/**
- * three.js skips a mesh whose flat shape is off the screen, but the shader Turns a Sheet to the other side of the
- * spine: a phone's camera on a wide Book's Back cover saw no Board there (#426).
- */
-const alwaysDrawn = <M extends Mesh>(m: M): M => {
-  m.frustumCulled = false;
-  return m;
-};
-
-const underMesh = () =>
-  alwaysDrawn(
-    new Mesh(
-      new PlaneGeometry(1, 1),
-      new ShaderMaterial({
-        vertexShader: underVertex,
-        fragmentShader: underFragment,
-        uniforms: uniforms(),
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-      }),
-    ),
-  );
-// transparent: the Cover's rounded corners blend into what lies below
-const sheetMesh = (geo: PlaneGeometry) =>
-  alwaysDrawn(
-    new Mesh(
-      geo,
-      new ShaderMaterial({
-        vertexShader: sheetVertex,
-        fragmentShader: sheetFragment,
-        uniforms: uniforms(),
-        side: DoubleSide,
-        transparent: true,
-        // what `CustomBlending` does (`draw`): the Sheet in place of what is under it, not over it
-        blendEquation: AddEquation,
-        blendSrc: SrcAlphaFactor,
-        blendDst: ZeroFactor,
-        blendSrcAlpha: OneFactor,
-        blendDstAlpha: ZeroFactor,
-      }),
-    ),
-  );
-
-// MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
-// rate, while from 2× up the silhouette's steps are too fine to see (#159)
-const antialias = (dprCap: number) => Math.min(window.devicePixelRatio || 1, dprCap) < 2;
-
-function makeRenderer(aa: boolean): WebGLRenderer {
-  const r = new WebGLRenderer({ alpha: true, antialias: aa, powerPreference: 'high-performance' });
-  r.toneMapping = NoToneMapping;
-  r.setClearColor(0x000000, 0);
-  r.autoClear = false;
-  return r;
-}
-
-/** Resolves once the GPU has done all `gl` was sent, without holding the page meanwhile, as `gl.finish()` would. */
-function gpuDone(gl: WebGL2RenderingContext): Promise<void> {
-  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  if (!sync) return Promise.resolve(); // the context is lost
-  gl.flush();
-  return new Promise((done) => {
-    const check = () => {
-      if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        setTimeout(check, 10);
-        return;
-      }
-      gl.deleteSync(sync);
-      done();
-    };
-    check();
-  });
-}
-
-/** A Book is never kept waiting for its shaders longer than this, ms: past it, the first draw waits for the GPU itself. */
-const PRIME_CAP = 3000;
-/** Each renderer's shader programs, compiled and drawn with once (`prime`). */
-const primed = new WeakMap<WebGLRenderer, Promise<void>>();
-
-/**
- * Makes one texture as a phone's Page is made, of a picture that has to be enlarged with a strip over it (crop.ts), and
- * hands it to the GPU: the browser's own drawing needs GPU programs for those too, built only once the texture is used.
- */
-async function primeTexture(gl: WebGL2RenderingContext): Promise<void> {
-  const from = document.createElement('canvas');
-  from.width = from.height = 300; // a small canvas is not drawn on the GPU
-  from.getContext('2d')?.fillRect(0, 0, 300, 300);
-  const picture = await new Promise<Blob | null>((done) => from.toBlob(done, 'image/jpeg'));
-  if (!picture) return;
-  const url = URL.createObjectURL(picture);
-  const stops = fadeOf({ colour: '#ffffff', solid: 0.5 });
-  const bm = await raster(url, 400, 400, [0, 0, 400, 400], [{ r: [0, 0, 400, 80], line: [0, 0, 0, 80], stops }]);
-  URL.revokeObjectURL(url);
-  if (!bm || gl.isContextLost()) return;
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
-  gl.deleteTexture(tex);
-  bm.close();
-}
-
-/**
- * Compiles the viewer's two shader programs on `r` and draws with them once; resolves when the GPU has done both. In a
- * new browser nothing is compiled yet, and the first draw with a program stops the page until it is (#384). Compiling
- * runs in parallel where the GPU driver can (KHR_parallel_shader_compile); the draw builds what the driver leaves
- * until a program is used. The viewer draws nothing before this resolves: the host's still image stays.
- */
-function prime(r: WebGLRenderer): Promise<void> {
-  const known = primed.get(r);
-  if (known) return known;
-  const meshes = [underMesh(), sheetMesh(new PlaneGeometry(1, 1))];
-  for (const m of meshes) setLook(m.material.uniforms as unknown as U, r);
-  const scene = new Scene().add(...meshes);
-  const camera = new PerspectiveCamera();
-  camera.position.z = 1;
-  let late = false; // past the cap a Book may be on this canvas, which the draw below would wipe
-  const work = r
-    .compileAsync(scene, camera)
-    .then(() => {
-      const gl = r.getContext() as WebGL2RenderingContext; // three.js makes no other
-      if (late || gl.isContextLost()) return;
-      // one pixel, cleared at once: the canvas stays see-through
-      r.setScissorTest(true);
-      r.setScissor(0, 0, 1, 1);
-      r.render(scene, camera);
-      r.clear();
-      r.setScissorTest(false);
-      // a phone's Pages are enlarged, a laptop's are not
-      if (!(globalThis.devicePixelRatio > 2)) return gpuDone(gl);
-      return primeTexture(gl)
-        .catch(() => {})
-        .then(() => {
-          r.resetState(); // three.js did not see the texture bound
-          return gpuDone(gl);
-        });
-    })
-    .catch(() => {});
-  let timer: ReturnType<typeof setTimeout>;
-  const cap = new Promise<void>((done) => {
-    timer = setTimeout(() => {
-      late = true;
-      done();
-    }, PRIME_CAP);
-  });
-  const done = Promise.race([work, cap]).finally(() => clearTimeout(timer));
-  primed.set(r, done);
-  return done;
-}
-
-/** A renderer made ahead (`warmUp`), its shaders compiled; the next viewer takes it. */
-let spare: { renderer: WebGLRenderer; aa: boolean } | undefined;
-const release = (r: WebGLRenderer | undefined) => {
-  r?.dispose();
-  r?.forceContextLoss(); // the context now, not when collected: a page has only a few
-};
-const usable = (aa: boolean) => spare?.aa === aa && !spare.renderer.getContext().isContextLost();
-
-/**
- * Makes the next viewer's WebGL renderer now and compiles its shaders, off the critical path: setting them up is a
- * long task (~35 ms on a laptop) that would otherwise come between a host's animation and the viewer's first frame
- * (the Opening's grow and the Cover Turn, #239). Call it while the page is idle; it keeps one. Resolves once that viewer
- * can draw without waiting for the GPU (`prime`). `height`: the canvas's, where a phone's Page reaches past the window.
- */
-export function warmUp(dprCap = DEFAULTS.dprCap, height = window.innerHeight): Promise<void> {
-  const aa = antialias(dprCap);
-  if (usable(aa)) return prime(spare!.renderer);
-  release(spare?.renderer);
-  const r = makeRenderer(aa);
-  spare = { renderer: r, aa };
-  // and what the first Page texture and layout would do inside that animation: a GPU query that waits for the GPU
-  // (~20 ms while a View Transition runs, #254), and the drawing buffer, as large as the screen (`layout`)
-  r.capabilities.getMaxAnisotropy();
-  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-  r.setSize(window.innerWidth + 1, height + 1, false);
-  return prime(r);
-}
-
-function takeRenderer(): WebGLRenderer {
-  const aa = antialias(DEFAULTS.dprCap);
-  const r = usable(aa) ? spare!.renderer : makeRenderer(aa);
-  if (r !== spare?.renderer) release(spare?.renderer);
-  spare = undefined;
-  return r;
-}
 
 /** A closed Cover is drawn from at most so many texture px per CSS px: its copy has no more (`pickVariant`), and a phone's memory is small. */
 const COVER_DPR = 2;
