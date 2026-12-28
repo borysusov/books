@@ -15,7 +15,7 @@ describe('wrongContact', () => {
   });
 
   it.each([
-    ['no contact row', [], /no contact address/],
+    ['no contact row', [], /0 contact links/],
     ['two of them', [right, right], /2 contact links/],
     ['another address', [{ ...right, text: 'other@example.com' }], /has another address/],
     ['a link to another address', [{ ...right, href: 'mailto:other@example.com?subject=Book' }], /writes to another/],

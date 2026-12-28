@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addMend, build, carry, firstVisitPage, HEADERS, OUT, release, SITE, upload } from './release.mjs';
+import { build, carry, firstVisitPage, HEADERS, OUT, release, SITE, upload } from './release.mjs';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
 
-// `pnpm release` (#365): the build around Next's export, and the upload that waits for the owner's Cloudflare sign-in (#377)
+// `pnpm release` (#365): the build around Next's export, the live code files it brings along, and the upload
 
 const storeOf = () => {
   const dir = mkdtempSync(join(tmpdir(), 'release-store-'));
@@ -26,27 +26,6 @@ describe('build', () => {
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toBe(firstVisitPage());
     expect(readFileSync(join(out, '_headers'), 'utf8')).toBe(HEADERS);
     expect(readFileSync(join(out, 'books/example/abc-1024.webp'), 'utf8')).toBe('webp');
-  });
-
-  it('puts the script that mends missing files (#453) before the styles and code of every page', () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'release-out-')), 'out');
-    const page =
-      '<!DOCTYPE html><html><head><meta charSet="utf-8"/><link rel="stylesheet" href="/a.css"/></head></html>';
-    build(
-      storeOf(),
-      () => {
-        mkdirSync(join(out, 'en/books'), { recursive: true });
-        for (const f of ['en.html', '404.html', 'en/books/example.html']) writeFileSync(join(out, f), page);
-      },
-      { env: {}, out },
-    );
-    for (const f of ['en.html', '404.html', 'en/books/example.html']) {
-      const html = readFileSync(join(out, f), 'utf8');
-      const script = /<script>(.*?)<\/script>/s.exec(html);
-      expect(html.indexOf('/a.css')).toBeGreaterThan(script.index);
-      expect(() => new Function(script[1])).not.toThrow(); // sent as its source, its types taken off
-    }
-    expect(() => addMend('<html><head></head></html>')).toThrow(/charset/);
   });
 
   it('refuses a store that is not a local folder (R2 comes with Edit mode)', () => {
@@ -98,11 +77,6 @@ describe('carry: a page opened before a Release still finds its code (#453)', ()
     expect(await carry({ out, from: 'https://live', get: live(out, bad) })).toBe(0);
     await expect(carry({ out, from: 'https://live', get: live(out, ['_next/static/gone.js']) })).rejects.toThrow(/404/);
   });
-
-  it('carries nothing from a Release that has no list yet', async () => {
-    const out = made({});
-    expect(await carry({ out, from: 'https://live', get: async () => new Response('', { status: 404 }) })).toBe(0);
-  });
 });
 
 describe('firstVisitPage', () => {
@@ -136,7 +110,6 @@ describe('release: what goes live is the build that was checked (#503)', () => {
         writeFileSync(join(out, 'address.txt'), options.env.CONTACT_EMAIL);
         happened.push('build');
       }
-      if (args.includes('whoami')) return JSON.stringify({ authenticated: true });
       if (args.includes('deploy')) happened.push(['upload', args.at(-1), files()]);
     });
     bring = async ({ out }) => {
@@ -151,7 +124,7 @@ describe('release: what goes live is the build that was checked (#503)', () => {
   });
 
   it('checks the folder last of all, the live code files in it, then uploads that folder as it is', async () => {
-    expect(await release({ run, check, bring, out })).toBe(true);
+    await release({ run, check, bring, out });
     const [built, [, checked, seen], [, uploaded, sent], ...more] = happened;
     expect([built, more]).toEqual(['build', []]); // one build, none after the check
     expect([checked, uploaded]).toEqual([out, out]);
@@ -179,43 +152,21 @@ describe('release: what goes live is the build that was checked (#503)', () => {
   });
 
   it('with --build-only neither checks nor uploads, and keeps the pseudo-language', async () => {
-    expect(await release({ run, check, bring, out, buildOnly: true })).toBe(true);
+    await release({ run, check, bring, out, buildOnly: true });
     expect(happened).toEqual(['build']);
     expect(run.mock.calls[0][2].env.NEXT_PUBLIC_PSEUDO_LOCALE).toBe('1');
   });
 });
 
-describe('upload', () => {
-  const signedIn = (authenticated) =>
-    vi.fn((cmd, args) => (args.includes('whoami') ? JSON.stringify({ authenticated }) : ''));
-
-  it('when cf is not signed in to Cloudflare, uploads nothing and names the owner’s setup (#377)', () => {
-    const run = signedIn(false);
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(upload(run)).toBe(false);
-    expect(run).toHaveBeenCalledOnce();
-    expect(error.mock.calls[0][0]).toMatch(/not uploaded: cf is not signed in to Cloudflare \(#377\)/);
-    error.mockRestore();
-  });
-
-  it('when cf answers anything but JSON that says signed in, uploads nothing either', () => {
-    const run = vi.fn(() => 'Not logged in');
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(upload(run)).toBe(false);
-    expect(error.mock.calls[0][0]).toMatch(/\(#377\)/);
-    error.mockRestore();
-  });
-
-  it('when it is, deploys the build folder as an assets-only Worker with the project’s pinned cf', () => {
-    const run = signedIn(true);
-    expect(upload(run)).toBe(true);
-    const [whoami, deploy] = run.mock.calls;
-    expect([whoami[0], ...whoami[1]]).toEqual(['pnpm', 'exec', 'cf', 'auth', 'whoami', '--json']);
-    expect([deploy[0], ...deploy[1]]).toEqual(['pnpm', 'exec', 'cf', 'deploy', OUT]);
-    // from apps/site, where cf reads cloudflare.config.ts; telemetry off, as nothing about the Release leaves here
-    for (const [, , options] of run.mock.calls)
-      expect(options).toMatchObject({ cwd: SITE, env: { CF_SEND_TELEMETRY: 'false' } });
-    const { devDependencies } = JSON.parse(readFileSync(join(SITE, 'package.json'), 'utf8'));
-    expect(devDependencies.cf).toMatch(/^\d+\.\d+\.\d+$/);
-  });
+it('upload deploys the build folder as an assets-only Worker with the project’s pinned cf', () => {
+  const run = vi.fn();
+  upload(run);
+  // from apps/site, where cf reads cloudflare.config.ts; telemetry off, as nothing about the Release leaves here
+  expect(run).toHaveBeenCalledExactlyOnceWith(
+    'pnpm',
+    ['exec', 'cf', 'deploy', OUT],
+    expect.objectContaining({ cwd: SITE, env: expect.objectContaining({ CF_SEND_TELEMETRY: 'false' }) }),
+  );
+  const { devDependencies } = JSON.parse(readFileSync(join(SITE, 'package.json'), 'utf8'));
+  expect(devDependencies.cf).toMatch(/^\d+\.\d+\.\d+$/);
 });
