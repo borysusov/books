@@ -1,6 +1,6 @@
 /**
  * True on text that scrolls by itself (a `[data-scrolls]` box with more in it than shows, such as a small End card's):
- * a vertical gesture there is the text's, and neither Turns nor Switches (#439).
+ * a vertical gesture there is the text's, and neither Turns nor Switches.
  */
 export function scrollsText(target: EventTarget | null): boolean {
   const box = (target as Element | null)?.closest?.('[data-scrolls]');
@@ -21,7 +21,7 @@ const WINDOW_MS = 100; // the speed is the distance over this long
 
 /**
  * One wheel / trackpad gesture along one axis: `low` is the lowest speed since it began to fall after the last step
- * (Infinity while a swipe still speeds up past it, #187), `last` the speed before, `quickLow` and `quickLast` the same for
+ * (Infinity while a swipe still speeds up past it), `last` the speed before, `quickLow` and `quickLast` the same for
  * the speed over `QUICK_MS`, `stepped` when the last step was, `recent` the last events' [time, |delta|, how much of it
  * falls in the `QUICK_MS` before the event].
  */
@@ -52,9 +52,9 @@ export const wheelGesture = (): WheelGesture => ({
 /**
  * A wheel event's delta along the gesture's axis (CSS px, ms): ±1 once per swipe, when |Σdelta| passes `threshold`;
  * later events, momentum included, give 0. A new swipe starts after an idle gap (a longer one after the step), on a reversal, or on a
- * clear rise: momentum only decays, and a swipe made during it brings no idle gap (#155), so a speed well above the
+ * clear rise: momentum only decays, and a swipe made during it brings no idle gap, so a speed well above the
  * lowest of the decay is a new swipe. The speed is the distance over the last 100 ms, not one event's delta: on a busy
- * main thread Chromium merges wheel events into one whose delta is their sum, at uneven times (#196). With events close
+ * main thread Chromium merges wheel events into one whose delta is their sum, at uneven times. With events close
  * together the last 60 ms tell a new swipe sooner, and one that is not twice as fast as the momentum it interrupts.
  * Shared by Turns (deltaX) and Switches (deltaY).
  */
@@ -99,14 +99,14 @@ const AXIS_PX = 20; // a swipe's direction is known once it has gone this far: i
 const SWIPE_PX = 60; // past the 40 px that Turn or Switch
 // this far clearly across a swipe within WINDOW_MS is a new one: no drift goes so far, and less would neither Turn nor Switch
 const ACROSS_PX = 40;
-const CLEARLY = 2; // times as far across as along: a crooked swipe's events lean up to 1.6 times (#426)
+const CLEARLY = 2; // times as far across as along: a crooked swipe's events lean up to 1.6 times
 
 /** What a wheel event adds to its swipe, along the swipe's axis (CSS px); no axis while it has hardly moved. */
 export type Swiped = { axis: 'x' | 'y' | null; d: number };
 
 /**
  * The axis of the swipe a wheel event belongs to, decided once, near its start, and kept to the end of its momentum: a
- * vertical swipe drifts sideways, and judged event by event that drift Turned a Page (#426). A new swipe, after an idle
+ * vertical swipe drifts sideways, and judged event by event that drift Turned a Page. A new swipe, after an idle
  * gap or on a clear rise of the speed (`wheelStep`), decides anew. So does one clearly across the momentum of the last,
  * which may still be faster than it: a swipe that opens a Book right after a Switch. The event that decides brings the
  * way gone before it.
