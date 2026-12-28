@@ -31,14 +31,14 @@ afterEach(() => rm(dir, { recursive: true, force: true }));
 
 it('without a session, Publish and Discard refuse and change nothing', async () => {
   owner.email = null;
-  expect(await publish(content)).toBe('unauthorized');
-  expect(await discard(content)).toBe('unauthorized');
+  expect(await publish(content)).toEqual({ error: 'unauthorized' });
+  expect(await discard(content)).toEqual({ error: 'unauthorized' });
   expect((await readDraftShelf(content)).differs).toBe(true);
 });
 
 it('an Owner publishes the Draft', async () => {
   owner.email = 'owner@example.com';
-  expect(await publish(content)).toBe('ok');
+  expect(await publish(content)).toEqual({ ok: true });
   expect((await readPublished(content)).intro).toEqual({ en: 'Edited' });
 });
 
@@ -56,6 +56,6 @@ it("an Owner discards the Draft: the published texts and the Draft's new ETag co
 it('a store failure is a code, not a throw', async () => {
   owner.email = 'owner@example.com';
   const broken = { ...content, put: () => Promise.reject(new Error('down')) };
-  expect(await publish(broken)).toBe('failed');
-  expect(await discard(broken)).toBe('failed');
+  expect(await publish(broken)).toEqual({ error: 'failed' });
+  expect(await discard(broken)).toEqual({ error: 'failed' });
 });

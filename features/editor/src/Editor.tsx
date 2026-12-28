@@ -1,5 +1,5 @@
 'use client';
-import { BOOK_LANGUAGES, LOCALES, localizeElement } from '@books/books';
+import { BOOK_LANGUAGES, LOCALES, localizeElement, type Locale } from '@books/books';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   createContext,
@@ -11,22 +11,21 @@ import {
   type ElementType,
   type ReactNode,
 } from 'react';
-import { createDraftSession, type DraftSession, type Target } from './draft-session.ts';
+import { createDraftSession, textIn, type DraftSession, type DraftState, type Target } from './draft-session.ts';
 import type { DiscardResult, DoneResult, SaveInput, SaveResult } from './server.ts';
 
-type Locale = (typeof LOCALES)[number];
 /**
- * The Draft session, and `version`, which changes on each of its changes so every reader re-renders: a field that
- * mounts again (a Switch back, the Book info reopened) shows the text the Owner last left in it rather than the text
- * the Screen was rendered with; after a Discard (`session.discards`), every field mounts again with the published text.
+ * The Draft session and its state. A field that mounts again (a Switch back, the Book info reopened) shows the text the
+ * Owner last left in it rather than the text the Screen was rendered with; after a Discard (`state.discards`), every
+ * field mounts again with the published text.
  */
-type Editing = { session: DraftSession; version: number };
+type Editing = { session: DraftSession; state: DraftState };
 const EditorContext = createContext<Editing | null>(null);
 
 export function useEditor() {
   const editor = use(EditorContext);
   if (!editor) throw new Error('EditableText and EditBar go inside <Editor>');
-  return editor.session;
+  return editor;
 }
 
 /**
@@ -35,7 +34,7 @@ export function useEditor() {
  */
 export function useLatestText() {
   const editor = use(EditorContext);
-  return (target: Target, initial: string) => editor?.session.text(target) ?? initial;
+  return (target: Target, initial: string) => (editor && textIn(editor.state, target)) ?? initial;
 }
 
 /**
@@ -50,30 +49,25 @@ export function Editor(props: {
   discard: () => Promise<DiscardResult>;
   children: ReactNode;
 }) {
-  // `changes` counts the session's changes, counted before React's own listener reads it
-  const [{ session, changes }] = useState(() => {
+  const [session] = useState(() => {
     const { etag, differs, action, publish, discard } = props;
-    const session = createDraftSession({ etag, differs, save: action, publish, discard });
-    const changes = { count: 0 };
-    session.subscribe(() => changes.count++);
-    return { session, changes };
+    return createDraftSession({ etag, differs, save: action, publish, discard });
   });
-  const read = () => changes.count;
-  const version = useSyncExternalStore(session.subscribe, read, read);
-  return <EditorContext value={{ session, version }}>{props.children}</EditorContext>;
+  const state = useSyncExternalStore(session.subscribe, session.state, session.state);
+  return <EditorContext value={{ session, state }}>{props.children}</EditorContext>;
 }
 
 /**
  * A piece of Owner text, editable where it stands: the element itself becomes `contenteditable="plaintext-only"`,
- * so its font and box stay the same and paste brings in no formatting. Esc or leaving it ends the edit;
- * it saves on leaving and after a second without typing. `texts` is the piece in every Site language; it edits
- * `locale`'s (by default the Site language's) and, while that is empty, shows the fallback faded. Below it, the Site languages with no text
- * (`marker="languages"`), "no translation" when `locale` has none (`"translation"`), or nothing (`"none"`).
+ * so its font and box stay the same and paste brings in no formatting. Esc or leaving it ends the edit, and saves it.
+ * `texts` is the piece in every Site language; it edits `locale`'s (by default the Site language's) and, while that is
+ * empty, shows the fallback faded. Below it, the Site languages with no text (`marker="languages"`), "no translation"
+ * when `locale` has none (`"translation"`), or nothing (`"none"`).
  * With `slug` it is that Book's text; `lang` is the element's language when it is not the Site language.
  */
 export function EditableText(props: Omit<EditableTextProps, 'locale'> & { locale?: Locale }) {
   const site = useLocale();
-  const { discards } = useEditor();
+  const { discards } = useEditor().state;
   // the pseudo-language edits the English
   const locale = props.locale ?? ((LOCALES as readonly string[]).includes(site) ? (site as Locale) : 'en');
   // a new field for another Site language or after a Discard: its text, fallback and saved state all start over
@@ -92,14 +86,13 @@ type EditableTextProps = {
 };
 
 function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker = 'languages' }: EditableTextProps) {
-  const editor = useEditor();
+  const { session, state } = useEditor();
   const target = { field, slug, locale };
   const t = useTranslations('Edit');
   const markerId = useId();
-  const [text] = useState(() => editor.text(target) ?? texts[locale] ?? '');
+  const [text] = useState(() => textIn(state, target) ?? texts[locale] ?? '');
   /** The text in the Draft; null after a failed save, so leaving the field again retries. */
   const saved = useRef<string | null>(text);
-  const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [empty, setEmpty] = useState(!text);
 
   const fallback = localizeElement(
@@ -113,11 +106,10 @@ function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker
   if (marker === 'translation' && empty) note = t('noTranslation');
 
   const commit = (el: HTMLElement) => {
-    clearTimeout(idle.current);
     const value = el.innerText.trim();
     if (value === saved.current) return;
     saved.current = value;
-    void editor.save({ ...target, value }).then((ok) => {
+    void session.save({ ...target, value }).then((ok) => {
       if (!ok && saved.current === value) saved.current = null;
     });
   };
@@ -135,12 +127,9 @@ function Field({ as: Tag, field, slug, locale, lang, texts, bookLanguage, marker
         aria-describedby={note ? markerId : undefined}
         onInput={(e: React.FormEvent<HTMLElement>) => {
           const el = e.currentTarget;
-          const isEmpty = !el.innerText.trim();
           // Safari and Firefox can leave a <br> behind, and the faded fallback needs `:empty`
           if (!el.textContent && el.firstChild) el.replaceChildren();
-          setEmpty(isEmpty);
-          clearTimeout(idle.current);
-          idle.current = setTimeout(() => commit(el), 1000);
+          setEmpty(!el.innerText.trim());
         }}
         onBlur={(e: React.FocusEvent<HTMLElement>) => commit(e.currentTarget)}
         onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {

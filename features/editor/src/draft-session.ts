@@ -1,8 +1,7 @@
-// The Draft session: Edit mode's save queue and the Owner's latest texts, with no React ("Edit mode" in docs/plan.md).
-import { LOCALES } from '@books/books';
+// The Draft session: Edit mode's save queue and what it knows of the Draft, with no React ("Edit mode" in docs/plan.md).
+import { LOCALES, type Locale } from '@books/books';
 import type { DiscardResult, DoneResult, PublishedTexts, Refused, SaveInput, SaveResult } from './server.ts';
 
-type Locale = (typeof LOCALES)[number];
 /** The last save's state; an error is the Server Action's code ("Edit mode" in docs/plan.md, Errors). */
 export type Status = 'idle' | 'saving' | 'saved' | Extract<SaveResult, { error: string }>['error'];
 /** A piece of Owner text to save: the Draft's ETag is the session's. */
@@ -10,28 +9,34 @@ export type Text = Omit<SaveInput, 'etag'>;
 /** Which field in which Site language. */
 export type Target = Omit<Text, 'value'>;
 
-export type DraftSession = {
+/** What the Screen shows of the session. Never changed in place: every change is a new one. */
+export type DraftState = {
   readonly status: Status;
   /** Whether the Draft differs from the published document. */
   readonly differs: boolean;
   /** How many Discards went through: after one, every field starts over with the published text. */
   readonly discards: number;
+  /** The text the Owner last left in each field, or after a Discard the published one, by `key`; see `textIn`. */
+  readonly texts: ReadonlyMap<string, string>;
+};
+
+export type DraftSession = {
+  state: () => DraftState;
+  /** Calls `listener` on every change of the state; returns the unsubscribe. */
+  subscribe: (listener: () => void) => () => void;
   /** Queues a save; resolves to whether it reached the Draft. */
   save: (text: Text) => Promise<boolean>;
   publish: () => Promise<void>;
   discard: () => Promise<void>;
   /** "Try again": repeats the last refused save, Publish or Discard. */
   retry: () => void;
-  /** The text the Owner last left in a field, or after a Discard the published one; undefined if neither. */
-  text: (target: Target) => string | undefined;
-  /** Calls `listener` on every change of the above; returns the unsubscribe. */
-  subscribe: (listener: () => void) => () => void;
 };
 
 // the printed Title is one for every Site language
 const key = ({ slug, field, locale }: Target) => `${slug ?? ''}/${field}/${field === 'title' ? '' : locale}`;
 
-const refused = (result: unknown): result is Refused => result === 'unauthorized' || result === 'failed';
+/** The text of a field in `state`; undefined where the Owner left none and nothing was discarded. */
+export const textIn = (state: DraftState, target: Target) => state.texts.get(key(target));
 
 /** The published text of every field in every Site language, by `key`; '' where it has none. */
 function byKey({ books, ...site }: PublishedTexts) {
@@ -59,19 +64,20 @@ export function createDraftSession(options: {
   publish: () => Promise<DoneResult>;
   discard: () => Promise<DiscardResult>;
 }): DraftSession {
-  let status: Status = 'idle';
   // Known limit: any saved change counts as a difference, even text typed back to the published one; a reload recounts
-  let differs = options.differs;
-  let discards = 0;
+  let state: DraftState = { status: 'idle', differs: options.differs, discards: 0, texts: new Map() };
   /** The Draft's, for the next save. */
   let etag = options.etag;
   let queue: Promise<unknown> = Promise.resolve();
   let lastSave: Promise<boolean> | undefined;
   /** What "Try again" does. */
   let repeatRefused = () => {};
-  const texts = new Map<string, string>();
   const listeners = new Set<() => void>();
-  const changed = () => listeners.forEach((listener) => listener());
+
+  const change = (next: Partial<DraftState>) => {
+    state = { ...state, ...next };
+    listeners.forEach((listener) => listener());
+  };
 
   const enqueue = <T>(work: () => Promise<T>) => {
     const job = queue.then(work);
@@ -81,65 +87,47 @@ export function createDraftSession(options: {
 
   const save = (text: Text): Promise<boolean> => {
     const { value, ...target } = text;
-    texts.set(key(target), value);
-    status = 'saving';
     const job: Promise<boolean> = enqueue(async () => {
       const result = await options.save({ ...text, etag }).catch((): SaveResult => ({ error: 'failed' }));
-      if ('etag' in result) {
-        etag = result.etag;
-        differs = true;
-      } else repeatRefused = () => void save(text);
-      // the status of the last save only
-      if (lastSave === job) status = 'etag' in result ? 'saved' : result.error;
-      changed();
-      return 'etag' in result;
+      const refused = 'error' in result;
+      if (refused) repeatRefused = () => void save(text);
+      else etag = result.etag;
+      change({
+        differs: state.differs || !refused,
+        // the status of the last save only
+        ...(lastSave === job && { status: refused ? result.error : 'saved' }),
+      });
+      return !refused;
     });
     lastSave = job;
-    changed();
+    change({ status: 'saving', texts: new Map(state.texts).set(key(target), value) });
     return job;
   };
 
   /** Runs Publish or Discard after the saves before it; a refusal shows as a save's would, and "Try again" repeats it. */
-  const runAfterSaves = <T>(server: () => Promise<T | Refused>, done: (result: T) => void): Promise<void> =>
+  const runAfterSaves = <T extends object>(action: () => Promise<T | Refused>, done: (result: T) => void) =>
     enqueue(async () => {
-      const result = await server().catch(() => 'failed' as const);
-      if (refused(result)) {
-        repeatRefused = () => void runAfterSaves(server, done);
-        status = result;
-      } else done(result as T);
-      changed();
+      const result = await action().catch((): Refused => ({ error: 'failed' }));
+      if ('error' in result) {
+        repeatRefused = () => void runAfterSaves(action, done);
+        change({ status: result.error });
+      } else done(result);
     });
 
   return {
-    get status() {
-      return status;
-    },
-    get differs() {
-      return differs;
-    },
-    get discards() {
-      return discards;
-    },
-    save,
-    publish: () =>
-      runAfterSaves(options.publish, () => {
-        differs = false;
-      }),
-    // the published text into every field and the Draft's new ETag
-    discard: () =>
-      runAfterSaves(options.discard, (result: Exclude<DiscardResult, Refused>) => {
-        etag = result.etag;
-        texts.clear();
-        byKey(result.texts).forEach((value, k) => texts.set(k, value));
-        differs = false;
-        status = 'idle';
-        discards++;
-      }),
-    retry: () => repeatRefused(),
-    text: (target) => texts.get(key(target)),
+    state: () => state,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    save,
+    publish: () => runAfterSaves(options.publish, () => change({ differs: false })),
+    // the published text into every field and the Draft's new ETag
+    discard: () =>
+      runAfterSaves(options.discard, (published) => {
+        etag = published.etag;
+        change({ status: 'idle', differs: false, discards: state.discards + 1, texts: byKey(published.texts) });
+      }),
+    retry: () => repeatRefused(),
   };
 }

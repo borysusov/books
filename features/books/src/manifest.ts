@@ -4,6 +4,8 @@ import { z } from 'zod';
 // an unknown key (say, a private original's location) is rejected rather than passed through.
 
 export const LOCALES = ['ru', 'be', 'pl', 'en'] as const;
+/** A Site language. */
+export type Locale = (typeof LOCALES)[number];
 export const BOOK_LANGUAGES = ['be', 'ru'] as const;
 /** Long side of each web copy, in px. */
 export const SIZES = [1024, 2048, 4096] as const;
@@ -227,9 +229,7 @@ export function referencedKeys(m: Manifest): Set<string> {
  * falls back to ru, then be. `lang` is the language actually shown, for the element's `lang` attribute.
  */
 export function localize(text: z.infer<typeof l10n>, locale: string, bookLanguage?: (typeof BOOK_LANGUAGES)[number]) {
-  const lang = [locale, 'en', bookLanguage, ...LOCALES].find(
-    (l): l is (typeof LOCALES)[number] => !!text[l as keyof typeof text],
-  );
+  const lang = [locale, 'en', bookLanguage, ...LOCALES].find((l): l is Locale => !!text[l as keyof typeof text]);
   return lang && { lang, text: text[lang]! };
 }
 

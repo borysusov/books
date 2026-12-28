@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { manifestSchema, referencedKeys, type Book, type LOCALES, type Manifest } from './manifest.ts';
+import { manifestSchema, referencedKeys, type Book, type Locale, type Manifest } from './manifest.ts';
 import type { Storage } from './storage.ts';
 
 export const PUBLISHED_KEY = 'published.json';
@@ -37,7 +37,7 @@ export async function readDraft(content: Storage): Promise<Manifest> {
  */
 export async function setSiteText(
   content: Storage,
-  { field, locale, value }: { field: (typeof SITE_FIELDS)[number]; locale: (typeof LOCALES)[number]; value: string },
+  { field, locale, value }: { field: (typeof SITE_FIELDS)[number]; locale: Locale; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
   const { draft: current } = await readDraftForEdit(content);
@@ -78,12 +78,7 @@ export async function discardDraft(content: Storage): Promise<{ draft: Manifest;
  */
 export async function setBookText(
   content: Storage,
-  {
-    slug,
-    field,
-    locale,
-    value,
-  }: { slug: string; field: (typeof BOOK_FIELDS)[number]; locale: (typeof LOCALES)[number]; value: string },
+  { slug, field, locale, value }: { slug: string; field: (typeof BOOK_FIELDS)[number]; locale: Locale; value: string },
   etag: string | null,
 ): Promise<{ etag: string } | 'conflict'> {
   const { draft: current } = await readDraftForEdit(content);
