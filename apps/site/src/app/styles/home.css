@@ -23,6 +23,13 @@
     text-align: center;
   }
 
+  /* lower than a phone on its side: it scrolls anyway */
+  @media (height < 360px) {
+    .home {
+      --least: 120px;
+    }
+  }
+
   .home > p {
     align-self: center;
     max-width: 36rem;
