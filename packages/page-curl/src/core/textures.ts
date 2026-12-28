@@ -206,7 +206,6 @@ export class PageTextures {
     this.dispose();
     this.loading = true;
     const sources = (this.sources = pages.map((p) => (typeof p === 'string' ? [{ w: 0, h: 0, url: p }] : p)));
-    // after `sources`: the Page shape comes from them until the images are in
     this.chosen = this.sources.map((v, i) => this.pick(v, longCss(i)));
     this.imgs = this.chosen.map(() => null);
     this.blurs = this.chosen.map(() => null);
@@ -297,17 +296,6 @@ export class PageTextures {
       }),
     );
     return done.includes(true);
-  }
-
-  /**
-   * width / height of the book's page shape: the first Page after the Cover, as the Cover may be a little larger;
-   * from its copy's size until loaded, else any loaded page, else 3:4
-   */
-  get aspect(): number {
-    const k = this.sources.length > 1 ? 1 : 0;
-    const v = this.sources[k]?.[0]; // its smallest copy: every copy has the same shape
-    const i = this.imgs[k]?.naturalWidth ? this.imgs[k] : v?.w ? null : this.imgs.find((x) => x?.naturalWidth);
-    return i ? i.naturalWidth / i.naturalHeight : v?.w ? v.w / v.h : 0.75;
   }
 
   /** The last image's index, also while they load. */
