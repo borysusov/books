@@ -241,7 +241,7 @@ async function buildBook(folder: BookFolder, publicStore: Storage, updatedAt: st
  */
 export async function seed(originalsDir: string, storeDir: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
-  const [published, draft] = [await readPublished(content), await readDraft(content)];
+  const [published, draft] = [await readPublished(content), (await readDraft(content)).draft];
   const updatedAt = new Date().toISOString();
   const site = await readSiteJson(originalsDir);
   const folders = await readBookFolders(originalsDir);
