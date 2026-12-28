@@ -80,9 +80,9 @@ export function png({ size, format, extra, rows }) {
 
 const percent = (share) => `${+(100 * share).toFixed(3)}%`;
 const ink = (tone) => `rgb(${tone > 0 ? '255 255 255' : '0 0 0'} / ${+Math.abs(tone).toFixed(3)})`;
-/** The Joint beside the spine: right of it, or left (`side` -1), where the light falls on its other wall. */
-const gradient = (side) => {
-  const stops = jointStops(side).map(([at, tone]) => `${ink(tone)} ${percent(at)}`);
+/** The Joint beside the spine: the same gradient right of it and left of it. */
+const jointGradient = () => {
+  const stops = jointStops(1).map(([at, tone]) => `${ink(tone)} ${percent(at)}`);
   return `linear-gradient(\n    ${['90deg', ...stops].join(',\n    ')}\n  )`;
 };
 
@@ -97,9 +97,8 @@ export function css(image = (i) => png(IMAGES[i]).toString('base64')) {
 :root {
   /* a \`box-shadow\` is half as black at its box's edge */
   --pages-shadow: 0 0 ${PAGES_SHADOW.blur}px rgb(0 0 0 / ${2 * PAGES_SHADOW.black});
-  /* the Joint, right of the spine and left of it, and its place from the spine and its width, shares of the Cover's width */
-  --joint: ${gradient(1)};
-  --joint-left: ${gradient(-1)};
+  /* the Joint, the same on both sides of the spine, and its place from the spine and its width, shares of the Cover's width */
+  --joint: ${jointGradient()};
   --joint-from: ${+(JOINT.centre - JOINT.half).toFixed(4)};
   --joint-width: ${2 * JOINT.half};
   /* a \`border-image\`, for a border this wide; its cut is in the image's own px */
