@@ -12,7 +12,7 @@
 //   release.ts  where a Sheet goes when let go, and how it lands
 //   corners.ts  a corner that only lifts
 
-import type { Params } from './config';
+import { DEFAULTS } from './config';
 import { cornerAt, HOVER, letDown, stepPeek } from './corners';
 import { follow, hold, startDrag, take } from './follow';
 import type { Closed } from './frame';
@@ -47,7 +47,6 @@ export class TurnController {
   turned: boolean[] = [];
   turns: Turn[] = [];
   pointer: Pointer | null = null;
-  params: Params;
   stage: Stage;
   /** Vertical drags go here; without it they do nothing. */
   onVertical: ((d: VerticalDrag) => void) | undefined;
@@ -65,8 +64,7 @@ export class TurnController {
   /** The sideways wheel swipe; the viewer gives the page's one (`turnSwipe`). */
   swipe = wheelGesture();
 
-  constructor(params: Params, stage: Stage, onVertical?: (d: VerticalDrag) => void) {
-    this.params = params;
+  constructor(stage: Stage, onVertical?: (d: VerticalDrag) => void) {
     this.stage = stage;
     this.onVertical = onVertical;
   }
@@ -217,7 +215,7 @@ export class TurnController {
     this.endLifts(swipesBack ? undefined : caught);
 
     // away from the outer edge the Page is grabbed by that edge, which then eases to the finger (#69)
-    let catchUp = !at.edge && !outside && this.params.catchUp > 0;
+    let catchUp = !at.edge && !outside;
     let turn: Turn | null = null;
     let was: Pointer['was'] = null;
     let waits = false;
@@ -274,7 +272,7 @@ export class TurnController {
       const dx = cx - ptr.downX;
       const dy = cy - ptr.downY;
       // the axis is decided once, here, and stays locked until release
-      if (Math.hypot(dx, dy) > this.params.dragThreshold) {
+      if (Math.hypot(dx, dy) > DEFAULTS.dragThreshold) {
         // a tip is pulled up or down as much as across, where a vertical drag means nothing else
         ptr.tip &&= dx < 0;
         const steep = ptr.tip && !this.onVertical ? 3 : 1;
@@ -351,7 +349,7 @@ export class TurnController {
    * threshold; later events, momentum included, are ignored until a new swipe (`wheelStep`).
    */
   wheel(dx: number, time: number): void {
-    const step = wheelStep(this.swipe, dx, time, this.params.wheelThreshold);
+    const step = wheelStep(this.swipe, dx, time, DEFAULTS.wheelThreshold);
     if (step > 0) this.next();
     else if (step < 0) this.prev();
   }

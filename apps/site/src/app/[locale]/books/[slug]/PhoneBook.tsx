@@ -37,7 +37,7 @@ import { rememberPulled } from '../../../../opening/pulled';
 import { glassBars } from '../../../../opening/safari-bars';
 import { isPlainClick } from '../../../../plain-click';
 import type { ScreenBook } from './screen-books';
-import { PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
+import { PageCurl, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
 import { EndCard } from './EndCard';
 import { useTurnKeys } from './keys';
 import { useBarColours, usePhoneSize, useZoomedView } from './phone-screen';
@@ -219,7 +219,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             lastBack={lastBack}
             layout={spread ? 'spread' : 'single'}
             openAt={shown}
-            params={reduce ? REDUCED : undefined}
+            reducedMotion={reduce}
             onPageChange={onPageChange}
             onTurning={setTurning}
             onPull={rememberPulled}

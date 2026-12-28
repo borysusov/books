@@ -298,7 +298,7 @@ describe('spring', () => {
     const target = { x: -1, y: 0 };
     let t = 0;
     while (!isSettled(s, target) && t < 5) {
-      stepSpring(s, target, 16, 1, 1 / 60);
+      stepSpring(s, target, 16, 1 / 60);
       expect(s.x.x).toBeGreaterThanOrEqual(target.x - 1e-6);
       t += 1 / 60;
     }

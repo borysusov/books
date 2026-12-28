@@ -1,6 +1,5 @@
 // What a Page Turn is made of: a Sheet in flight, the finger on it, and the Book they belong to.
 
-import type { Params } from './config';
 import type { Axis, Vec2 } from './math';
 import type { Sample } from './samples';
 import type { Spring } from './spring';
@@ -84,7 +83,7 @@ export type Pointer = {
 };
 
 /** The Book as it lies and its Sheets in flight: what the rules read and move. `TurnController` is the one there is. */
-export type Book = { stage: Stage; params: Params; turned: boolean[]; turns: Turn[] };
+export type Book = { stage: Stage; turned: boolean[]; turns: Turn[] };
 
 /** Sheet `sheet` starts to Turn by its point `g`, from the side it lies on. */
 export function newTurn(sheet: number, dir: 1 | -1, g: Vec2): Turn {

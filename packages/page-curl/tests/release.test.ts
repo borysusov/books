@@ -131,7 +131,7 @@ describe('landUnseen', () => {
 describe('release: the speed a Sheet goes on with', () => {
   /** Drags from `x` by `dx`, `dy` px in 100 ms, lets go, and gives the finger's way across per second and the Sheet's speed. */
   const thrown = (over: object, turned: number, x: number, dx: number, dy = 0) => {
-    const c = new TurnController({ ...DEFAULTS }, stageOf(over));
+    const c = new TurnController(stageOf(over));
     c.reset(4, turned);
     c.down(1, x, 75, 0);
     for (let i = 1; i <= 10; i++) {

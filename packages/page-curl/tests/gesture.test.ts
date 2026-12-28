@@ -7,7 +7,6 @@ import { boardAngle, deformPoint } from '../src/core/math';
 // A single-layout stage: the Page is 100 CSS px wide, its left edge at client x = 100.
 const make = (onVertical?: (d: VerticalDrag) => void) => {
   const c = new TurnController(
-    { ...DEFAULTS },
     { layout: 'single', pageH: 1.5, nSheets: 3, project: (cx, cy) => ({ x: (cx - 100) / 100, y: (cy - 100) / 100 }) },
     onVertical,
   );
@@ -366,10 +365,12 @@ describe('TurnController wheel', () => {
 describe('TurnController drag catch-up (#69)', () => {
   // A Spread stage: the Spread is 200 CSS px wide, the spine at client x = 200.
   const spread = () => {
-    const c = new TurnController(
-      { ...DEFAULTS },
-      { layout: 'spread', pageH: 1.5, nSheets: 3, project: (cx, cy) => ({ x: (cx - 200) / 100, y: (cy - 100) / 100 }) },
-    );
+    const c = new TurnController({
+      layout: 'spread',
+      pageH: 1.5,
+      nSheets: 3,
+      project: (cx, cy) => ({ x: (cx - 200) / 100, y: (cy - 100) / 100 }),
+    });
     c.reset(3, 1);
     return c;
   };
@@ -567,10 +568,12 @@ describe('TurnController smooth drags (#159)', () => {
   });
 
   it('Spread: the left Page thrown diagonally back lands without a curled corner', () => {
-    const c = new TurnController(
-      { ...DEFAULTS },
-      { layout: 'spread', pageH: 1.5, nSheets: 3, project: (cx, cy) => ({ x: (cx - 200) / 100, y: (cy - 100) / 100 }) },
-    );
+    const c = new TurnController({
+      layout: 'spread',
+      pageH: 1.5,
+      nSheets: 3,
+      project: (cx, cy) => ({ x: (cx - 200) / 100, y: (cy - 100) / 100 }),
+    });
     c.reset(3, 1);
     const off = throwBack(c, 110, 120, 60, 50);
     for (let i = 1; i < off.length; i++) expect(off[i]!).toBeLessThanOrEqual(off[i - 1]! + 1e-6);
@@ -583,16 +586,13 @@ describe('TurnController: the Cover lands flat with its Board (#186)', () => {
   const B = 0.03;
   const H = 1.5;
   const make = () => {
-    const c = new TurnController(
-      { ...DEFAULTS },
-      {
-        layout: 'single',
-        pageH: H,
-        board: B,
-        nSheets: 3,
-        project: (cx, cy) => ({ x: (cx - 100) / 100, y: (cy - 100) / 100 }),
-      },
-    );
+    const c = new TurnController({
+      layout: 'single',
+      pageH: H,
+      board: B,
+      nSheets: 3,
+      project: (cx, cy) => ({ x: (cx - 100) / 100, y: (cy - 100) / 100 }),
+    });
     c.reset(3);
     return c;
   };
@@ -653,22 +653,19 @@ describe('TurnController: the back Board closes the Book (#425)', () => {
   // three Sheets, the last one the back Board; one Page shown is 100 CSS px wide from client x = 100, a Spread's spine at 200
   const make = (layout: 'single' | 'spread', turned = 2) => {
     const spine = layout === 'single' ? 100 : 200;
-    const c: TurnController = new TurnController(
-      { ...DEFAULTS },
-      {
-        layout,
-        pageH: 1.5,
-        nSheets: 3,
-        board: 0.03,
-        back: true,
-        backW: 1.05,
-        // one Page shown, the Book moves over as it closes, so the Back cover lies where the Cover did
-        project: (cx, cy, _, closed = c.closed()) => ({
-          x: (cx - spine) / 100 - (layout === 'single' ? closed.back : 0),
-          y: (cy - 100) / 100,
-        }),
-      },
-    );
+    const c: TurnController = new TurnController({
+      layout,
+      pageH: 1.5,
+      nSheets: 3,
+      board: 0.03,
+      back: true,
+      backW: 1.05,
+      // one Page shown, the Book moves over as it closes, so the Back cover lies where the Cover did
+      project: (cx, cy, _, closed = c.closed()) => ({
+        x: (cx - spine) / 100 - (layout === 'single' ? closed.back : 0),
+        y: (cy - 100) / 100,
+      }),
+    });
     c.reset(3, turned);
     return c;
   };
@@ -760,32 +757,30 @@ describe('TurnController: a closed Book changes its size and place as its Board 
     desktop: [1280, 800, true, { x: 4, y: 121 }, { w: 1228, h: 629 }],
     phone: [390, 844, false, { x: 4, y: 44 }, { w: 382, h: 756 }],
   } as const;
-  const make = (screen: keyof typeof screens, turned: number, aspect = 0.8, params = {}, eye = false) => {
+  const make = (screen: keyof typeof screens, turned: number, aspect = 0.8, reducedMotion = false, eye = false) => {
     const [w, h, spread, from, size] = screens[screen];
     const box = { ...size, room: { x: -from.x, y: -from.y, w, h } };
     const places = bookPlaces({ aspect, coverAspect: aspect, backAspect: aspect }, box, spread);
     const { fit, front, back } = places;
     const spine = front.flat.x;
-    const c: TurnController = new TurnController(
-      { ...DEFAULTS, ...params },
-      {
-        layout: spread ? 'spread' : 'single',
-        pageH: fit.h / fit.pageW,
-        nSheets: 4,
-        board: fit.board / fit.pageW,
-        back: true,
-        coverW: front.flat.w / fit.pageW,
-        backW: back.flat.w / fit.pageW,
-        project: (cx, cy, height, closed = c.closed()) => {
-          const z = zoomAt(places, closed);
-          const nearer = eye ? 1 - (height * fit.pageW * z.sx) / (2.26 * h) : 1;
-          return {
-            x: (((cx - from.x - z.x) / z.sx - spine) / fit.pageW) * nearer,
-            y: (fit.y + fit.h - (cy - from.y - z.y) / z.sy) / fit.pageW,
-          };
-        },
+    const c: TurnController = new TurnController({
+      layout: spread ? 'spread' : 'single',
+      reducedMotion,
+      pageH: fit.h / fit.pageW,
+      nSheets: 4,
+      board: fit.board / fit.pageW,
+      back: true,
+      coverW: front.flat.w / fit.pageW,
+      backW: back.flat.w / fit.pageW,
+      project: (cx, cy, height, closed = c.closed()) => {
+        const z = zoomAt(places, closed);
+        const nearer = eye ? 1 - (height * fit.pageW * z.sx) / (2.26 * h) : 1;
+        return {
+          x: (((cx - from.x - z.x) / z.sx - spine) / fit.pageW) * nearer,
+          y: (fit.y + fit.h - (cy - from.y - z.y) / z.sy) / fit.pageW,
+        };
       },
-    );
+    });
     c.reset(4, turned);
     /** Where a point of the Board in flight, `part` of its width from the spine, is on the screen. */
     const seen = (width: number) => {
@@ -890,7 +885,7 @@ describe('TurnController: a closed Book changes its size and place as its Board 
     (_, turned, from, to) => {
       for (const at of [0.2, 0.5, 0.8])
         for (let frames = 1; frames < 40; frames++) {
-          const { c } = make('desktop', turned, 0.8, {}, true);
+          const { c } = make('desktop', turned, 0.8, false, true);
           const angle = () => boardAngle(c.turnedPart(c.turns[0]!));
           c.down(1, from, 150, 0);
           for (let i = 1; i <= 10; i++) c.move(1, from + ((to - from) * i) / 10, 150, i * 10);
@@ -1025,7 +1020,7 @@ describe('TurnController: a closed Book changes its size and place as its Board 
   });
 
   it('reduced motion: the size never follows, it changes at once with the Turn', () => {
-    const { c } = make('desktop', 0, 0.8, { omega: 1000, jumpZoom: true });
+    const { c } = make('desktop', 0, 0.8, true);
     c.down(1, 900, 420, 0);
     for (let i = 1; i <= 40; i++) {
       c.move(1, 900 - 15 * i, 420, i * 20);
@@ -1040,10 +1035,12 @@ describe('TurnController: a closed Book changes its size and place as its Board 
 describe('TurnController: a lifted corner is no Turn (#477, #478)', () => {
   // two Pages side by side, 100 px each, the spine at x = 200 and y going down from the Page's top at 100, as on a screen
   const spread = (nSheets = 4, turned = 2) => {
-    const c = new TurnController(
-      { ...DEFAULTS },
-      { layout: 'spread', pageH: 1.5, nSheets, project: (cx, cy) => ({ x: (cx - 200) / 100, y: (250 - cy) / 100 }) },
-    );
+    const c = new TurnController({
+      layout: 'spread',
+      pageH: 1.5,
+      nSheets,
+      project: (cx, cy) => ({ x: (cx - 200) / 100, y: (250 - cy) / 100 }),
+    });
     c.reset(nSheets, turned);
     return c;
   };
@@ -1276,7 +1273,7 @@ describe('One Page shown: a held Page follows the finger calmly, and its tip pee
       const k = 1 - (h * W) / far;
       return { x: 0.5 + ((cx - W / 2) * k) / W, y: (H / 2 + (H / 2 - cy) * k) / W };
     };
-    const c = new TurnController({ ...DEFAULTS }, { layout: 'single', pageH: H / W, nSheets: 6, first: 1, project });
+    const c = new TurnController({ layout: 'single', pageH: H / W, nSheets: 6, first: 1, project });
     c.reset(6, 2);
     return c;
   };

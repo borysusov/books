@@ -1,8 +1,7 @@
-// The tunables of the viewer. Lengths are in page widths (W = 1) unless noted. Defaults are
-// final: the owner settled on them on 2026-12-02.
+// The numbers of the Page Turn, final: the owner settled on them on 2026-12-02. Lengths are in page widths (W = 1) unless
+// noted.
 
 export const DEFAULTS = {
-  layout: 'single' as 'single' | 'spread',
   // radius R = clamp(k·L, rMin, rMax) · min(1, L / rSoft)
   k: 0.15,
   rMin: 0.05,
@@ -11,12 +10,11 @@ export const DEFAULTS = {
   mesh: 128, // segments across the page width (rows follow the aspect, square cells)
   grabZone: 0.2, // edge zone: a drag from here follows at once, from elsewhere it catches up (#69); clicks Turn anywhere
   dragThreshold: 8, // CSS px
-  catchUp: 0.2, // s: a drag from outside the edge zone (grabZone) brings the outer edge to the finger in this time (0 = at once)
+  catchUp: 0.2, // s: a drag from outside the edge zone (grabZone) brings the outer edge to the finger in this time
   wheelThreshold: 40, // CSS px of horizontal wheel / trackpad movement that Turns a Page
   completeAt: 0.5,
   flickVelocity: 0.4, // W/s
-  omega: 16,
-  zeta: 1,
+  omega: 16, // a Turn's spring: its speed
   paper: [1, 1, 1] as [number, number, number], // the see-through back's colour, in linear light
   backWhite: 0.8, // how much of it covers the picture that shows through
   backShade: 0.04,
@@ -31,11 +29,10 @@ export const DEFAULTS = {
   flapSigma: 0.8,
   fov: 25,
   dprCap: 3,
-  jumpZoom: false, // a closed Book changes its size and place at once, not as its Board Turns (reduced motion, #426)
-  lifts: true, // a corner lifts by itself (`Viewer.lift`) and under the mouse; not under reduced motion (#475)
 };
 
-export type Params = typeof DEFAULTS;
+/** The spring's speed under reduced motion: it settles within a frame, so a Turn is an instant change. */
+export const INSTANT = 1000;
 
 /**
  * One Page shown (a phone, a narrow window): how a paper Page follows the finger, lands and looks. The owner picked
@@ -45,7 +42,7 @@ export type Params = typeof DEFAULTS;
 export const ONE_PAGE = {
   k: 0.5, // the radius, as above: a larger, softer roll
   rMax: 0.3,
-  omega: 21, // a Turn's spring; reduced motion's own is faster
+  omega: 21, // a Turn's spring
   maxTilt: 42.6, // degrees
   shortPull: 0.3, // up or down, the finger tilts the fold as if it had pulled at least about this far
   tiltEase: 0.04, // s: the tilt follows the finger with this delay

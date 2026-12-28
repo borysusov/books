@@ -1,12 +1,17 @@
 // The Book a Turn plays on: which of its Sheets are stiff Boards, how large they are, and, for all the gesture's
 // files, where one Page shown (a phone, a narrow window) and a Spread differ.
 
-import { ONE_PAGE, type Params } from './config';
+import { DEFAULTS, INSTANT, ONE_PAGE } from './config';
 import type { Closed } from './frame';
 import type { RadiusParams, Spine, Vec2 } from './math';
 
+/** One Page shown, or two side by side. */
+export type Layout = 'single' | 'spread';
+
 export type Stage = {
-  layout: 'single' | 'spread';
+  layout: Layout;
+  /** Turns are instant, a closed Book changes its size and place at once, not as its Board Turns, and no corner lifts. */
+  reducedMotion?: boolean;
   pageH: number;
   nSheets: number;
   /** the first Sheet that Turns: those before it lie turned for good (a phone shows no Cover); 0 without it */
@@ -68,10 +73,13 @@ export const leftEdge = (stage: Stage): number => (isSpread(stage) ? -1 : 0);
 export const forwardFrom = (stage: Stage, shutBack: boolean): number => (isSpread(stage) ? 0 : shutBack ? -0.5 : 0.5);
 
 /** The radius a fold has: one Page's roll is larger and softer. */
-export function foldRadius(stage: Stage, { k, rMin, rMax, rSoft }: Params): RadiusParams {
+export function foldRadius(stage: Stage): RadiusParams {
+  const { k, rMin, rMax, rSoft } = DEFAULTS;
   return isSpread(stage) ? { k, rMin, rMax, rSoft } : { k: ONE_PAGE.k, rMin, rMax: ONE_PAGE.rMax, rSoft };
 }
 
 /** The speed (ω) of the spring that lands Sheet `sheet`. */
-export const landingSpeed = (stage: Stage, { omega }: Params, sheet: number): number =>
-  onePage(stage, sheet) ? Math.max(omega, ONE_PAGE.omega) : omega;
+export function landingSpeed(stage: Stage, sheet: number): number {
+  if (stage.reducedMotion) return INSTANT;
+  return onePage(stage, sheet) ? ONE_PAGE.omega : DEFAULTS.omega;
+}

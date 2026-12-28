@@ -4,10 +4,10 @@ export type Spring = { x: Vec2; v: Vec2 };
 
 const H = 1 / 2000; // fixed substep, seconds
 
-/** Damped spring towards target (ζ = 1 is critically damped). Semi-implicit Euler, fixed substeps. */
-export function stepSpring(s: Spring, target: Vec2, omega: number, zeta: number, dt: number): void {
+/** A spring towards `target`, as fast as it can be with no overshoot (critically damped). Semi-implicit Euler, fixed substeps. */
+export function stepSpring(s: Spring, target: Vec2, omega: number, dt: number): void {
   const k = omega * omega;
-  const c = 2 * zeta * omega;
+  const c = 2 * omega;
   let left = dt;
   while (left > 0) {
     const h = Math.min(H, left);

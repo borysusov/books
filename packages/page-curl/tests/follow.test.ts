@@ -11,7 +11,7 @@ import { at, bookOf, stageOf, turnOf } from './turns';
 /** From a camera four Page widths up. */
 const eye = { project: (cx: number, cy: number, h: number) => ({ x: (cx / 100) * (1 - h / 4), y: cy / 100 }) };
 const make = (over: Partial<Stage>, turned = 1) => {
-  const c = new TurnController({ ...DEFAULTS }, stageOf(over));
+  const c = new TurnController(stageOf(over));
   c.reset(4, turned);
   return c;
 };

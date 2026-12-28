@@ -109,9 +109,9 @@ describe('closedAt', () => {
     expect(closedAt(book, 0, 0.4)).toEqual({ front: 0.6, back: 0 });
   });
 
-  it('with jumpZoom it changes at once, whatever part is asked about', () => {
+  it('under reduced motion it changes at once, whatever part is asked about', () => {
     const turns = [turnOf(0, 1, { s: at(0.5), target: 'turned' })];
-    expect(closedAt(bookOf(boards, 0, turns, { jumpZoom: true }), 0, 0.4)).toEqual({ front: 0, back: 0 });
+    expect(closedAt(bookOf({ ...boards, reducedMotion: true }, 0, turns), 0, 0.4)).toEqual({ front: 0, back: 0 });
   });
 });
 

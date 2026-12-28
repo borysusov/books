@@ -18,7 +18,7 @@ import { rememberPulled } from '../../../../opening/pulled';
 import { BookStill, ClosedBook } from './BookStill';
 import { BookTurns, type CounterBook } from './BookTurns';
 import { useCoveredControls } from './covered-controls';
-import { PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
+import { PageCurl, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
 import { useEndCardReady } from './end-card-ready';
 import { EndCard } from './EndCard';
 import { placeHint } from './hint-place';
@@ -177,7 +177,7 @@ export function BookViewer({
           backBand={back?.band}
           layout={spread ? 'spread' : 'single'}
           openAt={pagesShown}
-          params={reduce ? REDUCED : undefined}
+          reducedMotion={reduce}
           onPageChange={onPageChange}
           onTurning={onTurning}
           onVerticalDrag={onVerticalDrag}
