@@ -255,14 +255,14 @@ describe('warmUp (#239)', () => {
 describe('Viewer.open', () => {
   it('shows the Book once the Pages of its first Turn are on the GPU, one a frame, and says so', async () => {
     const book = bookOf(5);
-    const comes = hold(book.pages[2]!);
+    const comes = hold(book.pages[1]!);
     runFrames();
     const told: unknown[] = [];
     const v = makeViewer({ onPageChange: (n) => told.push(n), onReady: () => told.push('ready') });
     const drawn = vi.spyOn(v['drawing'], 'draw');
     v.open(book, 0);
-    await vi.waitFor(() => expect(uploaded(v)).toEqual(book.pages.slice(0, 2)));
-    expect([told, drawn.mock.calls.length, asked.length]).toEqual([[], 0, 3]);
+    await vi.waitFor(() => expect(uploaded(v)).toEqual([book.pages[0]]));
+    expect([told, drawn.mock.calls.length, asked.length]).toEqual([[], 0, 2]);
     comes();
     await vi.waitFor(() => expect(told).toEqual([0, 'ready']));
     expect(drawn).toHaveBeenCalled();
@@ -273,8 +273,8 @@ describe('Viewer.open', () => {
 
   it('a second Book takes the place of the first at once, in the same canvas; only its own pictures show it', async () => {
     const [first, second] = [bookOf(5), bookOf(5)];
-    const late = hold(first.pages[2]!);
-    const comes = hold(second.pages[3]!);
+    const late = hold(first.pages[1]!);
+    const comes = hold(second.pages[2]!);
     runFrames();
     const told: unknown[] = [];
     const v = makeViewer({ onPageChange: (n) => told.push(n), onReady: () => told.push('ready') });
@@ -289,7 +289,7 @@ describe('Viewer.open', () => {
     expect([told, drawn.mock.calls.length]).toEqual([[], 0]);
     comes();
     await vi.waitFor(() => expect(told).toEqual([2, 'ready']));
-    expect(uploaded(v)).not.toContain(first.pages[2]);
+    expect(uploaded(v)).not.toContain(first.pages[1]);
     stopFrames();
     v.dispose();
   });

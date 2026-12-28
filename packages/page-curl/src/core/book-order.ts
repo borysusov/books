@@ -42,7 +42,7 @@ export class BookOrder {
   /** The images a Book opened at `turned` shows, and those its next Turn on does. */
   opening(turned: number): number[] {
     const at = this.imageAt(turned);
-    return this.images(at - 1, at + 2, at);
+    return isSpread(this.stage) ? this.images(at - 1, at + 2, at) : this.images(at, at + 1, at);
   }
 
   /** All images, for a Book at `turned`. */
