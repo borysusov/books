@@ -27,8 +27,7 @@ const CARD = '.end-card[aria-hidden=false]';
  * to; nothing = []. It never says an address.
  */
 export function wrongContact(links, email) {
-  if (!links.length) return ['the End card has no contact address'];
-  if (links.length > 1) return [`the End card has ${links.length} contact links`];
+  if (links.length !== 1) return [`the End card has ${links.length} contact links`];
   const [{ href, text, shown }] = links;
   return [
     text !== email && 'the End card has another address',

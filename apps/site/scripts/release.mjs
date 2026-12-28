@@ -3,10 +3,9 @@
 // reads cloudflare.config.ts. Between the two it opens the finished build in a browser, and uploads nothing if a Book or
 // its contact address is missing (#503, finished-build.mjs). `--build-only` stops after the build (e2e and
 // `frames:check` serve it with scripts/static-serve.mjs). CI runs only `--build-only`, on the placeholder store (#380): the real Books stay here.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { firstVisitScript } from '../src/i18n/negotiate.ts';
-import { mendMissing } from '../src/mend.ts';
 import { booksStore, contactEmail } from './books-store.mjs';
 
 export const SITE = resolve(import.meta.dirname, '..');
@@ -28,16 +27,6 @@ export const HEADERS = ['/_next/static/*', '/books/*']
   .map((path) => `${path}\n  Cache-Control: public, max-age=31536000, immutable\n`)
   .join('');
 
-/**
- * Puts `mendMissing` (#453) first in the head of a page Next exported: React writes the page's stylesheets and code
- * before any script of a component, and one of those may fail before that script runs.
- */
-export function addMend(html) {
-  const [start] = /<meta charset="utf-8"\s*\/?>/i.exec(html) ?? [];
-  if (!start) throw new Error('A page without <meta charset>: Next writes its head another way now.');
-  return html.replace(start, () => `${start}<script>(${mendMissing})()</script>`);
-}
-
 /** The list of a Release's own code files, which the next Release reads from the live site (`carry`, #453). */
 const FILES = 'release.json';
 const CODE = '_next/static';
@@ -52,8 +41,6 @@ export function build(store, run, { env = process.env, out = OUT } = {}) {
     stdio: 'inherit',
     env: { ...env, RELEASE: '1', BOOKS_STORE: store, SITE_URL: env.SITE_URL ?? SITE_URL },
   });
-  for (const file of readdirSync(out, { recursive: true }).filter((f) => f.endsWith('.html')))
-    writeFileSync(join(out, file), addMend(readFileSync(join(out, file), 'utf8')));
   writeFileSync(join(out, 'index.html'), firstVisitPage());
   writeFileSync(join(out, '_headers'), HEADERS);
   // the paths the manifest names, `/books/<slug>/<hash>-<w>.<ext>`; the seed keeps only what the published Books use
@@ -71,7 +58,6 @@ export function build(store, run, { env = process.env, out = OUT } = {}) {
  */
 export async function carry({ out = OUT, from = SITE_URL, get = fetch } = {}) {
   const list = await get(`${from}/${FILES}`);
-  if (list.status === 404) return 0; // a Release from before FILES
   if (!list.ok) throw new Error(`${from}/${FILES} answered ${list.status}`);
   const files = (await list.json()).filter((f) => f.startsWith(`${CODE}/`) && !f.split('/').includes('..'));
   let carried = 0;
@@ -89,38 +75,16 @@ export async function carry({ out = OUT, from = SITE_URL, get = fetch } = {}) {
   return carried;
 }
 
-/** `cf auth whoami --json`'s answer: signed in only if it says so in JSON. */
-const signedIn = (whoami) => {
-  try {
-    return JSON.parse(whoami).authenticated === true;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Deploys `out` with the project's pinned `cf` (a dev dependency, docs/plan.md, Versions), or says why not: `cf` is not
- * signed in to Cloudflare until the owner's setup (#377). `run` is `execFileSync`.
- */
+/** Deploys `out` with the project's pinned `cf` (a dev dependency, docs/plan.md, Versions). `run` is `execFileSync`. */
 export function upload(run, out = OUT) {
   // nothing about the Release leaves this machine but the upload itself
-  const options = { cwd: SITE, env: { ...process.env, CF_SEND_TELEMETRY: 'false' } };
-  // `--json` prints only the JSON on stdout, signed in or not
-  const whoami = run('pnpm', ['exec', 'cf', 'auth', 'whoami', '--json'], { ...options, encoding: 'utf8' });
-  if (!signedIn(whoami)) {
-    console.error(
-      'The Release is built in apps/site/out, but not uploaded: cf is not signed in to Cloudflare (#377). ' +
-        'Once the owner has run `pnpm exec cf auth login` in apps/site, run `pnpm release` again.',
-    );
-    return false;
-  }
-  run('pnpm', ['exec', 'cf', 'deploy', out], { ...options, stdio: 'inherit' });
-  return true;
+  const env = { ...process.env, CF_SEND_TELEMETRY: 'false' };
+  run('pnpm', ['exec', 'cf', 'deploy', out], { cwd: SITE, env, stdio: 'inherit' });
 }
 
 /**
  * `pnpm release`: builds, brings the live code files, checks that folder and uploads that same folder (#503). `check`
- * throws when a Visitor would miss something, and then nothing is uploaded. False when it is built but not uploaded.
+ * throws when a Visitor would miss something, and then nothing is uploaded.
  */
 export async function release({ run, check, buildOnly = false, bring = carry, out = OUT }) {
   const [store, email] = [resolve(SITE, booksStore()), contactEmail()];
@@ -133,10 +97,10 @@ export async function release({ run, check, buildOnly = false, bring = carry, ou
     env.PUBLIC_FILES_URL = ''; // its pictures are its own files
   }
   build(store, run, { env, out });
-  if (buildOnly) return true;
+  if (buildOnly) return;
   console.log(`Code files kept from the live Release: ${await bring({ out })}`);
   await check({ out, store, email });
-  return upload(run, out);
+  upload(run, out);
 }
 
 if (import.meta.main) {
@@ -144,5 +108,5 @@ if (import.meta.main) {
   const buildOnly = process.argv.includes('--build-only');
   // a browser and the store's code, which `--build-only` needs none of
   const check = async (build) => (await import('./finished-build.mjs')).checkBuild(build);
-  if (!(await release({ run: execFileSync, check, buildOnly }))) process.exitCode = 1;
+  await release({ run: execFileSync, check, buildOnly });
 }
