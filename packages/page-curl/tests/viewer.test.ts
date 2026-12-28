@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-/** The GPU: `busy` while it still works on what it was sent, so a fence is not signalled (#384). */
+/** The GPU: `busy` while it still compiles the shaders (#384). */
 const gpu = vi.hoisted(() => ({ busy: false }));
 
 // No WebGL in Node: a renderer that throws once its context is released, as the browser's does (#210)
@@ -16,17 +16,12 @@ vi.mock('three', async (actual) => ({
     getContext() {
       return {
         isContextLost: () => this.lost,
-        fenceSync: () => ({}),
-        flush: () => {},
-        getSyncParameter: () => (gpu.busy ? 'unsignalled' : 'signalled'),
-        deleteSync: () => {},
-        SIGNALED: 'signalled',
       };
     }
     setScissorTest() {}
     setScissor() {}
-    compileAsync() {
-      return Promise.resolve();
+    async compileAsync() {
+      while (gpu.busy) await new Promise((r) => setTimeout(r, 1));
     }
     capabilities = { maxTextureSize: 4096, getMaxAnisotropy: () => (this.queries++, 16) };
     queries = 0;
@@ -155,7 +150,7 @@ describe('a new browser: the shaders are ready before a Book is drawn (#384)', (
   const later = (ms = 30) => new Promise((r) => setTimeout(r, ms));
   afterEach(() => void (gpu.busy = false));
 
-  it('warmUp resolves only once the GPU has drawn with them', async () => {
+  it('warmUp resolves only once they are compiled', async () => {
     gpu.busy = true;
     const ready = vi.fn();
     const warm = warmUp().then(ready);

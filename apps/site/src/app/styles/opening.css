@@ -59,7 +59,7 @@
   perspective: var(--depth);
   pointer-events: none;
 
-  /* made as a finger comes down: drawn, not seen */
+  /* made on the idle Shelf: drawn, not seen */
   &:not([data-seen]) {
     height: calc(100dvh + var(--glass-top)); /* or the home screen would scroll */
     opacity: 0.001;
@@ -93,12 +93,8 @@
 }
 
 .book-opens-shadow {
-  border-radius: var(--cover-corners);
+  border-radius: 0.375rem; /* the Cover's own unequal corners cost a new browser 0.3 s in the middle of the movement */
   box-shadow: var(--cover-shadow);
-
-  .book-opens[data-landed] > & {
-    visibility: hidden;
-  }
 }
 
 .book-opens-shade {
@@ -133,8 +129,4 @@
   .book-opens:not([data-seen]) > & {
     opacity: 0;
   }
-}
-
-:root[data-book-opens] main.phone-screen {
-  visibility: hidden;
 }

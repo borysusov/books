@@ -1,6 +1,6 @@
 import { onZoom, zoomed } from '@books/page-curl/zoom';
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type RefObject } from 'react';
-import { holdBars, leaveBars, showBars } from '../../../../opening/bar-colours';
+import { fadeBars, holdBars, showBars } from '../../../../opening/bar-colours';
 import { glass, glassBars, type Size } from '../../../../opening/safari-bars';
 
 // What a phone's Book screen needs of the browser: the window's size, Safari's bars, and a zoom.
@@ -58,7 +58,7 @@ export function useBarColours([top, bottom]: [string, string] | [] = []) {
       stop();
       window.scrollTo({ top: 0, behavior: 'instant' }); // while `data-glass` still lets it
       delete root.dataset.glass;
-      leaveBars();
+      fadeBars(); // and the Shelf, once the Book lies there, takes them back (`shelfShown`)
     };
   }, []);
 }

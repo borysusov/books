@@ -21,7 +21,7 @@ import { useEndCardFontWhen } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
 import { clickOnLift, watchPinch } from '../../../../opening/back-button';
-import { bookShown, cancelPreparedClosing, closeBook, pressBack, releaseBack } from '../../../../opening/book-opens';
+import { bookShown, closeBook } from '../../../../opening/book-opens';
 import {
   FIRST_PAGE,
   pagesShownAt,
@@ -37,7 +37,7 @@ import { rememberPulled } from '../../../../opening/pulled';
 import { glassBars } from '../../../../opening/safari-bars';
 import { isPlainClick } from '../../../../plain-click';
 import type { ScreenBook } from './screen-books';
-import { PageCurl, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
+import { PageCurl, useAfterOpening, useCurlLoaded } from './curl';
 import { EndCard } from './EndCard';
 import { useTurnKeys } from './keys';
 import { useBarColours, usePhoneSize, useZoomedView } from './phone-screen';
@@ -72,8 +72,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
 
   const curl = useRef<PageCurlHandle>(null);
   const curlLoaded = useCurlLoaded();
-  const afterTransition = useAfterTransition();
-  const started = useNextFrame();
+  const afterOpening = useAfterOpening();
   const [turning, setTurning] = useState(false);
   /** The curl made for the screen as it is held now has drawn: another one is made when the phone is turned. */
   const [drawn, setDrawn] = useState<boolean>();
@@ -122,12 +121,12 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   const router = useRouter();
   const still = () => main.current!.querySelector<HTMLElement>('.phone-still')!;
   const goBack = () => {
-    void closeBook(book.slug, still(), () => router.push(`/${routeLocale}`));
+    closeBook(still(), () => router.push(`/${routeLocale}`));
   };
   const leave = useEffectEvent(goBack);
   useLayoutEffect(() => {
     const el = main.current!;
-    if (!matchMedia(REDUCE).matches) bookShown(el, () => leave());
+    if (!matchMedia(REDUCE).matches) void bookShown(el, () => leave());
     return () => {
       delete el.querySelector<HTMLElement>('.phone-back')?.dataset.pressed; // Next keeps the Screen
     };
@@ -135,7 +134,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
 
   // the End card's font and pictures, once the Page lies still (#392, #424)
   const { pastedown } = book.end;
-  const lying = ready && afterTransition && !turning;
+  const lying = ready && afterOpening && !turning;
   useEndCardFontWhen(lying && !open.end);
   // and the Cover the Page shrinks into: after a direct visit no Shelf has loaded it, and Safari would show its blur (#486)
   useEffect(() => {
@@ -208,7 +207,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             {open.end ? endCard(true) : page(open.right)}
           </div>
         </Opening>
-        {started && curlLoaded && (
+        {afterOpening && curlLoaded && (
           <PageCurl
             key={sideways ? 'sideways' : 'upright'}
             ref={curl}
@@ -224,18 +223,13 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
             onTurning={setTurning}
             onPull={rememberPulled}
             aspect={book.aspect}
-            paused={!afterTransition}
-            style={!afterTransition ? { visibility: 'hidden' } : undefined}
             end={endCard(false)}
           />
         )}
-        {veiled && reduce && !afterTransition && covered.bottom > 0 && <div className="phone-veil" aria-hidden />}
+        {veiled && reduce && !afterOpening && covered.bottom > 0 && <div className="phone-veil" aria-hidden />}
         <Link
           href={`/${routeLocale}`}
           draggable={false}
-          onPointerDown={() => !reduce && pressBack(book.slug, still())}
-          onPointerUp={releaseBack}
-          onPointerCancel={cancelPreparedClosing}
           onTouchStart={watchPinch}
           onTouchMove={watchPinch}
           onTouchEnd={clickOnLift}
@@ -255,7 +249,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
         <PullHint
           lying={lying && !open.end}
           turning={turning}
-          here={afterTransition}
+          here={afterOpening}
           reduce={reduce}
           curl={curl}
           className="phone-hint"

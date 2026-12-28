@@ -36,14 +36,10 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           };
         })}
       >
-        {books.map(({ id, slug, title, language, cover, titleTranslation, description, spine }, i) => {
+        {books.map(({ id, slug, title, language, cover, titleTranslation, description, spine }) => {
           const href = `/${locale}${edit ? '/edit' : ''}/books/${slug}`;
           return (
-            <li
-              key={id}
-              style={{ '--aspect': cover.w / cover.h, '--i': i } as CSSProperties}
-              suppressHydrationWarning // the early script's `data-drawn`
-            >
+            <li key={id} style={{ '--aspect': cover.w / cover.h } as CSSProperties}>
               {/* the printed Title, label included, is in the Book language (ADR-0005); <picture> is the Cover object */}
               {/* the whole Book screen ahead of a tap (#197). Under Cache Components that takes `prefetch`; the release
                   build has none, where `prefetch` asks the page's own URL, which a static host answers with HTML and
@@ -71,8 +67,8 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
           );
         })}
       </ShelfList>
-      {/* right after the list, before the site's code: the Covers rise once their pictures are in, and a tap is
-          kept until the site's code is there rather than reloading the page (#384) */}
+      {/* right after the list, before the site's code: a tap is kept until that is there, rather than
+          reloading the page (#384) */}
       <script dangerouslySetInnerHTML={{ __html: earlyScript() }} />
     </>
   );

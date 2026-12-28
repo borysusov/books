@@ -7,18 +7,7 @@ import be from '../../messages/be.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import pl from '../../messages/pl.json' with { type: 'json' };
 import ru from '../../messages/ru.json' with { type: 'json' };
-import {
-  setAnimations,
-  FakeElement,
-  held,
-  installBrowser,
-  layout,
-  page,
-  renderers,
-  send,
-  setScreen,
-  setZoom,
-} from './fake-browser';
+import { FakeElement, held, installBrowser, layout, page, renderers, send, setScreen, setZoom } from './fake-browser';
 
 vi.mock('three', async (actual) =>
   (await import('./fake-browser')).threeWithoutGpu(await actual<Record<string, unknown>>()),
@@ -74,7 +63,7 @@ const { loadCurl } = await import('../opening/Opening');
 const { BookScreen } = await import('../app/[locale]/books/[slug]/BookScreen');
 const { screenBooks } = await import('../app/[locale]/books/[slug]/screen-books');
 const { Shelf } = await import('../widgets/Shelf');
-const { keepEarlyTaps, holdRise } = await import('../widgets/shelf-early');
+const { keepEarlyTaps } = await import('../widgets/shelf-early');
 await loadCurl();
 
 const messages = { ru, be, pl, en };
@@ -138,25 +127,17 @@ afterEach(async () => {
   for (const r of renderers.splice(0)) r.forceContextLoss(); // one made ahead is not the next test's
 });
 
-/** The Covers' rise as home.css gives it: from when nothing holds the list (`data-wait`), a little longer for each Cover. */
-const RISE_MS = 600;
-const rising = (list: FakeElement) =>
-  list.children.map((_, i) => ({
-    animationName: 'shelf-rise',
-    finished: new Promise<void>((done) => {
-      const wait = () => (list.hasAttribute('data-wait') ? setTimeout(wait, 16) : setTimeout(done, RISE_MS + 90 * i));
-      wait();
-    }),
-  }));
 /** The home screen on a page load: its early script runs before the rest of the site's code. */
 function FirstShelf({ books, language }: { books: Book[]; language: SiteLanguage }) {
   useLayoutEffect(() => {
     if (window.__shelf) return; // shown again
-    const list = page().querySelector('.shelf') as unknown as Element;
-    holdRise(list);
-    keepEarlyTaps(list);
+    keepEarlyTaps(page().querySelector('.shelf') as unknown as Element);
   }, []);
-  return <Shelf locale={language} books={books} />;
+  return (
+    <main className="home">
+      <Shelf locale={language} books={books} />
+    </main>
+  );
 }
 
 type Visit = {
@@ -186,7 +167,6 @@ async function openSite(start: number | null, { screen = {}, language = 'en', ch
     document.title = shelf[start]!.title; // both come with the server's page
   }
   vi.stubGlobal('__shelf', undefined);
-  setAnimations((el) => (el.className === 'shelf' && !window.__shelf?.live ? rising(el) : []));
   const host = new FakeElement('div');
   page().appendChild(host);
   const root = createRoot(host as unknown as HTMLElement);

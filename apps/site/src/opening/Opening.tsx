@@ -78,7 +78,6 @@ export function CoverPicture({
         height={cover.h}
         alt=""
         fetchPriority={fetchPriority}
-        {...{ elementtiming: 'cover' }} // when the Shelf's Covers reach the screen (`holdRise`)
       />
       <Linen spine={spine} />
     </picture>

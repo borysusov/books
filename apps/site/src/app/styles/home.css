@@ -174,17 +174,12 @@
     width: 100%;
   }
 
-  /* lift on hover or press, rise in once on the first load; with reduced motion nothing moves */
+  /* lift on hover or press; with reduced motion nothing moves */
   @media (prefers-reduced-motion: no-preference) {
     .shelf picture {
       transition:
         translate 0.2s ease-out,
         box-shadow 0.2s ease-out;
-    }
-
-    /* none while the Covers rise: a new browser builds GPU programs for each step of its blur, and is late (#395) */
-    .shelf[data-rise] picture {
-      transition: none;
     }
 
     .shelf li:has(a:active) picture {
@@ -199,61 +194,9 @@
       }
     }
 
-    .shelf[data-rise] li {
-      animation: shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards;
-    }
-
-    /* until the Covers are drawn (shelf-early.ts `holdRise`, #384); the page's HTML starts with `data-wait` */
-    .shelf[data-rise][data-wait] li {
-      animation-play-state: paused;
-    }
-
-    /* the script never came (`data-wait` still as in the HTML): all is shown after 3 s, with no rise (#395) */
-    .shelf[data-rise][data-wait=''] li {
-      animation:
-        shelf-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.09s) backwards paused,
-        shelf-anyway 0s 3s forwards;
-    }
-
-    /*
-     * the rest of the home screen comes with the Covers, not before them. Nothing of a Cover is drawn before its picture
-     * is in: a new browser then builds its GPU programs in one go.
-     */
-    .home:has(> .shelf[data-rise][data-wait]) > :not(.shelf, .edit-bar),
-    .shelf[data-rise][data-wait] li:not([data-drawn]) picture {
-      visibility: hidden;
-    }
-
-    .home:has(> .shelf[data-rise][data-wait='']) > :not(.shelf, .edit-bar),
-    .shelf[data-rise][data-wait=''] picture {
-      animation: seen-anyway 0s 3s forwards;
-    }
-
     /* the picture covers it, and its live blur would cost a new browser more GPU programs */
-    .shelf li[data-drawn] .cover-picture::before,
-    :root[data-covers] .book-closed .cover-picture::before {
+    :root[data-covers] .cover-picture::before {
       content: none;
-    }
-  }
-
-  @keyframes shelf-anyway {
-    to {
-      opacity: 1;
-      translate: none;
-    }
-  }
-
-  @keyframes seen-anyway {
-    to {
-      visibility: visible;
-    }
-  }
-
-  /* from 1 %, not 0: a browser draws nothing at 0, and the held Covers are drawn once unseen (`holdRise`, #384) */
-  @keyframes shelf-rise {
-    from {
-      opacity: 0.01;
-      translate: 0 1.5rem;
     }
   }
 }

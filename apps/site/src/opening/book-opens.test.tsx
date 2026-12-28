@@ -25,7 +25,7 @@ const placeOnShelf = (link: FakeElement) => {
   return li.parentElement!.children.indexOf(li);
 };
 
-const layer = () => page().querySelector('.book-opens');
+const layer = () => page().querySelector('.book-opens[data-seen]'); // not one prepared
 const part = (name: string) => layer()!.querySelector(`.book-opens-${name}`)!;
 let open: Screen;
 afterEach(() => landed(open)); // nothing moves on into the next test
@@ -52,13 +52,13 @@ const tap = async (s: Screen, i: number) => {
 const landed = (s: Screen) => s.until(() => !layer());
 const back = (s: Screen) => s.find('a[href=/en]');
 
-test('a tap opens the Book, and the Screens change under it', async () => {
+test('a tap opens the Book, and the Screens change once it is open', async () => {
   const s = await shelf();
   const before = url();
   await tap(s, 0);
   expect(layer()!.querySelector('.phone-page')).not.toBeNull();
   expect(link(s, 0).style.visibility).toBe('hidden'); // the Book itself has left its place
-  await s.run(200);
+  await s.run(800);
   expect(url()).toBe(before);
   await landed(s);
   expect(url()).toBe(pageOf(s, 0));
@@ -105,8 +105,9 @@ describe.each([
     await s.until(() => !!s.find('.shelf') && !!layer());
     same();
     expect(frames('shadow').at(-1)).toMatchObject({ ...{ x: COVERS[i]!.x, y: COVERS[i]!.y }, opacity: 1 });
-    await s.until(() => !layer() || link(s, i).style.visibility === '');
-    expect(layer()?.hasAttribute('data-landed')).toBe(true); // both change in the one frame
+    expect(link(s, i).style.visibility).toBe('hidden');
+    await landed(s);
+    expect(link(s, i).style.visibility).toBe('');
   });
 });
 
@@ -117,6 +118,7 @@ test('on an iPhone the Page grows to the whole glass, under Safari’s bars too,
   const supports = vi.spyOn(CSS, 'supports').mockReturnValue(true);
   onTestFinished(() => [agent, supports].forEach((spy) => spy.mockRestore()));
   Object.assign(screen, { height: PHONE.h + TOP + BOTTOM }); // the glass; until the next test sets its own
+  await s.act(() => void send(null, 'resize'));
   await tap(s, 0);
   // the layer starts above the window, so the Cover sets off from its place on the Shelf all the same
   const { x, y, w, h } = COVERS[0]!;
@@ -180,9 +182,6 @@ test('the back button closes the Book from the Page it is on, onto its Cover', a
   await s.run(100);
   await s.settle();
   const shown = s.find('.phone-still .phone-page img')!.getAttribute('src') ?? '';
-  await s.send(back(s), 'pointerdown');
-  await s.run(50); // the button shows the press first
-  expect(layer()!.hasAttribute('data-seen')).toBe(false);
   await s.click(back(s));
   await s.until(() => url() === '/en');
   await s.run(16);
@@ -224,16 +223,6 @@ describe('the Book screen comes late', () => {
     bookShown(page() as unknown as HTMLElement, () => closed++);
     expect(closed).toBe(1);
     await s.act(() => void send(null, 'popstate'));
-  });
-
-  test('or never: the layer goes all the same, and the Cover is back', async () => {
-    const s = await shelf();
-    await s.act(() => void opens('never', link(s, 0) as unknown as HTMLElement, look, () => {}));
-    await s.run(3000);
-    expect(layer()).not.toBeNull();
-    await s.run(6000);
-    expect(layer()).toBeNull();
-    expect(link(s, 0).style.visibility).toBe('');
   });
 
   test('closed before that, the bars are the site’s again', async () => {
@@ -291,6 +280,16 @@ test.each(['from the Shelf', 'after a direct visit'])(
     expect(gone).toHaveBeenCalledTimes(1);
   },
 );
+
+test('the Books are painted ahead on the idle Shelf, and a tap moves that very layer', async () => {
+  const s = await shelf();
+  const ahead = [...page().querySelectorAll('.book-opens')];
+  expect(ahead).toHaveLength(s.shelf.length);
+  await tap(s, 1);
+  expect(layer()).toBe(ahead[1]);
+  await landed(s);
+  expect(page().querySelector('.book-opens')).toBeNull(); // they go with the Shelf
+});
 
 test('after a direct visit too the Book closes onto its Cover', async () => {
   const s = (open = await openBook({ start: 0, screen: PHONE }));

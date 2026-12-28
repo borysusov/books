@@ -1,6 +1,5 @@
 import { buttonVariants } from '@books/ui';
 import { phoneCopy, phoneView, stopPlace, stopStrips, stripGradient, type PageColours, type PhonePages } from './phone';
-import { takePicture } from './picture-store';
 import { glass, glassBars } from './safari-bars';
 
 // How the Book looks as it opens and closes on a phone (book-opens.ts says when): the elements of the layer, and where
@@ -50,23 +49,18 @@ export const OPENING: Motion = {
   clock: (t) => 1 - ease(KNEE, 1, openingMoment(t)),
 };
 
-/** The way back from moment `from`: at once to where the closing starts to show, then all the way. */
-export function closing(from: number): Motion {
-  const start = Math.min(from, KNEE);
-  const lead = from > start ? 0.06 : 0; // the share of the time to get there
-  // sets off at once and lands softly
-  const left = (t: number) => 1 - ease(-0.35, 1, t);
-  // by the time, not the moment: the closing is at KNEE in two frames, and the Page under the clock would be gone at once
-  const bare = ease(KNEE, 1, from);
-  return {
-    ms: CLOSE_MS * Math.max(0.45, start / KNEE),
-    moment: (t) => {
-      if (t < lead) return mix(from, start, t / lead);
-      return (start * left((t - lead) / (1 - lead))) / left(0);
-    },
-    clock: (t) => 1 - bare * (1 - ease(0, 0.22, t)),
-  };
-}
+/** The share of the closing's time to get to KNEE. */
+const LEAD = 0.06;
+/** The way back: at once to where the closing starts to show, then all the way, landing softly. */
+export const CLOSING: Motion = {
+  ms: CLOSE_MS,
+  moment: (t) => {
+    if (t < LEAD) return mix(1, KNEE, t / LEAD);
+    const left = (at: number) => 1 - ease(-0.35, 1, at);
+    return (KNEE * left((t - LEAD) / (1 - LEAD))) / left(0);
+  },
+  clock: (t) => ease(0, 0.22, t),
+};
 
 const STEPS = 48;
 /** The browser runs `part` through `motion` by itself. */
@@ -128,20 +122,6 @@ export function firstPage(book: Look): HTMLElement {
     still.append(page);
   }
   return still;
-}
-
-/** The Book screen's still image as it lies now, its pictures decoded: a plain copy's would come late. */
-export function copyOfStill(still: HTMLElement): HTMLElement {
-  const copy = still.cloneNode(true) as HTMLElement;
-  copy.style.visibility = '';
-  for (const img of copy.querySelectorAll('img')) {
-    const own = takePicture(img.getAttribute('src') ?? '');
-    if (!own) continue;
-    own.className = img.className;
-    own.style.cssText = img.style.cssText;
-    img.replaceWith(own);
-  }
-  return copy;
 }
 
 const CHEVRON_LEFT =

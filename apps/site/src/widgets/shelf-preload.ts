@@ -10,15 +10,6 @@ import { glass } from '../opening/safari-bars';
 /** What the Shelf loads ahead of a Book: the Cover and the first Pages, to the first Spread a phone shows (`openingPages`). */
 export type Preload = Look;
 
-/** Resolves once the Shelf's rise is over: at once with none (reduced motion, or it ended before the Shelf hydrated). */
-export const riseOver = (ul: Element): Promise<unknown> =>
-  Promise.allSettled(
-    ul
-      .getAnimations({ subtree: true })
-      .filter((a) => (a as CSSAnimation).animationName === 'shelf-rise')
-      .map((a) => a.finished),
-  );
-
 /**
  * The Book screen's box for the Book, guessed on the Shelf from the window (globals.css `.book-screen`): in a small
  * window the Book has the screen less its side padding and a row of controls above and below (#437), on its side less the row

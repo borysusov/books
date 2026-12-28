@@ -2,21 +2,21 @@
 
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ComponentProps } from 'react';
 import { loadCurl, PHONE, REDUCE } from '../opening/Opening';
-import { openBook, shelfShown } from '../opening/book-opens';
-import { coverFor } from '../opening/picture-store';
+import { bookGone, forgetPrepared, openBook, prepareBook, shelfShown } from '../opening/book-opens';
 import { cameFrom } from '../opening/position-memory';
 import { glass } from '../opening/safari-bars';
 import { isPlainClick } from '../plain-click';
 import { playEarlyTap, tapOnLift } from './shelf-early';
 import { glide } from './shelf-glide';
-import { openingPictures, riseOver, type Preload } from './shelf-preload';
-
-let risen = false; // the entrance runs once per page load
+import { openingPictures, type Preload } from './shelf-preload';
 
 /** The curl's code (#209) and its WebGL set-up (#239), so neither lands in the Opening; again for each next viewer. */
 const loadGraphics = () => loadCurl().then((m) => m.warmUp(glass().h));
+
+/** The Book opens in a layer of its own (book-opens.ts), which changes the Screens itself. */
+const opensInLayer = () => matchMedia(PHONE).matches && !matchMedia(REDUCE).matches;
 
 /** Back from a Book: its Cover `li` is there again before the Book closes onto it, also further along the row. */
 function returnToCover(list: HTMLElement, li: HTMLElement) {
@@ -24,17 +24,14 @@ function returnToCover(list: HTMLElement, li: HTMLElement) {
     // or Safari paints the Covers' placeholders first, as the Book closes
     for (const img of list.querySelectorAll('img')) img.decoding = 'sync';
   }
-  // the Book screen on a phone has loaded this very Cover (`shelfCover`); on a wider one there is none
-  const img = li.querySelector('img')!;
-  coverFor(img, li.querySelector('source')!.srcset);
   if (list.scrollWidth > list.clientWidth)
     li.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'start' });
-  shelfShown(li.querySelector('a')!);
+  void shelfShown(li.querySelector('a')!);
 }
 
 /**
- * The Shelf's list, labelled in the Site language: `data-rise` gives the Covers their entrance on the first load only
- * (globals.css). A tap opens its Book at once, whatever has loaded; `preload`: each Book's first Pages, loaded ahead.
+ * The Shelf's list, labelled in the Site language. A tap opens its Book at once, whatever has loaded; `preload`: each
+ * Book's first Pages, loaded ahead.
  */
 export function ShelfList({
   preload,
@@ -42,7 +39,6 @@ export function ShelfList({
   ...props
 }: ComponentProps<'ul'> & { preload: Preload[]; slugs: string[] }) {
   const t = useTranslations('Home');
-  const [rise, setRise] = useState(!risen && !cameFrom()); // a Book closes onto Covers that lie still
   const ul = useRef<HTMLUListElement>(null);
 
   const comeBack = useEffectEvent(() => {
@@ -52,37 +48,46 @@ export function ShelfList({
   });
   useLayoutEffect(() => comeBack(), []);
 
-  /** What the Book screens need, one after the other; a tap waits for none of it. */
-  const loadAhead = useEffectEvent(async (left: () => boolean) => {
-    if (!left()) void loadGraphics().catch(() => {});
-    for (const book of preload) {
-      if (left()) return;
+  /** What the Openings need, one after the other, never while a Book moves; a tap waits for none of it. */
+  const loadAhead = useEffectEvent(async (stop: AbortSignal) => {
+    // the Shelf itself first
+    await Promise.all(Array.from(ul.current!.querySelectorAll('img'), (img) => img.decode())).then(
+      () => (document.documentElement.dataset.covers = ''), // no placeholder is needed under them (home.css)
+      () => {},
+    );
+    await bookGone();
+    if (stop.aborted) return;
+    void loadGraphics().catch(() => {});
+    for (const [i, book] of preload.entries()) {
       await openingPictures(book).catch(() => {});
+      await bookGone();
+      if (stop.aborted) return;
+      if (opensInLayer()) prepareBook(slugs[i]!, ul.current!.children[i]!.querySelector('a')!, book);
     }
   });
   useEffect(() => {
-    risen = true;
-    const list = ul.current!;
-    // every Cover's picture is here: the closed Book needs no placeholder under it (globals.css)
-    void Promise.all(Array.from(list.querySelectorAll('img'), (img) => img.decode())).then(
-      () => (document.documentElement.dataset.covers = ''),
-      () => {},
-    );
-    let gone = false;
-    void riseOver(list).then(() => {
-      setRise(false); // so a hidden-then-shown Shelf does not rise again
-      void loadAhead(() => gone);
-    });
+    let ahead = new AbortController();
+    void loadAhead(ahead.signal);
+    const stop = () => {
+      ahead.abort();
+      forgetPrepared();
+    };
+    const again = () => {
+      stop();
+      ahead = new AbortController();
+      void loadAhead(ahead.signal);
+    };
+    addEventListener('resize', again); // what is prepared fits one size of the window
     return () => {
-      gone = true;
+      stop();
+      removeEventListener('resize', again);
     };
   }, []);
 
-  // on a phone the Book opens in a layer of its own (book-opens.ts), which changes the Screens itself
   const router = useRouter();
   const openOnPhone = useEffectEvent((e: MouseEvent) => {
     if (e.defaultPrevented || !isPlainClick(e)) return;
-    if (!matchMedia(PHONE).matches || matchMedia(REDUCE).matches) return;
+    if (!opensInLayer()) return;
     const li = e.target instanceof Element && e.target.closest('li');
     const href = e.target instanceof Element && e.target.closest('a')?.getAttribute('href');
     if (!li || !href || !href.includes('/books/') || href.includes('/edit/')) return;
@@ -105,16 +110,5 @@ export function ShelfList({
     };
   }, []);
 
-  return (
-    <ul
-      {...props}
-      ref={ul}
-      aria-label={t('shelf')}
-      data-rise={rise || undefined}
-      // in the page's HTML only, as its early script takes it away (`holdRise`); not from that script, as a browser may
-      // paint before it runs, and a new one then builds GPU programs for placeholders first (#395)
-      data-wait={typeof window === 'undefined' ? '' : undefined}
-      suppressHydrationWarning // `data-wait`
-    />
-  );
+  return <ul {...props} ref={ul} aria-label={t('shelf')} />;
 }

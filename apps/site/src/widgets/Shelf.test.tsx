@@ -1,12 +1,12 @@
 // The home screen on a first visit, and the Opening from it (#384, #425), as the real Shelf and Book screen in a fake browser
-// that draws nothing (#490): what loads when, and that a tap waits for none of it. How the Covers rise is CSS: shelf.e2e.ts.
+// that draws nothing (#490): what loads when, and that a tap waits for none of it.
 import { describe, expect, test } from 'vitest';
 import { DESKTOP, openShelf, PAGES } from '../testing/book-screen';
 import { fetched, held, page, pictures, renderers, url } from '../testing/fake-browser';
 
 type Screen = Awaited<ReturnType<typeof openShelf>>;
 /** All that the Shelf loads ahead is in by then. */
-const LONG_AFTER_RISE = 4000;
+const LONG_AFTER = 4000;
 
 /** Holds every picture with `part` in its address until it is called. */
 const hold = (part: string) => {
@@ -21,7 +21,7 @@ const onShelf = (s: Screen) => s.find('.shelf') !== null;
 const counter = (n: number, screen: { w: number; h: number }) =>
   `${n} / ${screen.w > screen.h ? PAGES / 2 + 3 : PAGES + 3}`;
 
-test('nothing loads, and the curl is not set up, before the Shelf’s own pictures are in and every Cover has risen (#384)', async () => {
+test('nothing loads, and the curl is not set up, before the Shelf’s own pictures are in (#384)', async () => {
   const comes = hold('/cover-256');
   const s = await openShelf();
   await s.run(500);
@@ -29,13 +29,8 @@ test('nothing loads, and the curl is not set up, before the Shelf’s own pictur
   const asked = () => s.shelf.flatMap((_, i) => [...ofBook(s, i, pictures), ...ofBook(s, i, fetched)]);
   const own = asked();
   expect(own.filter((copy) => !copy.startsWith('cover-'))).toEqual([]);
-  const list = s.find('.shelf')!;
-  expect(list.hasAttribute('data-wait')).toBe(true); // the rise is held
+  expect(renderers).toHaveLength(0);
   comes();
-  await s.until(() => !list.hasAttribute('data-wait'));
-  // the last of three Covers is up 780 ms on
-  await s.run(700);
-  expect([asked(), renderers.length]).toEqual([own, 0]);
   await s.run(500);
   expect(asked().length).toBeGreaterThan(own.length);
   expect(renderers).toHaveLength(1);
@@ -47,12 +42,12 @@ describe('the Shelf loads ahead the Pages each Cover Turn shows (#241)', () => {
       pages: pages.map((p, i) => (i < 2 ? { ...p, crops: [{ from: 0, to: 1, skip: true as const }] } : p)),
     });
     const phone = await openShelf({ screen: { w: 390, h: 844, coarse: true }, change });
-    await phone.run(LONG_AFTER_RISE);
+    await phone.run(LONG_AFTER);
     const names = (s: Screen) =>
       [...ofBook(s, 0, pictures), ...ofBook(s, 0, fetched)].filter((c) => c.startsWith('page'));
     expect(new Set(names(phone).map((copy) => copy.split('-')[0]))).toEqual(new Set(['page3']));
     const desktop = await openShelf({ change });
-    await desktop.run(LONG_AFTER_RISE);
+    await desktop.run(LONG_AFTER);
     expect(ofBook(desktop, 0, fetched)).toEqual(['cover-1024.webp', 'page1-1024.webp', 'page2-1024.webp']);
   });
 
@@ -63,7 +58,7 @@ describe('the Shelf loads ahead the Pages each Cover Turn shows (#241)', () => {
     'at %s, as the copies the viewer loads: the Opening asks for none again, nor for another size',
     async (_, screen) => {
       const s = await openShelf({ screen });
-      await s.run(LONG_AFTER_RISE);
+      await s.run(LONG_AFTER);
       const ahead = ofBook(s, 0, fetched);
       expect(ahead).toEqual(['cover-1024.webp', 'page1-1024.webp', 'page2-1024.webp']);
       expect([ofBook(s, 1, fetched), ofBook(s, 2, fetched)]).toEqual([ahead, ahead]);
@@ -83,10 +78,9 @@ describe('the Shelf loads ahead the Pages each Cover Turn shows (#241)', () => {
 test.each([
   ['a desktop', {}],
   ['a phone', { w: 390, h: 844, coarse: true }],
-])('on %s a tap while the Covers rise, with no Page in yet, opens the Book at once (#517)', async (_, screen) => {
+])('on %s a tap with no Page in yet opens the Book at once (#517)', async (_, screen) => {
   for (const part of ['/cover-1024', '/page']) hold(part);
   const s = await openShelf({ screen });
-  await s.until(() => !s.find('.shelf')!.hasAttribute('data-wait')); // the Covers show from here on
   await s.press(0);
   const opens = () => !onShelf(s) || !!page().querySelector('.book-opens[data-seen]');
   await s.run(300);

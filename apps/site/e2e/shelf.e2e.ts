@@ -70,7 +70,6 @@ test('on a phone only the screen cuts the peeking Cover, and the page does not s
     await page.setViewportSize({ width, height: phone.height });
     await page.goto('/en');
     const list = page.getByRole('list', { name: 'Shelf' });
-    await expect(list).not.toHaveAttribute('data-rise'); // the Covers are up
     expect(await list.evaluate((el) => [el.getBoundingClientRect().left, el.clientWidth])).toEqual([0, width]);
     // the second Cover runs past the screen's edge, and what is drawn in the screen's last px is that Cover
     const peeking = list.getByRole('link').nth(1);
@@ -102,7 +101,6 @@ for (const [size, viewport, left, widths] of [
     await page.setViewportSize(viewport);
     await page.goto('/en');
     const list = page.getByRole('list', { name: 'Shelf' });
-    await expect(list).not.toHaveAttribute('data-rise'); // the Covers are up
     const boxes = await list
       .locator('picture')
       .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map(({ left, width }) => ({ left, width })));
@@ -116,7 +114,6 @@ test('on a phone every Cover snaps to the same place, and the last one rests in 
   await page.setViewportSize(phone);
   await page.goto('/en');
   const list = page.getByRole('list', { name: 'Shelf' });
-  await expect(list).not.toHaveAttribute('data-rise'); // the Covers are up
   const covers = list.locator('picture');
   const place = (i: number) => covers.nth(i).evaluate((el) => el.getBoundingClientRect().left);
   const first = await place(0);
@@ -161,19 +158,10 @@ for (const [name, viewport, dpr] of [
     await ctx.close();
   });
 
-test('the Covers rise in once on the first load and lift on hover and press @film', async ({ page }) => {
+test('a Cover lifts on hover and press @film', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/en');
-  // the entrance may be over by `load`, so this reads the animation the Covers were given, not a running one
-  const rise = () =>
-    page
-      .getByRole('list', { name: 'Shelf' })
-      .locator('li')
-      .evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName.split(',')[0]));
-  expect(await rise()).toEqual(shelf.map(() => 'shelf-rise'));
   await hydrated(page);
-  // dropped once the last Cover is up
-  await expect(page.getByRole('list', { name: 'Shelf' })).not.toHaveAttribute('data-rise');
   const cover = page.getByRole('link', { name: shelf[0]!.title });
   const lift = () => cover.locator('picture').evaluate((el) => getComputedStyle(el).translate);
   await cover.hover();
@@ -186,65 +174,6 @@ test('the Covers rise in once on the first load and lift on hover and press @fil
   await page.mouse.down();
   await expect.poll(lift).not.toBe('none');
   await page.mouse.up();
-  // back on the Shelf from a Book screen: no second entrance
-  await page.getByRole('link', { name: 'All books' }).click();
-  await page.waitForURL('/en');
-  await expect(cover).toBeVisible();
-  expect(await rise()).toEqual(shelf.map(() => 'none'));
-});
-
-test('the Covers wait in the page’s own HTML, and no Cover’s shadow fades in while it loads (#395) @film', async ({
-  page,
-}) => {
-  expect(await (await page.request.get('/en')).text()).toMatch(/<ul[^>]* data-wait=""/);
-  // the stylesheet comes last, and the page is asked for style before it: the shadow then goes from none to its own
-  await page.addInitScript(() => {
-    const w = window as unknown as { faded: string[] };
-    w.faded = [];
-    addEventListener(
-      'transitionrun',
-      (e) => e.target instanceof HTMLPictureElement && w.faded.push(e.propertyName),
-      true,
-    );
-  });
-  let release!: () => void;
-  const held = new Promise<void>((r) => (release = r));
-  await page.route(/\.css$/, async (route) => {
-    await held;
-    await route.continue();
-  });
-  await page.goto('/en', { waitUntil: 'commit' });
-  const cover = page.locator('.shelf picture').first();
-  await expect(cover).toHaveCSS('box-shadow', 'none');
-  release();
-  await expect(cover).not.toHaveCSS('box-shadow', 'none');
-  await expect(page.locator('.shelf')).not.toHaveAttribute('data-rise');
-  expect(await page.evaluate(() => (window as unknown as { faded: string[] }).faded)).toEqual([]);
-});
-
-test('the home screen’s text comes with the Covers, not before them, on a first visit (#384) @film', async ({
-  page,
-}) => {
-  let release!: () => void;
-  const held = new Promise<void>((r) => (release = r));
-  await page.route(/\/books\/.+\.(avif|webp)$/, async (route) => {
-    await held;
-    await route.continue();
-  });
-  // what shows at the moment the wait ends, and before it
-  await page.addInitScript(() => {
-    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
-    new MutationObserver(() => {
-      const [title, list] = [document.querySelector('.home > h1'), document.querySelector('.shelf')];
-      if (title && list) seen.push(`${list.hasAttribute('data-wait')} ${getComputedStyle(title).visibility}`);
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-wait'] });
-  });
-  await page.goto('/en', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.home > h1')).toBeHidden();
-  release();
-  await expect(page.locator('.home > h1')).toBeVisible();
-  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-  expect([...new Set(seen)]).toEqual(['true hidden', 'false visible']);
 });
 
 test.describe('nothing leaves the home screen blank (#384)', () => {
@@ -262,17 +191,6 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     await shows(page);
   });
 
-  test('a browser that never says when a Cover is drawn @release', async ({ page }) => {
-    await page.addInitScript(() => {
-      const { observe } = PerformanceObserver.prototype;
-      PerformanceObserver.prototype.observe = function (o) {
-        if (o?.type !== 'element') observe.call(this, o);
-      };
-    });
-    await page.goto('/en');
-    await shows(page);
-  });
-
   test('a page cut off before its script (#395) @release', async ({ page }) => {
     await page.route('**/en', async (route) => {
       const html = await (await route.fetch()).text();
@@ -284,7 +202,6 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     const list = page.getByRole('list', { name: 'Shelf' });
     await expect(list.locator('li').first()).toHaveCSS('opacity', '1');
     await expect(list.locator('picture').first()).toBeVisible();
-    await expect(list).toHaveAttribute('data-wait', '');
   });
 
   test('no JavaScript @release', async ({ browser }) => {
@@ -300,8 +217,6 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
     await page.route(/\/books\/.+\.(avif|webp)$/, () => {});
     await page.goto('/en', { waitUntil: 'commit' });
     await shows(page);
-    // shown with the wait never ended: nothing took it away
-    await expect(page.getByRole('list', { name: 'Shelf' })).toHaveAttribute('data-wait');
   });
 });
 
@@ -328,7 +243,6 @@ test('a Cover has its final size before its image loads and keeps it (#153) @rel
 test('a shorter Cover is centred vertically in the row with the taller ones @release', async ({ page }) => {
   await page.setViewportSize(desktop);
   await page.goto('/en');
-  await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
   const boxes = await page
     .getByRole('list', { name: 'Shelf' })
     .locator('picture')
@@ -444,7 +358,6 @@ for (const [size, viewport] of Object.entries({ phone, desktop }))
     await page.setViewportSize(viewport);
     await page.goto('/en');
     await hydrated(page);
-    await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
     await page.screenshot({ path: `screenshots/shelf-${size}.png` });
   });
 
@@ -455,7 +368,6 @@ for (const locale of ['ru', 'be', 'pl', 'en'])
   }) => {
     await page.goto(`/${locale}`);
     await hydrated(page);
-    await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up
     const books = page.locator('.shelf li');
     for (const [width, height] of [
       [320, 568],
@@ -546,7 +458,6 @@ for (const locale of ['ru', 'be', 'pl', 'en', 'en-XA'])
       await page.setViewportSize(viewport);
       await page.goto(`/${locale}`);
       await hydrated(page);
-      await expect(page.locator('.shelf[data-rise]')).toHaveCount(0); // the Covers are up: a rising ⓘ is still too low
       const title = page.locator('.shelf-title a').first();
       await title.evaluate((a) => (a.textContent = 'A long placeholder Title '.repeat(8)));
       expect(await title.evaluate((a) => a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow)).toBe(
