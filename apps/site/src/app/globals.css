@@ -2,6 +2,13 @@
 @import '@books/ui/globals.css';
 @import './board.css';
 
+/* a phone's window, or one as small, such as a laptop's zoomed in; widgets/shelf-order.ts has the same query */
+@custom-variant small-window {
+  @media (width < 40rem), (max-height: 499.98px) {
+    @slot;
+  }
+}
+
 /*
  * Site-wide basics (design session): system fonts (Literata in the Book info, literata.ts; PT Sans on the End card, end-card.ts), light only, safe areas, text in rem.
  * In the base layer, so Tailwind utilities (and the `@books/ui` components) override them.
@@ -45,7 +52,7 @@
     height: 3.125rem;
     margin-inline: auto;
 
-    @media (width < 40rem), (max-height: 499.98px) {
+    @variant small-window {
       height: 2.4375rem;
     }
   }
@@ -1192,7 +1199,7 @@
    * Nothing overlaps the Book. The controls are in px: larger text must not push one out of the window.
    * shelf-order.ts `guessBox` follows these sizes.
    */
-  @media (width < 40rem), (max-height: 499.98px) {
+  @variant small-window {
     .book-screen:not([data-edit]) {
       position: relative;
       grid-template-rows: auto minmax(0, 1fr);
@@ -1801,7 +1808,7 @@
 }
 
 /* the language menu's button is only its short code there: less padding. Unlayered, to beat the component's utilities. */
-@media (width < 40rem), (max-height: 499.98px) {
+@variant small-window {
   .book-bar button:has(> .language-code) {
     padding-inline: 12px;
   }
