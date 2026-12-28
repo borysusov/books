@@ -273,7 +273,7 @@ const transitioning = () => {
 };
 
 /**
- * True once no View Transition runs: the curl starts when the Opening is over, and the Cover Turns then (#161).
+ * True once no View Transition runs: the curl is hidden until the Opening is over, and the Cover Turns then (#161).
  * False again while Next keeps the Screen hidden, so a kept Screen shown again by an Opening waits too.
  */
 export function useAfterTransition() {
@@ -288,6 +288,23 @@ export function useAfterTransition() {
     };
   }, []);
   return after;
+}
+
+/**
+ * True from the frame after the Screen is shown. The curl starts then, during the Opening, so it has its Pages in and
+ * drawn when the Cover lands and Turns at once (#239); not in the commit that starts the Opening, whose long task its
+ * set-up would lengthen into a stutter at the start of the grow (#157). Its WebGL set-up was made on the Shelf (warmUp).
+ */
+export function useNextFrame() {
+  const [next, setNext] = useState(false);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setNext(true));
+    return () => {
+      cancelAnimationFrame(raf);
+      setNext(false);
+    };
+  }, []);
+  return next;
 }
 
 /** Keys (and wheel gestures) meant for the Book: not with a modifier (Shift too, on a key), not in a text field, and not while a sheet or menu is open. */
@@ -523,6 +540,7 @@ export function BookViewer({
   const [marked] = useState(coveredFrom); // the first drawing's only: the mark is written on the element from then on
   const stillHidden = hidden || turning;
   const afterTransition = useAfterTransition();
+  const started = useNextFrame();
   const curlLoaded = useCurlLoaded();
   // on a page load the still image is painted sharp before the curl's set-up, a long task the picture would wait for
   const [painted, setPainted] = useState(() => switching || shelfSeen());
@@ -562,8 +580,8 @@ export function BookViewer({
       delete el.dataset.large;
     };
   }, [shut, pagesShown, aspect, coverAspect, backAspect, spread]);
-  // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): once the
-  // curl, which starts as the Opening ends (useAfterTransition), has its Pages in
+  // after an Opening (always onto the Cover, #195), the Cover Turns once by itself (#161): the frame the Opening ends
+  // (useAfterTransition), when the curl has its Pages in by then (it started during the Opening), else once it has
   const openCover = useRef(false);
   // the Pages shown the curl last reported; -1 before its Pages are in
   const shownIndex = useRef(-1);
@@ -689,8 +707,8 @@ export function BookViewer({
       ) : (
         <BookStill slug={slug} face={face} hidden={stillHidden} painted={painted} onPainted={() => setPainted(true)} />
       )}
-      {/* once no View Transition runs: its set-up during the Opening would make that stutter (#517) */}
-      {afterTransition && curlLoaded && painted && (
+      {/* from the frame after the Screen shows (useNextFrame), hidden while a View Transition runs (useAfterTransition) */}
+      {started && curlLoaded && painted && (
         <PageCurl
           ref={curl}
           className="book-view"
@@ -713,8 +731,8 @@ export function BookViewer({
           board={board.left}
           boardRight={board.right}
           spine={end.spine}
-          paused={hidden}
-          style={hidden ? { visibility: 'hidden' } : undefined}
+          paused={hidden || !afterTransition}
+          style={hidden || !afterTransition ? { visibility: 'hidden' } : undefined}
           endReady={endReady}
           end={<EndCard hidden={!atEnd} drawn={drawn} {...end} />}
         />
