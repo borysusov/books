@@ -5,7 +5,7 @@ import { bookPlaces, fillsPage, openAt, type Box, type ClosedPlace } from '@book
 import { pickForDevice } from '@books/page-curl/pick';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { copyUrl } from '../../../../opening/face';
-import { CoverPicture, Linen } from '../../../../opening/Opening';
+import { Linen } from '../../../../opening/Opening';
 import { Picture } from '../../../../opening/Picture';
 import { EndCard } from './EndCard';
 import { shapeOf, type ScreenBook } from './screen-books';
@@ -64,21 +64,9 @@ const leaves = (book: ScreenBook, shown: number, spread: boolean) => {
 
 /**
  * A still picture of a Book with `shown` Pages shown (0: the Cover, one past the End card: the Back cover), placed in `box`
- * as the curl places it: its root is the Board's outline. `shelfCover`: the Cover in the copy the Shelf has.
+ * as the curl places it: its root is the Board's outline.
  */
-export function Face({
-  book,
-  shown,
-  spread,
-  box,
-  shelfCover,
-}: {
-  book: ScreenBook;
-  shown: number;
-  spread: boolean;
-  box: Box;
-  shelfCover?: boolean;
-}) {
+export function Face({ book, shown, spread, box }: { book: ScreenBook; shown: number; spread: boolean; box: Box }) {
   const { left, right, seeThrough, back } = leaves(book, shown, spread);
   const places = bookPlaces(shapeOf(book), box, spread);
   const { w, h, x, y, board, pageW } = places.fit;
@@ -97,12 +85,6 @@ export function Face({
       </span>
     );
   }
-  if (right === 0 && shelfCover)
-    return (
-      <span className="book-closed" style={standing(places.front)}>
-        <CoverPicture cover={book.cover} spine={book.end.spine} />
-      </span>
-    );
   if (right === 0)
     return (
       <span className="face-cover" style={standing(places.front)}>
