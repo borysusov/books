@@ -62,7 +62,7 @@ export const pageImageSchema = z.strictObject({
   h: z.int().positive(),
   /** Web copies by long side (`SIZES`): the Book viewer's textures. */
   variants: z.array(variant).min(1),
-  /** The Cover's Shelf thumbnails by width (`THUMB_WIDTHS`); absent on Pages and in a store seeded before them. */
+  /** The Cover's Shelf thumbnails by width (`THUMB_WIDTHS`); absent on Pages. */
   thumbs: z.array(variant).optional(),
   /** The main colour along the top and the bottom of each of the Page's Crops, or of the whole Page: a phone's strips and its browser bars take them. */
   bars: z
@@ -100,18 +100,18 @@ const bookFields = z.strictObject({
   cover: pageImageSchema,
   /** Preview Pages only, in order; the Cover is not one of them. */
   pages: z.array(pageImageSchema),
-  /** The Pastedown, the printed Book's last inside page: the End card's background (#424); absent in a store seeded before it. */
+  /** The Pastedown, the printed Book's last inside page: the End card's background (#424). */
   pastedown: pageImageSchema.optional(),
-  /** The Back cover: the Book closes on it after the End card (#425); absent in a store seeded before it, and the Book then stops at the End card. */
+  /** The Back cover: the Book closes on it after the End card (#425), or stops there without one. */
   backCover: pageImageSchema.optional(),
   /** Preview length, in Spreads. */
   previewCount: z.int().nonnegative(),
   /** Position on the Shelf, ascending. */
   shelfOrder: z.int().nonnegative(),
   updatedAt: z.iso.datetime(),
-  /** The Cover's main colour, `#rrggbb`, set by the seed (the Board's left half, #468); absent in a store seeded before it. */
+  /** The Cover's main colour, `#rrggbb`, set by the seed (the Board's left half, #468). */
   tone: colour.optional(),
-  /** The Back cover's, the same way: the right half of an open Book's Board (#468); absent without a Back cover, or in a store seeded before it. */
+  /** The Back cover's, the same way: the right half of an open Book's Board (#468); absent without a Back cover. */
   backTone: colour.optional(),
   /** The band along the Cover's spine, set by the seed: its colour and its width as a share of the Cover's (the Board at the spine, #208). */
   spine: z.object({ colour, width: z.number().gt(0).max(0.5) }).optional(),
@@ -122,21 +122,12 @@ const bookFields = z.strictObject({
   buyUrl: z.url().optional(),
 });
 
-/** A Book as stored without `endpaper`, the drawn pattern's colours a store seeded before #424 still has. */
-const withoutEndpaper = (book: unknown) => {
-  if (typeof book !== 'object' || !book || !('endpaper' in book)) return book;
-  const rest: Record<string, unknown> = { ...book };
-  delete rest.endpaper;
-  return rest;
-};
-
-const publicBook = bookFields
+export const bookSchema = bookFields
   // Privacy invariant (ADR-0004): past the Preview only the Pastedown and the Back cover are ever public.
   .refine((b) => b.pages.length <= previewPageLimit(b), {
     message: 'pages go beyond the Preview',
     path: ['pages'],
   });
-export const bookSchema = z.preprocess(withoutEndpaper, publicBook);
 
 /** A Book folder's `book.json`: the Book's details without its images and colours, which seed fills in. */
 export const bookJsonSchema = bookFields
@@ -173,14 +164,11 @@ export const siteJsonSchema = z.strictObject({
   logo: z.string().startsWith('data:image/svg+xml').optional(),
 });
 
-/**
- * A content document as stored, which in a store not seeded since #78 has no site title yet: only the
- * seed reads with it, and fills the site title in. Everything else reads with `manifestSchema`.
- */
-export const storedManifestSchema = z
+/** A content document: the Books and the site's own texts. A site title is required, so the home screen is never blank. */
+export const manifestSchema = z
   .strictObject({
     version: z.literal(1),
-    /** Owner text on the home screen, per Site language (ADR-0008); `manifestSchema` requires the site title. */
+    /** Owner text on the home screen, per Site language (ADR-0008). Optional in the type only: a store with nothing published has none. */
     siteTitle: l10n.optional(),
     intro: l10n.optional(),
     /** Owner text on the End card, the same for every Book: a short note on how the Books were made. */
@@ -205,13 +193,11 @@ export const storedManifestSchema = z
         seen.add(b[key]);
       });
     }
+  })
+  .refine((m) => Object.keys(m.siteTitle ?? {}).length > 0, {
+    message: 'no site title in any Site language',
+    path: ['siteTitle'],
   });
-
-/** A content document the site can show: the site title in at least one Site language, so the home screen is never blank. */
-export const manifestSchema = storedManifestSchema.refine((m) => Object.keys(m.siteTitle ?? {}).length > 0, {
-  message: 'no site title in any Site language: seed the store to fill it',
-  path: ['siteTitle'],
-});
 
 export type PageImage = z.infer<typeof pageImageSchema>;
 export type Crop = z.infer<typeof cropSchema>;
