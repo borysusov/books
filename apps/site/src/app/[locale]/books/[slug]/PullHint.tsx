@@ -5,6 +5,7 @@ import { zoomed } from '@books/page-curl/zoom';
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { hasPulled, pulls } from '../../../../opening/pulled';
+import { useWindowEvent } from '../../../../use-window-event';
 import { fade, lifted, opened, over, turned } from './pull-hint';
 
 /**
@@ -60,7 +61,10 @@ export function PullHint({
   const [hint, setHint] = useState(switching ? over : opened);
   const { phase } = hint;
   const shown = phase === 'words' || phase === 'leaving';
-  const next = !here && shown ? over : turning ? turned(hint) : phase === 'words' && !lying ? fade(hint) : hint;
+  let next = hint;
+  if (!here && shown) next = over;
+  else if (turning) next = turned(hint);
+  else if (phase === 'words' && !lying) next = fade(hint);
   if (next !== hint) setHint(next);
   /** The pulls before this opening: one more, and the Visitor has pulled in it. */
   const pulledBefore = useRef(pulls());
@@ -118,17 +122,14 @@ export function PullHint({
   }, [shown, phase]);
 
   const words = useRef<HTMLParagraphElement>(null);
-  const fit = useEffectEvent(() => {
+  const fit = () => {
     if (words.current) place?.(words.current);
-  });
+  };
+  const onShown = useEffectEvent(fit);
   useLayoutEffect(() => {
-    if (shown) fit();
+    if (shown) onShown();
   }, [shown]);
-  useEffect(() => {
-    const listener = () => fit();
-    window.addEventListener('resize', listener);
-    return () => window.removeEventListener('resize', listener);
-  }, []);
+  useWindowEvent('resize', fit);
 
   return (
     // `data-hint`: `soon` while an open Page lies still and the hint is about to come

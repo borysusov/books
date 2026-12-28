@@ -5,7 +5,7 @@ import type { Open } from '@books/page-curl/frame';
 import { useLocale } from 'next-intl';
 import { Fragment } from 'react';
 import { ownerLocale } from '../../../../i18n/routing';
-import type { ScreenBook } from './BookScreen';
+import type { ScreenBook } from './screen-books';
 
 /** What a screen reader reads of a picture: what it shows, in every Site language, and the words printed on it. */
 export type PageText = Pick<PageImage, 'alt' | 'words'>;

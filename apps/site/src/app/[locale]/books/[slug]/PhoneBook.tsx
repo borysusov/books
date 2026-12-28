@@ -19,7 +19,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
-import { loadEndCardFont, showEndCardFont } from '../../../../end-card';
+import { useEndCardFontWhen } from '../../../../end-card';
 import { useLocaleSwitch } from '../../../../i18n/LocaleProvider';
 import { Opening, REDUCE, ScreenFade, shelfCover, useMedia } from '../../../../opening/Opening';
 import { holdBars, leaveBars, showBars } from '../../../../opening/bars';
@@ -36,8 +36,10 @@ import { glass, glassBars, stopPlace, phoneCopy, phoneView, type Size } from '..
 import { loadPicture, Picture } from '../../../../opening/Picture';
 import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
 import { rememberPulled } from '../../../../opening/pulled';
-import type { ScreenBook } from './BookScreen';
-import { EndCard, forBook, PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './BookViewer';
+import type { ScreenBook } from './screen-books';
+import { PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
+import { EndCard } from './EndCard';
+import { useTurnKeys } from './keys';
 import { PullHint } from './PullHint';
 import { PageTexts } from './PageTexts';
 
@@ -211,18 +213,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   );
 
   const turn = (dir: 1 | -1) => (dir > 0 ? curl.current?.next() : curl.current?.prev());
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (!forBook(e)) return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') turn(1);
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') turn(-1);
-    else return;
-    e.preventDefault();
-  });
-  useEffect(() => {
-    const listener = (e: KeyboardEvent) => onKey(e);
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, []);
+  useTurnKeys(turn);
 
   // zoomed in, one finger moves the view (globals.css `[data-zoomed]`, #440)
   const main = useRef<HTMLElement>(null);
@@ -267,14 +258,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
   // the End card's font and pictures, once the Page lies still (#392, #424)
   const { pastedown } = book.end;
   const lying = ready && afterTransition && !turning;
-  useEffect(() => {
-    if (!lying || open.end) return;
-    let still = true;
-    void loadEndCardFont().then((loaded) => loaded && still && showEndCardFont());
-    return () => {
-      still = false;
-    };
-  }, [lying, open.end]);
+  useEndCardFontWhen(lying && !open.end);
   // and the Cover the Page shrinks into: after a direct visit no Shelf has loaded it, and Safari would show its blur (#486)
   useEffect(() => {
     if (lying) void loadPicture(shelfCover(book.cover));
