@@ -4,7 +4,7 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, Dropdo
 import { useLocale, useTranslations } from 'next-intl';
 import { usePathname } from 'next/navigation';
 import { useLocaleSwitch, withLocale } from '../i18n/LocaleProvider';
-import { endonyms, switcherLocales } from '../i18n/routing';
+import { endonyms, routing } from '../i18n/routing';
 import { isPlainClick } from '../plain-click';
 
 /**
@@ -16,10 +16,8 @@ import { isPlainClick } from '../plain-click';
 export function LanguageSwitcher() {
   const locale = useLocale();
   const pathname = usePathname();
-  const { routeLocale, setLocale } = useLocaleSwitch();
+  const { setLocale } = useLocaleSwitch();
   const t = useTranslations('LanguageSwitcher');
-  const locales = switcherLocales({ current: locale, route: routeLocale });
-  if (locales.length < 2) return null;
   const code = locale.split('-')[0]!.toUpperCase();
   return (
     <DropdownMenu>
@@ -32,7 +30,7 @@ export function LanguageSwitcher() {
         <span aria-hidden>▾</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {locales.map((l) => (
+        {routing.locales.map((l) => (
           <DropdownMenuLinkItem
             key={l}
             closeOnClick
