@@ -1,5 +1,5 @@
 // What a Book shows at a number of Pages shown, and where in its box, in whole CSS px. No three.js: the viewer,
-// the Switch's static cube face and the web copy it loads all ask here, so the swap between them does not move (#74).
+// the Switch's static cube face and the web copy it loads all ask here, so the swap between them does not move.
 
 import { CORNER } from './look';
 
@@ -14,7 +14,7 @@ export type Open = {
   /** The left half is the front of the last Sheet of an odd count, seen through it: it has no back Page. */
   seeThrough: boolean;
   end: boolean;
-  /** Closed on its Back cover, which lies left of the spine as the Cover lies right of it (#425). */
+  /** Closed on its Back cover, which lies left of the spine as the Cover lies right of it. */
   back: boolean;
 };
 
@@ -73,7 +73,7 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
   // the Pages' height at which the Book (Pages and Board) fits
   const fh = Math.min(bh / (1 + 2 * BOARD * aspect), bw / (a + sides * BOARD * aspect));
   // a Spread's width even, so the spine is on a whole px too: a box at half a px is snapped one way by CSS and drawn
-  // exactly by WebGL, a px apart (#187)
+  // exactly by WebGL, a px apart
   const w = spread ? 2 * Math.floor(fh * aspect) : Math.floor(fh * a);
   const h = Math.floor(fh);
   const pageW = spread ? w / 2 : w;
@@ -85,18 +85,18 @@ export function fitPage(aspect: number, box: Box, spread: boolean) {
 
 /**
  * The Cover's width in CSS px: the front Board is as tall as the Board's outline (`fitPage`: `h` + 2 × `board`) and has
- * the Cover image's own shape `coverAspect`, so the whole image shows, as on the Shelf (#198). It starts at the spine
+ * the Cover image's own shape `coverAspect`, so the whole image shows, as on the Shelf. It starts at the spine
  * and may reach a little past the Pages' Board on the outer side, as a printed Book's front board does. It never stops
  * short of the Board's edge (`pageW` + `board`): the Board would show past it as a strip, and widen when the Cover lands
- * on the left. A narrower Cover (the landscape Book's, ~1%) is widened and its image cropped top and bottom (#295).
- * The Back cover, the back Board, follows the same rule with its own shape (#425).
+ * on the left. A narrower Cover (the landscape Book's, ~1%) is widened and its image cropped top and bottom.
+ * The Back cover, the back Board, follows the same rule with its own shape.
  */
 export const coverWidth = (h: number, board: number, coverAspect: number, pageW: number) =>
   Math.max(Math.round((h + 2 * board) * coverAspect), pageW + board);
 
 /**
  * Where the spine lies across the box, CSS px from its left: in the middle of a Spread, on the left of one Page. A Book
- * that shows one Page moves over as its back Board closes, so the Back cover lies where the Cover lay, mirrored (#425).
+ * that shows one Page moves over as its back Board closes, so the Back cover lies where the Cover lay, mirrored.
  */
 export const spineAt = (
   { x, pageW }: Pick<ReturnType<typeof fitPage>, 'x' | 'pageW'>,
@@ -105,7 +105,7 @@ export const spineAt = (
   back: boolean,
 ) => (spread ? x + pageW : back ? Math.floor(box.w) - x : x);
 
-/** Above and below a closed Book: this share of its room's height, and at least so many px (#426). */
+/** Above and below a closed Book: this share of its room's height, and at least so many px. */
 export const CLOSED_MARGIN = { share: 0.04, least: 16 } as const;
 
 /**
@@ -187,7 +187,7 @@ export const mixZoom = (a: Zoom, b: Zoom, t: number): Zoom => {
 export type Closed = { front: number; back: number };
 
 /**
- * The zoom of a Book closed so far, as its Board Turns: size and place go with the Board (#426).
+ * The zoom of a Book closed so far, as its Board Turns: size and place go with the Board.
  */
 export function zoomAt(places: Places, { front, back }: Closed): Zoom {
   const shut = ({ flat, large }: ClosedPlace) => zoomTo(flat, large);
@@ -207,7 +207,7 @@ export const COVER_SPINE = 6;
 
 /**
  * A Page image within 1% of the Page's shape fills it, stretched: the Page is whole px (`fitPage`), so "contain" would
- * leave a sliver of a margin that shows as a line at the spine (#187). Another shape is fitted inside ("contain").
+ * leave a sliver of a margin that shows as a line at the spine. Another shape is fitted inside ("contain").
  * The curl's textures and the Switch's static face both ask here, so they draw the same.
  */
 export const fillsPage = (imageAspect: number, pageAspect: number) => Math.abs(imageAspect / pageAspect - 1) < 0.01;

@@ -97,7 +97,7 @@ export function clampToSpine(g: Vec2, n: Vec2, l: number, spine: Spine): { l: nu
 /**
  * The image of G nearest to P that keeps the spine flat: |P − S| ≤ |G − S| for both spine ends (the plan's rule),
  * the lens where two discs meet. A pull outside it used to be cut back along its own direction, which drops a steep
- * pull to flat at once and back: an edge grab moved up and down flapped between flat and a tilted flap (#159). The
+ * pull to flat at once and back: an edge grab moved up and down flapped between flat and a tilted flap. The
  * nearest point moves with the pointer, so the pose does too.
  */
 export function reachable(g: Vec2, p: Vec2, spine: Spine): Vec2 {
@@ -143,7 +143,7 @@ export function axisFromPointer(
   const c = clampToSpine(g, n, len, spine);
   if (!c) return null;
   // At the spine limit R is 0 and the flap lies flat at z = 0. A fold tilted to the spine (a corner pulled as if
-  // tearing, #75) puts it over the flat part of its own Sheet, where it would lose the depth test: stop the pull
+  // tearing) puts it over the flat part of its own Sheet, where it would lose the depth test: stop the pull
   // π·lift short of the limit so the floor below keeps R ≥ lift. A fold parallel to the spine has no flat part
   // to cover (the end of every Turn), so lift → 0 with the tilt and that frame stays exact.
   const tilt = Math.abs(dot(sub(spine.b, spine.a), n)); // the flat part's width along n at the limit
@@ -178,7 +178,7 @@ export function deformPoint(v: Vec2, axis: Axis): Vec3 & { t: number } {
  * frame. Moving the anchor to E = G + e·n (e: how far the page reaches beyond G along n) with P set
  * to E's current image gives exactly the same pose, but nothing lies beyond the new anchor, so the
  * page unrolls cleanly as P → E. Returns null when no paper lies beyond G. The Sheet is `w` wide from the spine;
- * `board`: the Cover's Board reaches that far past the Page above and below, and its corners are the Sheet's (#186).
+ * `board`: the Cover's Board reaches that far past the Page above and below, and its corners are the Sheet's.
  */
 export function anchorAtEdge(g: Vec2, axis: Axis, w: number, pageH: number, board = 0): { g: Vec2; p: Vec2 } | null {
   const { n } = axis;
@@ -199,11 +199,11 @@ export function anchorAtEdge(g: Vec2, axis: Axis, w: number, pageH: number, boar
 }
 
 /**
- * The Cover Turns as a stiff board (#161): a flat rotation about the spine, no curl. Its angle at turn progress u
+ * The Cover Turns as a stiff board: a flat rotation about the spine, no curl. Its angle at turn progress u
  * (0 flat on the right, 1 flat on the left) puts its outer edge where a curled Page's edge lies, cos θ = 1 − 2u, so a
  * drag holds the edge under the finger as it does a Page's. Within BOARD_END of either end the angle is linear in u:
  * acos(1 − 2u) ≈ 2√u there, so on the spring's tail the board stood a little up for a second after the Turn had all
- * but ended, then snapped flat (#186). Linear, it lands with the spring; the edge strays from the finger by < 0.01 W.
+ * but ended, then snapped flat. Linear, it lands with the spring; the edge strays from the finger by < 0.01 W.
  */
 const BOARD_END = 0.02;
 export function boardAngle(u: number): number {

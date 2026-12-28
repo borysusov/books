@@ -1,5 +1,5 @@
 // A stiff Board (the Cover, the back Board) under the finger. The Book changes its size and place as a Board closes or
-// opens it (#426), so where the finger is on the Book depends on how far over the Board is.
+// opens it, so where the finger is on the Book depends on how far over the Board is.
 
 import { boardAngle, type Vec2 } from './math';
 import { lastWay, type Sample } from './samples';
@@ -8,7 +8,7 @@ import { followsEdge, isBoard } from './stage';
 import type { Book, Turn } from './turn';
 
 /**
- * The Board in flight that a press catches wherever it lands (#456): one that falls back, as the hand that let it go
+ * The Board in flight that a press catches wherever it lands: one that falls back, as the hand that let it go
  * may take it again, and any where there is no Sheet `j` to Turn. One on its way over leaves the press to the next Page.
  */
 export function boardToCatch({ stage, turns }: Book, j: number): Turn | undefined {
@@ -37,7 +37,7 @@ export function boardOff(book: Book, t: Turn, cx: number, cy: number, part: numb
 /**
  * `boardOff` for a Board caught in flight, growing all the way from 0 to 1. Its own does not: near either end a rising
  * Board comes towards the viewer faster than it goes over, and the Book grows, so its grab point first moves the wrong
- * way on the screen, for up to about 50°. A press there found no place and dropped the Board flat (#456). On those
+ * way on the screen, for up to about 50°: a press there would find no place. On those
  * stretches the finger's way counts instead, two Page widths for the whole way over.
  */
 export function caughtOff(book: Book, t: Turn, cx: number, cy: number): (part: number) => number {
