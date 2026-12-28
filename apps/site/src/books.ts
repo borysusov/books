@@ -17,7 +17,7 @@ const atFiles = (img: PageImage): PageImage => {
 const withFilesUrl = (b: Book): Book => ({
   ...b,
   cover: atFiles(b.cover),
-  pages: b.pages.map(atFiles),
+  pages: b.pages.map((p) => ({ ...atFiles(p), ...(p.phone && { phone: atFiles(p.phone) }) })),
   ...(b.pastedown && { pastedown: atFiles(b.pastedown) }),
   ...(b.backCover && { backCover: atFiles(b.backCover) }),
 });

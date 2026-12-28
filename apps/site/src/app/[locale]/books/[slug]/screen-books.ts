@@ -28,6 +28,8 @@ export type ScreenBook = {
   crops: (Crop[] | undefined)[];
   bars: ([string, string][] | undefined)[];
   sides: ([string, string] | undefined)[];
+  /** The Pages as a phone held upright has them: some have a picture of their own (PhoneBook.tsx). */
+  upright: Pick<ScreenBook, 'pages' | 'blurs' | 'crops' | 'bars' | 'sides'>;
   /** Each picture's text for a screen reader (#438), by `openAt`'s numbers: the Cover, the Pages, none for the End card, the Back cover. */
   pageTexts: (PageText | undefined)[];
   end: End;
@@ -48,6 +50,15 @@ export const shapeOf = ({ aspect, cover, back }: ScreenBook) => ({
 const endpaperLeft = (b: Book) =>
   b.pastedown && b.pages[1]?.variants[0]?.webp === b.pastedown.variants[0]?.webp ? 1 : undefined;
 
+/** The Pages' pictures, the Cover first, and what a phone needs to lay them on its screen. */
+const pictures = (cover: PageImage, pages: PageImage[]) => ({
+  pages: [cover, ...pages].map(viewerCopies),
+  blurs: [cover, ...pages].map((p) => p.blurDataURL),
+  crops: [undefined, ...pages.map((p) => p.crops)],
+  bars: [undefined, ...pages.map((p) => p.bars)],
+  sides: [undefined, ...pages.map((p) => p.sides)],
+});
+
 const textOf = (p?: PageImage): PageText | undefined => p && { alt: p.alt, words: p.words };
 
 /**
@@ -65,8 +76,11 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
     language: b.language,
     texts: { titleTranslation: b.titleTranslation, description: b.description },
     cover: b.cover,
-    pages: [b.cover, ...b.pages].map(viewerCopies),
-    blurs: [b.cover, ...b.pages].map((p) => p.blurDataURL),
+    ...pictures(b.cover, b.pages),
+    upright: pictures(
+      b.cover,
+      b.pages.map((p) => p.phone ?? p),
+    ),
     back: b.backCover && {
       copies: viewerCopies(b.backCover),
       blur: b.backCover.blurDataURL,
@@ -74,9 +88,6 @@ export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, ed
       band: b.backSpineWidth ? { width: b.backSpineWidth, side: b.backSpineSide ?? 'right' } : undefined,
     },
     lastBack: endpaperLeft(b),
-    crops: [undefined, ...b.pages.map((p) => p.crops)],
-    bars: [undefined, ...b.pages.map((p) => p.bars)],
-    sides: [undefined, ...b.pages.map((p) => p.sides)],
     pageTexts: [b.cover, ...b.pages, undefined, b.backCover].map(textOf),
     aspect: pageAspect(b),
     end: {

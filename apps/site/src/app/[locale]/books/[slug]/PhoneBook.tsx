@@ -49,14 +49,15 @@ import { useTurns } from './turns';
  * The Book on a phone (docs/plan.md "Book on a phone"): the Page over the whole screen, each upright in its Crop, and a
  * back button; nothing else. A swipe or a tap Turns; there is no Board, no closed Book and no Switch.
  */
-export function PhoneBook({ book }: { book: ScreenBook }) {
+export function PhoneBook({ book: printed }: { book: ScreenBook }) {
   const t = useTranslations('Book');
   const locale = useLocale();
   const { routeLocale } = useLocaleSwitch();
   const reduce = useMedia(REDUCE);
   const screen = usePhoneSize();
-  const { spread, stops, lastBack, size } = useMemo(() => phoneView(book, screen), [book, screen]);
   const sideways = screen.w > screen.h;
+  const book = useMemo(() => (sideways ? printed : { ...printed, ...printed.upright }), [printed, sideways]);
+  const { spread, stops, lastBack, size } = useMemo(() => phoneView(book, screen), [book, screen]);
   const covered = glassBars();
   const [veiled] = useState(shelfSeen); // a direct visit has no Opening to hide
 

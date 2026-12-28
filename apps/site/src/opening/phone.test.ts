@@ -81,7 +81,13 @@ describe('a Page on the whole glass', () => {
     expect(y + first * h).toBeGreaterThanOrEqual(62 + 48 + 12);
     expect(y + last * h).toBeLessThanOrEqual(874 - 98);
   });
-  it('is placed by its Crop alone where no bar covers it', () => {
-    expect(stopPlace(book, stop([0.05, 0.95]), { w: 390, h: 844 }, { top: 0, bottom: 0 })).toMatchObject({ h: 844 });
+  it('on a short window without bars has its words clear of the back button, evenly between the sides', () => {
+    const column = { from: 0.2, to: 0.64 };
+    const at = { ...stop(), crop: { from: 0.1, to: 0.7, wordsAt: [0.15, 0.4] as [number, number], column } };
+    const { x, y, w, h } = stopPlace(book, at, { w: 375, h: 553 }, { top: 0, bottom: 0 });
+    expect(y + 0.15 * h).toBeGreaterThanOrEqual(48 + 12);
+    // 18 px words on 402 are 16.8 on 375, and as far from both sides
+    expect(x + 0.2 * w).toBeCloseTo((48 / 402) * 375, 0);
+    expect(375 - (x + 0.64 * w)).toBeCloseTo((48 / 402) * 375, 0);
   });
 });

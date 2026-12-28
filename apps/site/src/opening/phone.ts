@@ -1,5 +1,15 @@
 import type { Crop } from '@books/books';
-import { fadeOf, phoneBook, placeCrop, skipped, stripsAt, WHOLE, type Stop, type Strip } from '@books/page-curl/crop';
+import {
+  COLUMN_MARGIN,
+  fadeOf,
+  phoneBook,
+  placeCrop,
+  skipped,
+  stripsAt,
+  WHOLE,
+  type Stop,
+  type Strip,
+} from '@books/page-curl/crop';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
 import type { Rect } from '@books/page-curl/frame';
 import { glassBars, type Size } from './safari-bars';
@@ -44,17 +54,20 @@ const BACK = 64;
 const GAP = 10;
 
 /**
- * A stop's place on a phone's Page of `size`, which lies under `bars` too. Its words keep clear of them and of the back
- * button: where they would not, the Page is lower, or as much smaller as they need.
+ * A stop's place on a phone's Page of `size`, which lies under `bars` too. A column of words has the same room on both sides
+ * on any window: one too short for its Page cuts it below. Words keep clear of the bars and of the back button: where they
+ * would not, the Page is lower, or as much smaller as they need.
  */
 export function stopPlace(book: PhonePages, { crop }: Stop, size: Size, bars = glassBars()): Rect {
   const place = placeCrop(crop, book.aspect, size);
-  if (!crop.wordsAt || !bars.top) return place;
+  if (!crop.wordsAt) return place;
+  const { column, spareAbove = 0.5 } = crop;
   const [first, last] = crop.wordsAt;
   const from = bars.top + BACK;
   const to = size.h - bars.bottom - GAP;
-  const h = Math.round(Math.min(place.h, (to - from) / (last - first)));
-  const y = Math.round(Math.max(from - first * h, Math.min(place.y, to - last * h)));
+  const evenly = column ? (size.w * (1 - 2 * COLUMN_MARGIN)) / (column.to - column.from) / book.aspect : 0;
+  const h = Math.round(Math.min(Math.max(place.h, evenly), (to - from) / (last - first)));
+  const y = Math.round(Math.max(from - first * h, Math.min((size.h - h) * spareAbove, to - last * h)));
   return { ...placeCrop({ ...crop, spareAbove: 0 }, book.aspect, { w: size.w, h }), y };
 }
 

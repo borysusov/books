@@ -82,6 +82,9 @@ export const pageImageSchema = z.strictObject({
   words: z.string().min(1).optional(),
 });
 
+/** A Page: its picture, and the one a phone held upright shows in its place, whose words are set for a small screen. */
+const pageSchema = pageImageSchema.extend({ phone: pageImageSchema.optional() });
+
 /** A Page's texts in `book.json`, by the id of its picture (`pageImageSchema`): `cover`, `p1`, `p2`, … and `back-cover`. */
 const textsSchema = z.record(
   z.string().regex(/^(cover|p[1-9]\d*|back-cover)$/),
@@ -101,7 +104,7 @@ const bookFields = z.strictObject({
   description: l10n,
   cover: pageImageSchema,
   /** Preview Pages only, in order; the Cover is not one of them. */
-  pages: z.array(pageImageSchema),
+  pages: z.array(pageSchema),
   /** The Pastedown, the printed Book's last inside page: the End card's background (#424). */
   pastedown: pageImageSchema.optional(),
   /** The Back cover: the Book closes on it after the End card (#425), or stops there without one. */
@@ -150,6 +153,8 @@ export const bookJsonSchema = bookFields
     paperTint: colour.optional(),
     /** Each Page's Crops by its number, the first after the Cover being 1; the seed puts them on the Pages. */
     crops: z.record(z.string().regex(/^[1-9]\d*$/), crops).optional(),
+    /** The Crops of the Pages that have a picture of their own for a phone (`phone/`), in that picture. */
+    phoneCrops: z.record(z.string().regex(/^[1-9]\d*$/), crops).optional(),
     /** A Page's left and right side colour chosen by eye, by its number, before the Paper tint; null: the seed takes it from the image. */
     sides: z.record(z.string().regex(/^[1-9]\d*$/), z.tuple([colour.nullable(), colour.nullable()])).optional(),
     /** The Pages' texts for a screen reader (#438); the seed puts each on its picture. */
@@ -202,6 +207,7 @@ export const manifestSchema = z
   });
 
 export type PageImage = z.infer<typeof pageImageSchema>;
+export type Page = z.infer<typeof pageSchema>;
 export type Crop = z.infer<typeof cropSchema>;
 export type Book = z.infer<typeof bookSchema>;
 export type BookJson = z.infer<typeof bookJsonSchema>;
@@ -217,7 +223,7 @@ export function previewPageLimit(b: { previewCount: number }): number {
 export function referencedKeys(m: Manifest): Set<string> {
   const keys = new Set<string>();
   for (const b of m.books)
-    for (const img of [b.cover, ...b.pages, b.pastedown, b.backCover])
+    for (const img of [b.cover, ...b.pages, ...b.pages.map((p) => p.phone), b.pastedown, b.backCover])
       for (const v of [...(img?.variants ?? []), ...(img?.thumbs ?? [])])
         for (const p of [v.avif, v.webp]) keys.add(p.slice(1));
   return keys;
