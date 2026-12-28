@@ -7,7 +7,6 @@ import {
   DRAFT_KEY,
   PUBLISHED_KEY,
   discardDraft,
-  draftDiffers,
   folderStorage,
   publishDraft,
   readDraft,
@@ -112,13 +111,13 @@ describe('editing the Draft', () => {
   });
 
   it('Publish makes the published document equal the Draft; "differs" is true only in between', async () => {
-    expect(await draftDiffers(content)).toBe(false);
+    expect((await readDraftShelf(content)).differs).toBe(false);
     await setSiteText(content, { field: 'intro', locale: 'en', value: 'New intro' }, null);
-    expect(await draftDiffers(content)).toBe(true);
+    expect((await readDraftShelf(content)).differs).toBe(true);
     await publishDraft(content);
     expect(await readPublished(content)).toEqual(await readDraft(content));
     expect((await readPublished(content)).intro?.en).toBe('New intro');
-    expect(await draftDiffers(content)).toBe(false);
+    expect((await readDraftShelf(content)).differs).toBe(false);
   });
 
   it('Discard makes the Draft equal the published document again', async () => {
@@ -128,7 +127,7 @@ describe('editing the Draft', () => {
     expect(discarded).toEqual({ draft: published, etag: (await readDraftForEdit(content)).etag });
     expect(await readDraft(content)).toEqual(published);
     expect(await readPublished(content)).toEqual(published);
-    expect(await draftDiffers(content)).toBe(false);
+    expect((await readDraftShelf(content)).differs).toBe(false);
   });
 
   it('the same text set back to the published one does not differ', async () => {
@@ -139,7 +138,7 @@ describe('editing the Draft', () => {
       { field: 'intro', locale: 'en', value: 'Placeholder intro' },
       saved === 'conflict' ? null : saved.etag,
     );
-    expect(await draftDiffers(content)).toBe(false);
+    expect((await readDraftShelf(content)).differs).toBe(false);
   });
 
   it("setting a Book's printed Title, Translated title and description writes the Draft only", async () => {

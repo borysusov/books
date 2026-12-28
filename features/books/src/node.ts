@@ -8,7 +8,6 @@ export {
   SITE_FIELDS,
   PUBLISHED_KEY,
   discardDraft,
-  draftDiffers,
   onShelf,
   publishDraft,
   readDraft,

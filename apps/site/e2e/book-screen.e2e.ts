@@ -5,14 +5,14 @@ import pl from '../messages/pl.json' with { type: 'json' };
 import ru from '../messages/ru.json' with { type: 'json' };
 import { E2E_CONTACT, E2E_GPU } from '../playwright.config';
 import { endonyms } from '../src/i18n/routing';
-import { contrast, hex } from '@books/books';
+import { hex } from '@books/books';
 import { BOARD, COVER_SPINE, coverWidth } from '@books/page-curl/frame';
 import { EDGE, JOINT, PAGES_SHADOW } from '@books/page-curl/look';
 import { counter, visit } from './book';
 import { closedBook, closedPlaces, openBackCover, openCover, pageBox, visible } from './closed-book';
 import { landed, liesStill, pressAt } from './cube';
 import { hydrated } from './hydrated';
-import { frames, PLAIN, pixels, plainPictures, plainPng, type Outline } from './pixels';
+import { contrast, frames, PLAIN, pixels, plainPictures, plainPng, type Outline } from './pixels';
 import { endStep, hasEndpaper, stepAt, steps, stored } from './stored';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, in the real Books' shapes (`features/books/shapes.json`, #272):
