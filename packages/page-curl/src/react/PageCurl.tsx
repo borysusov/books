@@ -16,7 +16,8 @@ import { openAt as openFrame, pagesShown, type Rect } from '../core/frame';
 import type { VerticalDrag } from '../core/gesture';
 import type { PageSource } from '../core/pick';
 import type { Layout } from '../core/stage';
-import { Viewer, type EndPose, type Full } from '../core/viewer';
+import type { Full } from '../core/full';
+import { Viewer, type EndPose } from '../core/viewer';
 
 export type PageCurlHandle = {
   next(): void;
