@@ -110,3 +110,10 @@ export function playEarlyTap(ul: HTMLElement): void {
   state.tap = undefined;
   if (href) ul.querySelector<HTMLAnchorElement>(`a[href="${CSS.escape(href)}"]`)?.click();
 }
+
+/** The page's inline script, right after the Shelf's list: the functions above that read nothing from this module, run on it. */
+export const earlyScript = () =>
+  `{ const list = document.currentScript.previousElementSibling;
+(${holdRise.toString()})(list);
+(${keepEarlyTaps.toString()})(list);
+list.addEventListener('touchend', ${tapOnLift.toString()}); }`;

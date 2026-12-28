@@ -114,8 +114,7 @@ export class SwitchController {
     if (this.dragOwner === 'own') return;
     const sw = this.switching;
     if (sw && !sw.settled) {
-      // the way the running cube turns to get to `to`, if that is one of its two Books and not the one it heads to
-      const way = to === this.index ? null : to === sw.to ? sw.dir : to === sw.from ? -sw.dir : null;
+      const way = this.wayTo(to, sw);
       if (way === null || (dir !== null && dir !== way)) {
         this.waiting = { to, dir, box };
         return;
@@ -133,6 +132,13 @@ export class SwitchController {
     this.index = to;
     // on from a Switch that hurried here: with its way past this Book, and its speed
     this.spin(next, { x: Math.max(0, s.x * turn) * turn, v: Math.min(Math.max(0, s.v * turn), CARRY) * turn }, turn);
+  }
+
+  /** The way the running cube turns to get to `to`, if that is one of its two Books and not the one it heads to. */
+  private wayTo(to: number, sw: Switching): number | null {
+    if (to === this.index) return null;
+    if (to === sw.to) return sw.dir;
+    return to === sw.from ? -sw.dir : null;
   }
 
   /**

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { holdRise } from './shelf-early';
-import { guessBox, riseOver } from './shelf-order';
+import { guessBox, riseOver } from './shelf-preload';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {

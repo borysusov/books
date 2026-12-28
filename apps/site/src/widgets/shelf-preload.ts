@@ -1,7 +1,7 @@
 import type { Box } from '@books/page-curl/frame';
 import { keepPicture } from '@books/page-curl/pictures';
 import { copyUrl } from '../opening/face';
-import { loadPicture } from '../opening/Picture';
+import { loadPicture } from '../opening/picture-store';
 import { PHONE, WIDE } from '../opening/Opening';
 import type { Look } from '../opening/book-layer';
 import { phoneOpening } from '../opening/phone';

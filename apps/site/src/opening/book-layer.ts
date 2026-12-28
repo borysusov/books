@@ -1,6 +1,6 @@
 import { buttonVariants } from '@books/ui';
 import { phoneCopy, phoneView, stopPlace, stopStrips, stripGradient, type PageColours, type PhonePages } from './phone';
-import { takePicture } from './Picture';
+import { takePicture } from './picture-store';
 import { glass, glassBars } from './safari-bars';
 
 // How the Book looks as it opens and closes on a phone (book-opens.ts says when): the elements of the layer, and where
