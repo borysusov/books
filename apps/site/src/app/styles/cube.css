@@ -27,7 +27,11 @@
     visibility: hidden;
   }
 
-  /* the Cover in the Shelf's own copy, placed inline by Face */
+  /* the Cover in the Shelf's own copy, placed by ArrivingCover */
+  .book-closed {
+    position: absolute;
+  }
+
   .book-closed > picture {
     display: block;
     width: 100%;

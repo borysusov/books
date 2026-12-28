@@ -6,6 +6,7 @@ import { pastedownSource } from '../../../../end-card';
 import { Opening } from '../../../../opening/Opening';
 import { keepPictures, loadPicture } from '../../../../opening/picture-store';
 import { shelfSeen } from '../../../../opening/position-memory';
+import { ArrivingCover } from './ArrivingCover';
 import { Face, switchPictures } from './Face';
 import type { ScreenBook } from './screen-books';
 
@@ -44,7 +45,7 @@ export function BookDrum({
   onPainted: () => void;
 }) {
   const facesReady = useSwitchPictures({ books, pagesShown, spread, box, liesStill });
-  /** The Book that comes by the Opening: it lands on the Shelf's own copy of the Cover, so it waits for no download. */
+  /** The Book that comes by the Opening. */
   const [opened] = useState(() => (shelfSeen() ? index : undefined));
 
   const painted = useEffectEvent(onPainted);
@@ -64,6 +65,12 @@ export function BookDrum({
     <div ref={measure} className="book-drum" aria-hidden inert data-sheet-turns={(sheetTurns && !turning) || undefined}>
       {books.map((book, i) => {
         const front = i === index;
+        const arrives = i === opened && !pagesShown[i] && !facesReady;
+        const still = arrives ? (
+          <ArrivingCover {...{ book, spread, box }} />
+        ) : (
+          box && (front || turning || facesReady) && <Face {...{ book, spread, box }} shown={pagesShown[i]!} />
+        );
         return (
           <div
             key={book.slug}
@@ -73,12 +80,8 @@ export function BookDrum({
             className="drum-face"
             data-front={front || undefined}
           >
-            {box && (front || turning || facesReady) && (
-              // the Shelf has no Cover by the other name, so no hidden one flies to it
-              <Opening slug={front ? book.slug : `${book.slug}-behind`}>
-                <Face {...{ book, spread, box }} shown={pagesShown[i]!} shelfCover={i === opened && !facesReady} />
-              </Opening>
-            )}
+            {/* the Shelf has no Cover by the other name, so no hidden one flies to it */}
+            {still && <Opening slug={front ? book.slug : `${book.slug}-behind`}>{still}</Opening>}
           </div>
         );
       })}
