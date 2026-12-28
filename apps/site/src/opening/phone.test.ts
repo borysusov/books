@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { barsOf, glassBars, stopPlace, type PhonePages } from './phone';
+import { stopPlace, type PhonePages } from './phone';
+import { barsOf, glassBars } from './safari-bars';
 
 const BARS = { top: 62, bottom: 98 };
 const GLASS = { w: 402, h: 874 };
