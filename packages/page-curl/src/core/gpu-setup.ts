@@ -8,9 +8,12 @@ import { setLook } from './look-textures';
 import { sheetMesh, underMesh, uniformsOf } from './sheet-meshes';
 import { raster } from './raster-worker';
 
+/** Drawing pixels per CSS px. */
+export const pixelRatio = () => Math.min(window.devicePixelRatio || 1, DEFAULTS.dprCap);
+
 // MSAA only below 2× pixels: there its resolve over the screen-sized canvas (#70) cost a drag ~30 % of its frame
 // rate, while from 2× up the silhouette's steps are too fine to see (#159)
-const antialias = (dprCap: number) => Math.min(window.devicePixelRatio || 1, dprCap) < 2;
+const antialias = () => pixelRatio() < 2;
 
 function makeRenderer(aa: boolean): WebGLRenderer {
   const r = new WebGLRenderer({ alpha: true, antialias: aa, powerPreference: 'high-performance' });
@@ -127,8 +130,8 @@ const usable = (aa: boolean) => spare?.aa === aa && !spare.renderer.getContext()
  * (the Opening's grow and the Cover Turn, #239). Call it while the page is idle; it keeps one. Resolves once that viewer
  * can draw without waiting for the GPU (`prime`). `height`: the canvas's, where a phone's Page reaches past the window.
  */
-export function warmUp(dprCap = DEFAULTS.dprCap, height = window.innerHeight): Promise<void> {
-  const aa = antialias(dprCap);
+export function warmUp(height = window.innerHeight): Promise<void> {
+  const aa = antialias();
   if (usable(aa)) return prime(spare!.renderer);
   release(spare?.renderer);
   const r = makeRenderer(aa);
@@ -136,13 +139,13 @@ export function warmUp(dprCap = DEFAULTS.dprCap, height = window.innerHeight): P
   // and what the first Page texture and layout would do inside that animation: a GPU query that waits for the GPU
   // (~20 ms while a View Transition runs, #254), and the drawing buffer, as large as the screen (`layout`)
   r.capabilities.getMaxAnisotropy();
-  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+  r.setPixelRatio(pixelRatio());
   r.setSize(window.innerWidth + 1, height + 1, false);
   return prime(r);
 }
 
 export function takeRenderer(): WebGLRenderer {
-  const aa = antialias(DEFAULTS.dprCap);
+  const aa = antialias();
   const r = usable(aa) ? spare!.renderer : makeRenderer(aa);
   if (r !== spare?.renderer) release(spare?.renderer);
   spare = undefined;

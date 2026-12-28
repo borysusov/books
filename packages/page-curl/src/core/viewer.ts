@@ -7,9 +7,8 @@ import { BookInput } from './book-input';
 import { BookCamera } from './book-camera';
 import { BookDrawing } from './book-drawing';
 import { BookOrder } from './book-order';
-import { DEFAULTS } from './config';
 import { bookPlaces, fullPlaces, type Box, type Places, type Rect } from './frame';
-import { prime, takeRenderer } from './gpu-setup';
+import { pixelRatio, prime, takeRenderer } from './gpu-setup';
 import { boardAngle } from './math';
 import { TurnController, type VerticalDrag } from './gesture';
 import { placingOf, type Full } from './full';
@@ -532,7 +531,7 @@ export class Viewer {
       if (this.disposed) return;
       if (this.opening || this.moving) return this.redrawForZoom();
       const { w, h } = this.screen();
-      const dpr = Math.min(window.devicePixelRatio || 1, DEFAULTS.dprCap);
+      const dpr = pixelRatio();
       const scale = zoomed() ? window.visualViewport!.scale : 1;
       const detail = detailAt(scale, w, h, dpr, this.renderer.capabilities.maxTextureSize);
       // a little more or less zoom is not worth new textures
@@ -634,7 +633,7 @@ export class Viewer {
       height: `${screenH}px`,
     });
     const v = this.view;
-    v.dpr = Math.min(window.devicePixelRatio || 1, DEFAULTS.dprCap) * this.detail;
+    v.dpr = pixelRatio() * this.detail;
     // only when they change: each call makes the canvas a new drawing buffer (~10 ms for a screen, #254)
     const size = this.renderer.getSize(new Vector2());
     if (this.renderer.getPixelRatio() !== v.dpr || size.x !== screenW || size.y !== screenH) {
