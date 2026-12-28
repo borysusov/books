@@ -67,7 +67,7 @@ test('the language switcher changes the edited language in place: the text typed
   await type(text);
   await page.goto('/pl/edit');
   await expect(intro).toHaveText(text);
-  await type('Ilustrowane książki dla dzieci.'); // the seed's (features/books/src/seed.ts): i18n.e2e.ts expects it once published
+  await type('Ilustrowane książki dla dzieci.'); // the seed's (features/books/src/site-text.ts): i18n.e2e.ts expects it once published
   await page.goto('/en/edit');
   await expect(intro).toHaveText(english!);
 });

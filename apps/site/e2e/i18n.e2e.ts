@@ -28,7 +28,7 @@ test('not-found follows the Site language; unprefixed 404s are English @release'
 test('the home screen and its tab title show the site title, intro, © line and Podcasts link from the published document in each Site language @keep', async ({
   page,
 }) => {
-  // what the seed fills an empty store with (features/books/src/seed.ts); the pseudo-language reads the English
+  // what the seed fills an empty store with (features/books/src/site-text.ts); the pseudo-language reads the English
   const text = {
     ru: ['Книги', 'Иллюстрированные книги для детей.', '© Издательство · Автор', 'Подкасты ↗'],
     be: ['Кнігі', 'Ілюстраваныя кнігі для дзяцей.', '© Выдавецтва · Аўтар', 'Падкасты ↗'],
