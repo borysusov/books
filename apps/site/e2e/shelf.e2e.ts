@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './test';
 import { hydrated } from './hydrated';
 import en from '../messages/en.json' with { type: 'json' };
+import { earlyScript } from '../src/widgets/shelf-early';
 
 // The placeholder Books from `features/books/scripts/seed.ts`, which the web server seeds before building, in the real
 // Books' shapes (`features/books/shapes.json`, #272): placeholder-three's Cover is landscape, shorter than the others.
@@ -275,7 +276,9 @@ test.describe('nothing leaves the home screen blank (#384)', () => {
   test('a page cut off before its script (#395) @release', async ({ page }) => {
     await page.route('**/en', async (route) => {
       const html = await (await route.fetch()).text();
-      await route.fulfill({ contentType: 'text/html', body: html.slice(0, html.indexOf('<script>for ')) });
+      const script = html.indexOf(`<script>${earlyScript().slice(0, 20)}`);
+      expect(script).toBeGreaterThan(0);
+      await route.fulfill({ contentType: 'text/html', body: html.slice(0, script) });
     });
     await page.goto('/en');
     const list = page.getByRole('list', { name: 'Shelf' });
