@@ -166,6 +166,10 @@ export class Viewer {
     };
     onWindow('resize', relayout); // the canvas covers the screen: it changes even when the container keeps its size
     onWindow('online', () => this.wantPages()); // the pictures that failed
+    // the browser took the GPU's memory back (a tab long in the background): the Book opens anew from its kept pictures
+    const restored = () => this.book && this.open(this.book, this.ctrl.index);
+    this.canvas.addEventListener('webglcontextrestored', restored);
+    this.off.push(() => this.canvas.removeEventListener('webglcontextrestored', restored));
     // horizontal drags Turn Pages, vertical drags go to the host; two fingers are the browser's, to zoom
     const zoom = () => {
       c.style.touchAction = touchAction();
@@ -272,15 +276,12 @@ export class Viewer {
 
   // ---------- pictures ----------
 
-  /** The images to have ready: to open, only what shows first. */
-  private get near(): number[] {
-    const { index } = this.ctrl;
-    return this.opening ? this.order.opening(index) : this.order.near(index);
-  }
-
-  /** Asks for the textures of the Pages near; one that failed is tried again. */
+  /** Asks for the textures: to open, of what shows first, then of every Page. One that failed is tried again. */
   private wantPages(): void {
-    if (this.places) for (const i of this.near) this.textures.want(i, this.textureOf(i, this.places));
+    const { places } = this;
+    const { index } = this.ctrl;
+    const pages = this.opening ? this.order.opening(index) : this.order.all(index);
+    if (places) this.textures.want(pages, (i) => this.textureOf(i, places));
   }
 
   /** How image `i` is drawn: the Cover and the Back cover as large as they are closed; their mip levels serve the rest. */
@@ -389,7 +390,6 @@ export class Viewer {
     this.opening = false;
     this.end.show(true);
     this.wantPages();
-    for (let i = 0; i < this.textures.count; i++) this.textures.fetch(i, this.textureOf(i, this.places!));
     this.refresh();
     this.opts.onReady?.();
   }
@@ -409,18 +409,25 @@ export class Viewer {
     const dt = this.lastT ? Math.min((now - this.lastT) / 1000, 1) : 1 / 60;
     this.lastT = now;
     this.ctrl.tick(dt);
-    if (this.opening && (this.ctrl.turning || this.near.every((i) => this.textures.settled(i)))) this.show();
+    if (this.opening && (this.ctrl.turning || this.ready())) this.show();
     else this.refresh();
-    if (this.ctrl.animating) return this.wake();
-    this.lastT = 0;
-    this.takePictures();
+    const took = this.takePicture();
+    if (!this.ctrl.animating) this.lastT = 0;
+    if (this.ctrl.animating || took) this.wake();
   }
 
-  /** Nothing moves: one picture a frame goes to the GPU, and the textures far away go. */
-  private takePictures(): void {
-    if (this.paused && !this.opening) return;
-    this.textures.keep(this.near);
-    if (this.textures.uploadOne()) this.wake();
+  /** What shows first is on the GPU, or failed. */
+  private ready(): boolean {
+    return this.order.opening(this.ctrl.index).every((i) => this.textures.settled(i));
+  }
+
+  /**
+   * One picture a frame goes to the GPU, a few ms: while a Page moves only one that can soon be seen, so a Turn stays
+   * smooth and quick ones still show sharp Pages. False when none waits.
+   */
+  private takePicture(): boolean {
+    if (this.paused && !this.opening) return false;
+    return this.textures.uploadOne(this.ctrl.animating ? this.order.near(this.ctrl.index) : undefined);
   }
 
   // ---------- what the host is told ----------

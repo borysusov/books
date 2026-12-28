@@ -45,6 +45,11 @@ export class BookOrder {
     return this.images(at - 1, at + 2, at);
   }
 
+  /** All images, for a Book at `turned`. */
+  all(turned: number): number[] {
+    return this.images(0, this.pictures.count, this.imageAt(turned));
+  }
+
   /** The images it shows at `turned`, and up to two Turns from there, either way. */
   near(turned: number): number[] {
     const at = this.imageAt(turned);
@@ -52,11 +57,12 @@ export class BookOrder {
     return this.images(at - 3 * aTurn + 1, at + 2 * aTurn, at);
   }
 
-  /** Images `from` to `to`, those there are, and the `endpaper` of a Book at `at`. */
+  /** Images `from` to `to`, those there are, and the `endpaper` of a Book at `at`: the nearest first, ahead before behind. */
   private images(from: number, to: number, at: number): number[] {
     const all = [...Array(this.pictures.count).keys()];
     const end = this.endpaper(at);
-    return all.filter((i) => (i >= from && i <= to) || i === end);
+    const away = (i: number) => (i === end ? 0 : Math.abs(i - at - 0.25));
+    return all.filter((i) => (i >= from && i <= to) || i === end).sort((a, b) => away(a) - away(b));
   }
 
   /** The Page on the front of Sheet `j`; none on the back Board, where the End card lies. */

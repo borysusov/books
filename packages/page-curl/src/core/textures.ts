@@ -70,16 +70,15 @@ function textureOf(bitmap: ImageBitmap): Texture<ImageBitmap> {
   return texture;
 }
 
-const release = (texture: Texture<ImageBitmap> | null | undefined) => {
-  texture?.dispose();
-  texture?.image.close();
-};
+/** A Page's texture as `want` asked for it: its `key` is the copy and the size, by which a later one takes its place. */
+type Asked = { key: string; copy: ImageVariant; spec: TextureSpec };
 
 /**
  * Each Page's texture is as large as the Page in device px, so at rest one texel is one pixel (sharp); mipmaps and
- * anisotropy serve the curved part. A Page asks for one with `want`; it is drawn off the main thread and waits until the
- * viewer has a frame to hand it to the GPU (`uploadOne`). Until then the Page shows what it has: the texture of its size
- * before, or its blur.
+ * anisotropy serve the curved part. All Pages get theirs once the Book shows, and keep it until another Book opens: a Page
+ * seen sharp is never drawn anew. A picture loads, is drawn off the main thread, then waits until the viewer has a frame
+ * to hand it to the GPU (`uploadOne`), the Page needed first always going first. Until then the Page shows what it has:
+ * the texture of its size before, or its blur.
  */
 export class PageTextures {
   private readonly renderer: WebGLRenderer;
@@ -87,15 +86,18 @@ export class PageTextures {
   private readonly onDrawn: () => void;
   private sources: ImageVariant[][] = [];
   private blurs: string[] = [];
-  /** The texture each Page is to have, by its copy and size; none for a Page far away, or whose picture failed. */
+  /** The Pages that are to have a texture, the one needed first first. */
+  private order: number[] = [];
+  /** The texture each is to have; none for one whose picture failed. */
   private readonly wanted = new Map<number, string>();
+  /** Their pictures are in, and not drawn yet. */
+  private readonly loaded = new Map<number, Asked & { picture: Blob }>();
+  private drawing = false;
   /** Drawn, and not on the GPU yet. */
-  private drawn: { i: number; key: string; bitmap: ImageBitmap }[] = [];
-  private readonly made = new Map<number, { key: string; texture: Texture<ImageBitmap> }>();
+  private readonly drawn = new Map<number, { key: string; bitmap: ImageBitmap }>();
+  private readonly made = new Map<number, { key: string; texture: Texture }>();
   /** Each Page's blur; null while it is on its way. */
   private readonly blurred = new Map<number, Texture<ImageBitmap> | null>();
-  /** The drawings, one after another: during a resize one no longer wanted is left out before its turn comes. */
-  private lastDrawing: Promise<unknown> = Promise.resolve();
 
   constructor(renderer: WebGLRenderer, onDrawn: () => void) {
     this.renderer = renderer;
@@ -118,31 +120,54 @@ export class PageTextures {
     return pickForDevice(this.sources[i]!, longCss, this.renderer.capabilities.maxTextureSize);
   }
 
-  /** Loads Page i's picture ahead, and draws nothing yet. */
-  fetch(i: number, { longCss }: TextureSpec): void {
-    void keepPicture(this.pick(i, longCss).url);
+  /**
+   * `pages`, the one needed first first, are to have the textures `specOf` says. One that is there, or on its way, is not
+   * asked for again; one whose picture failed is.
+   */
+  want(pages: number[], specOf: (i: number) => TextureSpec): void {
+    this.order = pages;
+    for (const i of pages) {
+      const spec = specOf(i);
+      const copy = this.pick(i, spec.longCss);
+      const key = `${copy.url} ${spec.w}x${spec.h}`;
+      if (this.wanted.get(i) === key) continue;
+      this.wanted.set(i, key);
+      if (this.made.get(i)?.key === key) continue;
+      void this.makeBlur(i, copy, spec);
+      void this.load(i, { key, copy, spec });
+    }
   }
 
-  /** Page i is to have the texture `spec` says. One that is there, or on its way, is not asked for again. */
-  want(i: number, spec: TextureSpec): void {
-    const copy = this.pick(i, spec.longCss);
-    const key = `${copy.url} ${spec.w}x${spec.h}`;
-    if (this.wanted.get(i) === key) return;
-    this.wanted.set(i, key);
-    if (this.made.get(i)?.key === key) return;
-    void this.makeBlur(i, copy, spec);
-    void this.make(i, key, copy, spec);
+  private async load(i: number, asked: Asked): Promise<void> {
+    const picture = await keepPicture(asked.copy.url, 'high');
+    if (this.wanted.get(i) !== asked.key) return;
+    if (!picture) return this.fail(i);
+    this.loaded.set(i, { ...asked, picture });
+    void this.drawNext();
   }
 
-  private async make(i: number, key: string, copy: ImageVariant, spec: TextureSpec): Promise<void> {
-    const isWanted = () => this.wanted.get(i) === key;
-    const picture = await keepPicture(copy.url, 'high');
-    const drawing = this.lastDrawing.then(() => (picture && isWanted() ? draw(picture, copy, spec) : null));
-    this.lastDrawing = drawing.catch(() => {});
-    const bitmap = await drawing.catch(() => null);
-    if (!isWanted()) return bitmap?.close();
-    if (bitmap) this.drawn.push({ i, key, bitmap });
-    else this.wanted.delete(i); // failed: the next `want` tries again
+  /** Draws the loaded pictures one at a time, so a Turn meanwhile still says which comes next. */
+  private async drawNext(): Promise<void> {
+    const i = this.order.find((i) => this.loaded.has(i));
+    if (this.drawing || i === undefined) return;
+    const { key, copy, spec, picture } = this.loaded.get(i)!;
+    this.loaded.delete(i);
+    this.drawing = true;
+    const bitmap = await draw(picture, copy, spec).catch(() => null);
+    this.drawing = false;
+    if (this.wanted.get(i) !== key) bitmap?.close();
+    else if (!bitmap) this.fail(i);
+    else {
+      this.drawn.get(i)?.bitmap.close();
+      this.drawn.set(i, { key, bitmap });
+      this.onDrawn();
+    }
+    void this.drawNext();
+  }
+
+  /** The next `want` tries again. */
+  private fail(i: number): void {
+    this.wanted.delete(i);
     this.onDrawn();
   }
 
@@ -159,22 +184,22 @@ export class PageTextures {
     this.onDrawn();
   }
 
-  /** Hands one drawn picture to the GPU, a few ms; false when none waits. */
-  uploadOne(): boolean {
-    const next = this.drawn.shift();
-    if (!next) return false;
-    const { i, key, bitmap } = next;
-    if (this.wanted.get(i) !== key) {
-      bitmap.close();
-      return true;
+  /** Hands one drawn picture to the GPU, that of the first of `pages` that has one; false when none waits. */
+  uploadOne(pages = this.order): boolean {
+    const i = pages.find((i) => this.drawn.has(i));
+    if (i === undefined) return false;
+    const { key, bitmap } = this.drawn.get(i)!;
+    this.drawn.delete(i);
+    if (this.wanted.get(i) === key) {
+      const texture = textureOf(bitmap);
+      texture.generateMipmaps = true;
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      this.renderer.initTexture(texture);
+      this.made.get(i)?.texture.dispose();
+      this.made.set(i, { key, texture });
     }
-    const texture = textureOf(bitmap);
-    texture.generateMipmaps = true;
-    texture.minFilter = LinearMipmapLinearFilter;
-    texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    this.renderer.initTexture(texture);
-    release(this.made.get(i)?.texture);
-    this.made.set(i, { key, texture });
+    bitmap.close(); // the GPU has its own: kept, each Page would take its memory twice
     return true;
   }
 
@@ -189,24 +214,19 @@ export class PageTextures {
     return this.made.get(i)?.texture ?? this.blurred.get(i) ?? null;
   }
 
-  /** Frees the textures of all Pages but `near`. */
-  keep(near: number[]): void {
-    for (const i of this.wanted.keys()) if (!near.includes(i)) this.wanted.delete(i);
-    for (const [i, { texture }] of this.made) {
-      if (near.includes(i)) continue;
-      release(texture);
-      this.made.delete(i);
-    }
-  }
-
   dispose(): void {
     this.sources = [];
+    this.order = [];
     this.wanted.clear();
-    for (const { texture } of this.made.values()) release(texture);
-    for (const texture of this.blurred.values()) release(texture);
-    for (const { bitmap } of this.drawn) bitmap.close();
+    this.loaded.clear();
+    for (const { bitmap } of this.drawn.values()) bitmap.close();
+    this.drawn.clear();
+    for (const { texture } of this.made.values()) texture.dispose();
     this.made.clear();
+    for (const blur of this.blurred.values()) {
+      blur?.dispose();
+      blur?.image.close();
+    }
     this.blurred.clear();
-    this.drawn = [];
   }
 }

@@ -9,7 +9,7 @@ vi.mock('three', async (actual) => ({
   WebGLRenderer: class {
     static made = 0;
     lost = false;
-    domElement = { style: {}, remove: () => {} };
+    domElement = Object.assign(new EventTarget(), { style: {}, remove: () => {} });
     constructor() {
       (this.constructor as unknown as { made: number }).made++;
     }
@@ -321,21 +321,50 @@ describe('Viewer.open', () => {
 });
 
 describe('Viewer: pictures', () => {
-  it('no picture goes to the GPU while a Page Turns (#285), nor while the host moves something over the Book', async () => {
-    const v = await opened(bookOf(9), 1);
-    await vi.waitFor(() => expect(uploaded(v)).toHaveLength(4)); // Pages 0 to 3
-    const moving: boolean[] = [];
-    vi.mocked(v.renderer.initTexture).mockImplementation(() => void moving.push(v['ctrl'].animating || v['paused']));
-    v.next();
-    v.next();
-    await vi.waitFor(() => expect(moving).toHaveLength(2), { timeout: 3000 });
+  it('every Page goes to the GPU once, the nearest first, and stays there however far the Book is Turned', async () => {
+    const book = bookOf(9);
+    const v = await opened(book, 4);
+    await vi.waitFor(() => expect(uploaded(v)).toHaveLength(9));
+    expect(uploaded(v).slice(3)).toEqual([6, 2, 7, 1, 8, 0].map((i) => book.pages[i]));
+    const textures = book.pages.map((_, i) => v['textures'].get(i));
+    for (const to of [0, 8, 4]) v.goTo(to);
+    await new Promise((done) => setTimeout(done, 30));
+    expect(uploaded(v)).toHaveLength(9);
+    expect(book.pages.map((_, i) => v['textures'].get(i))).toEqual(textures);
+    stopFrames();
+    v.dispose();
+  });
+
+  it('while a Page moves only those near go to the GPU, one a frame; none while the host moves something', async () => {
+    const book = bookOf(9);
+    const comes = book.pages.slice(3).map(hold);
+    const v = await opened(book);
+    await vi.waitFor(() => expect(uploaded(v)).toHaveLength(3));
     v.setPaused(true);
-    v.goTo(6);
+    comes.forEach((come) => come());
     await new Promise((done) => setTimeout(done, 50));
-    expect(moving).toHaveLength(2);
+    expect(uploaded(v)).toHaveLength(3);
+    const taken: { page: number; moving: boolean }[] = [];
+    vi.mocked(v.renderer.initTexture).mockImplementation((t) => {
+      const { url } = t.image as { url: string };
+      taken.push({ page: book.pages.indexOf(url), moving: v['ctrl'].animating });
+    });
+    v.next();
+    v.next();
     v.setPaused(false);
-    await vi.waitFor(() => expect(moving.length).toBeGreaterThan(2));
-    expect(moving).not.toContain(true);
+    await vi.waitFor(() => expect(taken).toHaveLength(6), { timeout: 3000 });
+    expect(taken.filter(({ moving }) => moving).map(({ page }) => page)).toEqual([3, 4]);
+    stopFrames();
+    v.dispose();
+  });
+
+  it('opens the Book anew, where it was, when the browser gives the GPU back', async () => {
+    const book = bookOf(3);
+    const v = await opened(book, 1);
+    await vi.waitFor(() => expect(uploaded(v)).toHaveLength(3));
+    v.renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+    await vi.waitFor(() => expect(uploaded(v)).toHaveLength(6));
+    expect([v['ctrl'].index, asked.length]).toEqual([1, 3]);
     stopFrames();
     v.dispose();
   });
@@ -377,13 +406,10 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
   });
 
   it('has the Back cover ready before the Turn that shows it, not at the Cover', async () => {
-    const near = await opened(withBack(4), 4);
-    expect(near['near']).toContain(4);
-    near.dispose();
-    const far = await opened(withBack(4));
-    expect(far['near']).not.toContain(4);
+    const v = await opened(withBack(4), 4);
+    expect([v['order'].near(4).includes(4), v['order'].near(0).includes(4)]).toEqual([true, false]);
     stopFrames();
-    far.dispose();
+    v.dispose();
   });
 
   it('lays the End card flat, turns it with the Board, then hides it under it', async () => {
