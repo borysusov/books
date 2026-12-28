@@ -11,7 +11,7 @@
     color-scheme: light;
     font-family:
       -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
-    color: #1d1d1f;
+    color: var(--foreground);
     background: var(--background);
     -webkit-text-size-adjust: 100%;
     line-height: normal; /* Tailwind's preflight would make it 1.5 */
@@ -275,7 +275,7 @@
     height: 2rem;
     border-radius: 50%;
     background: #e8e8ed;
-    color: #1d1d1f;
+    color: var(--foreground);
   }
 
   /*
@@ -327,7 +327,7 @@
       top: 100%;
       inset-inline: 0;
       padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) 0.25rem max(0.5rem, env(safe-area-inset-left));
-      border-bottom: 1px solid #d2d2d7;
+      border-bottom: 1px solid var(--border);
       background: var(--background);
       color: var(--muted-foreground);
     }
@@ -451,9 +451,7 @@
   /* the Cover on the Shelf: an object (.cover-picture) with a soft shadow */
   .shelf picture {
     display: block;
-    box-shadow:
-      0 0.125rem 0.25rem rgb(0 0 0 / 0.12),
-      0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+    box-shadow: var(--cover-shadow);
   }
 
   .shelf img {
@@ -478,17 +476,13 @@
 
     .shelf li:has(a:active) picture {
       translate: 0 -0.375rem;
-      box-shadow:
-        0 0.25rem 0.5rem rgb(0 0 0 / 0.12),
-        0 1.25rem 2rem -0.25rem rgb(0 0 0 / 0.26);
+      box-shadow: var(--cover-shadow-lifted);
     }
 
     @media (hover: hover) {
       .shelf li:has(a:hover) picture {
         translate: 0 -0.375rem;
-        box-shadow:
-          0 0.25rem 0.5rem rgb(0 0 0 / 0.12),
-          0 1.25rem 2rem -0.25rem rgb(0 0 0 / 0.26);
+        box-shadow: var(--cover-shadow-lifted);
       }
     }
 
@@ -549,6 +543,9 @@
   }
 
   :root {
+    --cover-corners: 0.125rem 0.375rem 0.375rem 0.125rem;
+    --cover-shadow: 0 0.125rem 0.25rem rgb(0 0 0 / 0.12), 0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+    --cover-shadow-lifted: 0 0.25rem 0.5rem rgb(0 0 0 / 0.12), 0 1.25rem 2rem -0.25rem rgb(0 0 0 / 0.26);
     /* the Board's faint grain; the curl draws its own (shaders.ts) */
     --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   }
@@ -622,6 +619,8 @@
     align-items: center;
     gap: 0.25rem;
     padding-block: 0.25rem;
+    position: relative;
+    z-index: 2; /* over the viewer's canvas */
   }
 
   .book-bar > div {
@@ -634,11 +633,6 @@
    * BookViewer.tsx), the back arrow, ⓘ and the language menu stay, on it. The Title rows fade. The Turn buttons, the
    * counter and the Book dots fade too, but show under a keyboard's focus; in a small window they always stay (#437).
    */
-  .book-bar {
-    position: relative;
-    z-index: 2; /* over the viewer's canvas */
-  }
-
   :is(.book-titles, .book-turns, .book-dots) {
     transition: opacity 0.3s;
 
@@ -755,7 +749,7 @@
   }
 
   .book-dots [aria-current='true'] .dot {
-    background: #1d1d1f;
+    background: var(--foreground);
     scale: 1.25;
   }
 
@@ -822,22 +816,16 @@
   .cover-picture,
   .face-cover {
     overflow: hidden;
-    border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
+    border-radius: var(--cover-corners);
   }
 
+  /* The spine's shading, and over it the Joint (board.css), at its share of the Cover's width */
   .cover-picture::after,
   .face-cover::after {
     content: '';
     position: absolute;
     inset: 0;
     pointer-events: none;
-  }
-
-  /*
-   * The Joint (#423, board.css), at its share of the Cover's width and the spine's shading (#422)
-   */
-  .cover-picture::after,
-  .face-cover::after {
     background:
       var(--joint) calc(100% * var(--joint-from) / (1 - var(--joint-width))) 0 / calc(100% * var(--joint-width)) 100%
         no-repeat border-box,
@@ -1015,21 +1003,17 @@
     position: absolute;
   }
 
-  .face-cover img,
-  .cube-page .face-cover img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    background-size: cover;
-    object-fit: cover;
-  }
-
-  .cube-page img {
+  .cube-page img,
+  .face-cover img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: contain; /* as the viewer fits a Page */
     background-size: cover; /* the blur placeholder until the image is in */
+  }
+
+  .face-cover img {
+    object-fit: cover;
   }
 
   /* A Page seen through its Sheet, mirrored, through the curl's mix with white (SeeThrough in BookScreen.tsx). */
@@ -1214,7 +1198,7 @@
       border-radius: 1rem;
       font-size: 0.75rem;
       background: color-mix(in srgb, var(--background) 90%, transparent);
-      color: #1d1d1f;
+      color: var(--foreground);
     }
   }
 
@@ -1358,14 +1342,12 @@
 
   /* on the link, not in the picture taken of the Cover: it comes and goes with the home screen */
   .shelf li > a {
-    box-shadow:
-      0 0.125rem 0.25rem rgb(0 0 0 / 0.12),
-      0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+    box-shadow: var(--cover-shadow);
   }
 
   .shelf li picture {
-    box-shadow: none !important;
-    translate: none !important;
+    box-shadow: none;
+    translate: none;
   }
 
   /* a long press neither selects, nor opens Safari's menu, nor picks the Cover up to drag it */
@@ -1539,7 +1521,7 @@
   border: 0;
   border-radius: 50%;
   background: none;
-  color: #1d1d1f;
+  color: var(--foreground);
   translate: none; /* no jump by a pixel under a press */
   /* a long press or a slide is a press like any other: no menu, no drag, no pan */
   -webkit-touch-callout: none;
@@ -1629,7 +1611,7 @@
   padding: 8px 16px;
   border-radius: 20px;
   background: #fff;
-  color: #1d1d1f;
+  color: var(--foreground);
   font-size: 15px;
   line-height: 1.3;
   text-align: center;
@@ -1790,11 +1772,8 @@
 }
 
 .book-opens-shadow {
-  border-radius: 0.125rem 0.375rem 0.375rem 0.125rem;
-  /* as `.shelf li > a` */
-  box-shadow:
-    0 0.125rem 0.25rem rgb(0 0 0 / 0.12),
-    0 0.75rem 1.5rem -0.25rem rgb(0 0 0 / 0.22);
+  border-radius: var(--cover-corners);
+  box-shadow: var(--cover-shadow);
 
   .book-opens[data-landed] > & {
     visibility: hidden;
