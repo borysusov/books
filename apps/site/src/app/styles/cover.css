@@ -91,14 +91,12 @@
     background-position: right top; /* the tile starts at the spine, as the curl's */
   }
 
-  /* the 16 px copy, blurred like frosted glass; larger, so the blur's faded edges stay outside the Cover */
+  /* the 16 px copy, stretched */
   .cover-picture::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     background: var(--blur) center / cover;
-    filter: blur(0.75rem) saturate(1.2);
-    scale: 1.15;
   }
 }
