@@ -3,6 +3,7 @@
  * The code sets these variables:
  *   --glass-top, --glass-bottom       how far the screen reaches under Safari's bars
  *   --bar-top, --bar-bottom           the colours of Safari's bars
+ *   --under-clock                     how far the page is scrolled down while a Book moves or lies open
  *   --view-x, --view-y, --view-scale  where a zoomed view is, and how large
  */
 
@@ -70,6 +71,11 @@
 
 :root[data-glass] {
   overflow: hidden; /* `clip` would forbid the scroll that puts the Page under the status bar */
+
+  /* the home screen stays where it is behind the Book */
+  .home {
+    translate: 0 var(--under-clock);
+  }
 }
 
 /* not `fixed`: Safari would take its bars' colour from it, once */

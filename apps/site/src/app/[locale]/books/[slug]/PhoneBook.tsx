@@ -39,7 +39,7 @@ import type { ScreenBook } from './screen-books';
 import { PageCurl, useAfterOpening, useCurlLoaded } from './curl';
 import { EndCard } from './EndCard';
 import { useTurnKeys } from './keys';
-import { useBarColours, usePhoneSize, useZoomedView } from './phone-screen';
+import { useBarColours, useEarlyTurns, usePhoneSize, useZoomedView } from './phone-screen';
 import { PhonePage } from './PhonePage';
 import { PullHint } from './PullHint';
 import { PageTexts } from './PageTexts';
@@ -111,6 +111,7 @@ export function PhoneBook({ book: printed }: { book: ScreenBook }) {
 
   const main = useRef<HTMLElement>(null);
   useZoomedView(main);
+  useEarlyTurns(main, turn);
 
   // the Book opens and closes in a layer over the Screens (book-opens.ts)
   const router = useRouter();
@@ -119,8 +120,10 @@ export function PhoneBook({ book: printed }: { book: ScreenBook }) {
     closeBook(still(), () => router.push(`/${routeLocale}`));
   };
   const leave = useEffectEvent(goBack);
+  const askedEarly = useEffectEvent(turn);
   useLayoutEffect(() => {
-    if (!matchMedia(REDUCE).matches) void bookShown(main.current!, () => leave());
+    if (!matchMedia(REDUCE).matches)
+      void bookShown(main.current!, { goBack: () => leave(), turn: (dir) => askedEarly(dir) });
   }, []);
 
   const { pastedown } = book.end;

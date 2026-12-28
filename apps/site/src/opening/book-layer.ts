@@ -1,5 +1,6 @@
 import { buttonVariants } from '@books/ui';
 import { phoneCopy, phoneView, stopPlace, stopStrips, stripGradient, type PageColours, type PhonePages } from './phone';
+import { takePicture } from './picture-store';
 import { glass, glassBars } from './safari-bars';
 
 // How the Book looks as it opens and closes on a phone (book-opens.ts says when): the elements of the layer, and where
@@ -10,10 +11,10 @@ import { glass, glassBars } from './safari-bars';
 export type Look = PhonePages & PageColours & { blurs: (string | undefined)[] };
 /** A box in the layer, CSS px. */
 export type Place = { x: number; y: number; w: number; h: number };
-/** An element, and how it looks at a `moment`; `clock`: how much of the bar's colour lies under the clock then. */
-export type Part = [Element, (moment: number, clock: number) => Keyframe];
-/** One run of the layer: how long it takes, and the moment and the clock's colour at each part `t` (0 to 1) of that time. */
-export type Motion = { ms: number; moment: (t: number) => number; clock: (t: number) => number };
+/** An element, and how it looks at a `moment`. */
+export type Part = [Element, (moment: number) => Keyframe];
+/** One run of the layer: how long it takes, and the moment at each part `t` (0 to 1) of that time. */
+export type Motion = { ms: number; moment: (t: number) => number };
 
 const OPEN_MS = 900;
 const CLOSE_MS = 640;
@@ -42,12 +43,7 @@ const grown = (moment: number) => spring(moment) / spring(1);
 const swung = (moment: number) => ease(0.02, 0.66, moment);
 
 const delayed = (t: number) => t - SOFT * (1 - Math.exp(-t / SOFT));
-const openingMoment = (t: number) => delayed(t) / delayed(1);
-export const OPENING: Motion = {
-  ms: OPEN_MS,
-  moment: openingMoment,
-  clock: (t) => 1 - ease(KNEE, 1, openingMoment(t)),
-};
+export const OPENING: Motion = { ms: OPEN_MS, moment: (t) => delayed(t) / delayed(1) };
 
 /** The share of the closing's time to get to KNEE. */
 const LEAD = 0.06;
@@ -59,13 +55,12 @@ export const CLOSING: Motion = {
     const left = (at: number) => 1 - ease(-0.35, 1, at);
     return (KNEE * left((t - LEAD) / (1 - LEAD))) / left(0);
   },
-  clock: (t) => ease(0, 0.22, t),
 };
 
 const STEPS = 48;
 /** The browser runs `part` through `motion` by itself. */
-export const animate = ([el, look]: Part, { ms, moment, clock }: Motion) => {
-  const frames = Array.from({ length: STEPS + 1 }, (_, i) => look(moment(i / STEPS), clock(i / STEPS)));
+export const animate = ([el, look]: Part, { ms, moment }: Motion) => {
+  const frames = Array.from({ length: STEPS + 1 }, (_, i) => look(moment(i / STEPS)));
   return el.animate(frames, { duration: ms, fill: 'both' });
 };
 
@@ -124,12 +119,26 @@ export function firstPage(book: Look): HTMLElement {
   return still;
 }
 
+/** The Book screen's still image as it lies now, with pictures already decoded: a plain copy's could come a moment late, over their blur. */
+export function copyOfStill(still: HTMLElement): HTMLElement {
+  const copy = still.cloneNode(true) as HTMLElement;
+  copy.style.visibility = '';
+  for (const img of copy.querySelectorAll('img')) {
+    const decoded = takePicture(img.getAttribute('src') ?? '');
+    if (!decoded) continue;
+    decoded.className = img.className;
+    decoded.style.cssText = img.style.cssText;
+    img.replaceWith(decoded);
+  }
+  return copy;
+}
+
 const CHEVRON_LEFT =
   '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
 
 /**
  * Draws the layer, not moving yet and out of sight: `cover` over `still`, the Cover lying `at` on the Shelf. Returns its
- * element, its back button, and its parts for a Book that lies `from` there.
+ * element, the Page's frame, its back button, and its parts for a Book that lies `from` there.
  */
 export function drawLayer(cover: HTMLElement, still: HTMLElement, at: Place) {
   const { w: screenW, h: screenH } = glass();
@@ -152,8 +161,7 @@ export function drawLayer(cover: HTMLElement, still: HTMLElement, at: Place) {
   // it looks as PhoneBook's own
   const back = div(`${buttonVariants({ variant: 'ghost', size: 'icon' })} phone-back book-opens-back`);
   back.innerHTML = CHEVRON_LEFT;
-  const clock = div('book-opens-part book-opens-clock', screenW, bars.top);
-  stage.append(shadow, frame, board, clock, back);
+  stage.append(shadow, frame, board, back);
   document.body.append(stage);
 
   const parts = (from: Place): Part[] => {
@@ -188,12 +196,10 @@ export function drawLayer(cover: HTMLElement, still: HTMLElement, at: Place) {
       [page, (m) => ({ transform: pageAt(m) })],
       [shade, (m) => ({ opacity: 1 - swung(m) })],
       [board, (m) => ({ transform: `${coverAt(m)} rotateY(${-swung(m) * 125}deg)` })],
-      // the page shows under the clock only once the Book screen is there: until then the bar's colour
-      [clock, (_, colour) => ({ opacity: colour })],
       [back, (m) => ({ opacity: ease(0.35, 0.7, m) })],
     ];
   };
-  return { stage, back, parts };
+  return { stage, frame, back, parts };
 }
 
 /** The home screen steps back a little and fades as the Book comes. */
