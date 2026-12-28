@@ -23,6 +23,9 @@ export type PageCurlHandle = {
   lift(): boolean;
 };
 
+/** A place in the Book: 0 is the Cover, the page count the End card, one more the Back cover. */
+export type PagesShown = number;
+
 export type PageCurlProps = {
   /** Page images in order, Cover first: a URL, or the web copies (smallest first) to pick from for the device. */
   pages: PageSource[];
@@ -39,15 +42,14 @@ export type PageCurlProps = {
   /** The Pages fill the container edge to edge, with no Board and no Cover (`Viewer.setFull`). The same object as long as `pages` is. */
   full?: Full;
   /**
-   * The Pages shown to open at: 0 = the Cover, the page count = the End card, one more = the Back cover. When it changes to a position other than
-   * the one last reported, the curl jumps there in place, with no animation; the pages, the layout or the params
-   * changing (they reset the viewer) open it here again.
+   * Where the Book opens. A new value, other than the one last reported, makes the curl jump there with no animation;
+   * new pages, another layout or other params open it here again.
    */
-  openAt?: number;
+  openAt?: PagesShown;
   /** Overrides of the tuned defaults. Pass a stable object (memoise it) to avoid re-applying. */
   params?: Partial<Params>;
-  /** The Pages shown, counted when a Turn is committed (not when it lands): 0 = the Cover, the page count = the End card, one more = the Back cover. */
-  onPageChange?(shown: number): void;
+  /** The Book's new place, told when a Turn is committed, not when it lands. */
+  onPageChange?(shown: PagesShown): void;
   /** A Sheet is in flight, or all lie flat again (`ViewerOptions.onTurning`). */
   onTurning?(turning: boolean): void;
   /** A vertical drag: progress while dragging, then release (with velocity) or cancel. Without it, vertical drags do nothing. */
@@ -87,7 +89,7 @@ const HIDDEN = '0.002';
 /**
  * The page-turn viewer as a client component. three.js lives only inside the effect, and cleanup
  * releases the renderer, textures and listeners, so Strict Mode's double mount is safe.
- * Load it with next/dynamic({ ssr: false }) from a client component.
+ * Load it with a dynamic import() in an effect, never next/dynamic (docs/plan.md "Pitfalls", App Router).
  */
 export function PageCurl({
   pages,

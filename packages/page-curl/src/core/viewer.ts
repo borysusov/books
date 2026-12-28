@@ -80,7 +80,7 @@ export type ViewerOptions = {
    * corner, that puts it where the canvas draws the Board's inside, '' lying flat; `hidden`: the Board shows its back.
    */
   onEndMove?(end: EndPose): void;
-  /** Number of Sheets turned changed: a Turn counts once committed (click, key, or a release that completes it), not when it lands; 0 = Cover showing, count = end reached; first called once the pages load. */
+  /** The number of Sheets turned: told once the Pages load, then as each Turn is committed, not when it lands. */
   onPageChange?(index: number): void;
   /**
    * A Sheet is in flight (true), or all lie still again (false). While one is, the canvas is see-through wherever no Sheet
