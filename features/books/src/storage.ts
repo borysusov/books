@@ -25,7 +25,7 @@ export function folderStorage(root: string): Storage {
     return p;
   };
   const etagOf = (body: Buffer | string) => createHash('sha256').update(body).digest('hex').slice(0, 32);
-  // ponytail: an in-process lock makes check-and-write atomic for one server; in production `r2.ts` uses R2's If-Match, which holds across servers
+  // Known limit: this lock holds within one server only; in production `r2.ts` uses R2's If-Match, which holds across servers
   let lock: Promise<unknown> = Promise.resolve();
   const store: Storage = {
     async get(key) {
