@@ -715,7 +715,7 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
     ["stays white in a Spread, the last Sheet's", 4, 'spread', { paper: [1, 1, 1], backWhite: 0.8 }],
   ] as const)('the back that lies on the left %s', async (_, index, layout, back) => {
     const { v } = await turned(index, layout, 'prev');
-    const left = v['underLeft'];
+    const left = v['drawing']['underLeft'];
     const u = left.material.uniforms as Uniforms;
     expect([left.visible, u.uSeeThrough!.value]).toEqual([true, 1]);
     expect(backOf(u)).toEqual(back);
