@@ -64,11 +64,11 @@ test.each([
   ['pl', true, ['ru', 'be', 'pl', 'en']],
   ['en-XA', true, ['ru', 'be', 'pl', 'en', 'en-XA']],
 ] as const)('switcherLocales(%s, showDrafts %s) → %j', (current, showDrafts, expected) => {
-  expect(switcherLocales(current, showDrafts)).toEqual(expected);
+  expect(switcherLocales({ current, showDrafts })).toEqual(expected);
 });
 
 test('a switch from a draft language to English still offers both, so the switcher stays (#436)', () => {
-  expect(switcherLocales('en', false, 'pl')).toEqual(switcherLocales('pl', false));
+  expect(switcherLocales({ current: 'en', route: 'pl', showDrafts: false })).toEqual(['pl', 'en']);
 });
 
 test('Owner text is English in the pseudo-language and in each Site language its own', () => {

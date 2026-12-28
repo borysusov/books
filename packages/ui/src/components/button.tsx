@@ -27,7 +27,7 @@ const buttonVariants = cva(
       size: {
         // min-height, not height: a label of any length wraps onto more lines instead of clipping
         default: 'min-h-11 gap-2 px-5 py-2 has-data-[icon=inline-end]:pr-4 has-data-[icon=inline-start]:pl-4',
-        icon: 'size-11 p-0',
+        icon: 'size-[44px] p-0', // in px: a finger does not grow with the text
       },
     },
     defaultVariants: {

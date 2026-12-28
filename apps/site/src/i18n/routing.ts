@@ -33,7 +33,15 @@ export const endonyms: Record<Locale, string> = {
  * and the switcher would vanish under the Visitor's focus (#436).
  * Preview builds (dev, e2e) show drafts too, so their dictionaries can be reviewed.
  */
-export function switcherLocales(current: Locale, showDrafts = pseudoEnabled, route = current): Locale[] {
+export function switcherLocales({
+  current,
+  route = current,
+  showDrafts = pseudoEnabled,
+}: {
+  current: Locale;
+  route?: Locale;
+  showDrafts?: boolean;
+}): Locale[] {
   const visible: Locale[] = siteLocales.filter((l) => showDrafts || !draft[l] || l === current || l === route);
   return visible.includes(current) ? visible : [...visible, current];
 }
