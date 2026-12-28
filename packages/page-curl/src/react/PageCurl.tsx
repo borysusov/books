@@ -23,8 +23,6 @@ export type PageCurlHandle = {
   lift(): boolean;
   /** Jump without animation to a number of Pages shown: 0 = the Cover, the page count = the End card, one more = the Back cover. */
   goTo(shown: number): void;
-  /** How far a closed Book has grown to its place, 0 (the open one's size) to 1 (`still`). */
-  grown(): number;
 };
 
 export type PageCurlProps = {
@@ -66,8 +64,6 @@ export type PageCurlProps = {
   backAspect?: number;
   /** The part of the screen a closed Book fills (`ViewerOptions.room`), or undefined: it keeps the open one's size. A stable function. */
   room?(container: HTMLElement): Rect | undefined;
-  /** The host's picture stands in for the Book, closed at the open one's size: once it goes, a closed Book grows to its place (`Viewer.setStill`). */
-  still?: boolean;
   /** The host moves something over the Book, or hides it for a motion (`Viewer.setPaused`). */
   paused?: boolean;
   /** The Board's colour (the hard cover round the Pages), a CSS colour: the Cover's. */
@@ -112,7 +108,6 @@ export function PageCurl({
   coverAspect,
   backAspect,
   room,
-  still = false,
   paused = false,
   board,
   boardRight,
@@ -134,7 +129,6 @@ export function PageCurl({
   const blurry = useRef(blurs);
   const pausedNow = useRef(paused);
   const roomOf = useRef(room);
-  const standIn = useRef(still);
   // what the Sheets ↔ Pages conversion needs: the page count, whether a Sheet shows two Pages, and a back Board
   const book = useRef({ count: pages.length, spread: layout === 'spread', back: !!back });
   // how the end card lies, put on its element with no render: it changes on every frame of the back Board's Turn
@@ -193,7 +187,6 @@ export function PageCurl({
       },
     });
     viewer.current = v;
-    if (standIn.current) v.setStill(true, 0);
     v.setPaused(pausedNow.current);
     return () => {
       v.dispose();
@@ -228,13 +221,6 @@ export function PageCurl({
     void v.setPages(pages, sheets(start.current), back, lastBack, blurry.current);
   }, [pages, back, lastBack, full, aspect, coverAspect, backAspect]);
 
-  // before paint: the host's picture goes in this very commit
-  useLayoutEffect(() => {
-    if (standIn.current === still) return;
-    standIn.current = still;
-    viewer.current?.setStill(still);
-  }, [still]);
-
   useLayoutEffect(() => viewer.current?.setPaused(paused), [paused]);
 
   // a new "open at": jump there in place, no remount and no animation, unless it is where the curl already stands
@@ -262,7 +248,6 @@ export function PageCurl({
       prev: () => viewer.current?.prev(),
       lift: () => viewer.current?.lift() ?? false,
       goTo: (shown) => viewer.current?.goTo(sheets(shown)),
-      grown: () => viewer.current?.grown ?? 1,
     }),
     [],
   );

@@ -40,7 +40,6 @@ import {
 } from './frame';
 import { edgeImage, linenTile, toneBytes } from './look';
 import { boardAngle } from './math';
-import { isSettled, stepSpring, type Spring } from './spring';
 import { TurnController, type Stage, type Turn, type VerticalDrag } from './gesture';
 import { sheetFragment, sheetVertex, underFragment, underVertex } from './shaders';
 import { PageTextures, raster, type PageSource, type TextureSize } from './textures';
@@ -83,8 +82,8 @@ export type ViewerOptions = {
   /** Number of Sheets turned changed: a Turn counts once committed (click, key, or a release that completes it), not when it lands; 0 = Cover showing, count = end reached; first called once the pages load. */
   onPageChange?(index: number): void;
   /**
-   * A Sheet is in flight or a closed Book grows (`setStill`) (true), or all lies still again (false). While one is, the canvas is see-through
-   * wherever no Sheet lies yet (the left of a Spread while the Cover Turns): a host picture under it must not show there.
+   * A Sheet is in flight (true), or all lie still again (false). While one is, the canvas is see-through wherever no Sheet
+   * lies yet (the left of a Spread while the Cover Turns): a host picture under it must not show there.
    */
   onTurning?(turning: boolean): void;
   /** A vertical drag (the axis locks at the drag threshold). Without it a vertical drag does nothing. */
@@ -382,7 +381,6 @@ function takeRenderer(dprCap: number): WebGLRenderer {
 const COVER_DPR = 2;
 /** The hint that a Page can be pulled (`lift`): its corner is up for so long, seconds, so about 1.5 s with its way down. */
 const HINT_UP = 0.95;
-const GROWN = { x: 1, y: 0 };
 /** The back Board waits this long for its pictures (`boardReady`), ms: one that never comes in must not lock the Book. */
 const BOARD_CAP = 3000;
 /** A Page's picture that failed to load is asked for again after so many seconds, one after another (#450). */
@@ -424,9 +422,6 @@ export class Viewer {
   private aimed = '';
   /** The canvas's place and size, px: the camera's window (`aim`). */
   private window = { left: 0, top: 0, w: 1, h: 1 };
-  /** How far a closed Book has grown from the open one's size, 0 to 1, on its spring (`setStill`). */
-  private readonly grow: Spring = { x: { x: 1, y: 0 }, v: { x: 0, y: 0 } };
-  private growing = false;
   /** A closed Book reaches past the container: this takes the presses on it there. */
   private readonly press: HTMLElement | undefined;
   private pressed = '';
@@ -692,27 +687,6 @@ export class Viewer {
   }
 
   /**
-   * A host's own picture stands in for the Book, closed at the open one's size (the Switch's cube): while it does, a Book
-   * that is growing waits, and one that comes with it (`from` 0) starts at that size. Then it grows to its place (#426).
-   */
-  setStill(still: boolean, from?: number): void {
-    if (from !== undefined) this.grow.x.x = from;
-    this.grow.v.x = 0;
-    const { front, back } = this.ctrl.closed();
-    // nothing to see grow: an open Book, or reduced motion
-    if (!still && ((!front && !back) || this.params.jumpZoom)) this.grow.x.x = 1;
-    this.growing = !still && this.grow.x.x < 1;
-    this.reportTurning(); // at once: the host's still image has the grown size
-    this.draw();
-    if (this.growing) this.wake();
-  }
-
-  /** How far a closed Book has grown, 0 (the open one's size) to 1. */
-  get grown(): number {
-    return this.grow.x.x;
-  }
-
-  /**
    * Whether the end card is drawn as it will stay, its pictures sharp. Until it is, no Turn shows it: one asked for waits,
    * so there is never a hole or a blur in its place (#425).
    */
@@ -915,9 +889,9 @@ export class Viewer {
     return this.opening && !this.moving;
   }
 
-  /** A Turn, or a closed Book growing. */
+  /** A Sheet moves, or is held. */
   private get moving(): boolean {
-    return this.ctrl.animating || this.growing;
+    return this.ctrl.animating;
   }
 
   /** The host moves something over the Book, or hides it for a motion: no picture is asked for again or swapped meanwhile. */
@@ -1074,7 +1048,7 @@ export class Viewer {
   }
 
   private zoomFor(closed: Closed): Zoom {
-    return this.places ? zoomAt(this.places, closed, this.grow.x.x) : this.zoom;
+    return this.places ? zoomAt(this.places, closed) : this.zoom;
   }
 
   /**
@@ -1459,7 +1433,7 @@ export class Viewer {
     this.opts.onEndMove?.(this.endPose);
   }
 
-  private reportTurning(now = this.ctrl.turning || this.growing): void {
+  private reportTurning(now = this.ctrl.turning): void {
     if (this.lifted !== this.ctrl.lifted) {
       this.lifted = this.ctrl.lifted;
       this.opts.container.toggleAttribute('data-lifted', this.lifted);
@@ -1479,14 +1453,6 @@ export class Viewer {
     const dt = this.lastT ? Math.min((now - this.lastT) / 1000, 1) : 1 / 60;
     this.lastT = now;
     this.ctrl.tick(dt);
-    if (this.growing) {
-      const { omega, zeta } = this.params;
-      stepSpring(this.grow, GROWN, omega, zeta, dt);
-      if (isSettled(this.grow, GROWN)) {
-        this.growing = false;
-        this.grow.x.x = 1;
-      }
-    }
     this.draw();
     this.emitPage();
     if (this.moving) this.wake();

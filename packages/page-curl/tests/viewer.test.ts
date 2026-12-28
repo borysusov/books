@@ -784,46 +784,12 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
   it('leaves no Sheet out as off the screen: a Turned one lies where three.js does not expect it', async () => {
     const { v } = await open(4);
     const render = vi.spyOn(v.renderer, 'render');
-    v.setStill(true); // draws the closed Back cover
+    v.draw(); // the open Book
     const sheets = render.mock.calls.map(([drawn]) => drawn as { isMesh?: boolean; frustumCulled: boolean });
     const drawn = sheets.flatMap((s) => (s.isMesh ? [s] : (s as unknown as { children: typeof sheets }).children));
     expect(drawn.length).toBeGreaterThan(1);
     expect(drawn.filter((m) => m.frustumCulled)).toEqual([]);
     close(v);
-  });
-
-  it('after a Switch it starts at the size of the open Book, and grows, waiting while the cube stands in', async () => {
-    const onTurning = vi.fn();
-    const { v, sy } = await open(0, { onTurning });
-    const whole = sy();
-    v.setStill(true, 0);
-    expect(sy()).toBeCloseTo(1, 9);
-    expect(v.grown).toBe(0);
-    v.setStill(false);
-    expect(onTurning).toHaveBeenLastCalledWith(true); // the host hides its own, large picture
-    await vi.waitFor(() => expect(v.grown).toBeGreaterThan(0));
-    v.setStill(true); // another Switch
-    const at = v.grown;
-    await new Promise((r) => setTimeout(r, 30));
-    expect(v.grown).toBe(at);
-    v.setStill(false);
-    await vi.waitFor(() => expect(v.grown).toBe(1), { timeout: 5000 });
-    expect(onTurning).toHaveBeenLastCalledWith(false);
-    expect(sy()).toBeCloseTo(whole, 9);
-    close(v);
-  });
-
-  it('an open Book, or one under reduced motion, has nothing to grow', async () => {
-    const book = await open(2);
-    book.v.setStill(true, 0);
-    book.v.setStill(false);
-    expect(book.v.grown).toBe(1);
-    close(book.v);
-    const reduced = await open(0, { params: { ...DEFAULTS, omega: 1000, jumpZoom: true } });
-    reduced.v.setStill(true, 0);
-    reduced.v.setStill(false);
-    expect(reduced.v.grown).toBe(1);
-    close(reduced.v);
   });
 });
 
