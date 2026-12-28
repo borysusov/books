@@ -5,7 +5,7 @@ import { PT_Sans } from 'next/font/google';
 import { useEffect, useSyncExternalStore } from 'react';
 import { loadFont } from './load-font';
 import { WIDE } from './opening/Opening';
-import { loadPicture, pictureIn } from './opening/Picture';
+import { loadPicture, pictureIn } from './opening/picture-store';
 
 /** Close to the printed Covers' own font. Never preloaded, as Literata. */
 const ptSans = PT_Sans({

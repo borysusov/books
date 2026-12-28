@@ -31,10 +31,11 @@ import {
   stopStrips,
   stripsBeside,
 } from '../../../../opening/phone';
-import { loadPicture } from '../../../../opening/Picture';
+import { loadPicture } from '../../../../opening/picture-store';
 import { registerViewer, rememberOpened, rememberPage, shelfSeen } from '../../../../opening/position-memory';
 import { rememberPulled } from '../../../../opening/pulled';
 import { glassBars } from '../../../../opening/safari-bars';
+import { isPlainClick } from '../../../../plain-click';
 import type { ScreenBook } from './screen-books';
 import { PageCurl, REDUCED, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
 import { EndCard } from './EndCard';
@@ -240,7 +241,7 @@ export function PhoneBook({ book }: { book: ScreenBook }) {
           onTouchEnd={clickOnLift}
           onContextMenu={(e) => e.preventDefault()} // a long press goes back too
           onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            if (!isPlainClick(e)) return;
             e.currentTarget.dataset.pressed = ''; // until the Shelf is there
             if (reduce) return;
             e.preventDefault();

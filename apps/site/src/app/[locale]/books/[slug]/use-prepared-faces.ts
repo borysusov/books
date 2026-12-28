@@ -1,7 +1,7 @@
 import type { Box } from '@books/page-curl/frame';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { loadPastedown } from '../../../../end-card';
-import { keepPictures, loadPicture } from '../../../../opening/Picture';
+import { keepPictures, loadPicture } from '../../../../opening/picture-store';
 import { shelfSeen } from '../../../../opening/position-memory';
 import { switchPictures } from './Face';
 import type { ScreenBook } from './screen-books';

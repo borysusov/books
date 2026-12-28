@@ -7,7 +7,7 @@ import { openingPages } from '../opening/phone';
 import { releaseBuild } from '../release';
 import type { CSSProperties } from 'react';
 import { ForgetPositions } from './ForgetPositions';
-import { holdRise, keepEarlyTaps, tapOnLift } from './shelf-early';
+import { earlyScript } from './shelf-early';
 import { ShelfList } from './ShelfList';
 
 /**
@@ -73,11 +73,7 @@ export function Shelf({ locale, books, edit }: { locale: string; books: Book[]; 
       </ShelfList>
       {/* right after the list, before the site's code: the Covers rise once their pictures are in, and a tap is
           kept until the site's code is there rather than reloading the page (#384) */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `for (const f of [${holdRise.toString()}, ${keepEarlyTaps.toString()}]) f(document.currentScript.previousElementSibling);document.currentScript.previousElementSibling.addEventListener('touchend',${tapOnLift.toString()})`,
-        }}
-      />
+      <script dangerouslySetInnerHTML={{ __html: earlyScript() }} />
     </>
   );
 }

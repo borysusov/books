@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useRef, type ComponentProps } from 'react';
 import { useLocaleSwitch, withLocale } from '../i18n/LocaleProvider';
 import { endonyms, switcherLocales } from '../i18n/routing';
+import { isPlainClick } from '../plain-click';
 
 /**
  * Changes the Site language and stays on the same Screen. The `@books/ui` dropdown menu of links: Enter or Space
@@ -53,7 +54,7 @@ export function LanguageSwitcher() {
                 hrefLang={l}
                 aria-current={l === locale ? 'true' : undefined}
                 onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window: the link's own
+                  if (!isPlainClick(e)) return;
                   e.preventDefault();
                   setLocale(l);
                 }}
