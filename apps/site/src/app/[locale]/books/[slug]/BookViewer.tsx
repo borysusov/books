@@ -18,7 +18,7 @@ import { rememberPulled } from '../../../../opening/pulled';
 import { BookStill, ClosedBook } from './BookStill';
 import { BookTurns, type CounterBook } from './BookTurns';
 import { useCoveredControls } from './covered-controls';
-import { PageCurl, useAfterTransition, useCurlLoaded, useNextFrame } from './curl';
+import { PageCurl, useAfterOpening, useCurlLoaded } from './curl';
 import { useEndCardReady } from './end-card-ready';
 import { EndCard } from './EndCard';
 import { placeHint } from './hint-place';
@@ -74,8 +74,7 @@ export function BookViewer({
   const [ready, setReady] = useState(false);
   /** A Sheet is in flight. */
   const [turning, setTurning] = useState(false);
-  const afterTransition = useAfterTransition();
-  const started = useNextFrame();
+  const afterOpening = useAfterOpening();
   const curlLoaded = useCurlLoaded();
   // on a page load the still image is painted sharp before the curl's set-up, a long task the picture would wait for
   const [painted, setPainted] = useState(() => switching || shelfSeen());
@@ -94,7 +93,7 @@ export function BookViewer({
   useLayoutEffect(() => catchUp(), []);
 
   const open = openAt(pagesShown, pages.length, spread, !!back);
-  const lying = ready && afterTransition && !switching && !turning && pagesShown > 0;
+  const lying = ready && afterOpening && !switching && !turning && pagesShown > 0;
   const reading = lying && !open.end;
   useEndCardFontWhen(reading);
   const readsOn = ready && !open.end && pagesShown > 2 && pagesShown <= pages.length; // from the second Turn
@@ -121,8 +120,8 @@ export function BookViewer({
     turnCover();
   });
   useEffect(() => {
-    if (afterTransition) onOpened();
-  }, [afterTransition]);
+    if (afterOpening) onOpened();
+  }, [afterOpening]);
 
   const onPageChange = useCallback(
     (n: number) => {
@@ -153,7 +152,6 @@ export function BookViewer({
   useTurnKeys(turn);
 
   const board = boardColours(end);
-  const curlHidden = switching || !afterTransition;
   // it would show through where no Sheet in flight lies yet (#195)
   const stillHidden = switching || turning;
   return (
@@ -165,7 +163,7 @@ export function BookViewer({
       ) : (
         <BookStill slug={slug} face={face} hidden={stillHidden} painted={painted} onPainted={() => setPainted(true)} />
       )}
-      {started && curlLoaded && painted && (
+      {afterOpening && curlLoaded && painted && (
         <PageCurl
           ref={curl}
           className="book-view"
@@ -186,8 +184,8 @@ export function BookViewer({
           board={board.left}
           boardRight={board.right}
           spine={end.spine}
-          paused={curlHidden}
-          style={curlHidden ? { visibility: 'hidden' } : undefined}
+          paused={switching}
+          style={switching ? { visibility: 'hidden' } : undefined}
           endReady={endCard.ready}
           end={<EndCard hidden={!open.end} drawn={endCard.drawn} {...end} />}
         />
@@ -196,7 +194,7 @@ export function BookViewer({
         <PullHint
           lying={reading && !open.back}
           turning={turning}
-          here={afterTransition}
+          here={afterOpening}
           switching={switching}
           reduce={reduce}
           curl={curl}

@@ -170,21 +170,40 @@ const makeStyle = () => {
 
 /** An animation of `animate`: it runs by the clock, and stays on its last frame (`fill`) until it is cancelled. */
 class Run {
-  startTime = performance.now();
-  playbackRate = 1;
+  playState = 'running';
   finished: Promise<void>;
+  private finish!: () => void;
+  private timer?: ReturnType<typeof setTimeout>;
+  private startTime = performance.now();
   constructor(
     readonly frames: Keyframe[],
     readonly duration: number,
-    readonly cancel: () => void,
+    private readonly remove: () => void,
   ) {
-    this.finished = new Promise((done) => setTimeout(done, duration));
+    this.finished = new Promise((done) => (this.finish = done));
+    this.endIn(duration);
   }
-  get currentTime() {
-    return Math.min(this.duration, (performance.now() - this.startTime) * this.playbackRate);
+  private endIn(ms: number) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.playState = 'finished';
+      this.finish();
+    }, ms);
   }
-  get playState() {
-    return this.currentTime < this.duration ? 'running' : 'finished';
+  currentTime = 0;
+  pause() {
+    this.playState = 'paused';
+    clearTimeout(this.timer);
+  }
+  /** Back to the start, in the time it has run. */
+  reverse() {
+    this.endIn(performance.now() - this.startTime);
+  }
+  cancel() {
+    clearTimeout(this.timer);
+    this.playState = 'idle';
+    this.finish(); // a browser rejects; both end the wait
+    this.remove();
   }
 }
 
@@ -280,8 +299,6 @@ export class FakeElement extends FakeNode {
     const drawImage = (img: { src: string }) => (this.picture = img.src);
     return { fillRect: noop, drawImage, clearRect: noop, scale: noop };
   }
-  /** The CSS animations on it and in it, once `setAnimations` has said which; before, a browser that cannot tell. */
-  declare getAnimations?: () => CssAnimation[];
   /** React makes a `<script>` this way; its code never runs. */
   set innerHTML(html: string) {
     this.replaceChildren();
@@ -294,13 +311,6 @@ export class FakeElement extends FakeNode {
   setPointerCapture() {}
   releasePointerCapture() {}
 }
-type CssAnimation = { animationName: string; finished: Promise<unknown> };
-/** There is no CSS here: `f` says which of its animations run on an element. */
-export const setAnimations = (f: (el: FakeElement) => CssAnimation[]) =>
-  (FakeElement.prototype.getAnimations = function (this: FakeElement) {
-    return f(this);
-  });
-
 const dataName = (k: string | symbol) => `data-${String(k).replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
 const doc = new FakeNode(9, '#document', null) as FakeNode & Record<string, unknown>;
@@ -538,7 +548,7 @@ export const threeWithoutGpu = (three: Record<string, unknown>) => ({
       renderers.push(this);
     }
     getContext() {
-      return { isContextLost: () => this.lost, fenceSync: () => null }; // null: nothing to wait for (#384)
+      return { isContextLost: () => this.lost };
     }
     compileAsync() {
       return Promise.resolve();

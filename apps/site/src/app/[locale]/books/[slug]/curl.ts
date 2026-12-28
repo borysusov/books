@@ -2,7 +2,7 @@
 
 import type { PageCurl as PageCurlType } from '@books/page-curl/react';
 import { createElement, useEffect, useState, type ComponentProps } from 'react';
-import { bookMoving } from '../../../../opening/book-opens';
+import { bookGone } from '../../../../opening/book-opens';
 import { loadCurl, loadedCurl } from '../../../../opening/Opening';
 
 // The page-turning code as both Book screens use it: loaded in its own time, and started around the Opening.
@@ -26,48 +26,22 @@ export function PageCurl(props: ComponentProps<typeof PageCurlType>) {
   return curl ? createElement(curl.PageCurl, props) : null;
 }
 
-/** A View Transition (the Opening or its reverse) is running: by its pseudo-class, or its animations where that is missing. */
-const transitioning = () => {
-  if (bookMoving()) return true;
-  try {
-    return document.documentElement.matches(':active-view-transition'); // Chrome lists its finished animations on and on
-  } catch {} // an older Safari: the animations tell
-  return document
-    .getAnimations()
-    .some((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'));
-};
+/** The Opening is over, or there was none: the browser's View Transition, and on a phone the layer (book-opens.ts). */
+const openingOver = () => Promise.allSettled([document.activeViewTransition?.finished, bookGone()]);
 
 /**
- * True once no View Transition runs: the curl is hidden until the Opening is over, and the Cover Turns then (#161).
- * False again while Next keeps the Screen hidden, so a kept Screen shown again by an Opening waits too.
+ * True once the Opening is over: the curl starts then, so its set-up never stops the movement. False again while Next
+ * keeps the Screen hidden, so a kept Screen shown again by an Opening waits too.
  */
-export function useAfterTransition() {
+export function useAfterOpening() {
   const [after, setAfter] = useState(false);
   useEffect(() => {
-    let raf = 0;
-    const check = () => (transitioning() ? (raf = requestAnimationFrame(check)) : setAfter(true));
-    check();
+    let shown = true;
+    void openingOver().then(() => shown && setAfter(true));
     return () => {
-      cancelAnimationFrame(raf);
+      shown = false;
       setAfter(false);
     };
   }, []);
   return after;
-}
-
-/**
- * True from the frame after the Screen is shown. The curl starts then, during the Opening, so it has its Pages in and
- * drawn when the Cover lands and Turns at once (#239); not in the commit that starts the Opening, whose long task its
- * set-up would lengthen into a stutter at the start of the grow (#157). Its WebGL set-up was made on the Shelf (warmUp).
- */
-export function useNextFrame() {
-  const [next, setNext] = useState(false);
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setNext(true));
-    return () => {
-      cancelAnimationFrame(raf);
-      setNext(false);
-    };
-  }, []);
-  return next;
 }

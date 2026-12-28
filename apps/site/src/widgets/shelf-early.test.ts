@@ -20,14 +20,12 @@ class FakeElement {
 let onClick: (e: unknown) => void;
 
 beforeEach(() => {
-  vi.useFakeTimers();
   vi.stubGlobal('window', {});
   vi.stubGlobal('Element', FakeElement);
   vi.stubGlobal('CSS', { escape: (s: string) => s });
   vi.stubGlobal('document', { addEventListener: (_: string, f: typeof onClick) => (onClick = f) });
 });
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
