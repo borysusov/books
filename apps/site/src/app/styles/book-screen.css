@@ -32,7 +32,7 @@
   }
 
   /*
-   * A closed Book fills the screen's height (#426). BookViewer.tsx names the controls it covers in `data-large`: the top
+   * A closed Book fills the screen's height (#426). covered-controls.ts names the controls it covers in `data-large`: the top
    * bar stays, on it; the Title rows fade; the Turn buttons, counter and dots fade too, but show under a keyboard's focus.
    */
   :is(.book-titles, .book-turns, .book-dots) {
@@ -140,14 +140,14 @@
     min-height: 0;
   }
 
-  /* the pull hint's words, placed inline by `placeHint` in BookViewer.tsx */
+  /* the pull hint's words, placed inline by `placeHint` in hint-place.ts */
   .book-hint {
     position: relative;
     z-index: 2;
     pointer-events: none;
   }
 
-  /* the closed Book: the Cover under the canvas, placed inline by ClosedBook in BookViewer.tsx */
+  /* the closed Book: the Cover under the canvas, placed inline by ClosedBook in BookStill.tsx */
   .book-closed,
   .book-still {
     position: relative;
@@ -186,7 +186,7 @@
 
   /*
    * A small window that is not a phone's, such as a laptop's zoomed in (#437): the Book over one slim row, ‹ n / m › and the
-   * dots; nothing overlaps it. In px, as larger text must not push a control out; `guessBox` in shelf-order.ts has the same sizes.
+   * dots; nothing overlaps it. In px, as larger text must not push a control out; `guessBox` in shelf-preload.ts has the same sizes.
    */
   @variant small-window {
     .book-screen:not([data-edit]) {

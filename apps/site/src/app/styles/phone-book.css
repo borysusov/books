@@ -18,7 +18,7 @@
   overscroll-behavior: none;
 }
 
-/* the open Page's colours, for Safari's bars (opening/bars.ts); registered, so they can change smoothly */
+/* the open Page's colours, for Safari's bars (opening/bar-colours.ts); registered, so they can change smoothly */
 @property --bar-top {
   syntax: '<color>';
   inherits: true;
