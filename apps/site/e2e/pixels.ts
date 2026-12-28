@@ -1,3 +1,4 @@
+import { rgb } from '@books/books';
 import type { Page } from '@playwright/test';
 import { crc32, deflateSync } from 'node:zlib';
 import { stored } from './stored';
@@ -19,6 +20,18 @@ export const pixels = async (page: Page, box: Outline) => {
       Array.from({ length: img.width }, (_, x) => [0, 1, 2].map((ch) => lin(d[4 * (y * img.width + x) + ch]!))),
     );
   }, png);
+};
+
+/** WCAG relative luminance of a `#rrggbb` colour, 0 (black) to 1 (white). */
+const luminance = (colour: string) => {
+  const [r, g, b] = rgb(colour).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+
+/** The WCAG contrast ratio of two colours. */
+export const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
 };
 
 /** A PNG of `w` × `h` px in one colour. */

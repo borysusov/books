@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   PUBLISHED_KEY,
-  draftDiffers,
   folderStorage,
   readDraftForEdit,
+  readDraftShelf,
   readPublished,
   setSiteText,
   type Storage,
@@ -33,7 +33,7 @@ it('without a session, Publish and Discard refuse and change nothing', async () 
   owner.email = null;
   expect(await publish(content)).toBe('unauthorized');
   expect(await discard(content)).toBe('unauthorized');
-  expect(await draftDiffers(content)).toBe(true);
+  expect((await readDraftShelf(content)).differs).toBe(true);
 });
 
 it('an Owner publishes the Draft', async () => {
@@ -49,7 +49,7 @@ it("an Owner discards the Draft: the published texts and the Draft's new ETag co
     etag: (await readDraftForEdit(content)).etag,
     texts: { siteTitle: { en: 'Placeholder' }, intro: { en: 'Placeholder intro' }, books: [] },
   });
-  expect(await draftDiffers(content)).toBe(false);
+  expect((await readDraftShelf(content)).differs).toBe(false);
   expect((await readPublished(content)).intro).toEqual({ en: 'Placeholder intro' });
 });
 

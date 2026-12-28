@@ -12,8 +12,8 @@ export interface Storage {
   putIfMatch(key: string, body: Buffer | string, etag: string | null): Promise<{ etag: string } | 'conflict'>;
   /** Removes `key`; a missing key is not an error. */
   delete(key: string): Promise<void>;
-  /** Every key under `prefix` (default: all), sorted. */
-  list(prefix?: string): Promise<string[]>;
+  /** Every key, sorted. */
+  list(): Promise<string[]>;
 }
 
 /** A Storage on a local folder, for development and the seeding command. Not for production (Railway's disk is ephemeral). */
@@ -57,7 +57,7 @@ export function folderStorage(root: string): Storage {
     async delete(key) {
       await rm(path(key), { force: true });
     },
-    async list(prefix = '') {
+    async list() {
       let entries;
       try {
         entries = await readdir(root, { recursive: true, withFileTypes: true });
@@ -68,7 +68,6 @@ export function folderStorage(root: string): Storage {
       return entries
         .filter((e) => e.isFile())
         .map((e) => relative(root, join(e.parentPath, e.name)).split(sep).join('/'))
-        .filter((k) => k.startsWith(prefix))
         .sort();
     },
   };

@@ -173,12 +173,12 @@ describe('public-files check and storage', () => {
     expect((await shelfBooks(content)).map((b) => b.slug)).toEqual(['three', 'one']);
   });
 
-  it('folder storage gets, lists by prefix and refuses keys outside its root', async () => {
+  it('folder storage gets, lists every key and refuses keys outside its root', async () => {
     expect(await pub.get('nope')).toBeNull();
     await pub.put('a/1', 'one');
     await pub.put('b/2', 'two');
     expect((await pub.get('a/1'))?.toString()).toBe('one');
-    expect(await pub.list('a/')).toEqual(['a/1']);
+    expect(await pub.list()).toEqual(['a/1', 'b/2']);
     await expect(pub.put('../escape', 'x')).rejects.toThrow('bad storage key');
   });
 

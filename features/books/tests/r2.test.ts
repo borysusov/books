@@ -47,7 +47,7 @@ describe('an R2 bucket as a Storage', () => {
     expect(sent[1]!.headers.get('if-match')).toBe('"old"');
   });
 
-  it('lists every page of keys under a prefix, sorted', async () => {
+  it('lists every page of keys, sorted', async () => {
     const page = (keys: string[], next?: string) =>
       new Response(
         `<ListBucketResult>${keys.map((k) => `<Contents><Key>${k}</Key></Contents>`).join('')}` +
@@ -57,8 +57,7 @@ describe('an R2 bucket as a Storage', () => {
           '</ListBucketResult>',
       );
     answer(page(['books/b/2.webp'], 't&amp;1'), page(['books/a/1&amp;.webp']));
-    expect(await r2Storage('bucket', creds).list('books/')).toEqual(['books/a/1&.webp', 'books/b/2.webp']);
-    expect(new URL(sent[0]!.url).searchParams.get('prefix')).toBe('books/');
+    expect(await r2Storage('bucket', creds).list()).toEqual(['books/a/1&.webp', 'books/b/2.webp']);
     expect(new URL(sent[1]!.url).searchParams.get('continuation-token')).toBe('t&1');
   });
 

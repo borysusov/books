@@ -65,11 +65,6 @@ export async function readDraftShelf(
   return { draft, etag: raw?.etag ?? null, differs: !isDeepStrictEqual(draft, published), shelf: onShelf(draft) };
 }
 
-/** Whether the Draft differs from the published document: what Publish and Discard act on. */
-export async function draftDiffers(content: Storage): Promise<boolean> {
-  return (await readDraftShelf(content)).differs;
-}
-
 /** Publish: the published document becomes a copy of the Draft (Edit mode, ADR-0003). */
 export async function publishDraft(content: Storage): Promise<void> {
   await content.put(PUBLISHED_KEY, json(await readDraft(content)));

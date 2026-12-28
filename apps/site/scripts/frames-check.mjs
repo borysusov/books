@@ -179,9 +179,8 @@ async function motions(browser, paths) {
   return out;
 }
 
-/** In the page: the cube stands still on the incoming Book. A cube before #426 says so itself, a later one's face lies flat. */
+/** In the page: the cube stands still on the incoming Book, whose face then lies flat. */
 const cubeRests = () => {
-  if (document.querySelector('.cube[data-rest]')) return true;
   const to = document.querySelector('.cube [data-face=to]');
   return to?.style.opacity === '1' && to.style.transform === 'none' && !to.getAnimations().length;
 };
@@ -321,7 +320,7 @@ function recordOpening(frames) {
   if (!start) return;
   Document.prototype.startViewTransition = function (arg) {
     const t = start.call(this, arg);
-    if (o.started || 'rehearsal' in document.documentElement.dataset) return t; // not the Shelf's own, unseen, in versions before #517
+    if (o.started) return t;
     o.started = true;
     let last = performance.now();
     let after = 0;

@@ -19,10 +19,6 @@ function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
-function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
-}
-
 function DialogContent({
   className,
   children,
@@ -71,4 +67,4 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   );
 }
 
-export { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger };
+export { Dialog, DialogContent, DialogTitle, DialogTrigger };

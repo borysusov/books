@@ -65,11 +65,11 @@ export function r2Storage(
     async delete(key) {
       await send('DELETE', url(key), {}, [404]);
     },
-    async list(prefix = '') {
+    async list() {
       const keys: string[] = [];
       let token: string | undefined;
       do {
-        const q = new URLSearchParams({ 'list-type': '2', prefix, ...(token && { 'continuation-token': token }) });
+        const q = new URLSearchParams({ 'list-type': '2', ...(token && { 'continuation-token': token }) });
         const xml = await (await send('GET', `${base}?${q}`)).text();
         for (const [, k] of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(unescapeXml(k!));
         const next = /<IsTruncated>true<\/IsTruncated>/.test(xml) && /<NextContinuationToken>([^<]*)</.exec(xml)?.[1];
