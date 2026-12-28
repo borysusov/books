@@ -7,6 +7,7 @@ import { getSiteText } from '../../books';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { loadMessages } from '../../i18n/request';
 import { ownerLocale, routing, type Locale } from '../../i18n/routing';
+import { SITE_URL } from '../../site-url';
 import '../globals.css';
 
 export const viewport: Viewport = { viewportFit: 'cover', colorScheme: 'light' };
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: LayoutProps<'/[locale]'>): Pr
   // the site title is Owner text (#78)
   const title = localize((await getSiteText()).siteTitle, ownerLocale(locale as Locale))?.text;
   return {
-    metadataBase: new URL(process.env.SITE_URL ?? 'http://localhost:3000'),
+    metadataBase: new URL(SITE_URL),
     title,
     description: t('description'),
   };
