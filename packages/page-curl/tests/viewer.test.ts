@@ -173,7 +173,7 @@ describe('a new browser: the shaders are ready before a Book is drawn (#384)', (
     const onPageChange = vi.fn();
     const v = new Viewer({ container: container(), onPageChange });
     vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.urls = ['p0', 'p1'];
+      v.textures.count = 2;
     });
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockReturnValue(null);
@@ -221,7 +221,7 @@ describe('Viewer.setPages (#254)', () => {
     const v = new Viewer({ container: container() });
     v.layout();
     vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.urls = ['p0', 'p1', 'p2', 'p3', 'p4'];
+      v.textures.count = 5;
     });
     const ready = new Set<number>();
     const prepare = vi.spyOn(v.textures, 'prepare').mockImplementation(async (i) => {
@@ -249,7 +249,7 @@ describe('Viewer: a Turn (#285)', () => {
     const onPageChange = vi.fn();
     const v = new Viewer({ container: container(), onPageChange });
     vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.urls = ['p0', 'p1', 'p2'];
+      v.textures.count = 3;
     });
     let made!: () => void;
     vi.spyOn(v.textures, 'prepare').mockReturnValue(new Promise<void>((r) => (made = r)));
@@ -272,7 +272,7 @@ describe('Viewer: a Turn (#285)', () => {
     const v = new Viewer({ container: container() });
     v.layout();
     vi.spyOn(v.textures, 'load').mockImplementation(async () => {
-      v.textures.urls = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+      v.textures.count = 7;
     });
     const prepare = vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
@@ -332,7 +332,7 @@ describe('Viewer.setPages: overlapping loads (#354)', () => {
         new Promise<void>((r, no) => {
           fail.push(no);
           finish.push(() => {
-            v.textures.urls = [...PAGES];
+            v.textures.count = PAGES.length;
             r();
           });
         }),
@@ -462,7 +462,7 @@ describe('Viewer: a Book with a Back cover (#425)', () => {
     const v = new Viewer({ container: container(), ...opts });
     v.setAspect(0.75, 0.75, 0.8);
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.urls = pages.map(String);
+      v.textures.count = pages.length;
     });
     vi.spyOn(v.textures, 'has').mockReturnValue(true);
     const prepare = vi.spyOn(v.textures, 'prepare').mockResolvedValue();
@@ -662,7 +662,7 @@ describe('Viewer: the back and the bend of a Turning Page (#509)', () => {
     const v = new Viewer({ container: container(), params: { ...DEFAULTS, layout } });
     v.setAspect(0.75, 0.75, 0.8);
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.urls = pages.map(String);
+      v.textures.count = pages.length;
     });
     vi.spyOn(v.textures, 'has').mockReturnValue(true);
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
@@ -731,7 +731,7 @@ describe('Viewer: a closed Book is large, and the camera brings it to its place 
     const v = new Viewer({ container: container(), room: large, ...opts });
     v.setAspect(0.75, 0.75, 0.8);
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.urls = pages.map(String);
+      v.textures.count = pages.length;
     });
     vi.spyOn(v.textures, 'has').mockReturnValue(true);
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
@@ -840,7 +840,7 @@ describe('Viewer: opening and closing end exactly where the open and the closed 
     const shape = shapes[name];
     v.setAspect(shape.aspect, shape.coverAspect, shape.backAspect);
     vi.spyOn(v.textures, 'load').mockImplementation(async (pages) => {
-      v.textures.urls = pages.map(String);
+      v.textures.count = pages.length;
     });
     vi.spyOn(v.textures, 'has').mockReturnValue(true);
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
@@ -904,7 +904,7 @@ describe('Viewer: a picture that failed to load (#450)', () => {
       on[type] = f as () => void;
     });
     const v = new Viewer({ container: container() });
-    vi.spyOn(v.textures, 'load').mockImplementation(async () => void (v.textures.urls = ['p0', 'p1', 'p2']));
+    vi.spyOn(v.textures, 'load').mockImplementation(async () => void (v.textures.count = 3));
     vi.spyOn(v.textures, 'prepare').mockResolvedValue();
     vi.spyOn(v.textures, 'get').mockImplementation(() => ({}) as never);
     vi.spyOn(v.textures, 'failed', 'get').mockReturnValue([1]);

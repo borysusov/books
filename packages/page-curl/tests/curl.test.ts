@@ -76,7 +76,7 @@ describe('image of G lands on P in xy', () => {
 });
 
 describe('deformation', () => {
-  const a: Axis = { p0: { x: 0.5, y: 1 }, n: { x: Math.cos(0.3), y: Math.sin(0.3) }, r: 0.1, d: 0, l: 0 };
+  const a: Axis = { p0: { x: 0.5, y: 1 }, n: { x: Math.cos(0.3), y: Math.sin(0.3) }, r: 0.1, l: 0 };
   const along = (d: number, s = 0.2): Vec2 => ({
     x: a.p0.x + d * a.n.x - s * a.n.y,
     y: a.p0.y + d * a.n.y + s * a.n.x,

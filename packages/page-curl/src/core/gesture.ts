@@ -347,40 +347,37 @@ export class TurnController {
   // Turns with no finger on the Page.
 
   /**
-   * Horizontal wheel / trackpad swipe (CSS px, ms): one Turn per gesture once |ΣdeltaX| passes the
+   * A sideways wheel / trackpad swipe (`dx` CSS px, `time` ms): one Turn per gesture once |ΣdeltaX| passes the
    * threshold; later events, momentum included, are ignored until a new swipe (`wheelStep`).
-   * Returns whether the event was horizontal (the host should preventDefault it).
    */
-  wheel(dx: number, dy: number, time: number): boolean {
-    if (Math.abs(dx) <= Math.abs(dy)) return false;
+  wheel(dx: number, time: number): void {
     const step = wheelStep(this.swipe, dx, time, this.params.wheelThreshold);
     if (step > 0) this.next();
     else if (step < 0) this.prev();
-    return true;
   }
 
-  next(y = 0.5): void {
+  next(): void {
     const j = firstRight(this);
     const t = this.turns.find((x) => x.sheet === j);
     this.endLifts(t);
     if (j >= this.stage.nSheets) return;
     if (t) t.target = 'turned';
-    else this.turnByItself(j, 1, y, 'turned');
+    else this.turnByItself(j, 1, 'turned');
   }
 
-  prev(y = 0.5): void {
+  prev(): void {
     const j = lastLeft(this);
     const t = this.turns.find((x) => x.sheet === j);
     this.endLifts(t);
     if (j < this.least) return;
     if (t) this.settleTo(t, 'flat');
-    else this.turnByItself(j, -1, y, 'flat');
+    else this.turnByItself(j, -1, 'flat');
   }
 
-  private turnByItself(j: number, dir: 1 | -1, y: number, target: Target): void {
+  private turnByItself(j: number, dir: 1 | -1, target: Target): void {
     if (this.mayTurn && !this.mayTurn(j, dir)) return;
     // by the Sheet's outer edge: anything beyond the grab point would stay folded until the last frame (#186)
-    const t = newTurn(j, dir, { x: extent(this.stage, j).w, y: y * this.stage.pageH });
+    const t = newTurn(j, dir, { x: extent(this.stage, j).w, y: 0.5 * this.stage.pageH });
     t.target = target;
     this.turns.push(t);
   }

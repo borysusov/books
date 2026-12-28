@@ -313,16 +313,16 @@ describe('TurnController wheel', () => {
     const c = make();
     let t = 0;
     // a swipe and its momentum tail: 30 events, 16 ms apart
-    for (let i = 0; i < 30; i++) c.wheel(20, 2, (t += 16));
+    for (let i = 0; i < 30; i++) c.wheel(20, (t += 16));
     settle(c);
     expect(c.index).toBe(1);
     // after an idle gap the next swipe Turns again
     t += 500;
-    for (let i = 0; i < 30; i++) c.wheel(20, 0, (t += 16));
+    for (let i = 0; i < 30; i++) c.wheel(20, (t += 16));
     settle(c);
     expect(c.index).toBe(2);
     t += 500;
-    for (let i = 0; i < 30; i++) c.wheel(-20, 0, (t += 16));
+    for (let i = 0; i < 30; i++) c.wheel(-20, (t += 16));
     settle(c);
     expect(c.index).toBe(1);
   });
@@ -332,7 +332,7 @@ describe('TurnController wheel', () => {
     let t = 0;
     const swipe = [2, 6, 14, 24, 30, 30, 24];
     const momentum = [20, 16, 13, 13, 14, 10, 8, 6, 5, 4, 3, 3, 2];
-    for (const d of [...swipe, ...momentum, ...swipe, ...momentum]) c.wheel(d, 0, (t += 16));
+    for (const d of [...swipe, ...momentum, ...swipe, ...momentum]) c.wheel(d, (t += 16));
     settle(c);
     expect(c.index).toBe(2);
   });
@@ -341,7 +341,7 @@ describe('TurnController wheel', () => {
     const c = make();
     let t = 0;
     const tail = Array.from({ length: 150 }, (_, i) => Math.max(0, Math.round(30 * Math.exp(-i / 25)) + ((i % 3) - 1)));
-    for (const d of [2, 6, 14, 24, 30, ...tail]) c.wheel(d, 0, (t += 16));
+    for (const d of [2, 6, 14, 24, 30, ...tail]) c.wheel(d, (t += 16));
     settle(c);
     expect(c.index).toBe(1);
   });
@@ -349,17 +349,15 @@ describe('TurnController wheel', () => {
   it('a swipe back during momentum Turns back at once', () => {
     const c = make();
     let t = 0;
-    for (const d of [10, 20, 30, 20, 10, -5, -20, -30]) c.wheel(d, 0, (t += 16));
+    for (const d of [10, 20, 30, 20, 10, -5, -20, -30]) c.wheel(d, (t += 16));
     settle(c);
     expect(c.index).toBe(0);
     expect(c.turned).toEqual([false, false, false]);
   });
 
-  it('small or vertical wheel movement does not Turn', () => {
+  it('a small wheel movement does not Turn', () => {
     const c = make();
-    expect(c.wheel(10, 0, 0)).toBe(true);
-    expect(c.wheel(0, 50, 20)).toBe(false);
-    expect(c.wheel(5, 80, 40)).toBe(false);
+    c.wheel(10, 0);
     settle(c);
     expect(c.index).toBe(0);
   });
@@ -686,7 +684,7 @@ describe('TurnController: the back Board closes the Book (#425)', () => {
           c.up(1, x, 150, 50);
         }),
         drag: [(c: TurnController) => drag(c, right, 150, -75, 0), (c: TurnController) => drag(c, left, 150, 75, 0)],
-        swipe: [(c: TurnController) => c.wheel(60, 0, 0), (c: TurnController) => c.wheel(-60, 0, 0)],
+        swipe: [(c: TurnController) => c.wheel(60, 0), (c: TurnController) => c.wheel(-60, 0)],
       };
       for (const [name, [close, open]] of Object.entries(go)) {
         const c = make(layout);
@@ -1084,7 +1082,7 @@ describe('TurnController: a lifted corner is no Turn (#477, #478)', () => {
       [(c) => click(c, 290, 200), 3],
       [(c) => click(c, 250, 200), 3],
       [(c) => click(c, 150, 200), 1],
-      [(c) => void c.wheel(80, 0, 0), 3],
+      [(c) => void c.wheel(80, 0), 3],
     ];
     for (const [turn, index] of act) {
       const c = spread();

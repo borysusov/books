@@ -31,8 +31,6 @@ async function loadImage(
   return img;
 }
 
-export { pickVariant, type ImageVariant, type PageSource } from './pick';
-
 type Rect = [x: number, y: number, w: number, h: number];
 /** One colour over a part of a Page's texture, fading along `line`: its stops as a canvas gradient takes them. */
 type Fade = { r: Rect; line: [x0: number, y0: number, x1: number, y1: number]; stops: [number, string][] };
@@ -156,7 +154,8 @@ export class PageTextures {
   private loading = false;
   /** Each Page's place on its texture where the host gives it, and the strips over it. */
   placing: ((i: number) => Placing) | undefined;
-  urls: string[] = [];
+  /** The images, once the first ones are in; 0 before. */
+  count = 0;
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
@@ -238,7 +237,7 @@ export class PageTextures {
     if (this.sources !== sources) return;
     late = true;
     this.loading = false;
-    this.urls = this.chosen.map((v) => v.url); // only now: `count` is the number of Pages
+    this.count = sources.length;
     for (const i of all) if (!this.imgs[i]) void blur(i); // a Turn may show it before its picture is in
   }
 
@@ -314,10 +313,6 @@ export class PageTextures {
   /** The last image's index, also while they load. */
   get last(): number {
     return this.sources.length - 1;
-  }
-
-  get count(): number {
-    return this.urls.length;
   }
 
   /**
