@@ -214,12 +214,11 @@ describe('bookPlaces: a closed Book fills the height of the screen (#426)', () =
       ];
       const same = (a: number[], r: Rect) => [r.x, r.y, r.w, r.h].forEach((v, i) => expect(a[i]).toBeCloseTo(v, 9));
       expect(zoomAt(places, { front: 0, back: 0 })).toEqual({ sx: 1, sy: 1, x: 0, y: 0 });
-      for (const [closed, { flat, small, large }] of [
+      for (const [closed, { flat, large }] of [
         [{ front: 1, back: 0 }, places.front],
         [{ front: 0, back: 1 }, places.back],
       ] as const) {
         same(seen(flat, zoomAt(places, closed)), large);
-        same(seen(flat, zoomAt(places, closed, 0)), small); // as the Switch's cube leaves it
       }
     },
   );

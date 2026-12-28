@@ -185,11 +185,10 @@ export const mixZoom = (a: Zoom, b: Zoom, t: number): Zoom => {
 export type Closed = { front: number; back: number };
 
 /**
- * The zoom of a Book closed so far, as its Board Turns: size and place go with the Board (#426). `grown`: 1, or less
- * while a closed Book grows from the open one's size, after a Switch.
+ * The zoom of a Book closed so far, as its Board Turns: size and place go with the Board (#426).
  */
-export function zoomAt(places: ReturnType<typeof bookPlaces>, { front, back }: Closed, grown = 1): Zoom {
-  const shut = ({ flat, small, large }: ClosedPlace) => mixZoom(zoomTo(flat, small), zoomTo(flat, large), grown);
+export function zoomAt(places: ReturnType<typeof bookPlaces>, { front, back }: Closed): Zoom {
+  const shut = ({ flat, large }: ClosedPlace) => zoomTo(flat, large);
   const z = front ? mixZoom(NO_ZOOM, shut(places.front), front) : NO_ZOOM;
   if (!back) return z;
   const b = shut(places.back);
