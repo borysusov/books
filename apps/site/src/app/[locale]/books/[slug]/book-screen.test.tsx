@@ -689,6 +689,14 @@ describe('a phone shows its own set of Pages (#512)', () => {
     expect(onCanvas().some((address) => address.includes('/page1-'))).toBe(true);
   });
 
+  test('upright the End card lies on Page 1, already here, where the Book has one endpaper', async () => {
+    const s = await openBook({ screen: upright, change: (book) => ({ ...book, pastedown: book.pages[1] }) });
+    while (s.phoneCounter() !== s.texts.endTitle) await step(s);
+    const behind = [...s.host.querySelectorAll('.end-page .phone-copy img')].map((img) => img.getAttribute('src'));
+    expect(behind).not.toEqual([]);
+    expect(behind.every((address) => address!.includes('/page1-'))).toBe(true);
+  });
+
   test('a desktop shows every Page, also after a window as narrow as a phone’s', async () => {
     const s = await openBook({ change: skipping(1, 2, 5) });
     await step(s);
