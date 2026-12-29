@@ -4,7 +4,7 @@ import { DEFAULTS } from '@books/page-curl/config';
 import { bookPlaces, fillsPage, openAt, type Box, type ClosedPlace } from '@books/page-curl/frame';
 import { pickForDevice } from '@books/page-curl/pick';
 import { useId, type CSSProperties, type ReactNode } from 'react';
-import { copyUrl } from '../../../../opening/face';
+import { copyUrl, pastedownUrl } from '../../../../opening/face';
 import { Linen } from '../../../../opening/Opening';
 import { Picture } from '../../../../opening/Picture';
 import { EndCard } from './EndCard';
@@ -102,7 +102,7 @@ export function Face({ book, shown, spread, box }: { book: ScreenBook; shown: nu
       // the exact URL the curl loads, so a prefetched or already seen Page comes from the cache
       <Picture key={`${book.slug}/${i}`} source={copyUrl(book, i, spread, box)} blur={book.blurs[i]!} fit={fill(i)} />
     ) : (
-      <EndCard {...book.end} still />
+      <EndCard {...book.end} copy={pastedownUrl(book, spread, box)} still />
     );
   // the Board's outline: the right half of a Spread until the Cover is turned (its back is the left half's Board, as
   // wide as the right one, #207)
@@ -140,7 +140,7 @@ export function Face({ book, shown, spread, box }: { book: ScreenBook; shown: nu
 
 /**
  * The pictures a Switch to this Book can show, as `Face` draws them: its Cover, the Pages open now and after a Turn either
- * way, and its Back cover.
+ * way, its Back cover and its Pastedown.
  */
 export function switchPictures(book: ScreenBook, shown: number, spread: boolean, box: Box): string[] {
   const count = book.pages.length;
@@ -154,5 +154,7 @@ export function switchPictures(book: ScreenBook, shown: number, spread: boolean,
   }
   const urls = [...pages].filter((i) => i < count).map((i) => copyUrl(book, i, spread, box)); // `count`: the End card
   if (book.back) urls.push(backUrl(book.aspect, book.back, spread, box));
+  const pastedown = pastedownUrl(book, spread, box);
+  if (pastedown) urls.push(pastedown);
   return urls;
 }

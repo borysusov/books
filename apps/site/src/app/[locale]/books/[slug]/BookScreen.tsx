@@ -109,8 +109,9 @@ function FullBookScreen({
   const turns = useTurns(curl, up, opened ? 1 : 0);
   const { turn } = turns;
   const liesStill = up && !sheetTurns && !turns.waiting;
-  const [rested, setRested] = useState(false);
-  if (liesStill && !rested) setRested(true);
+  /** The canvas has been up: what may not hold up the Opening loads from then on. */
+  const [ready, setReady] = useState(false);
+  if (up && !ready) setReady(true);
 
   useTurnKeys(turn);
   useSwitchKeysAndWheel({ main, up, step: drum.step, turn });
@@ -142,7 +143,7 @@ function FullBookScreen({
             onPainted={() => setPainted(true)}
           />
           <BookCurl
-            {...{ curl, spread, reduce, painted, up, rested }}
+            {...{ curl, spread, box, reduce, painted, up, ready }}
             book={books[landed]!}
             pagesShown={pagesShown[landed]!}
             paused={turning || opening}

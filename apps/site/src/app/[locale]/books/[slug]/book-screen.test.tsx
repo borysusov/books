@@ -697,6 +697,22 @@ describe('a phone shows its own set of Pages (#512)', () => {
     expect(behind.every((address) => address!.includes('/page1-'))).toBe(true);
   });
 
+  test.each([
+    ['a desktop', DESKTOP, '.end-pastedown'],
+    ['a phone held sideways', sideways, '.end-page .phone-copy img'],
+  ])(
+    '%s: quick Turns to the End card show the first Spread’s right Page behind it, already here',
+    async (_, screen, img) => {
+      const s = await openBook({ screen, change: (book) => ({ ...book, pastedown: book.pages[1] }) });
+      const fetchedBefore = () => [...fetched].filter((address) => address.includes('/page2-'));
+      const here = fetchedBefore();
+      for (let i = 0; i <= LAST; i++) await s.key('ArrowRight'); // never lies still
+      const behind = [...s.host.querySelectorAll(`.end-card ${img}`)].map((el) => el.getAttribute('src'));
+      expect(behind).toHaveLength(1);
+      expect(here).toContain(behind[0]);
+    },
+  );
+
   test('a desktop shows every Page, also after a window as narrow as a phone’s', async () => {
     const s = await openBook({ change: skipping(1, 2, 5) });
     await step(s);

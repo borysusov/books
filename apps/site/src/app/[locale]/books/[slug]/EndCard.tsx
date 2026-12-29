@@ -5,7 +5,7 @@ import { EditableText, type SaveInput } from '@books/editor';
 import { Button, CheckIcon, CopyIcon } from '@books/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { pastedownSource, ptSans, type Pastedown } from '../../../../end-card';
+import { ptSans, type Pastedown } from '../../../../end-card';
 import { ownerLocale } from '../../../../i18n/routing';
 import { Picture } from '../../../../opening/Picture';
 import { boardColours } from './tone';
@@ -89,13 +89,15 @@ function Contact({ email, title }: { email: string; title: string }) {
  * The End card, shown after the last Preview Page; `hidden` while it is under the Pages, or closed under the Back cover. It is the inside of the
  * printed Book's back cover: the Print PDF's own Pastedown, with the text on a plain white card (#458), in
  * the Board the curl draws round every Page (#73, #154).
- * `rested`: the Book has lain still once. The font and the Pastedown load from then on, as neither may hold up the Opening.
+ * `ready`: the Opening is over. The font loads from then on, as it may not hold that up.
+ * `copy`: the Pastedown's web copy, once it may load.
  * `background`: in place of the Pastedown filling the card (a phone's, PhoneBook.tsx).
  * `still`: a picture of it for the Book's still image (Face.tsx), with no editable note.
  */
 export function EndCard({
   hidden,
-  rested = true,
+  ready = true,
+  copy,
   still,
   background,
   tone,
@@ -104,7 +106,7 @@ export function EndCard({
   notes,
   contact,
   edit,
-}: End & { hidden?: boolean; rested?: boolean; still?: boolean; background?: ReactNode }) {
+}: End & { hidden?: boolean; ready?: boolean; copy?: string; still?: boolean; background?: ReactNode }) {
   const t = useTranslations('Book');
   const content = ownerLocale(useLocale());
   const note = localizeElement(notes, content);
@@ -120,7 +122,7 @@ export function EndCard({
   return (
     // inert: out of the Tab order while it is under the Pages, and once the Book closes on it
     <div
-      className={`${still ? 'end-still' : 'end-card'} ${rested ? ptSans.className : ''}`}
+      className={`${still ? 'end-still' : 'end-card'} ${ready ? ptSans.className : ''}`}
       style={{ '--end-board': boardColours({ tone, backTone }).right } as CSSProperties}
       aria-hidden={hidden}
       inert={hidden}
@@ -130,9 +132,7 @@ export function EndCard({
         style={pastedown && !background ? { backgroundImage: `url(${pastedown.blur})` } : undefined}
       >
         {background}
-        {!background && pastedown && rested && (
-          <Picture source={pastedownSource(pastedown)} className="end-pastedown" />
-        )}
+        {!background && copy && <Picture source={copy} className="end-pastedown" />}
         <div ref={text} className="end-text" data-scrolls>
           <h2>{t('endTitle')}</h2>
           <p>{t('endBody')}</p>

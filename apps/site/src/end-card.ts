@@ -1,5 +1,4 @@
 import { PT_Sans } from 'next/font/google';
-import { WIDE } from './opening/Opening';
 
 /** The End card's font, close to the printed Covers' own. Never preloaded, as Literata: it loads once a card has its class. */
 export const ptSans = PT_Sans({
@@ -17,9 +16,3 @@ export type Pastedown = {
   bars?: [string, string][];
   sides?: [string, string];
 };
-
-/** The Pastedown's copies for the browser to pick from: the same for every drawing of a card, so it takes one for all. */
-export const pastedownSource = ({ copies }: Pastedown) => ({
-  srcSet: copies.map((c) => `${c.url} ${c.w}w`).join(', '),
-  sizes: `${WIDE} 50vw, 100vw`,
-});
