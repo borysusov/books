@@ -45,7 +45,7 @@ export function hit(book: Book, cx: number, cy: number): Hit {
 }
 
 /**
- * The Sheet a press chooses: the next one, or the last turned one (`forward`, by where it lands), and which way that
+ * The Sheet a press chooses: the next one, or the last turned one (`forward`, by where it lands, or by the way of a drag), and which way that
  * Turns; and the Turn in flight it catches instead, if any.
  */
 export function chooseSheet(book: Book, forward: boolean): { sheet: number; dir: 1 | -1; caught: Turn | undefined } {

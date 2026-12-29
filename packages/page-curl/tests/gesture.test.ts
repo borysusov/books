@@ -1525,8 +1525,44 @@ describe('One Page shown: a swipe Turns the Page wherever it starts (#508)', () 
     ['on from the last step', 3, 140, -40],
   ])('%s there is nothing to Turn', (_, turned, x, way) => {
     const c = at(turned, 1);
-    swipe(c, x, way, () => expect(c.turns).toEqual([]));
-    expect(c.index).toBe(turned);
+    const before = c.underSheets();
+    swipe(c, x, way);
+    expect([c.index, c.turns.length]).toEqual([turned, 0]);
+    expect(c.underSheets()).toEqual(before);
+  });
+
+  it('a finger that slips back on the first Page before it swipes on still Turns it, as before', () => {
+    const c = at(1, 1);
+    c.down(1, 160, 175, 0);
+    for (const [i, x] of [165, 169, 150, 130, 110].entries()) {
+      c.move(1, x, 175, 20 * (i + 1));
+      c.tick(1 / 60);
+    }
+    c.up(1, 110, 175, 110);
+    settle(c);
+    expect(c.index).toBe(2);
+  });
+
+  it.each([
+    ['right', 160, 10],
+    ['right', 160, 16],
+    ['left', 130, 10],
+  ])('two quick swipes back go back two Pages: from the %s half (%i), %i frames apart', (_, x, frames) => {
+    const c = at(3);
+    c.reset(3, 2);
+    const flick = (t: number) => {
+      c.down(1, x, 175, t);
+      for (let i = 1; i <= 5; i++) {
+        c.move(1, x + 8 * i, 175, t + 16 * i);
+        c.tick(1 / 60);
+      }
+      c.up(1, x + 40, 175, t + 81);
+    };
+    flick(0);
+    for (let i = 0; i < frames; i++) c.tick(1 / 60);
+    flick(1000);
+    settle(c);
+    expect(c.index).toBe(0);
   });
 
   it('a vertical drag Turns nothing, and the left edge of the screen stays the browser’s', () => {

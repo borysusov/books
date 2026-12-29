@@ -90,6 +90,10 @@ export function settleTo(book: Book, t: Turn, target: Target): void {
   computeAxis(book, t);
 }
 
+/** One Page shown: a Page on its way back (`target`) that lies flat to the eye, and only comes to rest there. */
+export const looksFlat = ({ stage }: Book, t: Turn, target: Target | null): boolean =>
+  target === 'flat' && onePage(stage, t.sheet) && t.g.x - t.s.x.x < SLIVER;
+
 /** The frame of a Sheet on its way to `target`; false once it has landed there. */
 export function stepLanding({ stage }: Book, t: Turn, target: Target, dt: number): boolean {
   const goal = target === 'turned' ? t.gEnd : t.g;
