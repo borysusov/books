@@ -1,10 +1,25 @@
 /* The home screen and its Shelf. */
 @layer base {
   /* the language switcher, top right inside the safe area */
+  /* where `.book-bar` has the language switcher, so it stays put as a Book opens (book-screen.css) */
   .corner {
     position: absolute;
-    top: max(0.5rem, env(safe-area-inset-top));
-    right: max(0.5rem, env(safe-area-inset-right));
+    top: calc(env(safe-area-inset-top) + 0.25rem);
+    right: max(0.25rem, env(safe-area-inset-right));
+
+    @variant small-window {
+      top: env(safe-area-inset-top);
+
+      button {
+        outline-offset: -2px; /* at the window's edge, which would cut the focus ring (#436) */
+      }
+    }
+
+    /* a phone's Book has none, so there it keeps off the edges */
+    @variant phone {
+      top: max(0.5rem, env(safe-area-inset-top));
+      right: max(0.5rem, env(safe-area-inset-right));
+    }
   }
 
   /*
