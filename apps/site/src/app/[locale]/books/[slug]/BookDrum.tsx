@@ -2,7 +2,6 @@
 
 import type { Box } from '@books/page-curl/frame';
 import { useEffect, useEffectEvent, useState, type Ref, type RefObject } from 'react';
-import { pastedownSource } from '../../../../end-card';
 import { Opening } from '../../../../opening/Opening';
 import { keepPictures, loadPicture } from '../../../../opening/picture-store';
 import { shelfSeen } from '../../../../opening/position-memory';
@@ -110,8 +109,7 @@ function useSwitchPictures({
   const load = useEffectEvent((box: Box) => {
     const pages = new Set(books.flatMap((book, i) => switchPictures(book, pagesShown[i]!, spread, box)));
     keepPictures(pages);
-    const pastedowns = books.flatMap(({ end }) => (end.pastedown ? [pastedownSource(end.pastedown)] : []));
-    return Promise.all([...pages, ...pastedowns].map(loadPicture));
+    return Promise.all([...pages].map(loadPicture));
   });
   useEffect(() => {
     if (!liesStill || !box) return;

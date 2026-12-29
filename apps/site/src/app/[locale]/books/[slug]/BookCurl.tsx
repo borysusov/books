@@ -1,9 +1,9 @@
 'use client';
 
-import { openAt } from '@books/page-curl/frame';
+import { openAt, type Box } from '@books/page-curl/frame';
 import type { PageCurlHandle, VerticalDrag } from '@books/page-curl/react';
 import { useMemo, type RefObject } from 'react';
-import { roomOf } from '../../../../opening/face';
+import { pastedownUrl, roomOf } from '../../../../opening/face';
 import { rememberPulled } from '../../../../opening/pulled';
 import { PageCurl, useCurlLoaded, useOpeningMoves } from './curl';
 import { EndCard } from './EndCard';
@@ -19,11 +19,12 @@ export function BookCurl({
   book,
   pagesShown,
   spread,
+  box,
   reduce,
   painted,
   up,
   paused,
-  rested,
+  ready,
   onReady,
   onPageChange,
   onTurning,
@@ -33,13 +34,14 @@ export function BookCurl({
   book: ScreenBook;
   pagesShown: number;
   spread: boolean;
+  box: Box | undefined;
   reduce: boolean;
   painted: boolean;
   up: boolean;
   /** The drum turns under it, or the Opening is not over. */
   paused: boolean;
-  /** The Book has lain still once (EndCard). */
-  rested: boolean;
+  /** The Opening is over (EndCard). */
+  ready: boolean;
   /** `book` is drawn. */
   onReady: () => void;
   onPageChange: (pagesShown: number) => void;
@@ -77,7 +79,14 @@ export function BookCurl({
       spine={end.spine}
       paused={paused}
       style={up ? undefined : { visibility: 'hidden' }}
-      end={<EndCard hidden={!atEnd} rested={rested} {...end} />}
+      end={
+        <EndCard
+          hidden={!atEnd}
+          ready={ready}
+          copy={ready && box ? pastedownUrl(book, spread, box) : undefined}
+          {...end}
+        />
+      }
     />
   );
 }

@@ -132,9 +132,9 @@ export function PhoneBook({ book: printed }: { book: ScreenBook }) {
   useEffect(() => {
     if (lying) void loadPicture(shelfCover(book.cover));
   }, [lying, book.cover]);
-  /** The Page has lain still once: what comes later loads from then on. */
-  const [rested, setRested] = useState(false);
-  if (lying && !rested) setRested(true);
+  /** The canvas has been up: what may not hold up the Opening loads from then on. */
+  const [ready, setReady] = useState(false);
+  if (up && !ready) setReady(true);
 
   const page = (i: number) => {
     const stop = stops[i]!;
@@ -159,14 +159,14 @@ export function PhoneBook({ book: printed }: { book: ScreenBook }) {
       key="end"
       still={still}
       hidden={!open.end}
-      rested={rested}
+      ready={ready}
       background={
         onFirstPage
           ? page(1)
           : pastedown && (
               <PhonePage
                 place={endPlace}
-                copy={rested ? phoneCopy(pastedown.copies, endPlace) : undefined}
+                copy={ready ? phoneCopy(pastedown.copies, endPlace) : undefined}
                 blur={pastedown.blur}
                 strips={stripsBeside(endPlace, size, pastedown.bars?.[0], pastedown.sides)}
               />

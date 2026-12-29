@@ -1,6 +1,7 @@
 import type { PageImage } from '@books/books';
 import { bookPlaces, type Box, type Rect } from '@books/page-curl/frame';
 import { pickForDevice, type ImageVariant } from '@books/page-curl/pick';
+import type { Pastedown } from '../end-card';
 
 /** Every web copy of a Page: the viewer picks one for the device (docs/plan.md "Textures"). */
 export const viewerCopies = (img: PageImage): ImageVariant[] =>
@@ -16,6 +17,11 @@ export const copyUrl = (book: { aspect: number; pages: ImageVariant[][] }, i: nu
   const { fit, front } = bookPlaces({ aspect: book.aspect, coverAspect: cover.w / cover.h }, box, spread);
   return pickForDevice(book.pages[i]!, i ? fit.pageLong : Math.max(front.large.w, front.large.h)).url;
 };
+
+/** The Pastedown as the web copy the first Spread's right Page has, which it is in a Book with one endpaper: already here. */
+export const pastedownUrl = (book: { aspect: number; end: { pastedown?: Pastedown } }, spread: boolean, box: Box) =>
+  book.end.pastedown &&
+  pickForDevice(book.end.pastedown.copies, bookPlaces({ aspect: book.aspect }, box, spread).fit.pageLong).url;
 
 /**
  * The part of the screen a closed Book fills, measured from `el`'s top left corner: the Book screen less the safe area
