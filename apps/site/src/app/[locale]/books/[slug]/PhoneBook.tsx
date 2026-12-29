@@ -149,7 +149,9 @@ export function PhoneBook({ book: printed }: { book: ScreenBook }) {
       />
     );
   };
-  // the Pastedown lies as a Page does: over the whole screen, or whole beside the endpaper's other half
+  // A printed Book has one endpaper at its start and its end: upright the End card lies on Page 1, which this phone has.
+  // Else the Pastedown lies as a Page does: over the whole screen, or sideways whole beside the endpaper's other half.
+  const onFirstPage = !sideways && book.lastBack === 1 && stops[1]?.page === 1;
   const endPlace = placeCrop(sideways ? { ...WHOLE, keep: spread ? 'left' : undefined } : MIDDLE, book.aspect, size);
   const endCard = (still: boolean) => (
     <EndCard
@@ -159,21 +161,23 @@ export function PhoneBook({ book: printed }: { book: ScreenBook }) {
       hidden={!open.end}
       rested={rested}
       background={
-        pastedown && (
-          <PhonePage
-            place={endPlace}
-            copy={rested ? phoneCopy(pastedown.copies, endPlace) : undefined}
-            blur={pastedown.blur}
-            strips={stripsBeside(endPlace, size, pastedown.bars?.[0], pastedown.sides)}
-          />
-        )
+        onFirstPage
+          ? page(1)
+          : pastedown && (
+              <PhonePage
+                place={endPlace}
+                copy={rested ? phoneCopy(pastedown.copies, endPlace) : undefined}
+                blur={pastedown.blur}
+                strips={stripsBeside(endPlace, size, pastedown.bars?.[0], pastedown.sides)}
+              />
+            )
       }
     />
   );
   // a Page with two Crops is read once, on its first
   const texts = stops.map(({ page }, i) => (i > 1 && stops[i - 1]!.page === page ? undefined : book.pageTexts[page]));
   const seen = open.end ? undefined : stops[open.right];
-  useBarColours(seen ? book.bars[seen.page]?.[seen.part] : pastedown?.bars?.[0]);
+  useBarColours(seen ? book.bars[seen.page]?.[seen.part] : onFirstPage ? book.bars[1]?.[0] : pastedown?.bars?.[0]);
   const left = open.seeThrough && lastBack !== undefined ? lastBack : open.left;
   /** The Pages this phone shows, in order. */
   const pagesHere = [...new Set(stops.slice(1).map((stop) => stop.page))];
