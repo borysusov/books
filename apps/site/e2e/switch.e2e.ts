@@ -472,6 +472,7 @@ const newSwipe = (page: Page, dy: number) => trackpad(page, dy, 12, afterPause()
 test('a vertical wheel gesture Switches exactly one Book, its momentum ignored; a horizontal one Turns @keep', async ({
   page,
 }) => {
+  test.slow(); // up to 30 s on CI's software WebGL
   await visit(page, one);
   await trackpad(page, 30);
   await expect(page).toHaveURL('/en/books/placeholder-two');

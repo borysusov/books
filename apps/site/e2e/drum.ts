@@ -55,12 +55,12 @@ export const readDrum = (page: Page) =>
 
 /**
  * A Switch has landed: the drum stands, and the canvas has the Book's Pages in and shows. In CI's software WebGL that takes
- * seconds, so 20 (#251). Also true before a Switch begins: check the address, the Title or the counter first, which show the
+ * seconds, at times over 20, so 40 (#251). Also true before a Switch begins: check the address, the Title or the counter first, which show the
  * new Book while the drum still turns (#220).
  */
 export const landed = async (page: Page) => {
-  await expect(page.locator(TURNING_DRUM)).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.locator('.book-view, .phone-view').filter({ visible: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(TURNING_DRUM)).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.locator('.book-view, .phone-view').filter({ visible: true })).toBeVisible({ timeout: 40_000 });
 };
 
 /** No Switch, and no Sheet in flight: the still picture shows under the canvas again. */
