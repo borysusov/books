@@ -511,8 +511,8 @@ test.describe('the edit Book screen', () => {
     // set as on the public site (#389)
     await expect(description).toHaveCSS('font-family', /Literata/);
     await expect(description).toHaveCSS('font-size', '17px');
-    await expect(description).toHaveCSS('hyphens', 'none');
-    await expect(description).toHaveCSS('text-align', 'start');
+    await expect(description).toHaveCSS('hyphens', 'auto');
+    await expect(description).toHaveCSS('text-align', 'justify');
     // the field fills the window's text column, at both sizes (#427)
     for (const [width, height, side] of [
       [1280, 800, 32],
@@ -707,13 +707,13 @@ test.describe('the edit Book screen', () => {
         return paragraphs;
       };
 
-      // set like a printed page: no indent on the first paragraph, an indent on the next
+      // set like a printed page: each paragraph indented
       const [first, second] = await publishDescription([
         `Published placeholder ${Date.now()}.`,
         'Its second paragraph.',
       ]);
-      await expect(first!).toHaveCSS('text-indent', '0px');
-      expect(parseFloat(await second!.evaluate((p) => getComputedStyle(p).textIndent))).toBeGreaterThan(0);
+      for (const paragraph of [first!, second!])
+        expect(parseFloat(await paragraph.evaluate((p) => getComputedStyle(p).textIndent))).toBeGreaterThan(0);
       // the seed text back (features/books/scripts/placeholders.ts)
       await publishDescription([
         'A placeholder Book for development.',
