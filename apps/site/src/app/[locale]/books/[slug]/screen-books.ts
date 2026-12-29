@@ -1,3 +1,4 @@
+import { contactEmail } from '../../../../contact';
 import type { Book, Crop, Manifest, PageImage } from '@books/books';
 import type { ImageVariant } from '@books/page-curl/pick';
 import type { BackBand } from '@books/page-curl/react';
@@ -66,10 +67,7 @@ const textOf = (p?: PageImage): PageText | undefined => p && { alt: p.alt, words
  * every Site language: the screen shows the Site language's and switches it in place (#188). `edit`: the edit Book screen.
  */
 export function screenBooks(shelf: Book[], endNote: Manifest['endNote'] = {}, edit = false): ScreenBook[] {
-  // read at build time on the public screen (it is static), so a new address needs a new Release
-  const email = process.env.CONTACT_EMAIL;
-  // never an End card without it (#503): the live site had none for a day, and nothing failed
-  if (!email) throw new Error('Set CONTACT_EMAIL, the contact address on the End card (apps/site/.env.example).');
+  const email = contactEmail();
   return shelf.map((b) => ({
     slug: b.slug,
     title: b.title,

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import { getShelf, getSiteText } from '../../books';
+import { contactEmail } from '../../contact';
 import { OwnerText } from '../../components/OwnerText';
 import { alternates, type Locale } from '../../i18n/routing';
 import { CopyrightLine } from '../../widgets/CopyrightLine';
@@ -30,7 +31,7 @@ export default async function HomeScreen({ params }: PageProps<'/[locale]'>) {
           <OwnerText as="a" texts={podcasts} href={podcastsUrl} target="_blank" rel="noopener" />
         </div>
       )}
-      <CopyrightLine texts={copyright} instagramUrl={instagramUrl} />
+      <CopyrightLine texts={copyright} instagramUrl={instagramUrl} email={contactEmail()} />
     </Home>
   );
 }
