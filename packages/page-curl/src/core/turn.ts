@@ -66,10 +66,12 @@ export type Pointer = {
   fresh: boolean;
   /** pressed beside the Page (a drag from there still grabs it; a click does nothing) */
   outside: boolean;
-  /** pressed where a click Turns forward (the right Page, or the right half of a single Page) */
+  /** pressed where a click Turns forward (the right Page, or the right half of a single Page), or dragged that way (`takeByWay`) */
   forward: boolean;
   /** a Sheet in flight caught by the press: as it was before, restored if the press is a click or a vertical drag */
   beforePress: Was | null;
+  /** that Sheet was no Turn yet: only its corner was up */
+  lifted: boolean;
   /** the Page's outer edge was grabbed and eases to the finger once the drag starts */
   catchUp: boolean;
   /** pressed by a corner whose tip a drag takes (one Page shown) */
