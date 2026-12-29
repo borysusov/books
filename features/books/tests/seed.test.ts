@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rgb } from '../src/colour.ts';
 import { backSpine, spineBand } from '../src/picture-colours.ts';
 import { bookJsonSchema, manifestSchema, referencedKeys, type BookJson, type Manifest } from '../src/index.ts';
 import {
@@ -312,6 +313,17 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
         ['#bfe3f2', '#3f7a2b'],
         ['#f2ecdf', '#101833'],
       ]);
+    });
+
+    it('along art of many colours, none of them a main one, it is their mean', async () => {
+      const greens = ['#103020', '#305040', '#507060', '#709080', '#90b0a0', '#b0d0c0'];
+      const meadow = greens.map((g, i) => `<rect x="${i * 50}" width="50" height="300" fill="${g}"/>`);
+      const art = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300">${meadow.join('')}</svg>`;
+      await bookFolder('book-one', crops([{ from: 0, to: 1 }]), { '001.png': await png(10), '002.svg': art });
+      await seed(originals, store);
+      const page = (await readPublished(folderStorage(join(store, 'content')))).books[0]!.pages[0]!;
+      for (const c of rgb(page.bars![0]![1])) expect(c).toBeGreaterThan(0x5f);
+      expect(rgb(page.bars![0]![1])[0]).toBeLessThan(0x62);
     });
 
     it('a Page without a Crop is a warning that names it', async () => {
