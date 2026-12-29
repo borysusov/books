@@ -17,7 +17,7 @@ import { cornerAt, HOVER, letDown, stepPeek } from './corners';
 import { follow, hold, startDrag, take } from './follow';
 import type { Closed } from './frame';
 import type { Spine } from './math';
-import { chooseSheet, grab, hit, startTurn, takesTip } from './press';
+import { chooseSheet, grab, hit, startTurn, takesTip, type Hit } from './press';
 import { goOn, landUnseen, release, settleBack, settleTo, stepLanding } from './release';
 import { lastWay, trim } from './samples';
 import {
@@ -40,6 +40,9 @@ export type { Corner, Lift, Target, Turn } from './turn';
 
 /** A vertical drag handed to the host: dy is the offset from the press, vy the velocity (CSS px, px/s). */
 export type VerticalDrag = { phase: 'move' | 'release' | 'cancel'; dy: number; vy: number };
+
+/** What a finger takes hold of. */
+type Taken = Pick<Pointer, 'turn' | 'fresh' | 'lifted' | 'beforePress' | 'catchUp' | 'tip'>;
 
 const EDGE_PX = 20; // no Turn starts this close to the screen's left edge (iOS back swipe)
 
@@ -200,8 +203,31 @@ export class TurnController {
 
   down(id: number, cx: number, cy: number, time: number): void {
     if (this.pointer) return;
-    const { stage } = this;
     const at = hit(this, cx, cy);
+    const ptr: Pointer = {
+      id,
+      state: 'pressed',
+      downX: cx,
+      downY: cy,
+      downT: time,
+      x: cx,
+      y: cy,
+      outside: at.outside,
+      forward: at.forward,
+      ...this.takeSheet(at, cx, cy),
+      held: null,
+      lag: null,
+      samples: [{ t: time, cx, cy }],
+    };
+    this.pointer = ptr;
+    // a Page held by its edge follows from the first px; one that comes to the finger waits for the drag
+    const { turn } = ptr;
+    if (turn && onePage(this.stage, turn.sheet) && !ptr.catchUp && !ptr.tip) take(this, ptr, turn, cx, cy);
+  }
+
+  /** The Sheet a finger down at (cx, cy) takes, if any, and how it holds it. */
+  private takeSheet(at: Hit, cx: number, cy: number): Taken {
+    const { stage } = this;
     const { raw, f, outside, forward } = at;
     if (!isSpread(stage) && !forward) landUnseen(this);
     const { sheet: j, dir, caught } = chooseSheet(this, forward);
@@ -228,28 +254,27 @@ export class TurnController {
     }
 
     const fresh = !!turn && !beforePress;
-    const ptr: Pointer = {
-      id,
-      state: 'pressed',
-      downX: cx,
-      downY: cy,
-      downT: time,
-      x: cx,
-      y: cy,
+    return {
       turn,
       fresh,
-      outside,
-      forward,
+      lifted,
       beforePress,
       catchUp: catchUp && (fresh || lifted),
       tip: forward && !outside && (fresh || lifted) && takesTip(stage, f, j, fresh ? null : turn),
-      held: null,
-      lag: null,
-      samples: [{ t: time, cx, cy }],
     };
-    this.pointer = ptr;
-    // a Page held by its edge follows from the first px; one that comes to the finger waits for the drag
-    if (turn && onePage(stage, turn.sheet) && !ptr.catchUp && !ptr.tip) take(this, ptr, turn, cx, cy);
+  }
+
+  /**
+   * One Page shown: a drag Turns the way it goes, wherever it starts. One against the half it was pressed in leaves that
+   * half's Sheet and takes the other, whose edge comes to the finger. A Page caught in flight stays the one held.
+   */
+  private takeByWay(ptr: Pointer, forward: boolean): void {
+    const caught = ptr.beforePress && !ptr.lifted;
+    if (isSpread(this.stage) || forward === ptr.forward || caught) return;
+    if (ptr.fresh) this.turns = this.turns.filter((t) => t !== ptr.turn);
+    else if (ptr.turn) settleBack(this, ptr.turn);
+    const at = { ...hit(this, ptr.downX, ptr.downY), outside: false, edge: false, forward };
+    Object.assign(ptr, { forward, held: null, lag: null }, this.takeSheet(at, ptr.downX, ptr.downY));
   }
 
   move(id: number, cx: number, cy: number, time: number): void {
@@ -269,6 +294,7 @@ export class TurnController {
         const steep = ptr.tip && !this.onVertical ? 3 : 1;
         if (steep * Math.abs(dx) >= Math.abs(dy)) {
           ptr.state = 'dragging';
+          this.takeByWay(ptr, dx < 0);
           const turns = dx < 0 === ptr.forward; // the way the side pressed Turns
           if (ptr.turn && (ptr.beforePress || turns)) this.onPull?.();
           if (ptr.turn) startDrag(this, ptr, ptr.turn);

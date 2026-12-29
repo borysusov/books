@@ -1436,3 +1436,159 @@ describe('One Page shown: a held Page follows the finger calmly, and its tip pee
     }
   });
 });
+
+describe('One Page shown: a swipe Turns the Page wherever it starts (#508)', () => {
+  /** Presses at `x` and drags by `way` px in 10 moves, a frame each; `each` sees every frame once it is a drag. */
+  const swipe = (c: TurnController, x: number, way: number, each: () => void = () => {}) => {
+    c.down(1, x, 175, 0);
+    for (let i = 1; i <= 10; i++) {
+      c.move(1, x + (way * i) / 10, 175, i * 10);
+      c.tick(1 / 60);
+      if ((Math.abs(way) * i) / 10 > DEFAULTS.dragThreshold) each();
+    }
+    c.up(1, x + way, 175, 110);
+    settle(c);
+  };
+  const at = (turned: number, first = 0) => {
+    const c = make();
+    c.stage.first = first;
+    c.reset(3, turned);
+    return c;
+  };
+  /** Where the held Page's edge is seen (page widths): the roll's, coming back. */
+  const edge = (c: TurnController) => {
+    const t = c.turns.at(-1)!;
+    if (t.dir === 1) return t.s.x.x;
+    return t.axis ? t.axis.p0.x + t.axis.r * t.axis.n.x : 0;
+  };
+
+  it.each([
+    ['left, from the left half', 145, -40, 2],
+    ['left, from the left edge zone', 115, -40, 2],
+    ['right, from the right half', 155, 40, 0],
+    ['right, from the right edge zone', 185, 40, 0],
+    ['left, from the right half, as before', 185, -40, 2],
+    ['right, from the left half, as before', 115, 40, 0],
+  ])('%s', (_, x, way, to) => {
+    const c = at(1);
+    let pulls = 0;
+    c.onPull = () => pulls++;
+    swipe(c, x, way);
+    expect([c.index, c.turns.length, pulls]).toEqual([to, 0, 1]);
+  });
+
+  it.each([
+    ['forward', 140, -1, 1],
+    ['back', 160, 1, 0],
+  ] as const)('the Page comes to the finger in the usual time, with no jump at first: %s', (_, x, way, rest) => {
+    const c = at(1);
+    c.down(1, x, 175, 0);
+    c.tick(1 / 60);
+    c.move(1, x + 10 * way, 175, 16);
+    c.tick(1 / 60);
+    expect(Math.abs(edge(c) - rest)).toBeLessThan(0.15);
+    for (let i = 1; i < Math.round(DEFAULTS.catchUp * 60); i++) c.tick(1 / 60);
+    expect(edge(c)).toBeCloseTo((x + 10 * way - 100) / 100, 2);
+  });
+
+  it('a tap goes by its half, also when the finger slides a little the other way', () => {
+    for (const [x, slide, to] of [
+      [140, -6, 0],
+      [160, 6, 2],
+    ] as const) {
+      const c = at(1);
+      c.down(1, x, 175, 0);
+      c.move(1, x + slide, 175, 20);
+      c.tick(1 / 60);
+      c.up(1, x + slide, 175, 50);
+      settle(c);
+      expect(c.index).toBe(to);
+    }
+  });
+
+  it.each([
+    ['forward', 'next', 140, -40, 1, 2],
+    ['forward', 'next', 140, 40, 1, 1],
+    ['back', 'prev', 160, 40, 1, 0],
+    ['back', 'prev', 160, -40, 1, 1],
+  ] as const)('a Page caught as it Turns %s (%s) stays the one held: from %i by %i', (_, step, x, way, from, to) => {
+    const c = at(from);
+    c[step]();
+    for (let i = 0; i < 5; i++) c.tick(1 / 60);
+    const [caught] = c.turns;
+    swipe(c, x, way, () => expect(c.turns).toEqual([caught]));
+    expect(c.index).toBe(to);
+  });
+
+  it.each([
+    ['back from the first Page', 1, 160, 40],
+    ['on from the last step', 3, 140, -40],
+  ])('%s there is nothing to Turn', (_, turned, x, way) => {
+    const c = at(turned, 1);
+    swipe(c, x, way, () => expect(c.turns).toEqual([]));
+    expect(c.index).toBe(turned);
+  });
+
+  it('a vertical drag Turns nothing, and the left edge of the screen stays the browser’s', () => {
+    for (const [x, dx, dy] of [
+      [140, -3, 60],
+      [160, 3, 60],
+      [10, 60, 0],
+      [10, -60, 0],
+    ] as const) {
+      const c = at(1);
+      drag(c, x, 175, dx, dy);
+      settle(c);
+      expect(c.index, `from ${x} by ${dx}, ${dy}`).toBe(1);
+    }
+  });
+
+  it('back over the corner the pull hint has lifted: that corner lies down, the Page before comes', () => {
+    const c = at(1);
+    c.lift({ dir: 1, top: false }, { dx: 0.2, dy: 0.2, up: 8, down: 8 }, 2);
+    for (let i = 0; i < 40; i++) c.tick(1 / 60);
+    swipe(c, 185, 40);
+    expect([c.index, c.turns.length]).toEqual([0, 0]);
+  });
+
+  it('on from the left half while the pull hint lifts the corner takes that Page as it lies', () => {
+    const c = at(1);
+    c.lift({ dir: 1, top: false }, { dx: 0.2, dy: 0.2, up: 8, down: 8 }, 2);
+    for (let i = 0; i < 40; i++) c.tick(1 / 60);
+    swipe(c, 140, -40, () => expect(c.turns).toHaveLength(1));
+    expect(c.index).toBe(2);
+  });
+
+  it('a narrow window’s Boards go by the drag too: open the Cover, close it, and back from beside the back Board', () => {
+    const boards = (turned: number) => {
+      const c = at(turned);
+      Object.assign(c.stage, { coverW: 1.02, board: 0.02, back: true, backW: 1.02 });
+      return c;
+    };
+    for (const [turned, x, way, to] of [
+      [0, 140, -40, 1],
+      [1, 160, 40, 0],
+      [2, 160, 40, 1],
+      [2, 140, -40, 3],
+    ] as const) {
+      const c = boards(turned);
+      swipe(c, x, way);
+      expect(c.index, `${turned} turned, from ${x} by ${way}`).toBe(to);
+    }
+  });
+
+  it('a Spread’s drags still go by the Page pressed', () => {
+    for (const [x, way] of [
+      [150, -40],
+      [250, 40],
+    ] as const) {
+      const c = at(1);
+      Object.assign(c.stage, {
+        layout: 'spread',
+        project: (cx: number, cy: number) => ({ x: (cx - 200) / 100, y: (cy - 100) / 100 }),
+      });
+      swipe(c, x, way);
+      expect(c.index).toBe(1);
+    }
+  });
+});
