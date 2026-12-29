@@ -80,3 +80,19 @@ for (const screen of ['', '/books/placeholder-one']) {
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
   });
 }
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 600, height: 800 }, // a small window that is no phone: the button shows its short code
+])
+  test(`the language button stays where it is as a Book opens, ${viewport.width}×${viewport.height} @release`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/en');
+    await expect(button(page)).toBeVisible();
+    const home = await button(page).boundingBox();
+    await page.goto('/en/books/placeholder-one');
+    await expect(button(page)).toBeVisible();
+    expect(await button(page).boundingBox()).toEqual(home);
+  });
