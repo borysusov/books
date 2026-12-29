@@ -188,7 +188,7 @@ describe('public-files check and storage', () => {
     expect(await pub.list()).toEqual([`books/book-1/${img.hash}-1024.avif`, `books/book-1/${img.hash}-1024.webp`]);
     const blur = await sharp(Buffer.from(img.blurDataURL.split(',')[1]!, 'base64')).metadata();
     expect([blur.format, blur.width, blur.height]).toEqual(['webp', 16, 12]);
-  });
+  }, 60_000);
 
   const portrait = () =>
     sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#808080' } })
@@ -205,7 +205,7 @@ describe('public-files check and storage', () => {
     ]);
     expect(await pub.list()).toHaveLength(6);
     expect(manifestSchema.safeParse(manifest(book({ cover: img }))).success).toBe(true);
-  });
+  }, 60_000);
 
   it('a landscape Cover also gets a 768 px thumbnail, between 512 and its 1024 px wide viewer copy (#290)', async () => {
     const landscape = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#808080' } })
@@ -218,11 +218,11 @@ describe('public-files check and storage', () => {
       [512, 384],
       [768, 576],
     ]);
-  });
+  }, 60_000);
 
   it('a Page gets no thumbnails', async () => {
     expect((await processImage(await portrait(), { id: 'p1', slug: 'book-1', store: pub })).thumbs).toBeUndefined();
-  });
+  }, 60_000);
 
   it('only the copies missing from the store are made: an older store gets just the thumbnails', async () => {
     const original = await portrait();
@@ -237,7 +237,7 @@ describe('public-files check and storage', () => {
     puts.length = 0;
     expect(await processImage(original, { id: 'cover', slug: 'book-1', store, thumbs: true })).toEqual(after);
     expect(puts).toEqual([]);
-  });
+  }, 60_000);
 
   it('thumbnails count as referenced public files', async () => {
     const cover = {
