@@ -13,23 +13,24 @@ export async function mainColour(original: Buffer): Promise<string> {
   return hex([dominant.r, dominant.g, dominant.b]);
 }
 
-/** The main colour of a part of `image`, close enough to lie beside it: the mean of the pixels near `mainColour`'s step of 16. */
-async function partColour(image: Buffer, part: Region): Promise<string> {
+/**
+ * The colour of a part of `image`, close enough to lie beside it: the mean of the pixels near `mainColour`'s step of 16, or
+ * of all of them where those are less than `least` of it.
+ */
+async function partColour(image: Buffer, part: Region, least = 0): Promise<string> {
   const cut = await sharp(image).extract(part).removeAlpha().png().toBuffer();
   const main = rgb(await mainColour(cut));
   const data = await sharp(cut).toColourspace('srgb').raw().toBuffer();
-  const sum = [0, 0, 0];
-  let n = 0;
-  for (let i = 0; i < data.length; i += 3) {
-    if (main.some((v, c) => Math.abs(data[i + c]! - v) > 16)) continue;
-    main.forEach((_, c) => (sum[c]! += data[i + c]!));
-    n++;
-  }
-  return hex(n ? sum.map((v) => v / n) : main);
+  const pixels = Array.from({ length: data.length / 3 }, (_, i) => [...data.subarray(3 * i, 3 * i + 3)]);
+  const near = pixels.filter((pixel) => main.every((v, c) => Math.abs(pixel[c]! - v) <= 16));
+  const counted = near.length > least * pixels.length ? near : pixels;
+  return hex(main.map((_, c) => counted.reduce((sum, pixel) => sum + pixel[c]!, 0) / counted.length));
 }
 
 /** How much of a Page counts as its edge, for the colour beside it on a phone: a share of its side there. */
 const BAND = 0.06;
+/** A colour on less of a top or a bottom edge than this is not its main one: art of many colours, such as a meadow. */
+const MAIN = 0.25;
 
 /** The main colour along the top and the bottom of each Crop of a Page: a phone's strips and Safari's bars take them. */
 export async function barColours(image: Buffer, crops: Pick<Crop, 'from' | 'to'>[]): Promise<[string, string][]> {
@@ -39,7 +40,7 @@ export async function barColours(image: Buffer, crops: Pick<Crop, 'from' | 'to'>
   for (const { from, to } of crops) {
     const left = Math.max(0, Math.floor(from * W));
     const width = Math.max(1, Math.min(W, Math.ceil(to * W)) - left);
-    const band = (top: number) => partColour(image, { left, top, width, height });
+    const band = (top: number) => partColour(image, { left, top, width, height }, MAIN);
     out.push([await band(0), await band(H - height)]);
   }
   return out;
