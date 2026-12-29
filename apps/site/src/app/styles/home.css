@@ -62,8 +62,13 @@
     color: var(--muted-foreground);
   }
 
+  /* it reaches into the Screen's side padding, so that it stays one row on a phone 360 px wide */
+  .home > footer {
+    margin-inline: -1rem;
+  }
+
   /*
-   * the Instagram link in it: its 44 px touch target reaches down through the Screen's bottom padding, as the Podcasts
+   * the links in it: their 44 px touch target reaches down through the Screen's bottom padding, as the Podcasts
    * link's ends right above this row.
    */
   .home > footer a {
@@ -116,6 +121,13 @@
     overflow: auto hidden;
     scroll-snap-type: x mandatory;
     scroll-padding-inline: var(--room-left) var(--room-right);
+  }
+
+  /* as in a phone's own apps: the next Cover, cut by the screen's edge, says there is more */
+  @media (pointer: coarse) {
+    .shelf {
+      scrollbar-width: none;
+    }
   }
 
   .shelf li {
